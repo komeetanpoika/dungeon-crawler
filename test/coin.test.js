@@ -83,10 +83,10 @@ describe('what a thing is worth', () => {
 describe('worn pieces and coin', () => {
   const piece = key => itemFromContents(makeWornContents(key))
   it('each has the worth the design gives it', () => {
-    assert.deepEqual(VALUES.head, { cap: 6, cloth: 8, helm: 18, horned: 20 })
-    assert.deepEqual(VALUES.armor, { leather: 14, chain: 26, plate: 44 })
-    assert.deepEqual(VALUES.boots, { ironshod: 16, wayfarer: 12 })
-    assert.deepEqual(VALUES.ring, { breath: 30, miser: 28, mending: 34, smith: 36 })
+    assert.deepEqual(VALUES.head, { cap: 6, cloth: 8, helm: 18, horned: 20, owl: 12, mask: 16, wolf: 18, fool: 20, thorncrown: 24, circlet: 26 })
+    assert.deepEqual(VALUES.armor, { leather: 14, chain: 26, plate: 44, gambeson: 16, silks: 22, bearskin: 24, shadow: 28, trophy: 32, runecloak: 36 })
+    assert.deepEqual(VALUES.boots, { ironshod: 16, wayfarer: 12, bog: 10, softsole: 18, hare: 22, clogs: 24, ember: 26 })
+    assert.deepEqual(VALUES.ring, { breath: 30, miser: 28, mending: 34, smith: 36, jackdaw: 24, moon: 26, rime: 28, glass: 30, embers: 32, blood: 34, echo: 38, dawn: 44 })
     assert.equal(VALUES.outfit, undefined)
     assert.equal(worth(piece('plate')), 44)
     assert.equal(worth(piece('smith')), 36)
@@ -104,9 +104,11 @@ describe('worn pieces and coin', () => {
   it('the smith, the weaver and the scholar keep them on the shelf', () => {
     const has = (kind, keys) => keys.every(key => stock(kind).some(r => r.contents.gearType === key && r.price === VALUES[WORN_TYPES[key].slot][key] * MARKUP))
     assert.ok(has('smith', ['helm', 'chain', 'plate', 'ironshod']))
-    assert.deepEqual(stock('weaver').map(r => r.contents.gearType), ['leather', 'cap', 'cloth', 'wayfarer'])
+    assert.deepEqual(stock('weaver').map(r => r.contents.gearType), ['leather', 'gambeson', 'silks', 'cap', 'cloth', 'owl', 'wayfarer', 'bog', 'softsole'])
     assert.ok(has('weaver', ['leather', 'cap', 'cloth', 'wayfarer']))
-    assert.ok(has('scholar', ['breath']))
+    assert.ok(has('scholar', ['breath', 'moon', 'circlet']))
+    assert.ok(has('hunter', ['wolf', 'bearskin']))
+    assert.ok(has('charms', ['mask']))
     assert.equal(stock('weaver').find(r => r.contents.gearType === 'cap').label, 'Leather Cap')
   })
   it('a second jerkin can be bought: another character can wear it', () => {

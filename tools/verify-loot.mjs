@@ -15,7 +15,7 @@ import { _electron as electron } from 'playwright-core'
 // The hatchet joins them because the chest beside the spawn carries fixed
 // contents (openmap.js `starter`) and never rolls the table at all; no loot
 // pool holds one, so seeing it here always means that chest.
-const TIER_1 = new Set(['dagger', 'sword', 'sling', 'shortbow', 'sparkwand', 'hatchet', 'buckler', 'cap'])
+const TIER_1 = new Set(['dagger', 'sword', 'spear', 'sling', 'shortbow', 'sparkwand', 'hatchet', 'buckler', 'cap'])
 
 const runs = Number(process.argv[2] ?? 1)
 let chests = 0, unusable = 0, offTier = 0

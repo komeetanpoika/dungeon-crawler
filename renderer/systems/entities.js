@@ -36,15 +36,39 @@ export const WEAPON_TYPES = {
   // never from a chest or the test arena's ring of weapons.
   flute:     { name: "Piper's Flute", damage: 0, tune: true, tale: true },
   lalli_axe: { name: "Lalli's Axe", damage: 3, chop: 2, tale: true },
+  // Blades that fight their own way (systems/arms.js reads these flags where
+  // a swing lands; the swing's shape and price are systems/melee.js and
+  // systems/stamina.js, by key). `long` needs both hands' room: never an
+  // offhand blade, whatever its damage.
+  //   spear       a thrust: the longest reach, a hand's width wide
+  //   rapier      `flurry`: each hit in a row lands one harder, up to this many
+  //   maul        heavy charge weapon: `stun` on a full swing, a quake on an overcharge
+  //   whip        `pull`: drags what it strikes this many px toward the hero
+  //   fang        `afflict`: the cut poisons (systems/afflict.js)
+  //   rimeblade   `chill`: a cut slows, the third on a chilled foe freezes it
+  //   scythe      `reap`: each foe caught beyond the first adds one to all, up to this
+  //   leechblade  `thirst`: a kill mends a wound, a swing that lands on nothing costs one
+  spear:      { name: 'Spear',      damage: 2, long: true },
+  rapier:     { name: 'Rapier',     damage: 1, flurry: 3 },
+  maul:       { name: 'Maul',       damage: 3, heavy: true, stun: 0.8, quake: true },
+  whip:       { name: 'Whip',       damage: 1, long: true, pull: 56 },
+  fang:       { name: 'Viper Fang', damage: 1, afflict: 'venom' },
+  rimeblade:  { name: 'Hallanterä', damage: 2, chill: true },
+  scythe:     { name: 'Scythe',     damage: 2, long: true, reap: 3 },
+  leechblade: { name: 'Verenjuoja', damage: 3, thirst: true },
 }
+
+// Flags that ride through unchanged from a WEAPON_TYPES row onto the payload,
+// only when the row sets them.
+const WEAPON_FLAG_KEYS = ['heavy', 'chop', 'mine', 'lightning', 'tune', 'long', 'flurry', 'stun', 'quake', 'pull', 'afflict', 'chill', 'reap', 'thirst']
 
 // The melee-weapon payload every chest, drop and hand slot carries.
 export function weaponContents(weaponType) {
   const wt = WEAPON_TYPES[weaponType] ? weaponType : 'dagger'
   const def = WEAPON_TYPES[wt]
-  return { weaponType: wt, name: def.name, damage: def.damage,
-    ...(def.heavy && { heavy: true }), ...(def.chop && { chop: def.chop }), ...(def.mine && { mine: def.mine }),
-    ...(def.lightning && { lightning: def.lightning }), ...(def.tune && { tune: true }) }
+  const flags = {}
+  for (const key of WEAPON_FLAG_KEYS) if (def[key]) flags[key] = def[key]
+  return { weaponType: wt, name: def.name, damage: def.damage, ...flags }
 }
 
 // Bows, the crossbow and the sling — looted from chests, never a starting
@@ -71,11 +95,24 @@ export const RANGED_WEAPON_TYPES = {
   // Tervahauta's reward (systems/quests/river.js): a longbow whose arrow
   // leaves a burning patch — `fire.tiles` is the fire zone's flood size.
   tervajousi: { name: 'Tervajousi', damage: 3, cooldown: 0.7, color: '#b45309', kind: 'bow', ammoKind: 'arrow', bundle: 10, draw: true, fire: { tiles: 3 } },
+  // Five that shoot their own way (systems/ranged.js tryFire hands the flags
+  // to the shot, systems/projectiles.js flies them).
+  // The blowpipe draws on no quiver: `breath` is the stamina a dart costs,
+  // and its `ammoKind` is null (every reader of ammoKind must bear that).
+  blowpipe: { name: 'Blowpipe', damage: 1, cooldown: 0.45, color: '#84cc16', kind: 'dart', ammoKind: null, bundle: 0, breath: 10, afflict: 'venom' },
+  // `bounce`: how many walls an arrow glances off before it breaks.
+  ricochet: { name: 'Kimmoke', damage: 2, cooldown: 0.7, color: '#fde68a', kind: 'bow', ammoKind: 'arrow', bundle: 10, bounce: 2 },
+  // `seek`: an arrow that lands turns to the nearest other foe, this many times.
+  hawkbow:  { name: 'Hawk Bow', damage: 2, cooldown: 0.8, color: '#fb923c', kind: 'bow', ammoKind: 'arrow', bundle: 10, seek: 2 },
+  // `burst`: bolts loosed on one trigger (each spends a bolt), then the long reload.
+  repeater: { name: 'Repeating Crossbow', damage: 3, cooldown: 1.6, color: '#e5e7eb', kind: 'crossbow', ammoKind: 'bolt', bundle: 9, burst: 3 },
+  // `root`: seconds the struck stands held.
+  bolas:    { name: 'Bolas', damage: 1, cooldown: 1.0, color: '#a8a29e', kind: 'sling', ammoKind: 'stone', bundle: 12, root: 2.5 },
 }
 
 // Flags that ride through unchanged from a RANGED_WEAPON_TYPES row onto the
 // contents object, only when the row actually sets them.
-const RANGED_FLAG_KEYS = ['draw', 'fork', 'knockback', 'piercesShield', 'stun', 'fire']
+const RANGED_FLAG_KEYS = ['draw', 'fork', 'knockback', 'piercesShield', 'stun', 'fire', 'breath', 'afflict', 'bounce', 'seek', 'burst', 'root']
 
 export function makeRangedContents(weaponType = 'shortbow') {
   const wt = RANGED_WEAPON_TYPES[weaponType] ? weaponType : 'shortbow'
@@ -100,6 +137,12 @@ export const WAND_TYPES = {
   bramblewand: { name: 'Bramble Wand', spell: 'bramble',   color: '#65a30d' },
   blinkwand:   { name: 'Blink Wand',   spell: 'blink',     color: '#c084fc' },
   stormwand:   { name: 'Storm Wand',   spell: 'lightning', color: '#a78bfa' },
+  // (their spells are rows of systems/spells.js SPELLS)
+  siphonwand:   { name: 'Siphon Wand',   spell: 'siphon',   color: '#f43f5e' },
+  swapwand:     { name: 'Wand of Trading Places', spell: 'swap', color: '#fbbf24' },
+  undertowwand: { name: 'Undertow Wand', spell: 'undertow', color: '#38bdf8' },
+  wardwand:     { name: 'Ward Wand',     spell: 'ward',     color: '#e2e8f0' },
+  sleepwand:    { name: 'Wand of Slumber', spell: 'slumber', color: '#818cf8' },
 }
 
 export function makeWandContents(weaponType = 'sparkwand') {
@@ -114,19 +157,35 @@ export function makeWandContents(weaponType = 'sparkwand') {
 export const SHIELD_TYPES = {
   buckler: { name: 'Buckler',     blockCost: 8 },
   kite:    { name: 'Kite Shield', blockCost: 4, heavy: true },
+  // Four that block their own way (systems/shield.js):
+  //   `spikes`  what a blocked melee striker takes, shoved twice as far
+  //   `mirror`  a blocked shot or spell flies back at whoever sent it
+  //   `arc`     the half-arc it covers (radians) in place of BLOCK_HALF_ARC,
+  //             `slow` the walk left while it is raised in place of BLOCK_SPEED_MUL
+  //   `parry`   seconds after raising in which a blow is caught for nothing
+  //             and stuns the striker
+  spiked:  { name: 'Spiked Shield', blockCost: 8, spikes: 1 },
+  mirror:  { name: 'Mirror Shield', blockCost: 10, mirror: true },
+  tower:   { name: 'Tower Shield', blockCost: 3, heavy: true, arc: Math.PI * 2 / 3, slow: 0.25 },
+  targe:   { name: "Duelist's Targe", blockCost: 14, parry: 0.25 },
 }
+
+const SHIELD_FLAG_KEYS = ['heavy', 'spikes', 'mirror', 'arc', 'slow', 'parry']
 
 export function makeShieldContents(weaponType = 'buckler') {
   const wt = SHIELD_TYPES[weaponType] ? weaponType : 'buckler'
   const def = SHIELD_TYPES[wt]
-  return { type: 'shield', weaponType: wt, name: def.name, blockCost: def.blockCost, ...(def.heavy && { heavy: true }) }
+  const flags = {}
+  for (const key of SHIELD_FLAG_KEYS) if (def[key]) flags[key] = def[key]
+  return { type: 'shield', weaponType: wt, name: def.name, blockCost: def.blockCost, ...flags }
 }
 
 // What fits in the offhand beside a main weapon: a light blade, damage 2 or
-// less and never heavy. Derived from the table so a new dagger needs no list.
+// less, never heavy and never `long` (a spear, a whip, a scythe). Derived
+// from the table so a new dagger needs no list.
 export const isSmallBlade = weaponType => {
   const d = WEAPON_TYPES[weaponType]
-  return !!d && !d.heavy && !d.tune && d.damage <= 2
+  return !!d && !d.heavy && !d.tune && !d.long && d.damage <= 2
 }
 
 // Outfits — one per loadout slot (systems/inventory.js gearOf). An outfit
@@ -170,6 +229,34 @@ export const WORN_TYPES = {
   mending:  { slot: 'ring',  name: 'Ring of Mending',  armor: 0, power: 'mending', tint: '#4ade80' },
   miser:    { slot: 'ring',  name: "Miser's Ring",     armor: 0, power: 'miser',   tint: '#facc15' },
   smith:    { slot: 'ring',  name: "Smith's Ring",     armor: 0, power: 'smith',   tint: '#cbd5e1' },
+  // The wider wardrobe. Each has one power (systems/worn.js says what every
+  // power does and where it is read); a number that moves is always paid for
+  // by another.
+  owl:        { slot: 'head',  name: 'Owl-feather Hood',  armor: 0, power: 'owl' },
+  thorncrown: { slot: 'head',  name: 'Crown of Thorns',   armor: 0, power: 'thorns' },
+  fool:       { slot: 'head',  name: "Fool's Cap",        armor: 0, power: 'fool' },
+  wolf:       { slot: 'head',  name: "Wolf's-head Hood",  armor: 1, power: 'rush' },
+  mask:       { slot: 'head',  name: 'Beaked Mask',       armor: 1, power: 'mask' },
+  circlet:    { slot: 'head',  name: "Seer's Circlet",    armor: 0, power: 'still' },
+  gambeson:   { slot: 'armor', name: 'Quilted Gambeson',  armor: 2, power: 'quilt' },
+  trophy:     { slot: 'armor', name: 'Trophy Harness',    armor: 3, power: 'trophy' },
+  runecloak:  { slot: 'armor', name: 'Rune-sewn Cloak',   armor: 0, power: 'runes' },
+  bearskin:   { slot: 'armor', name: 'Bearskin',          armor: 2, power: 'fury' },
+  shadow:     { slot: 'armor', name: 'Shadow Cloak',      armor: 0, power: 'shadow' },
+  silks:      { slot: 'armor', name: "Dancer's Silks",    armor: 0, sprintMul: 0.8, power: 'grace' },
+  ember:      { slot: 'boots', name: 'Ember Boots',       armor: 0, power: 'ember' },
+  hare:       { slot: 'boots', name: 'Hare-foot Boots',   armor: 0, power: 'leap' },
+  bog:        { slot: 'boots', name: 'Bog Shoes',         armor: 0, power: 'sure' },
+  softsole:   { slot: 'boots', name: 'Soft-soled Shoes',  armor: 0, power: 'ambush' },
+  clogs:      { slot: 'boots', name: "Giant's Clogs",     armor: 1, power: 'stomp' },
+  blood:      { slot: 'ring',  name: 'Blood Ring',        armor: 0, power: 'blood',   tint: '#dc2626' },
+  embers:     { slot: 'ring',  name: 'Ring of Embers',    armor: 0, power: 'embers',  tint: '#fb923c' },
+  rime:       { slot: 'ring',  name: 'Ring of Rime',      armor: 0, power: 'rime',    tint: '#bfdbfe' },
+  echo:       { slot: 'ring',  name: 'Ring of Echoes',    armor: 0, power: 'echo',    tint: '#c084fc' },
+  dawn:       { slot: 'ring',  name: 'Ring of Second Dawn', armor: 0, power: 'dawn',  tint: '#fde047' },
+  jackdaw:    { slot: 'ring',  name: "Jackdaw's Ring",    armor: 0, power: 'jackdaw', tint: '#475569' },
+  glass:      { slot: 'ring',  name: 'Glass Ring',        armor: 0, power: 'glass',   tint: '#ecfeff' },
+  moon:       { slot: 'ring',  name: 'Moon Ring',         armor: 0, power: 'moon',    tint: '#e0e7ff' },
 }
 
 // Floor/chest contents of a piece, typed by its slot. Null for an unknown key.

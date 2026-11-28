@@ -12,6 +12,8 @@ import { isSpellTarget, isEnemy } from './factions.js'
 import { tribeOf } from './tribes.js'
 import { startKnockback } from './knockback.js'
 import { pointHits, PLAYER_SHAPE } from './hitbox.js'
+import { applyRoot } from './status.js'
+import { afflict } from './afflict.js'
 
 const TILE_SIZE = 32
 // A projectile is a 4x4 square (canvas.js), so its own half-width pads
@@ -78,9 +80,49 @@ export function retargetChain(p, entities) {
 // stun sets a floor on stunTimer (never shortens an existing longer stun);
 // knockback rides the projectile's own travel direction, pushing the target
 // further along the shot rather than back toward the shooter.
+// root holds the struck to the spot (the Bolas; a boss walks out of it),
+// afflict leaves venom or fire on it (the Blowpipe's dart).
 function applyOnHit(p, target) {
   if (p.onHit.stun !== undefined) target.stunTimer = Math.max(target.stunTimer ?? 0, p.onHit.stun)
   if (p.onHit.knockback !== undefined) startKnockback(target, p.dx, p.dy, p.onHit.knockback)
+  if (p.onHit.root !== undefined && !target.isBoss && target.type !== 'dragon_boss') applyRoot(target, p.onHit.root)
+  if (p.onHit.afflict) afflict(target, p.onHit.afflict)
+}
+
+// How far a banked arrow looks for someone to turn on.
+export const BOUNCE_RANGE = 7 * TILE_SIZE
+
+// A `bounce` projectile that has just flown into a wall (the Kimmoke's
+// arrow): step it back to the last open spot and send it on. It turns on the
+// nearest thing a spell may seek within BOUNCE_RANGE (so a wall is a way
+// round a corner); with nobody about it glances off the way a ball would.
+// Returns false when there is nowhere to go (the arrow breaks).
+export function bounceOff(p, map, delta, candidates = []) {
+  const open = (px, py) => {
+    const t = map?.[Math.floor(py / TILE_SIZE)]?.[Math.floor(px / TILE_SIZE)]
+    return !!t && isWalkable(t.tile, t)
+  }
+  const bx = p.px - p.dx * delta, by = p.py - p.dy * delta
+  if (!open(bx, by)) return false
+  const speed = Math.hypot(p.dx, p.dy)
+  let best = null, bestD = BOUNCE_RANGE
+  for (const e of candidates) {
+    if (p.hitIds?.has(e.id)) continue
+    const d = Math.hypot(e.px - bx, e.py - by)
+    if (d <= bestD) { best = e; bestD = d }
+  }
+  if (best && bestD > 1) {
+    p.dx = ((best.px - bx) / bestD) * speed
+    p.dy = ((best.py - by) / bestD) * speed
+  } else {
+    const openX = open(p.px, by), openY = open(bx, p.py)
+    if (!openX || openY) p.dx = -p.dx
+    if (!openY || openX) p.dy = -p.dy
+  }
+  p.px = bx; p.py = by
+  p.bounce -= 1
+  p.bounced = true
+  return true
 }
 
 // Advance every projectile one frame. Mutates state.projectiles (replaced
@@ -117,6 +159,10 @@ export function stepProjectiles(state, delta, hooks) {
 
     const tile = map?.[Math.floor(p.py / TILE_SIZE)]?.[Math.floor(p.px / TILE_SIZE)]
     if (!tile || !isWalkable(tile.tile, tile)) {
+      if (p.friendly && p.bounce > 0) {
+        const seen = state.entities.filter(e => isSpellTarget(e) && e.type !== 'dragon_boss' && hooks.isHittable(e))
+        if (bounceOff(p, map, delta, seen)) { live.push(p); continue }
+      }
       if (p.explodes) hooks.detonate(p.lastPx ?? p.px, p.lastPy ?? p.py, p.blastTiles, { fireOnly: !!p.fireOnly }, { owner: p.owner, struck: null })
       continue // culled: hit a wall
     }
@@ -153,6 +199,9 @@ export function stepProjectiles(state, delta, hooks) {
           hits++
           p.hitIds.add(idOf(target))
           if (p.onHit) applyOnHit(p, struck)
+          // what else the hit does is the caller's (a ring's fire, a wand's
+          // siphon or its trade of places): told once per thing struck
+          hooks.landed?.(p, struck)
 
           if (p.chain && p.chain.left > 0) {
             // Chain wins over pierce when a projectile somehow carries both
@@ -184,9 +233,19 @@ export function stepProjectiles(state, delta, hooks) {
         state.entities = cull(state.entities)
       }
     } else if (pointHits(player, p.px, p.py, PROJECTILE_PAD, PLAYER_SHAPE)) {
-      hooks.damagePlayer(p.damage, { px: p.px, py: p.py })
-      hits++
-      consumed = true
+      // 'reflect': a Mirror Shield stopped it (systems/shield.js). The shot
+      // turns round and is the hero's own from here on.
+      if (hooks.damagePlayer(p.damage, { px: p.px, py: p.py }) === 'reflect') {
+        p.dx = -p.dx; p.dy = -p.dy
+        p.friendly = true
+        p.via = 'shot'
+        p.hitIds = new Set()
+        p.distTraveled = 0   // its range starts again: it must reach whoever sent it
+        delete p.tribe
+      } else {
+        hits++
+        consumed = true
+      }
     }
 
     if (!consumed) live.push(p)

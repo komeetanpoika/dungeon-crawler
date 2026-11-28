@@ -1,6 +1,8 @@
 // Melee/ranged stance and projectile firing. Pure player-state logic —
 // game.js owns projectile spawning, log messages, and input.
 import { spendAmmo, loadoutAvailable } from './inventory.js'
+import { spendStamina } from './stamina.js'
+import { echoTurn } from './worn.js'
 
 const STANCE_ORDER = ['melee', 'ranged', 'magic']
 
@@ -68,28 +70,20 @@ const DRAW_BONUS = {
 // Projectile shapes, which are a rendering concern and not the ammo kind: a
 // crossbow spends a 'bolt' from the pool but flies a 'quarrel', because the
 // renderer already spends 'bolt' on wand bolts and fireballs.
-const SHAPE_BY_KIND = { bow: 'arrow', crossbow: 'quarrel', sling: 'stone' }
+const SHAPE_BY_KIND = { bow: 'arrow', crossbow: 'quarrel', sling: 'stone', dart: 'dart' }
+// How far a seeking arrow (the Hawk Bow) turns to its next foe: three tiles.
+export const SEEK_RANGE = 96
+// The beat between the bolts of a burst (the Repeating Crossbow).
+export const BURST_GAP = 0.11
 
-// Attempt to fire the equipped ranged weapon. On success spends 1 ammo from
-// the shared pool (player.ammo[ammoKind]), starts the weapon's cooldown, and
-// returns the projectile's combat stats. `tier` (from resolveDrawTier) only
-// affects weapons with the `draw` flag (the longbow).
-export function tryFire(player, tier = 'tap') {
-  if (!loadoutAvailable(player, 'ranged')) return { ok: false, reason: 'not_learned' }
-  const r = player.ranged
-  if (!r) return { ok: false, reason: 'no_weapon' }
-  const ammoKind = r.ammoKind
-  if ((player.ammo?.[ammoKind] ?? 0) <= 0) return { ok: false, reason: 'no_ammo' }
-  if (player.rangedCooldown > 0) return { ok: false, reason: 'cooldown' }
-  if (!spendAmmo(player, ammoKind, 1)) return { ok: false, reason: 'no_ammo' }
-  player.rangedCooldown = r.cooldown
-
+// What a shot of `r` carries, whatever paid for it.
+function shotOf(r, tier = 'tap') {
   const result = {
     ok: true,
     damage: r.damage,
     color: r.color,
     shape: SHAPE_BY_KIND[r.kind] ?? 'arrow',
-    ammoKind,
+    ammoKind: r.ammoKind ?? null,
   }
   if (r.draw) {
     const bonus = DRAW_BONUS[tier] ?? DRAW_BONUS.tap
@@ -100,14 +94,53 @@ export function tryFire(player, tier = 'tap') {
   // An incendiary arrow borrows the fireball's detonation fields, flagged
   // fireOnly so game.js lays the fire zone without the burst damage.
   if (r.fire) { result.explodes = true; result.blastTiles = r.fire.tiles; result.fireOnly = true }
-  // Merged rather than two separate assignments, so a future weapon that
-  // sets both stun and knockback wouldn't have one silently clobber the other.
-  if (r.stun !== undefined || r.knockback !== undefined) {
-    result.onHit = { ...(r.stun !== undefined ? { stun: r.stun } : {}),
-      ...(r.knockback !== undefined ? { knockback: r.knockback } : {}) }
-  }
+  // One merged object, so a weapon that sets several never has one clobber another.
+  const onHit = {}
+  for (const key of ['stun', 'knockback', 'root', 'afflict']) if (r[key] !== undefined) onHit[key] = r[key]
+  if (Object.keys(onHit).length) result.onHit = onHit
   if (r.piercesShield) result.piercesShield = true
+  if (r.bounce) result.bounce = r.bounce
+  if (r.seek) result.chain = { left: r.seek, range: SEEK_RANGE }
   return result
+}
+
+// Attempt to fire the equipped ranged weapon. On success spends 1 ammo from
+// the shared pool (player.ammo[ammoKind]), starts the weapon's cooldown, and
+// returns the projectile's combat stats. `tier` (from resolveDrawTier) only
+// affects weapons with the `draw` flag (the longbow).
+//
+// The Blowpipe (`breath`) draws on no quiver: a dart costs stamina, and a
+// hero too winded for one is refused as 'winded'. A weapon with `burst`
+// (the Repeating Crossbow) answers with `burst`: how many more shots the
+// trigger owes; game.js looses them BURST_GAP apart through fireBurst. The
+// Ring of Echoes makes every fourth shot cost nothing (systems/worn.js).
+export function tryFire(player, tier = 'tap') {
+  if (!loadoutAvailable(player, 'ranged')) return { ok: false, reason: 'not_learned' }
+  const r = player.ranged
+  if (!r) return { ok: false, reason: 'no_weapon' }
+  const ammoKind = r.ammoKind
+  if (r.breath) {
+    if (player.rangedCooldown > 0) return { ok: false, reason: 'cooldown' }
+    if ((player.stamina ?? 0) < r.breath) return { ok: false, reason: 'winded' }
+    if (!echoTurn(player)) spendStamina(player, r.breath)
+  } else {
+    if ((player.ammo?.[ammoKind] ?? 0) <= 0) return { ok: false, reason: 'no_ammo' }
+    if (player.rangedCooldown > 0) return { ok: false, reason: 'cooldown' }
+    if (!echoTurn(player) && !spendAmmo(player, ammoKind, 1)) return { ok: false, reason: 'no_ammo' }
+  }
+  player.rangedCooldown = r.cooldown
+  const result = shotOf(r, tier)
+  if (r.burst > 1) result.burst = r.burst - 1
+  return result
+}
+
+// One more bolt of a burst already begun: no cooldown asked, a bolt spent.
+// Refused (the burst ends) when the bow has changed hands or the quiver is dry.
+export function fireBurst(player) {
+  const r = player.ranged
+  if (!r?.burst || !loadoutAvailable(player, 'ranged')) return { ok: false, reason: 'no_weapon' }
+  if (!spendAmmo(player, r.ammoKind, 1)) return { ok: false, reason: 'no_ammo' }
+  return shotOf(r)
 }
 
 // HUD log lines per fail reason. Cooldown fails stay silent. no_ammo is
@@ -115,6 +148,7 @@ export function tryFire(player, tier = 'tap') {
 export const FIRE_FAIL_MESSAGES = {
   no_weapon: 'Nothing to shoot with!',
   not_learned: "I don't know how to use this.",
+  winded: 'Too winded to blow a dart.',
 }
 
 const AMMO_NOUNS = { arrow: 'arrows', bolt: 'bolts', stone: 'stones' }

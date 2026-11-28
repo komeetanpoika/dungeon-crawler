@@ -13,6 +13,7 @@
 //
 //   player.hex      { t, dur }   seconds left as a frog / at the start
 //   player.hexWard  seconds in which no hex takes
+import { wornPower } from './worn.js'
 import { playerBound } from './player-bind.js'
 
 export const HEX = { speed: 0.85, ward: 3 }
@@ -27,6 +28,7 @@ export const frogSpeedMul = player => (isFrog(player) ? HEX.speed : 1)
 // progress, a raised shield, a stance switch under way, a swing in the air.
 export function hexPlayer(player, seconds) {
   if (!(seconds > 0) || !(player.hp > 0) || playerBound(player) || player.hexWard > 0 || isFrog(player)) return false
+  if (wornPower(player, 'mask')) return false   // the Beaked Mask: a hex does not take (systems/worn.js)
   player.hex = { t: seconds, dur: seconds }
   player.charging = null
   player.blocking = false

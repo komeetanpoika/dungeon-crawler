@@ -16,9 +16,11 @@ const give = (p, key) => { addItem(p, piece(key)); return p.inventory.length - 1
 const fill = p => { while (p.inventory.length < p.maxInventory) p.inventory.push({ kind: 'filler', name: 'x', stackable: false }) }
 
 describe('the table of worn pieces', () => {
-  it('holds fourteen pieces over the four slots', () => {
+  it('holds thirty-nine pieces over the four slots', () => {
     assert.deepEqual(WORN_SLOTS, ['head', 'armor', 'boots', 'ring'])
-    assert.equal(Object.keys(WORN_TYPES).length, 14)
+    assert.equal(Object.keys(WORN_TYPES).length, 39)
+    const per = slot => Object.values(WORN_TYPES).filter(d => d.slot === slot).length
+    assert.deepEqual(WORN_SLOTS.map(per), [10, 9, 8, 12])
     for (const def of Object.values(WORN_TYPES)) assert.ok(WORN_SLOTS.includes(def.slot), def.name)
   })
   it('makes contents by key, typed by the slot, and nothing for a key it does not know', () => {

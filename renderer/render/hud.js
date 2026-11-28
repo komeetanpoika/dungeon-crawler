@@ -103,10 +103,12 @@ export function updateHUD(state) {
     ammoEl.hidden = !ranged
     if (ranged) {
       const src = iconSrcFor({ kind: 'ranged', payload: { weaponType: ranged.weaponType } })
-      const count = player.ammo?.[ranged.ammoKind] ?? 0
+      // (the Blowpipe draws on no quiver: its darts cost breath, so no count and never "empty")
+      const quiver = !!ranged.ammoKind
+      const count = quiver ? player.ammo?.[ranged.ammoKind] ?? 0 : 1
       const cls = count > 0 ? 'hud-icon' : 'hud-icon hud-icon-empty'
       setHTML(ammoEl, (src ? `<img class="${cls}" src="${src}" alt="${ranged.name ?? ''}">` : '🏹')
-        + `<span class="hud-count">×${count}</span>`)
+        + (quiver ? `<span class="hud-count">×${count}</span>` : ''))
     } else {
       setHTML(ammoEl, '')
     }

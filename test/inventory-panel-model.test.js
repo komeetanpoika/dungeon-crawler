@@ -180,7 +180,7 @@ describe('describe', () => {
     assert.deepEqual(lines('smith'), ['Armor mends twice as fast.'])
     // no piece is left with nothing to say for itself but a bare slot
     for (const key of Object.keys(WORN_TYPES)) assert.ok(lines(key).length >= 1, key)
-    assert.equal(tell(p, sack(0)).title, "Smith's Ring")
+    assert.equal(tell(p, sack(0)).title, Object.values(WORN_TYPES).at(-1).name)
   })
   it('a piece on the character names whose it is; a cuirass he cannot lift warns', () => {
     const p = mk({ gear: gearWearing('ranger'), attackMode: 'ranged' })

@@ -8,7 +8,7 @@ import { TILE, defaultGear } from '../renderer/systems/entities.js'
 import { gearWearing } from './helpers/outfits.js'
 
 const T = 32
-const SPELL_IDS = ['gust', 'spark', 'rime', 'fireball', 'bramble', 'blink', 'lightning']
+const SPELL_IDS = ['gust', 'spark', 'rime', 'fireball', 'bramble', 'blink', 'lightning', 'siphon', 'swap', 'undertow', 'ward', 'slumber']
 const TIERS = ['tap', 'full', 'over']
 
 // 20x20 of floor; callers punch walls in by tile coords.
@@ -52,10 +52,10 @@ describe('SPELLS table', () => {
     assert.deepEqual(SPELLS.blink.cost, { tap: 12, full: 18, over: 30 })
     assert.deepEqual(SPELLS.lightning.cost, { tap: 20, full: 30, over: 50 })
     assert.deepEqual(
-      SPELL_IDS.map(id => SPELLS[id].cooldown), [3, 0.5, 3, 1.0, 4, 2.5, 4])
+      SPELL_IDS.map(id => SPELLS[id].cooldown), [3, 0.5, 3, 1.0, 4, 2.5, 4, 0.8, 2, 2.5, 6, 5])
     assert.deepEqual(
       SPELL_IDS.map(id => SPELLS[id].primitive),
-      ['cone', 'bolt', 'cone', 'bolt', 'zone', 'self', 'module'])
+      ['cone', 'bolt', 'cone', 'bolt', 'zone', 'self', 'module', 'bolt', 'bolt', 'cone', 'ward', 'cone'])
   })
 
   it('gust keeps the stamina table and cone tiers it already had', () => {

@@ -738,6 +738,7 @@ export function drawHero(ctx, hero, sprites, camX, camY, S, { lift = 0, trail = 
     drawMeleeSwing(ctx, hero, sprites, camX, camY, S)
     drawChargeRing(ctx, hero, camX, camY)
   }
+  drawShell(ctx, hero, camX, camY, S)
   drawComboFx(ctx, hero, camX, camY)
   if (hero.rain) drawRainCloud(ctx, hx + S / 2, hy - 14, S, hero.rain.t, hero.rain.t / hero.rain.dur)
   return { px: hx, py: hy }
@@ -759,7 +760,11 @@ function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3) }
 function easeInOutCubic(t) { return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2 }
 
 // Per-style default trail tints — the player's original colors.
-const SWING_TINTS = { snap: [255, 230, 80], arc: [180, 180, 255], slash: [150, 220, 255], spin: [255, 140, 50] }
+const SWING_TINTS = { snap: [255, 230, 80], arc: [180, 180, 255], slash: [150, 220, 255], spin: [255, 140, 50],
+  thrust: [200, 220, 255], lunge: [255, 240, 160], smash: [214, 211, 209], lash: [190, 130, 80], reap: [190, 255, 200] }
+// Styles that go straight out and come back, where the others sweep: the
+// weapon keeps a hand's size and travels, in place of growing to its reach.
+const STRAIGHT = { thrust: 1.35, lunge: 1.2, lash: 1 }   // the most the weapon tile is scaled
 
 // The drawn swing is derived from the same wedge the hit test uses, as
 // fractions of that wedge's reach: the trail's centreline, its stroke width and
@@ -784,7 +789,18 @@ export function swingPose(style, t, reachOverride = null) {
     from: -halfAngle,
     angle: 0,
   }
-  if (style === 'spin') {
+  if (STRAIGHT[style]) {
+    // Spear, rapier, whip: out fast along the facing, back slower. `push` is
+    // how far the grip has travelled (px at a 32px tile); the tip stops just
+    // short of the reach.
+    const out = t < 0.4 ? easeOutCubic(t / 0.4) : 1 - easeInOutCubic((t - 0.4) / 0.6)
+    pose.from = 0
+    pose.angle = 0
+    pose.wscale = Math.min(pose.wscale, STRAIGHT[style])
+    pose.out = out
+    pose.tip = reach * 0.95
+    pose.push = Math.max(0, pose.tip - TILE_SIZE * SPRITE_LEN * pose.wscale) * out
+  } else if (style === 'spin') {
     // Axe: a full whirl, so the sweep is the circle rather than the wedge.
     pose.from = 0
     pose.angle = easeInOutCubic(t) * Math.PI * 2
@@ -817,10 +833,11 @@ function drawSwing(ctx, cx, cy, ws, style, t, S, opts = {}) {
     ctx.restore()
   }
 
-  function weapon(angle, wscale = 1) {
+  function weapon(angle, wscale = 1, push = 0) {
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(angle)
+    if (push) ctx.translate(push, 0)
     // Weapon tiles are drawn tip-up, so a +90° turn points the blade along the
     // swing angle — outward along the arm, not back over the shoulder.
     ctx.rotate(Math.PI / 2)
@@ -853,6 +870,47 @@ function drawSwing(ctx, cx, cy, ws, style, t, S, opts = {}) {
   const R = pose.radius * S / TILE_SIZE
   const W = pose.trailWidth * S / TILE_SIZE
 
+  if (pose.push !== undefined) {
+    // A straight style: a thin streak along the line the point travels, and
+    // the weapon pushed out along it. The whip's thong is drawn, not a tile:
+    // a wavering line out to the full reach with a crack at its end.
+    const k = S / TILE_SIZE
+    const far = pose.tip * pose.out * k
+    const ux = Math.cos(base), uy = Math.sin(base)
+    ctx.save()
+    ctx.lineCap = 'round'
+    if (style === 'lash') {
+      // drawn twice: the pack's dark outline under a tan thong, so it reads on any ground
+      const steps = 10
+      const thong = () => {
+        ctx.beginPath()
+        ctx.moveTo(cx, cy)
+        for (let i = 1; i <= steps; i++) {
+          const d = (far * i) / steps
+          const wave = Math.sin((i / steps) * Math.PI * 3 + t * 14) * 5 * k * (1 - pose.out * 0.7) * (1 - i / steps * 0.5)
+          ctx.lineTo(cx + ux * d - uy * wave, cy + uy * d + ux * wave)
+        }
+        ctx.stroke()
+      }
+      ctx.strokeStyle = `rgba(63,38,49,${alpha})`; ctx.lineWidth = 4.5 * k; thong()
+      ctx.strokeStyle = `rgba(214,150,96,${alpha})`; ctx.lineWidth = 2 * k; thong()
+      if (pose.out > 0.85) {
+        ctx.strokeStyle = `rgba(255,255,255,${alpha})`
+        ctx.lineWidth = 1.5
+        const tx = cx + ux * far, ty = cy + uy * far
+        for (const a of [0.6, -0.6, 2.2, -2.2]) {
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + Math.cos(base + a) * 5 * k, ty + Math.sin(base + a) * 5 * k); ctx.stroke()
+        }
+      }
+    } else {
+      ctx.strokeStyle = `rgba(${r},${g},${b},${alpha * 0.45})`
+      ctx.lineWidth = Math.max(2, W * 0.35)
+      ctx.beginPath(); ctx.moveTo(cx + ux * S * 0.3, cy + uy * S * 0.3); ctx.lineTo(cx + ux * far, cy + uy * far); ctx.stroke()
+    }
+    ctx.restore()
+    weapon(base, pose.wscale, style === 'lash' ? 0 : pose.push * k)
+    return
+  }
   if (style === 'spin') {
     // Axe: full 360° whirl with a fading trail smeared inside the reach
     for (let i = 2; i >= 0; i--) {
@@ -886,6 +944,62 @@ function drawStunStars(ctx, cx, cy, t) {
     ctx.beginPath()
     ctx.arc(cx + Math.cos(a) * 8, cy + Math.sin(a) * 3, 2, 0, Math.PI * 2)
     ctx.fill()
+  }
+  ctx.restore()
+}
+
+// What gear left on an enemy (systems/afflict.js): venom drips green from
+// it, fire licks orange over it, and a sleeper breathes out a rising z. All
+// plain rects and one glyph, phased off the affliction's own clock: no
+// filter, no wall clock.
+function drawAfflictions(ctx, e, cx, top, S) {
+  const k = S / 32
+  ctx.save()
+  const venom = e.dots?.venom, burn = e.dots?.burn
+  if (venom) {
+    const ph = (venom.t * 1.4) % 1
+    ctx.fillStyle = '#84cc16'
+    for (const [dx, off] of [[-7, 0], [1, 0.4], [8, 0.75]]) {
+      const f = (ph + off) % 1
+      ctx.globalAlpha = 1 - f
+      ctx.fillRect(Math.round(cx + dx * k), Math.round(top + (10 + f * 14) * k), Math.ceil(2 * k), Math.ceil(3 * k))
+    }
+  }
+  if (burn) {
+    const ph = (burn.t * 3) % 1
+    for (const [dx, off] of [[-8, 0], [-1, 0.33], [6, 0.66]]) {
+      const f = (ph + off) % 1
+      ctx.globalAlpha = 1 - f * 0.8
+      ctx.fillStyle = f < 0.5 ? '#f97316' : '#fde047'
+      const h = (4 + (1 - f) * 5) * k
+      ctx.fillRect(Math.round(cx + dx * k), Math.round(top + (6 - f * 8) * k - h), Math.ceil(3 * k), Math.ceil(h))
+    }
+  }
+  if (e.asleep && e.stunTimer > 0) {
+    const f = (e.stunTimer * 0.7) % 1
+    ctx.globalAlpha = f
+    ctx.fillStyle = '#c7d2fe'
+    ctx.font = `bold ${Math.round(9 * k)}px monospace`
+    ctx.textAlign = 'center'
+    ctx.fillText('z', cx + (6 + (1 - f) * 6) * k, top - (2 + (1 - f) * 10) * k)
+  }
+  ctx.restore()
+}
+
+// The Ward Wand's shell on the hero (systems/shell.js): a pale ring, one
+// band a blow it will still take, thinning out over its last two seconds.
+export function drawShell(ctx, player, camX, camY, S) {
+  const s = player.shell
+  if (!s || !(s.hits > 0)) return
+  const cx = player.px - camX, cy = player.py - camY
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, s.t / 2) * 0.8
+  ctx.strokeStyle = '#e2e8f0'
+  ctx.lineWidth = 2
+  for (let i = 0; i < s.hits; i++) {
+    ctx.beginPath()
+    ctx.ellipse(cx, cy - S * 0.12, S * (0.62 + i * 0.12), S * (0.7 + i * 0.12), 0, 0, Math.PI * 2)
+    ctx.stroke()
   }
   ctx.restore()
 }
@@ -1523,8 +1637,9 @@ export class Renderer {
       else drawEntity(ctx, e, epx, epy, S, sprites)
       if (e.frozen) { ctx.filter = prevFilter; drawFrozenSheen(ctx, epx, epy, S) }
       if (e.attack) drawEnemySwing(ctx, e, sprites, camX, camY, S)
-      if (e.stunTimer > 0) drawStunStars(ctx, epx + S / 2, epy - 4, e.stunTimer)
+      if (e.stunTimer > 0 && !e.asleep) drawStunStars(ctx, epx + S / 2, epy - 4, e.stunTimer)   // (a sleeper has its z, not stars)
       if (e.shock) drawShockCloud(ctx, epx + S / 2, epy - 14, S, e.shock.tickT + e.shock.left)
+      if (e.dots || e.asleep) drawAfflictions(ctx, e, epx + S / 2, epy, S)
       if (behind) ctx.restore()
     }
     const lift = Math.round(fx?.lift ?? 0)
@@ -1566,7 +1681,11 @@ export class Renderer {
       const bpy = Math.round(p.py - camY)
       const flat = Math.abs(p.dx) >= Math.abs(p.dy)   // travelling more across than down
       ctx.fillStyle = p.color ?? '#facc15'   // every spawner sets a colour; this is belt-and-braces
-      if (p.shape === 'arrow') {
+      if (p.shape === 'dart') {
+        // the blowpipe's dart: a sliver
+        if (flat) ctx.fillRect(bpx - 3, bpy, 5, 1)
+        else ctx.fillRect(bpx, bpy - 3, 1, 5)
+      } else if (p.shape === 'arrow') {
         if (p.trail) drawArrowTrail(ctx, p, bpx, bpy)   // a double shot's band-tinted tail
         if (flat) ctx.fillRect(bpx - 4, bpy - 1, 8, 2)
         else ctx.fillRect(bpx - 1, bpy - 4, 2, 8)

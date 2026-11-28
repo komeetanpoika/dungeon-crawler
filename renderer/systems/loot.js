@@ -24,59 +24,60 @@ import { canEquip, itemFromContents, canWieldHeavy } from './inventory.js'
 import { WORN_SLOTS } from './entities.js'
 import { LEVEL_CONFIG } from '../data/levels.js'
 
-// Four rungs, one per pool. A tier's melee and ranged rows both hold at least
-// one item a player without the plate can lift, right up to tier 4 — where the
-// melee row cannot, and the teaser rule below takes over.
-const MELEE_POOLS = {
-  1: ['dagger', 'sword'],
-  2: ['sword', 'longsword'],
-  3: ['longsword', 'axe'],
-  4: ['axe', 'longsword'],
+// Four rungs, one per pool. Every tier's melee and ranged row holds
+// something a player without the tabard can lift; a row he can lift nothing
+// of falls to the teaser rule below (wands and bows without their outfit
+// still do). A rung is a spread of ways to fight, not a ladder of damage:
+// the plain blade of a tier sits beside the odd ones.
+export const MELEE_POOLS = {
+  1: ['dagger', 'sword', 'spear'],
+  2: ['sword', 'longsword', 'spear', 'rapier', 'fang', 'whip'],
+  3: ['longsword', 'axe', 'rapier', 'whip', 'scythe', 'rimeblade', 'maul'],
+  4: ['axe', 'longsword', 'maul', 'scythe', 'rimeblade', 'leechblade'],
 }
-const RANGED_POOLS = {
+export const RANGED_POOLS = {
   1: ['sling', 'shortbow'],
-  2: ['shortbow', 'hunterbow'],
-  3: ['hunterbow', 'longbow', 'splitbow'],
-  4: ['longbow', 'splitbow', 'crossbow'],
+  2: ['shortbow', 'hunterbow', 'bolas', 'blowpipe'],
+  3: ['hunterbow', 'longbow', 'splitbow', 'ricochet', 'bolas', 'blowpipe'],
+  4: ['longbow', 'splitbow', 'crossbow', 'hawkbow', 'repeater', 'ricochet'],
 }
-const WAND_POOLS = {
+export const WAND_POOLS = {
   1: ['sparkwand'],
-  2: ['sparkwand', 'frostwand'],
-  3: ['frostwand', 'firewand', 'bramblewand'],
-  4: ['firewand', 'bramblewand', 'blinkwand', 'stormwand'],
+  2: ['sparkwand', 'frostwand', 'siphonwand'],
+  3: ['frostwand', 'firewand', 'bramblewand', 'undertowwand', 'sleepwand', 'siphonwand'],
+  4: ['firewand', 'bramblewand', 'blinkwand', 'stormwand', 'swapwand', 'wardwand', 'sleepwand'],
 }
-// Shields ride in the melee category (one pick in five); the tall kite
-// shield needs the plate, so a tier that holds only the kite locks like a
-// heavy melee tier and teases the buckler instead.
+// Shields have a band of their own; the kite and the tower shield need the
+// tabard, and a hero without it is offered the rest of the rung.
 export const SHIELD_POOLS = {
   1: ['buckler'],
-  2: ['buckler'],
-  3: ['buckler', 'kite'],
-  4: ['kite'],
+  2: ['buckler', 'targe'],
+  3: ['buckler', 'kite', 'spiked', 'targe'],
+  4: ['kite', 'tower', 'mirror', 'spiked'],
 }
 // Worn pieces (entities.js WORN_TYPES keys). A missing rung is a band that
 // does not roll at that tier: the first maps are for learning the sack, not
 // filling it. The Plate Cuirass is heavy, so it is offered only to a hero in
 // the tabard (canUse); the mail beside it keeps the band at full weight.
 export const ARMOR_POOLS = {
-  2: ['leather'],
-  3: ['leather', 'chain'],
-  4: ['chain', 'plate'],
+  2: ['leather', 'gambeson'],
+  3: ['leather', 'chain', 'gambeson', 'bearskin', 'silks', 'shadow'],
+  4: ['chain', 'plate', 'trophy', 'runecloak', 'bearskin', 'shadow', 'silks'],
 }
 export const HEAD_POOLS = {
   1: ['cap'],
-  2: ['cap', 'cloth'],
-  3: ['helm', 'cloth', 'horned'],
-  4: ['helm', 'horned'],
+  2: ['cap', 'cloth', 'owl'],
+  3: ['helm', 'cloth', 'horned', 'owl', 'wolf', 'mask', 'fool'],
+  4: ['helm', 'horned', 'thorncrown', 'circlet', 'wolf', 'mask', 'fool'],
 }
 export const BOOTS_POOLS = {
-  2: ['wayfarer'],
-  3: ['wayfarer', 'ironshod'],
-  4: ['ironshod'],
+  2: ['wayfarer', 'bog'],
+  3: ['wayfarer', 'ironshod', 'bog', 'softsole', 'hare'],
+  4: ['ironshod', 'hare', 'softsole', 'ember', 'clogs'],
 }
 export const RING_POOLS = {
-  3: ['breath', 'miser'],
-  4: ['breath', 'miser', 'mending', 'smith'],
+  3: ['breath', 'miser', 'rime', 'jackdaw', 'moon'],
+  4: ['breath', 'miser', 'mending', 'smith', 'blood', 'embers', 'echo', 'glass', 'dawn', 'moon'],
 }
 // Ammo is not tiered: a bundle is only ever worth finding when the player
 // carries a bow that fires it, and that ownership is the better gate.
@@ -85,10 +86,10 @@ const AMMO_COUNTS = { arrow: 10, bolt: 6, stone: 15 }
 // Relative band weights. A locked category keeps TEASER of its own weight and
 // whatever is left is renormalised over the survivors — so on the first map,
 // where bows, wands and ammo are all out of reach, potions and melee split
-// nearly the whole roll between them. Worn pieces are 13 of a veteran's
-// hundred in all (armor 5, headwear 4, boots 2, rings 2), taken a little
-// from every other band.
-export const BASE_WEIGHTS = { potion: 26, melee: 15, shield: 4, ranged: 14, wand: 14, ammo: 14, armor: 5, head: 4, boots: 2, ring: 2 }
+// nearly the whole roll between them. Worn pieces are 19 of a veteran's
+// hundred in all (armor 6, headwear 5, boots 4, rings 4), taken a little
+// from every other band: there is a wardrobe to find now.
+export const BASE_WEIGHTS = { potion: 24, melee: 15, shield: 4, ranged: 13, wand: 13, ammo: 12, armor: 6, head: 5, boots: 4, ring: 4 }
 const TEASER = 0.2
 
 function pick(pool, rng) {

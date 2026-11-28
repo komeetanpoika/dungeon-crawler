@@ -384,9 +384,9 @@ describe('v8 save shape — gear and outfits', () => {
   it('sack shields are rebuilt from their table; unknown ones are dropped', () => {
     const b = normalizeBody({ ...emptyBody(), inventory: [
       { kind: 'shield', name: 'Old Buckler', emoji: '\u{1F6E1}', stackable: false, payload: { weaponType: 'buckler', blockCost: 99 } },
-      { kind: 'shield', name: 'Tower Shield', emoji: '\u{1F6E1}', stackable: false, payload: { weaponType: 'tower' } },
+      { kind: 'shield', name: 'Pavise', emoji: '\u{1F6E1}', stackable: false, payload: { weaponType: 'pavise' } },
     ] })
-    assert.equal(b.inventory.length, 1, 'the tower shield is not in the table')
+    assert.equal(b.inventory.length, 1, 'the pavise is not in the table')
     assert.equal(b.inventory[0].payload.weaponType, 'buckler')
     assert.equal(b.inventory[0].payload.blockCost, 8, 'the stale 99 is replaced by the table value')
     assert.equal(b.inventory[0].name, 'Buckler')

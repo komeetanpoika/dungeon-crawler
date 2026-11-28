@@ -46,7 +46,8 @@ export function normalizeBody(body) {
       out.wand = makeWandContents(wt)
       out.ranged = null
     } else if (RANGED_WEAPON_TYPES[wt]) {
-      out.ammo[RANGED_WEAPON_TYPES[wt].ammoKind] += out.ranged.ammo ?? 0
+      // (a bow that draws on no quiver, the Blowpipe, has no kind to credit)
+      if (RANGED_WEAPON_TYPES[wt].ammoKind) out.ammo[RANGED_WEAPON_TYPES[wt].ammoKind] += out.ranged.ammo ?? 0
       out.ranged = makeRangedContents(wt)
     } else {
       out.ranged = null   // unknown weapon type — drop rather than crash
@@ -82,7 +83,7 @@ export function normalizeBody(body) {
     const wt = item.payload?.weaponType
     if (WAND_TYPES[wt]) return itemFromContents(makeWandContents(wt))
     if (!RANGED_WEAPON_TYPES[wt]) return null   // unknown weapon type — drop
-    out.ammo[RANGED_WEAPON_TYPES[wt].ammoKind] += item.payload.ammo ?? 0
+    if (RANGED_WEAPON_TYPES[wt].ammoKind) out.ammo[RANGED_WEAPON_TYPES[wt].ammoKind] += item.payload.ammo ?? 0
     return itemFromContents(makeRangedContents(wt))
   }).filter(Boolean)
   // Per-loadout gear (2026-09-17): outfits are table data and are rebuilt

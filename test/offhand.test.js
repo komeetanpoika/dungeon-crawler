@@ -12,7 +12,9 @@ import { gearWearing, plainOutfitItem } from './helpers/outfits.js'
 
 describe('shield table', () => {
   it('has the buckler and the heavy kite shield', () => {
-    assert.deepEqual(SHIELD_TYPES, { buckler: { name: 'Buckler', blockCost: 8 }, kite: { name: 'Kite Shield', blockCost: 4, heavy: true } })
+    assert.deepEqual(SHIELD_TYPES.buckler, { name: 'Buckler', blockCost: 8 })
+    assert.deepEqual(SHIELD_TYPES.kite, { name: 'Kite Shield', blockCost: 4, heavy: true })
+    assert.deepEqual(Object.keys(SHIELD_TYPES), ['buckler', 'kite', 'spiked', 'mirror', 'tower', 'targe'])
     assert.deepEqual(makeShieldContents('kite'), { type: 'shield', weaponType: 'kite', name: 'Kite Shield', blockCost: 4, heavy: true })
     assert.deepEqual(makeShieldContents('buckler'), { type: 'shield', weaponType: 'buckler', name: 'Buckler', blockCost: 8 })
   })
@@ -21,17 +23,20 @@ describe('shield table', () => {
     assert.equal(item.kind, 'shield')
     assert.equal(item.emoji, '🛡')
     assert.deepEqual(contentsFromItem(item), makeShieldContents('buckler'))
-    assert.equal(itemFromContents({ type: 'shield', weaponType: 'tower' }), null)
+    assert.equal(itemFromContents({ type: 'shield', weaponType: 'pavise' }), null)
   })
   it('has an icon per shield', () => {
     assert.equal(iconSpriteFor({ kind: 'shield', payload: { weaponType: 'kite' } }), 'weapon_kite')
-    assert.equal(iconSpriteFor({ kind: 'shield', payload: { weaponType: 'tower' } }), 'weapon_buckler')
+    assert.equal(iconSpriteFor({ kind: 'shield', payload: { weaponType: 'tower' } }), 'weapon_tower')
+    assert.equal(iconSpriteFor({ kind: 'shield', payload: { weaponType: 'pavise' } }), 'weapon_buckler')
   })
 })
 
 describe('isSmallBlade', () => {
   it('is a light melee row with damage 2 or less', () => {
-    assert.deepEqual(Object.keys(WEAPON_TYPES).filter(isSmallBlade).sort(), ['dagger', 'hatchet', 'pick', 'sword'])
+    assert.deepEqual(Object.keys(WEAPON_TYPES).filter(isSmallBlade).sort(), ['dagger', 'fang', 'hatchet', 'pick', 'rapier', 'rimeblade', 'sword'])
+    // nor a long one, however light: a spear, a whip, a scythe
+    for (const key of ['spear', 'whip', 'scythe']) assert.equal(isSmallBlade(key), false, key)
     assert.equal(isSmallBlade('longsword'), false)
     assert.equal(isSmallBlade('maunonmiekka'), false)
     assert.equal(isSmallBlade('spork'), false)

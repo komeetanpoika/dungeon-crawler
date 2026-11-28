@@ -4,11 +4,26 @@
 // one lighter on a hero with the talent Kivinahka when it is a blow of three
 // or more, and is taken by the played character's armor points before hp
 // (systems/worn.js: a blow the armor holds whole clanks and floats grey);
-// 'dot' and 'lightning' always apply untouched. Returns whether damage
+// 'dot' and 'lightning' always apply untouched (but for the Quilted
+// Gambeson, whose wearer's armor takes those too). Returns whether damage
 // landed (a block returns false and sets player.blockedHit for the striker).
 // `soak` (PvP's Ward, 2b) may take some or all of what gets past the block
 // and the armor before hp does: it returns what is left. Single-player never
 // passes one.
+//
+// What the played character wears and what was cast on the hero join in, in
+// this order (each is a rule of systems/worn.js or systems/shell.js):
+//   the Fool's Cap        a 'hit' in four misses outright
+//   the shield            (systems/shield.js)
+//   the Ward Wand's shell takes a 'hit' whole
+//   Kivinahka, then the Glass Ring's one more
+//   the armor
+//   the Rune-sewn Cloak   what is left of a 'hit' is paid in breath
+//   the Ring of Second Dawn   a blow that would kill leaves one hitpoint
+//   Dancer's Silks        the i-frames last longer
+//   the Crown of Thorns   a melee striker whose blow came through takes one
+// A miss and a shell's catch set `blockedHit` like a block does: the
+// striker's swing is spent, not waiting out i-frames to land again.
 //
 // `state.mercy(from, state)` (set by Kalevanlinna, wilds/city/law.js) may
 // spare the player's life: a blow it spares that would take hp to 0 or below
@@ -17,10 +32,15 @@
 import { addFloat } from './feedback.js'
 import { sfx } from './sfx.js'
 import { tryBlock } from './shield.js'
-import { absorbHit } from './worn.js'
+import { absorbHit, dodges, takenBonus, runesPay, invulnMul, thornsFor, THORNS, dawnSaves, dawnShields, DAWN } from './worn.js'
+import { shellTakes } from './shell.js'
+import { strikerOf, reprise } from './reprisal.js'
 import { hasTalent } from './talents.js'
 
 export const INVULN_DURATION = 0.8
+// A blow the Fool's Cap or the shell turned grants this much, enough that the
+// same swing's next frame does not land.
+export const TURNED_INVULN = 0.4
 // Kivinahka (the Mountain King's talent, systems/talents.js): a 'hit' that is
 // this heavy after the block lands one lighter.
 export const KIVINAHKA_FROM = 3
@@ -32,25 +52,57 @@ export const KIVINAHKA_FROM = 3
 let observer = null
 export function setDamageObserver(fn) { observer = fn }
 
+// a blow that never reached the hero: spent like a blocked one
+function turned(state, player, text, cue) {
+  player.blockedHit = true
+  player.lastBlock = null
+  player.invulnTimer = Math.max(player.invulnTimer ?? 0, TURNED_INVULN)
+  addFloat(state.feedback, { px: player.px, py: player.py, text, kind: 'armor' })
+  sfx(state, cue, { px: player.px, py: player.py })
+  return false
+}
+
 export function damagePlayer(state, amount, kind, from = null, hero = state.player, soak = null) {
   const player = hero
   // on top of the coach (wilds/coach-ride.js) nothing reaches the hero
   if (player.riding) return false
+  // the moment after the Ring of Second Dawn held: nothing reaches him, fire and venom included
+  if (dawnShields(player)) return false
   if (kind === 'hit' && (player.invulnTimer ?? 0) > 0) return false
+  if (kind === 'hit' && dodges(player, state.rng ?? Math.random)) return turned(state, player, 'miss', 'melee-swing')
   if (kind === 'hit' && tryBlock(state, from, player)) return false
+  if (kind === 'hit' && shellTakes(state, player)) return turned(state, player, 'ward', 'shield-block')
   if (kind === 'hit' && amount >= KIVINAHKA_FROM && hasTalent(player, 'kivinahka')) amount -= 1
+  if (kind === 'hit') amount += takenBonus(player)
   // the armor takes what it can; `clank`: it took the whole blow
-  const armor = kind === 'hit' ? absorbHit(player, amount) : { soaked: 0, left: amount }
-  const clank = armor.soaked > 0 && armor.left === 0
+  const armor = absorbHit(player, amount, kind)
+  let clank = armor.soaked > 0 && armor.left === 0
   amount = armor.left
+  // the Rune-sewn Cloak: breath for hp
+  let paid = 0
+  if (kind === 'hit' && amount > 0) {
+    const left = runesPay(player, amount)
+    paid = amount - left
+    if (left === 0) clank = true
+    amount = left
+  }
   if (soak) amount = soak(player, amount)
   const taken = observer ? observer(state, player, amount, kind) : amount
   const loss = Number.isFinite(taken) ? taken : amount
+  let dawn = false
   if (loss > 0 && player.hp - loss <= 0 && state.mercy?.(from, state)) { player.hp = 1; state.arrest = true }
+  else if (loss > 0 && player.hp - loss <= 0 && dawnSaves(player)) { player.hp = 1; dawn = true }
   else player.hp -= loss
-  if (kind === 'hit') player.invulnTimer = INVULN_DURATION
+  if (kind === 'hit') player.invulnTimer = Math.max(INVULN_DURATION * invulnMul(player), dawn ? DAWN.invuln : 0)
+  else if (dawn) player.invulnTimer = Math.max(player.invulnTimer ?? 0, DAWN.invuln)
+  if (dawn) addFloat(state.feedback, { px: player.px, py: player.py - 14, text: 'second dawn', kind: 'heal' })
+  // the Crown of Thorns: a striker within arm's reach bleeds for a blow that came through
+  if (kind === 'hit' && thornsFor(player)) {
+    const striker = strikerOf(state, from)
+    if (striker && Math.hypot(striker.px - player.px, striker.py - player.py) <= THORNS.reach) reprise(state, striker, thornsFor(player))
+  }
   if (clank) {
-    addFloat(state.feedback, { px: player.px, py: player.py, text: `-${armor.soaked}`, kind: 'armor' })
+    addFloat(state.feedback, { px: player.px, py: player.py, text: `-${armor.soaked + paid}`, kind: 'armor' })
     sfx(state, 'armor-clank', { px: player.px, py: player.py })
     return true
   }

@@ -10,6 +10,7 @@ import { WORN_SLOTS } from '../systems/entities.js'
 import { nextStance } from '../systems/ranged.js'
 import { SPELLS } from '../systems/spells.js'
 import { offer, worth, hasPurse } from '../systems/coin.js'
+import { POWER_LINES, ARMS_LINES, SPELL_LINES } from '../data/gear-lines.js'
 
 const HAND_EMOJI = { weapon: '⚔', ranged: '🏹', wand: '🪄', outfit: '🧥' }
 // The gear grid: two rows of four. The first row is the hands, the outfit
@@ -21,16 +22,6 @@ export const SLOT_NAMES = { main: 'Main', off: 'Off', outfit: 'Outfit', belt: 'B
 const PLACE_NAMES = { main: 'Main hand', off: 'Offhand', outfit: 'Outfit', belt: 'Belt', head: 'Head', armor: 'Armor', boots: 'Boots', ring: 'Ring' }
 const isWorn = item => WORN_SLOTS.includes(item?.kind)
 
-// What a worn piece does, a short line for each thing (entities.js WORN_TYPES).
-const POWER_LINES = {
-  ram: 'A sprint rams whatever stands in the way.',
-  cool: 'Keeps the desert sun off.',
-  wayfarer: 'A quicker walk.',
-  breath: 'Breath comes back faster.',
-  mending: 'Wounds close by themselves, slowly.',
-  miser: 'Purses fall heavier.',
-  smith: 'Armor mends twice as fast.',
-}
 function pieceLines(p) {
   const out = []
   if (p.armor > 0) out.push(`${p.armor} armor.`)
@@ -173,8 +164,10 @@ export function describe(player, sel, { buyer = null } = {}) {
   const p = item.payload
   if (p?.damage != null) lines.unshift(`${p.damage} damage.`)
   if (p?.blockCost != null) lines.unshift(`Blocks a blow for ${p.blockCost} stamina.`)
-  if (p?.spell) lines.unshift(`Casts ${SPELLS[p.spell]?.name ?? p.spell}.`)
+  if (p?.spell) lines.unshift(`Casts ${SPELLS[p.spell]?.name ?? p.spell}.`, ...(SPELL_LINES[p.spell] ? [SPELL_LINES[p.spell]] : []))
   if (isWorn(item)) lines.unshift(...pieceLines(p))
+  // what a blade, a bow or a shield does beyond its numbers (data/gear-lines.js)
+  else if (p?.weaponType && ARMS_LINES[p.weaponType] && !p.spell) lines.splice(lines[0]?.endsWith('damage.') || lines[0]?.startsWith('Blocks') ? 1 : 0, 0, ARMS_LINES[p.weaponType])
   if (p?.chop || p?.mine) lines.push(p.chop && p.mine ? 'Chops trees and breaks rock.' : p.chop ? 'Chops trees.' : 'Breaks rock.')
   if (item.kind === 'potion' && item.amount) lines.push(`Heals ${item.amount}.`)
   else if (Number.isFinite(item.heal)) lines.push(`Heals ${item.heal}.`)

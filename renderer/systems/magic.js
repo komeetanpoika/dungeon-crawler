@@ -9,6 +9,7 @@ import { startKnockback } from './knockback.js'
 import { loadoutAvailable } from './inventory.js'
 import { GUST_COSTS, affordableTier, canAfford, spendStamina } from './stamina.js'
 import { applyFreeze, applySlow } from './status.js'
+import { putToSleep } from './afflict.js'
 import { isStoryCreature, spellSpares } from './monsters.js'
 import { nearestPoint } from './hitbox.js'
 
@@ -41,6 +42,7 @@ export const GUST_TIERS = {
   over: { mul: 1.5,  stun: 2.0, knockback: 70, bossKnockback: 28, slam: true },
 }
 const SLAM_DAMAGE = 3
+const PULL_KEEP = 28   // px from the caster where the undertow lets go
 
 const stunnable = e => !e.isBoss && e.type !== 'dragon_boss'
 
@@ -70,8 +72,17 @@ export function castCone(state, t, p = state.player) {
       if (t.freeze) applyFreeze(e, t.freeze)
     }
     if (t.slow) applySlow(e, t.slow.mul, t.slow.dur)
+    // Slumber: sleep until hurt (never a boss)
+    // (nor a story creature: its own hook drives it and reads no stun, so it would bite on in its sleep)
+    if (t.sleep && stunnable(e) && !isStoryCreature(e)) putToSleep(e, t.sleep)
     const distance = stunnable(e) ? t.knockback : t.bossKnockback
     if (distance) startKnockback(e, e.px - p.px, e.py - p.py, distance, slamOpts)
+    // Undertow: the shove turned round, let go a step short of the caster
+    const pull = stunnable(e) ? t.pull : t.bossPull
+    if (pull && !(e.rootTimer > 0)) {
+      const d = Math.hypot(e.px - p.px, e.py - p.py)
+      if (d > PULL_KEEP) startKnockback(e, p.px - e.px, p.py - e.py, Math.min(pull, d - PULL_KEEP))
+    }
   }
   return { caught }
 }

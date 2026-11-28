@@ -17,6 +17,14 @@ const MELEE_COSTS = {
   axe:          { tap: 12, full: 24, over: 48 },
   maunonmiekka: { tap: 14, full: 30, over: 60 },
   pick:         { full: 12 },
+  spear:        { full: 12 },
+  rapier:       { full: 7 },
+  maul:         { tap: 12, full: 22, over: 44 },
+  whip:         { full: 11 },
+  fang:         { full: 8 },
+  rimeblade:    { full: 12 },
+  scythe:       { full: 16 },
+  leechblade:   { full: 12 },
 }
 export function meleeCost(weaponType, tier) {
   const table = MELEE_COSTS[weaponType] ?? MELEE_COSTS.dagger

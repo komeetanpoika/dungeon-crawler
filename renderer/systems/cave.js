@@ -105,6 +105,8 @@ export function adventureRespawn(state, spawn) {
       hp: state.player.maxHp,
       // armor is whole on waking, as hp is (systems/worn.js), and nothing of the last run lingers
       dents: 0, armorRestT: 0, mendT: 0, sprinting: false,
+      // (and what gear was counting: the harness's debt, the ring's sleep, the shell, the run of hits)
+      trophyDebt: 0, dawnT: 0, dawnGrace: 0, shell: null, flurry: 0, flurryT: 0, rushT: 0, burstShots: null,
       x: spawn.x, y: spawn.y,
       px: centered(spawn.x), py: centered(spawn.y),
     },

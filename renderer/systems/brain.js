@@ -5,6 +5,7 @@ import { hasLineOfSight, TILE } from './entities.js'
 import { buildNavGrid, findPath, clearanceFor, passable } from './nav.js'
 import { isWarded } from './ward.js'
 import { getAIConfig } from '../data/enemy-ai.js'
+import { shadowMul } from './worn.js'
 
 const S = 32
 export const HUNT_PAUSE = 1.5        // s spent looking around where the trail ends
@@ -77,7 +78,8 @@ export function updateBrain(e, state, delta) {
   // acquisition needs the base sight range; an already-engaged chaser keeps
   // perception out to the wider drop radius (hysteresis, see CHASE_DROP)
   // a sandstorm blinds them as it blinds the hero (stormReach)
-  const perceiveRange = Math.min(ai.mode === 'chase' ? cfg.sightRange * CHASE_DROP : cfg.sightRange, stormReach(state))
+  // (the Shadow Cloak: who has not seen its wearer yet sees less far: systems/worn.js)
+  const perceiveRange = Math.min(ai.mode === 'chase' ? cfg.sightRange * CHASE_DROP : cfg.sightRange * shadowMul(player), stormReach(state))
   // the hero on top of the coach (wilds/coach-ride.js) is gone by too fast to
   // follow: unseen, so nothing gives chase to the coach
   const seen = !player.riding && dist <= perceiveRange && hasLineOfSight(map, e.y, e.x, player.y, player.x)

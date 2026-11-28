@@ -91,7 +91,8 @@ function strike(e, state) {
       // blade skids off — a short shove away from the player.
       blocked = true
       player.blockedHit = false
-      startKnockback(e, e.px - player.px, e.py - player.py, BLOCK_SHOVE)
+      // (a spiked shield shoves twice as far: shield.js lastBlock)
+      startKnockback(e, e.px - player.px, e.py - player.py, BLOCK_SHOVE * (player.lastBlock?.shove ?? 1))
     } else {
       e.attack = null   // i-framed: no cooldown, no animation — retries next frame
       return
