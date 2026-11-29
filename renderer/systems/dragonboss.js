@@ -117,7 +117,13 @@ function endAttack(e, rng, pause = null) {
   e.attackCooldown = pause ?? lo + (hi - lo) * rng()
 }
 
-const shake = (state, n) => { state.shake = Math.max(state.shake ?? 0, n) }
+// The floor shakes for a hero near enough to feel it, not for one who has
+// gone back to the stairs.
+const FELT = 14 * TILE
+const shake = (state, n, e = null) => {
+  if (e && Math.hypot(state.player.px - e.px, state.player.py - e.py) > FELT) return
+  state.shake = Math.max(state.shake ?? 0, n)
+}
 const cue = (state, name, e) => sfx(state, name, { px: e.px, py: e.py })
 
 // Throw the hero `dist` px away from (fx, fy). A hero standing exactly on the
@@ -128,11 +134,16 @@ function shove(e, player, fx, fy, dist) {
   startKnockback(player, dx, dy, dist)
 }
 
-// The nav grid is built when it is asked for (a path about once a tile of
-// walking round a wall, a landing place once a flight), never kept: a lair's
-// floor can change under the fight (a door, a cleared rock).
+// (buildNavGrid keeps its grid on the map itself, so asking is cheap.)
 const navFor = map => buildNavGrid(map)
-const fits = (map, px, py) => canMoveTo(map, px, py, BODY_HALF)
+// Does the walking body fit with its centre at (px, py)? The box is over two
+// tiles wide, so its corners alone would let a one- or two-tile stub of wall
+// pass between them: the edge midpoints and the centre are tested too.
+const FIT = [-BODY_HALF, 0, BODY_HALF]
+function fits(map, px, py) {
+  for (const oy of FIT) for (const ox of FIT) if (!walkableAt(map, px + ox, py + oy)) return false
+  return true
+}
 // May the body move to (nx, ny)? Where it fits; and a body that does not fit
 // where it stands (a lair that spawns it against its hoard) may walk on any
 // floor until it does.
@@ -176,6 +187,14 @@ function relax(e, delta) {
 
 export function updateDragonBoss(e, state, delta, rng = Math.random) {
   const { player, map } = state
+  // A dragon saved by the build before this fight (an uncleared cave keeps its
+  // entities) has none of the pose fields and may be in a state that no longer
+  // exists: it is made anew where it stands, with the share of life it had.
+  if (!STATES[e.state] || e.lunge === undefined) {
+    const fresh = makeDragonBoss(e.x, e.y, { skin: e.skin })
+    const share = e.maxHp > 0 && Number.isFinite(e.hp) ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 1
+    Object.assign(e, fresh, { hp: Math.max(1, Math.round(fresh.maxHp * share)), facing: Number.isFinite(e.facing) ? e.facing : 0, inCombat: !!e.inCombat })
+  }
   e.breathTime += delta
   e.footfall = false
   e.phase ??= 1
@@ -233,6 +252,8 @@ const STATES = {
     if (e.crowd >= cfg.crowd) { startBuffet(e, state); return }
 
     if (e.attackCooldown > 0) return
+    // a hero who has gone off down the level is followed, not charged at or flown over
+    if (dist > DRAGON.engageRange) return
     const rel = Math.abs(wrap(Math.atan2(dy, dx) - e.facing))
     const hw = headWorld(e)
     const dHead = Math.hypot(player.px - hw.head.x, player.py - hw.head.y)
@@ -263,7 +284,9 @@ const STATES = {
     if (!e.hitDone && touches(e, player, ['head'], PLAYER_HALF + DRAGON.bite.pad)) {
       e.hitDone = true
       const { head } = headWorld(e)
-      if (damagePlayer(state, DRAGON.bite.damage, 'hit', { px: head.x, py: head.y })) { e.landed = true; shove(e, player, e.px, e.py, DRAGON.bite.knock) }
+      // the blow connected: no opening follows, even if a shield or a moment of grace kept it from hurting
+      e.landed = true
+      if (damagePlayer(state, DRAGON.bite.damage, 'hit', { px: head.x, py: head.y })) shove(e, player, e.px, e.py, DRAGON.bite.knock)
     }
     if (e.stateTimer > 0) return
     e.neckRear = 0; e.lunge = 1
@@ -365,7 +388,7 @@ const STATES = {
     const { player } = state
     enter(e, 'buffet', DRAGON.buffet.beat)
     e.gust = 1
-    cue(state, 'wings', e); cue(state, 'shockwave', e); shake(state, 5)
+    cue(state, 'wings', e); cue(state, 'shockwave', e); shake(state, 5, e)
     if (Math.hypot(player.px - e.px, player.py - e.py) < DRAGON.buffet.radius) {
       damagePlayer(state, DRAGON.buffet.damage, 'hit', { px: e.px, py: e.py })
       shove(e, player, e.px, e.py, DRAGON.buffet.knock)   // the wind throws even a hero who blocked the blow
@@ -402,14 +425,14 @@ const STATES = {
         // head first into the wall
         e.lunge = 0
         enter(e, 'stunned', DRAGON.charge.stun)
-        cue(state, 'wall-slam', e); shake(state, 10)
+        cue(state, 'wall-slam', e); shake(state, 10, e)
         return
       }
       setPos(e, nx, ny)
       if (!e.hitDone && touches(e, player, ['head', 'neck', 'core'], PLAYER_HALF + 4)) {
         e.hitDone = true
+        e.landed = true   // (connected: no opening, whether or not it hurt)
         if (damagePlayer(state, DRAGON.charge.damage, 'hit', { px: e.px, py: e.py })) {
-          e.landed = true
           // thrown clear to the side he was on
           const side = toLocal(player.px, player.py, e).x >= 0 ? 1 : -1
           startKnockback(player, -uy * side, ux * side, DRAGON.charge.knock)
@@ -439,7 +462,7 @@ const STATES = {
     if (!e.hitDone && progress(e) >= DRAGON.roar.shoveAt) {
       e.hitDone = true
       e.gust = 1
-      shake(state, 9)
+      shake(state, 9, e)
       if (Math.hypot(player.px - e.px, player.py - e.py) < DRAGON.roar.radius) shove(e, player, e.px, e.py, DRAGON.roar.knock)
     }
     if (e.stateTimer > 0) return
@@ -509,19 +532,26 @@ const STATES = {
     if (e.stateTimer <= DRAGON.flight.lock) {
       // the place it comes down is fixed now, and is somewhere the body fits
       if (!e.landAt) {
-        const cell = nearestPassable(navFor(map), e.x, e.y, 2, 8)
-        e.landAt = cell ? { x: cell.x * TILE + TILE / 2, y: cell.y * TILE + TILE / 2 } : { x: e.px, y: e.py }
+        // the nearest floor with room for the body; failing any, where it took off from
+        const cell = nearestPassable(navFor(map), e.x, e.y, 2, 24)
+        e.landAt = cell ? { x: cell.x * TILE + TILE / 2, y: cell.y * TILE + TILE / 2 } : (e.tookOff ?? { x: e.px, y: e.py })
       }
       tx = e.landAt.x; ty = e.landAt.y
     }
     const dx = tx - e.px, dy = ty - e.py, d = Math.hypot(dx, dy)
-    const step = Math.min(d, DRAGON.flight.hoverSpeed * delta)
+    // once the place is fixed it flies as fast as it must to be over it when the time is up
+    const speed = e.landAt ? Math.max(DRAGON.flight.hoverSpeed, d / Math.max(e.stateTimer, delta)) : DRAGON.flight.hoverSpeed
+    const step = Math.min(d, speed * delta)
     if (d > 0.001) {
       const nx = e.px + dx / d * step, ny = e.py + dy / d * step
       // over floor it stays over floor; over a wall it may cross to get back
       if (e.landAt || fits(map, nx, ny) || !fits(map, e.px, e.py)) setPos(e, nx, ny)
     }
-    if (e.stateTimer <= 0) enter(e, 'dive', DRAGON.flight.dive)
+    if (e.stateTimer > 0) return
+    // it comes down exactly on the place it fixed: never in a wall, where it
+    // could neither walk nor, dying, leave its key in reach
+    if (e.landAt) setPos(e, e.landAt.x, e.landAt.y)
+    enter(e, 'dive', DRAGON.flight.dive)
   },
   dive(e, state, delta) {
     const { player } = state
@@ -532,7 +562,7 @@ const STATES = {
     if (e.stateTimer > 0) return
     e.lift = 0; e.landAt = null
     e.gust = 1
-    cue(state, 'shockwave', e); shake(state, 12)
+    cue(state, 'shockwave', e); shake(state, 12, e)
     if (Math.hypot(player.px - e.px, player.py - e.py) < DRAGON.flight.slamRadius) {
       if (damagePlayer(state, DRAGON.flight.slamDamage, 'hit', { px: e.px, py: e.py })) shove(e, player, e.px, e.py, DRAGON.flight.slamKnock)
     }
@@ -588,7 +618,8 @@ function startRoar(e, state) {
 }
 function startTakeoff(e, state) {
   const { player } = state
-  e.strafeTo = null
+  e.strafeTo = null; e.landAt = null
+  e.tookOff = { x: e.px, y: e.py }
   enter(e, 'takeoff', DRAGON.flight.takeoff)
   e.gust = 1
   cue(state, 'wings', e)

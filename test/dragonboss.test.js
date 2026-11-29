@@ -522,6 +522,72 @@ describe('flight', () => {
     assert.equal(e.state, 'winded')
     assert.ok(canMoveTo(state.map, e.px, e.py, 1.1 * T), `landed at ${e.px / T},${e.py / T}`)
   })
+
+  it('comes down on floor even when it is over a thick wall when the landing is fixed', () => {
+    // found by review on a real level: the nearest floor was further off than
+    // it could fly in the time left, and it landed (and could die) in the wall
+    const map = openMap()
+    for (let y = 1; y < 39; y++) for (let x = 14; x <= 26; x++) map[y][x].tile = TILE.WALL
+    const e = third({ state: 'hover', stateTimer: DRAGON.flight.lock + 0.02, stateDur: DRAGON.flight.hover, lift: 1 })
+    const state = mkState(e, mkPlayer(8 * T, 20 * T), map)   // the dragon is over the middle of the wall
+    run(e, state, 3, b => b.state === 'winded')
+    assert.equal(e.state, 'winded')
+    assert.equal(map[e.y][e.x].tile, TILE.FLOOR, `landed at ${e.px / T},${e.py / T}`)
+    assert.ok(canMoveTo(map, e.px, e.py, 1.1 * T), 'with room for its body')
+  })
+})
+
+describe('found by review', () => {
+  it('a body does not walk over a stub of wall narrower than itself', () => {
+    for (const width of [1, 2]) {
+      const map = openMap()
+      for (let x = 20; x < 20 + width; x++) map[26][x].tile = TILE.WALL
+      const e = mkBoss({ attackCooldown: 99, facing: Math.PI / 2 })
+      const state = mkState(e, mkPlayer(20 * T + width * 16, 33 * T), map)   // straight past the stub
+      run(e, state, 30, null, { each: () => {
+        e.attackCooldown = 99; e.crowd = 0
+        assert.equal(state.map[e.y][e.x].tile, TILE.FLOOR, `centre on the ${width}-tile stub`)
+      } })
+      assert.ok(e.py > 26.5 * T, `and it found its way round (at ${e.py / T})`)
+    }
+  })
+
+  it('does not charge at, or fly over, a hero who has gone far off: it follows', () => {
+    const e = mkBoss({ phase: 3, hp: BOSS_HP * 0.2, flightTimer: 0, px: 4 * T, py: 20 * T, x: 4, y: 20 })
+    const state = mkState(e, mkPlayer(36 * T, 20 * T))
+    const seen = new Set()
+    run(e, state, 4, null, { each: () => seen.add(e.state) })
+    assert.deepEqual([...seen], ['idle'])
+    assert.ok(e.px > 4 * T + 2 * T, 'it walks after him')
+    assert.equal(state.shake ?? 0, 0, 'and nothing shakes his screen from there')
+  })
+
+  it('a bite the shield turned leaves no opening', () => {
+    const e = mkBoss(), { mouth } = headWorld(e), player = mkPlayer(mouth.x + 20, mouth.y)
+    player.invulnTimer = 99   // (the same refusal a block gives: the blow connects and does not hurt)
+    const state = mkState(e, player)
+    for (let i = 0; i < 400 && !(e.state !== 'bite' && e.state !== 'bite_wind' && i > 10); i++) updateDragonBoss(e, state, DT, mid)
+    assert.equal(player.hp, 30)
+    assert.equal(e.state, 'recover')
+  })
+
+  it('a dragon saved by the old build is made anew where it stands, with the share of life it had', () => {
+    // what an uncleared cave kept: the old fields, the old states, 18 hp
+    const old = { type: 'dragon_boss', x: 20, y: 20, px: 20 * T + 16, py: 20 * T + 16, hp: 9, maxHp: 18, inCombat: true, isBoss: true,
+      anchorX: 20, anchorY: 20, facing: 1, neckRear: 0, headAim: 0, tailSwing: 0, breathTime: 3,
+      state: 'stomp', stateTimer: 0, attackCooldown: 0, damageCooldown: 0, dmgAcc: 0, stepTimer: 0, stepFrom: null, stepTo: null, stepK: 0, footfall: false }
+    for (const stateName of ['stomp', 'cone', 'idle']) {
+      const e = { ...old, state: stateName }, player = mkPlayer(e.px + Math.cos(1) * 9 * T, e.py + Math.sin(1) * 9 * T)
+      const state = mkState(e, player)
+      updateDragonBoss(e, state, DT, mid)
+      assert.equal(e.maxHp, BOSS_HP); assert.equal(e.hp, BOSS_HP / 2)
+      assert.equal(e.isBoss, true); assert.equal(e.px, 20 * T + 16); assert.equal(e.facing, 1)
+      const seen = new Set()
+      run(e, state, 8, null, { each: () => seen.add(e.state) })
+      assert.ok(seen.size > 1, `from '${stateName}' it fights again: ${[...seen]}`)
+      for (const k of ['neckRear', 'headAim', 'lunge', 'tailSwing', 'wing', 'lift', 'px', 'py', 'facing']) assert.ok(Number.isFinite(e[k]), `${k} is ${e[k]}`)
+    }
+  })
 })
 
 describe('the tail hit shape follows the lash', () => {

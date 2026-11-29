@@ -23,6 +23,7 @@ export const DRAGON = {
   },
 
   wakeRange: 12 * T,       // the hero this near wakes it
+  engageRange: 16 * T,     // further off than this it only follows: no attack is begun
   keepDist: 5.4 * T,       // it walks until the hero is this near its centre: the head's reach
   headYaw: 1.0,            // how far the head turns off the body's line
   frontArc: 1.3,           // the hero within this of the facing is in front (bite, breath, charge)
@@ -46,18 +47,21 @@ export const DRAGON = {
     roar: { head: 0, neck: 0, core: 0, tail: 0 },
   },
 
-  // An attack that lands leaves no opening: a bite that bit, or fire that
-  // burned the hero for `denyAt` or more, ends in a short `recover` on guard.
+  // An attack that connects leaves no opening: a bite or a charge that reached
+  // the hero (even one his shield turned), or fire that burned him for
+  // `denyAt` or more, ends in a short `recover` on guard.
+  // (`knock` is what systems/knockback.js is asked for; at 60 frames a second
+  // its slide runs about 1.37 times that, so 3 tiles asked is 4 thrown.)
   // (commit: the share of the wind-up, counted from its end, in which the head no longer follows the hero)
-  bite:   { reach: 2.2 * T, wind: 0.5, commit: 0.6, strike: 0.14, pad: 0.25 * T, damage: 3, knock: 2.2 * T, spent: 0.95, recover: 0.5 },
+  bite:   { reach: 2.2 * T, wind: 0.5, commit: 0.6, strike: 0.14, pad: 0.25 * T, damage: 3, knock: 1.6 * T, spent: 0.95, recover: 0.5 },
   breath: { wind: 0.8, cone: 1.2, sweep: 1.7, sweepArc: 0.85, dps: 3, track: 0.55, spent: 1.2,
             sweepChance: 0.6, scorchEvery: 0.15, denyAt: 2, recover: 0.6 },
-  lash:   { reach: 7.2 * T, wind: 0.45, swing: 0.36, cock: 1.2, through: 2.4, damage: 3, knock: 3 * T, recover: 0.5 },
-  buffet: { radius: 3.5 * T, crowdRadius: 3.3 * T, wind: 0.55, beat: 0.3, damage: 1, knock: 4 * T, recover: 0.45 },
+  lash:   { reach: 7.2 * T, wind: 0.45, swing: 0.36, cock: 1.2, through: 2.4, damage: 3, knock: 2.2 * T, recover: 0.5 },
+  buffet: { radius: 3.5 * T, crowdRadius: 3.3 * T, wind: 0.55, beat: 0.3, damage: 1, knock: 3 * T, recover: 0.45 },
   charge: { wind: 0.9, lock: 0.3, speed: 11 * T, max: 16 * T, minDist: 6.5 * T, chance: 0.55,
-            width: 3 * T, damage: 4, knock: 3 * T, stun: 2.2, skid: 0.9 },
-  roar:   { time: 1.3, shoveAt: 0.25, radius: 6 * T, knock: 3.5 * T },
-  flight: { every: 18, takeoff: 0.9, gust: 4 * T, gustKnock: 2.5 * T, speed: 8.5 * T, past: 6 * T,
+            width: 3 * T, damage: 4, knock: 2.2 * T, stun: 2.2, skid: 0.9 },
+  roar:   { time: 1.3, shoveAt: 0.25, radius: 6 * T, knock: 2.6 * T },
+  flight: { every: 18, takeoff: 0.9, gust: 4 * T, gustKnock: 1.8 * T, speed: 8.5 * T, past: 6 * T,
             hover: 1.7, hoverSpeed: 5 * T, lock: 0.6, dive: 0.3, burnEvery: 0.5 * T, burnRadius: 1.3 * T,
-            slamRadius: 3.4 * T, slamDamage: 4, slamKnock: 4 * T, winded: 1.8 },
+            slamRadius: 3.4 * T, slamDamage: 4, slamKnock: 3 * T, winded: 1.8 },
 }

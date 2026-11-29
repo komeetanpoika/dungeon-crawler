@@ -2925,7 +2925,10 @@ function update(delta) {
   if (state.gameOver) return
   if (countBosses(state.entities) > 0) {
     const boss = state.entities.find(e => e.isBoss)
-    state.lastBossTile = { x: boss.x, y: boss.y }
+    // (only a tile the hero can stand on: the key or the treasure is dropped
+    // here and picked up by stepping on it, and the dragon in the air passes over walls)
+    const under = state.map[boss.y]?.[boss.x]
+    if (!state.lastBossTile || (under && isWalkable(under.tile, under))) state.lastBossTile = { x: boss.x, y: boss.y }
     state.lastBossType = boss.type
   } else if (state.lastBossTile && !state.dropSpawned) {
     // A cave boss always drops the key home — the campaign-ending treasure

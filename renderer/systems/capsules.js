@@ -5,7 +5,8 @@
 // Parts: `head` (the skull, the soft spot), `neck` (one capsule per neck
 // segment), `core` (the chest and the hips: the mass that blocks the hero),
 // `tail` (one per tail segment). What a blow does to each part is the fight's
-// rule, not geometry: see strikeMult in systems/dragonboss.js.
+// rule, not geometry: see strikeDragon in systems/dragonboss.js and the strike
+// table of data/dragon-boss.js.
 import { rigPose, toWorld, neckWidth, tailWidth, NECK_SEGS, TAIL_SEGS, SNOUT, BW, TILE } from './dragon-rig.js'
 
 // Distance from point (px,py) to segment a->b, then compare to radius.
