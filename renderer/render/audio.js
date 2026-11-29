@@ -32,6 +32,16 @@ export const RECIPES = {
   'wall-slam':      { kind: 'burst',  freq: 180,  q: 0.9,  dur: 0.16, vol: 1.0 },
   'player-hurt':    { kind: 'burst',  freq: 250,  q: 0.8,  dur: 0.15, vol: 1.0 },
   'shield-block':   { kind: 'burst',  freq: 420,  q: 2.0,  dur: 0.10, vol: 0.8 },
+  // the dragon boss: a blade skidding off scales (a thin, high ring), the
+  // roar that opens a phase (a growl that climbs and falls), the jaws shutting
+  'glance':         { kind: 'burst',  freq: 2600, q: 6.0,  dur: 0.07, vol: 0.55 },
+  'dragon-roar':    { kind: 'seq', dur: 1.2, vol: 1.0, parts: [
+    { at: 0,    kind: 'rumble', freq: 60, dur: 1.1, vol: 1 },
+    { at: 0.05, kind: 'blip', wave: 'sawtooth', f0: 90,  f1: 210, dur: 0.45, vol: 0.7 },
+    { at: 0.5,  kind: 'blip', wave: 'sawtooth', f0: 210, f1: 70,  dur: 0.65, vol: 0.7 }] },
+  'dragon-bite':    { kind: 'seq', dur: 0.2, vol: 0.9, parts: [
+    { at: 0,    kind: 'swoosh', f0: 500, f1: 1500, dur: 0.08, vol: 0.6 },
+    { at: 0.07, kind: 'burst', freq: 300, q: 1.6, dur: 0.1, vol: 1 }] },
   'player-death':   { kind: 'blip',   wave: 'square',   f0: 440,  f1: 55,   dur: 0.80, vol: 1.0 },
   'enemy-death':    { kind: 'blip',   wave: 'square',   f0: 330,  f1: 90,   dur: 0.25, vol: 0.7 },
   'boss-death':     { kind: 'rumble', freq: 55,  dur: 1.20, vol: 1.0 },
