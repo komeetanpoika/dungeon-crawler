@@ -5,7 +5,7 @@ import { maybeComputeFOV, hasLineOfSight, makePlayer, makeGuard, makeMonster, ma
 import { makeCyclops, updateCyclops } from './systems/cyclops.js'
 import { makeWizard, updateWizard } from './systems/wizard.js'
 import { makeCrab, updateCrab } from './systems/crab.js'
-import { makeDragonBoss, updateDragonBoss, PIXEL_SKIN } from './systems/dragonboss.js'
+import { makeDragonBoss, updateDragonBoss, strikeDragon, PIXEL_SKIN } from './systems/dragonboss.js'
 import { getInitialMeta, applyRunResult, getStartingItems, validateMeta, firstTime } from './systems/meta.js'
 import { decorateMap, pruneMissingTiles, rulesetHasOverlays, skinFloors } from './systems/decorate.js'
 import { Renderer, BLINK_DUR } from './render/canvas.js'
@@ -19,7 +19,6 @@ import * as menu from './ui/menu.js'
 import { damagePlayer } from './systems/player-damage.js'
 import { startKnockback, stepKnockback } from './systems/knockback.js'
 import { tryStartEnemyAttack, stepEnemyAttack } from './systems/enemy-attack.js'
-import { meleeDamageToDragon, coreBlocks } from './systems/capsules.js'
 import { updateBrain } from './systems/brain.js'
 import { act } from './systems/act.js'
 import { parseWeaponCheat } from './systems/cheats.js'
@@ -662,9 +661,14 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
 // creature's hook, which may answer steel and spells differently.
 // The player's own shot on a tribe at peace is that tribe's quarrel
 // (systems/tribes.js noteBlow): any friendly projectile but a tribe's own.
+// (The dragon boss takes nothing here. It is hurt by a blade alone, and that by
+// its own rule: strikeDragon in systems/dragonboss.js, applied where the swing
+// lands. Arrows already passed it by; lightning, which strikes by tile, used
+// to reach it through this function whatever its scales were doing.)
 function hurtEntity(e, damage, meta) {
   const source = meta?.source ?? 'player'
   if (meta?.friendly && !meta.tribe) noteBlow(state, e)
+  if (e.type === 'dragon_boss') return e
   if (CREATURE_HIT[e.type] && getMonsterDef(e.type)) {
     const r = hurtCreature(state, e, damage, { source, ...(meta?.via && { via: meta.via }) })
     if (r.cue) sfx(state, r.cue, { px: e.px, py: e.py })
@@ -2423,14 +2427,28 @@ function update(delta) {
           return e
         }
         if (e.type === 'dragon_boss') {
+          // The blow is judged by the part it lands on and by how the dragon
+          // is holding itself (systems/dragonboss.js): scales turn a blade,
+          // the head takes it, and a dragon spent or stunned is soft. The
+          // weapon's own damage is not counted: a hit is worth 1 times what
+          // the part gives, so no blade makes the duel short.
           const swingHit = (cx, cy) => hitAt(cx - player.px, cy - player.py)
-          const raw = meleeDamageToDragon(player, e, swingHit)
-          if (raw <= 0) return e
-          const bossDmg = Math.max(1, Math.round(raw * mods.dmgMul))
-          const bossHit = { ...e, hp: e.hp - bossDmg, inCombat: true }
-          addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${bossDmg}`, kind: 'dealt' })
-          sfx(state, 'melee-hit', { px: e.px, py: e.py })
-          slash(e)
+          const blow = strikeDragon(player, e, swingHit)
+          if (!blow) return e
+          e.inCombat = true
+          if (blow.mult <= 0) {
+            sfx(state, 'glance', { px: blow.at.x, py: blow.at.y })
+            state.hitEffects?.push({ glance: true, px: blow.at.x, py: blow.at.y, x: Math.floor(blow.at.x / TILE_SIZE), y: Math.floor(blow.at.y / TILE_SIZE) })
+            e.glances = (e.glances ?? 0) + 1
+            if (e.glances === 1) think(state, 'My blade skids off its scales.')
+            else if (e.glances === 5) think(state, 'It bares its neck when it has struck…')
+            return e
+          }
+          const bossDmg = Math.max(1, Math.round(blow.mult * mods.dmgMul))
+          const bossHit = { ...e, hp: e.hp - bossDmg, hurtT: 0.15 }
+          addFloat(state.feedback, { px: blow.at.x, py: blow.at.y - 10, text: `-${bossDmg}`, kind: 'dealt' })
+          sfx(state, 'melee-hit', { px: blow.at.x, py: blow.at.y })
+          state.hitEffects?.push({ x: Math.floor(blow.at.x / TILE_SIZE), y: Math.floor(blow.at.y / TILE_SIZE) })
           if (collect) struck.push(bossHit)
           return bossHit
         }
@@ -2818,10 +2836,6 @@ function update(delta) {
     if (!(e.stunTimer > 0)) tryStartEnemyAttack(e, state)
   }
 
-  // Footfall screenshake — dragon boss stomps
-  const stomper = state.entities.find(e => e.type === 'dragon_boss' && e.footfall)
-  if (stomper) state.shake = 6
-
   // Advance fountain animation timers
   for (const e of state.entities) {
     if (e.type === 'prop' && e.flowing) {
@@ -2911,7 +2925,10 @@ function update(delta) {
   if (state.gameOver) return
   if (countBosses(state.entities) > 0) {
     const boss = state.entities.find(e => e.isBoss)
-    state.lastBossTile = { x: boss.x, y: boss.y }
+    // (only a tile the hero can stand on: the key or the treasure is dropped
+    // here and picked up by stepping on it, and the dragon in the air passes over walls)
+    const under = state.map[boss.y]?.[boss.x]
+    if (!state.lastBossTile || (under && isWalkable(under.tile, under))) state.lastBossTile = { x: boss.x, y: boss.y }
     state.lastBossType = boss.type
   } else if (state.lastBossTile && !state.dropSpawned) {
     // A cave boss always drops the key home — the campaign-ending treasure
