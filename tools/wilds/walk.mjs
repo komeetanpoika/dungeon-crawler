@@ -50,7 +50,9 @@ try {
   const titles = await page.locator('button').allTextContents()
   check(JSON.stringify(titles.slice(0, 3)) === JSON.stringify(['Adventure', 'Dungeon Rush', 'PvP arena']), 'the title offers Adventure, Dungeon Rush, PvP arena', titles.join(' | '))
   await page.getByText('Adventure', { exact: true }).first().click()
-  await sleep(3500)
+  // the Wilds takes some seconds to start (about 8 here): wait for it, every 250 ms for up to 20 s
+  for (const until = Date.now() + 20_000; Date.now() < until; await sleep(250))
+    if (await ev(() => !!(window.__dc.state && window.__dc.wilds))) break
   const start = await ev(() => {
     const s = window.__dc.state, w = window.__dc.wilds
     return s && w ? { level: s.level, mode: s.mode, w: s.map[0].length, h: s.map.length, x: s.player.x, y: s.player.y,
