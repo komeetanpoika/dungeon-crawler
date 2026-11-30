@@ -139,6 +139,7 @@ import { makeWeather, advanceClock, weatherLook, isNight } from './systems/weath
 import { DAY_START } from './data/weather.js'
 import { canMoveTo, moveEntity, PLAYER_HALF, PLAYER_SPEED } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
+import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 
 // Fresh weather state for a depth's map — rebuilt on every surface-map
 // construction so a departing map's weather (and its fog cells, keyed to
@@ -165,6 +166,9 @@ const DRAGON_BREATH_COOLDOWN = 2.5
 const DRAGON_CONE_HALF       = Math.PI * 0.21
 
 const keys = {}
+// The presses that act once (the off hand, a change of stance, a struggle):
+// raised by their listeners, read once at the top of update() (systems/hero-input.js).
+const pulses = makePulses()
 const audio = makeAudio()
 
 // The player's settings (systems/settings.js): sound, keys, the minimap.
@@ -219,7 +223,13 @@ window.addEventListener('keyup',   e => { keys[e.key] = false })
 // stay down for good. Q is the one that bites: tickShield would keep the
 // player blocking forever — half speed, no sprint, no attacks, and no way
 // back short of pressing and releasing Q again.
-window.addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false })
+window.addEventListener('blur', () => releaseAllKeys())
+// Every key let go, and the presses not yet read with them: here, and
+// wherever play goes on with nothing held (a change of keys, the coach).
+function releaseAllKeys() {
+  for (const k of Object.keys(keys)) keys[k] = false
+  clearPulses(pulses)
+}
 
 // Desktop sprint: double-tap a direction and hold. Touch sprint arrives as
 // the synthetic 'sprint' key from the stick rim (ui/touch-controls.js).
@@ -295,24 +305,25 @@ window.addEventListener('keydown', e => {
 // Q (and the green touch button): use whatever the active offhand holds.
 // Only the two that act on a press land here — a consumable and the offhand
 // wand. A shield rises while Q is *held* (the update loop's tickShield reads
-// the key itself) and an offhand blade needs no key at all.
+// the record's `off`) and an offhand blade needs no key at all. The press is
+// a pulse, used at the top of update() (useOffhand, when the hands are free).
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if ((e.key !== 'q' && e.key !== 'Q') || e.repeat) return
-  if (phase !== PHASE.PLAYING || !state || !handsFree(state.player)) return
-  useOffhand()
+  if (phase !== PHASE.PLAYING || !state) return
+  pulses.off = true
 })
 
 // Held in a monster's grip (systems/player-bind.js), every key press is a
 // struggle against it — Escape still only pauses. The touch buttons send
 // keys too, so tapping them counts the same. In Kalevanlinna's stocks a key
-// press does nothing but make the crowd jeer.
+// press does nothing but make the crowd jeer. Each press is counted here and
+// struggled (or jeered) at the top of update().
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if (e.repeat || e.key === 'Escape') return
   if (phase !== PHASE.PLAYING || !state) return
-  if (state.player.stocks) { sfx(state, 'jeer', { px: state.player.px, py: state.player.py }); return }
-  struggle(state.player)
+  pulses.struggle += 1
 })
 
 function useOffhand() {
@@ -324,7 +335,7 @@ function useOffhand() {
   } else if (off.kind === 'wand') {
     castOffhand()
   }
-  // A shield rises while Q is held (tickShield reads the key each frame);
+  // A shield rises while Q is held (tickShield reads the record each frame);
   // a blade needs no key — swings alternate on Space.
 }
 
@@ -341,17 +352,14 @@ function castOffhand() {
 }
 
 // Shift starts a stance switch. Edge-triggered: e.repeat filters the
-// held-key auto-repeat so holding Shift doesn't flap the mode. The switch
-// takes a moment (see STANCE_SWITCH_DURATION) — the mode lands in update().
+// held-key auto-repeat so holding Shift doesn't flap the mode. The press is
+// a pulse, and the switch starts at the top of update(); it takes a moment
+// (see STANCE_SWITCH_DURATION) — the mode lands later in update().
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if (e.key !== 'Shift' || e.repeat) return
-  if (phase !== PHASE.PLAYING || !state || !handsFree(state.player)) return
-  // startStanceSwitch drops any charge in progress itself (it belongs to the
-  // stance being left); `false` back means a switch was already running and
-  // this Shift is ignored outright.
-  const target = startStanceSwitch(state.player)
-  if (target === null) think(state, 'I know no other ways to fight.')
+  if (phase !== PHASE.PLAYING || !state) return
+  pulses.swap = true
 })
 
 // In-game weapon cheat: type "mauno" during a run to wield the Maunonmiekka.
@@ -1614,7 +1622,7 @@ function openControls(back, selected = 0, waiting = null) {
         if (bindable(key)) {
           settings.bindings = rebind(settings.bindings, ACTIONS[i].id, key)
           keepSettings()
-          for (const k of Object.keys(keys)) keys[k] = false   // nothing stays held across a change
+          releaseAllKeys()   // nothing stays held across a change
           sentFor.clear()
         }
         openControls(back, i)
@@ -2054,7 +2062,7 @@ function rideCoach(town, d) {
   sfx(state, 'coach-go')
   startRide(state, wildsWorld, town, d)
   if (state.feedback) state.feedback.bubble = null   // a line said at the stop is left there
-  for (const k of Object.keys(keys)) keys[k] = false   // nothing pressed at the menu acts on the coach
+  releaseAllKeys()   // nothing pressed at the menu acts on the coach
   setPhase(PHASE.PLAYING)
 }
 
@@ -2066,12 +2074,30 @@ function arriveByCoach(town) {
   sfx(state, 'coach-arrive')
   announce(state, `You reach ${town.name}.`)
   persistRun()
-  for (const k of Object.keys(keys)) keys[k] = false   // nothing pressed on the way acts on arriving
+  releaseAllKeys()   // nothing pressed on the way acts on arriving
 }
 
 function update(delta) {
   if (!state) return
   if (!state.sfx) state.sfx = makeSfx(loadMutedPref())
+  // The hero's input this frame (systems/hero-input.js): the keys held, and
+  // the presses since the last frame, read once.
+  const input = keyboardInput(keys, pulses, sprintDetector.sprinting())
+  // The presses act first, in the order their listeners always did, and a
+  // rite or a trip-pull does not stop them: the off hand, each struggle, the
+  // change of stance. The off hand and the change of stance need free hands.
+  if (input.offPress && handsFree(state.player)) useOffhand()
+  for (let n = 0; n < input.struggle; n++) {
+    if (state.player.stocks) sfx(state, 'jeer', { px: state.player.px, py: state.player.py })
+    else struggle(state.player)
+  }
+  if (input.swap && handsFree(state.player)) {
+    // startStanceSwitch drops any charge in progress itself (it belongs to the
+    // stance being left); `false` back means a switch was already running and
+    // this Shift is ignored outright.
+    const target = startStanceSwitch(state.player)
+    if (target === null) think(state, 'I know no other ways to fight.')
+  }
   // A running rite is a short cutscene: the world holds its breath.
   if (state.rite) {
     state.rite.t += delta
@@ -2145,7 +2171,11 @@ function update(delta) {
     // on the coach (wilds/coach-ride.js): it carries the hero on along the road
     if (state.coachRide) {
       const town = state.coachRide.dest.town
-      if (tickCoachRide(state, wildsWorld, delta) === 'arrived') arriveByCoach(town)
+      if (tickCoachRide(state, wildsWorld, delta) === 'arrived') {
+        arriveByCoach(town)
+        // arriving let go of every key: nothing held on the way acts in this frame either
+        Object.assign(input, neutralInput())
+      }
     }
     // a sandstorm on the hero (wilds/storm.js): none indoors, its sight and the monsters' with it
     const land = state.cave ? null : heroLand()
@@ -2186,21 +2216,20 @@ function update(delta) {
   // The shield: up while Q is held with a shield in the offhand. Raised, the
   // player walks at half speed, cannot sprint, and every attack is dead.
   player.blockedHit = false
-  const blocking = tickShield(player, !bound && !frog && !!(keys['q'] || keys['Q']), delta)
+  const blocking = tickShield(player, !bound && !frog && input.off, delta)
   if (blocking || bound || frog) player.charging = null
   let vx = 0, vy = 0
   if (!bound) {
-    if (keys['ArrowLeft']  || keys['a']) { vx -= 1; player.facing = 'west'  }
-    if (keys['ArrowRight'] || keys['d']) { vx += 1; player.facing = 'east'  }
-    if (keys['ArrowUp']    || keys['w']) { vy -= 1; player.facing = 'north' }
-    if (keys['ArrowDown']  || keys['s']) { vy += 1; player.facing = 'south' }
+    vx = input.move.x
+    vy = input.move.y
+    if (input.facing) player.facing = input.facing
   }
   if (vx !== 0 && vy !== 0) { const len = Math.SQRT2; vx /= len; vy /= len }
   const boss = state.entities.find(e => e.type === 'dragon_boss') ?? null
   const moving = vx !== 0 || vy !== 0
   const profile = sprintProfile(player.attackMode, { drainMul: wornSprintMul(player) })
   const sprinting = moving && !player.charging && !blocking && player.stamina > 0 && !wasGrabbed &&
-    (keys['sprint'] || sprintDetector.sprinting())
+    input.sprint
   player.sprinting = sprinting   // for whoever draws or reads the run (the boots' puff, the Horned Helm's ram)
   const chargeFactor = player.charging
     ? (player.charging.kind === 'spell' ? GUST_CHARGE.moveFactor
@@ -2463,7 +2492,7 @@ function update(delta) {
   if (treasureIdx !== -1) { state.gameOver = true; endRun(true); return }
 
   // Fountain toggle (F key — player must stand on basin tile)
-  if (!bound && (keys['f'] || keys['F'])) {
+  if (!bound && input.interact) {
     keys['f'] = false; keys['F'] = false
     const basin = state.entities.find(e =>
       e.type === 'prop' && e.isFountainBasin && e.x === player.x && e.y === player.y
@@ -2534,7 +2563,7 @@ function update(delta) {
   // Mid-switch the old stance is still set but every attack is dead — and so
   // is a raised shield: the hand that would swing is holding it up. A frog
   // (systems/hex.js) swings, shoots and casts nothing.
-  const attacking = keys[' '] && !player.stanceSwitch && !player.blocking && !bound && !frog
+  const attacking = input.attack && !player.needRelease && !player.stanceSwitch && !player.blocking && !bound && !frog
 
   // Melee (Space): light blades swing the instant the key lands; charge
   // weapons wind up while held and swing on release, tiered by hold time.
@@ -2764,13 +2793,13 @@ function update(delta) {
     if (attacking) throttledThink('melee', 'Unarmed — you need a weapon.')
   } else if (player.attackMode === 'melee' && isChargeWeapon(meleeWT)) {
     if (player.charging) {
-      if (keys[' '] && !shouldAutoRelease(meleeWT, player.charging.t)) {
+      if (input.attack && !player.needRelease && !shouldAutoRelease(meleeWT, player.charging.t)) {
         player.charging.t += delta
       } else {
         const held = player.charging.t
         player.charging = null
         swing(resolveCharge(meleeWT, held))
-        keys[' '] = false     // an auto-release must not instantly re-wind
+        player.needRelease = true     // an auto-release must not instantly re-wind
       }
     } else if (attacking && player.meleeCooldown <= 0) player.charging = { t: 0 }
   } else {
@@ -2784,12 +2813,12 @@ function update(delta) {
   // cover rather than refusing the cast outright.
   if (player.attackMode === 'magic') {
     if (player.charging?.kind === 'spell') {
-      if (keys[' '] && !shouldAutoReleaseGust(player.charging.t)) {
+      if (input.attack && !player.needRelease && !shouldAutoReleaseGust(player.charging.t)) {
         player.charging.t += delta
       } else {
         const reached = resolveGustTier(player.charging.t)
         player.charging = null
-        keys[' '] = false
+        player.needRelease = true
         const cast = tryCast(state, spellFor(player).id, reached, { modules: { lightning: castLightning } })
         if (cast.ok) showCast(cast)
         else if (cast.reason === 'stamina') {
@@ -2855,12 +2884,12 @@ function update(delta) {
   // holding Space streams shots as it always did.
   if (player.attackMode === 'ranged') {
     if (player.charging?.kind === 'draw') {
-      if (keys[' '] && !shouldAutoReleaseDraw(player.charging.t)) {
+      if (input.attack && !player.needRelease && !shouldAutoReleaseDraw(player.charging.t)) {
         player.charging.t += delta
       } else {
         const held = player.charging.t
         player.charging = null
-        keys[' '] = false     // an auto-release must not instantly re-draw
+        player.needRelease = true     // an auto-release must not instantly re-draw
         loose(resolveDrawTier(held))
       }
     } else if (attacking) {
@@ -2868,6 +2897,9 @@ function update(delta) {
       else loose()
     }
   }
+  // Space let go where the fight code asked for it (an auto-release), in the
+  // frame it asked, as it always was
+  keyboardRelease(keys, player)
 
   // Projectiles: movement, walls, pierce/fork/chain, shields and every hit
   // resolve in systems/projectiles.js — game.js only lends it the hooks.

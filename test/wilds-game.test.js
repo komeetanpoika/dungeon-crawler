@@ -117,7 +117,7 @@ test('the coach is wired in: a stop boards each surface frame, the ride runs in 
   // the ride ticks after the Wilds tick (its re-centre, the tales and the town), on the surface
   const wilds = upd.slice(upd.indexOf('tickWilds(state, wildsWorld, delta, wildsHooks)'))
   assert.ok(wilds.indexOf('tickCoachRide(state, wildsWorld, delta)') > wilds.indexOf('tickCity(state, wildsWorld, delta, cityHooks)'), 'the ride before the town has moved')
-  assert.match(wilds, /if \(tickCoachRide\(state, wildsWorld, delta\) === 'arrived'\) arriveByCoach\(town\)/)
+  assert.match(wilds, /if \(tickCoachRide\(state, wildsWorld, delta\) === 'arrived'\) \{\s*arriveByCoach\(town\)/)
   const arrived = SRC.slice(SRC.indexOf('function arriveByCoach('), SRC.indexOf('function update(delta)'))
   for (const [a, b] of [["sfx(state, 'coach-arrive')", 'announce(state, `You reach ${town.name}.`)'], ['announce(', 'persistRun()']])
     assert.ok(arrived.indexOf(a) >= 0 && arrived.indexOf(a) < arrived.indexOf(b), `${a} before ${b}`)
@@ -149,7 +149,7 @@ test("the city's law is wired in: violence from npcStruck, the arrest's fade, a 
   // the window built round the stocks when the square is beyond it: the same arrival as a wake's
   assert.match(SRC, /function seatInStocks\(\) \{[\s\S]{0,80}toStocks\(state, wildsWorld, at => \{\s*enterWilds\(state, wildsWorld, at, wildsHooks\)\s*arriveTales\(state, wildsWorld, taleHooks, \{ fresh: true \}\)\s*arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)/)
   // in the stocks a key press only jeers
-  assert.match(SRC, /if \(state\.player\.stocks\) \{ sfx\(state, 'jeer'[^}]*\}\); return \}\s*struggle\(state\.player\)/)
+  assert.match(SRC, /if \(state\.player\.stocks\) sfx\(state, 'jeer'[^}]*\}\)\n\s*else struggle\(state\.player\)/)
   // a wake and a load forget
   assert.equal((SRC.match(/arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)\s*clearCrime\(state\)/g) ?? []).length, 2)
 })
