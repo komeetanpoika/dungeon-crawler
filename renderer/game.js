@@ -44,6 +44,7 @@ import { openGate, updateGates } from './systems/gates.js'
 import { itemFromContents, contentsFromItem, autoEquipOnPickup, addAmmo, removeItem, equipItem, equipOutfit, unequipOutfit, unequipMain, equipOffhand, unequipOffhand, equipBelt, unequipBelt, equipWorn, unequipWorn, resolveOffhand, offhand, outfitOf, gearOf, loadoutAvailable, EQUIP_FAIL_MESSAGES } from './systems/inventory.js'
 import { showInventory, hideInventory, refreshInventory } from './ui/inventory-panel.js'
 import { showMap, hideMap } from './ui/map-panel.js'
+import { watchViewSize } from './ui/view-fit.js'
 import { updateMinimap } from './render/minimap.js'
 import { toWorld } from './wilds/window.js'
 import { tickStorm, calmStorm, sightHere, mapHero, mapHazed } from './wilds/storm.js'
@@ -3326,6 +3327,12 @@ async function init() {
   const canvas = document.getElementById('game-canvas')
   renderer = new Renderer(canvas)
   renderer.resize()
+  // Watched from here on, before anything is loaded: a phone shows "Rotate
+  // your device" while the sprites come in, and a turn (or the first tap's
+  // fullscreen and landscape lock) that nobody heard left the view stretched.
+  // Resizing blanks the canvas, so the current frame is painted again even
+  // when not in PLAYING, since the loop no longer renders every frame.
+  watchViewSize(renderer, () => { if (state) render() })
   rulesets = (await window.saveAPI.loadRulesets()) ?? {}
   await registerMonsters((await window.saveAPI.loadMonsters?.()) ?? [])
   structures = (await window.saveAPI.loadStructures()) ?? {}
@@ -3336,9 +3343,6 @@ async function init() {
   savedWilds = normalizeAdventureSave(await window.saveAPI.loadWilds?.())
   const savedMeta = await window.saveAPI.loadMeta()
   meta = validateMeta(savedMeta) ? savedMeta : getInitialMeta()
-  // Resizing reallocates the canvas backing store (blank); repaint the current
-  // frame even when not in PLAYING, since the loop no longer renders every frame.
-  window.addEventListener('resize', () => { renderer.resize(); if (state) render() })
   const benchName = new URLSearchParams(location.search).get('bench')
   if (benchName && window.saveAPI?.benchSave) {
     const { startBench } = await import('../tools/monster-bench/bench.js')

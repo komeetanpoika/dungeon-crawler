@@ -300,6 +300,50 @@ describe('Renderer DPR-aware resize', () => {
     r.updateCamera({ px: 40, py: 250 }, 0, null, null)
     assert.equal(r.camX, 40 - 200)
   })
+
+  // fit(): the buffer follows the canvas's box on the page. A phone turned on
+  // its side changes the box; a buffer left at the old size is drawn stretched.
+  describe('fit', () => {
+    it('leaves a buffer that already matches the box alone', () => {
+      const c = fakeCanvas(400, 300)
+      const r = new Renderer(c)
+      r.resize()
+      const sized = c.ctx.transforms.length
+      assert.equal(r.fit(), false)
+      assert.equal(c.ctx.transforms.length, sized)   // no reallocation: that would blank the frame
+    })
+
+    it('resizes when the box changed: a portrait view turned to landscape', () => {
+      const c = fakeCanvas(412, 915)
+      const r = new Renderer(c)
+      r.resize()
+      c.offsetWidth = 915; c.offsetHeight = 412
+      assert.equal(r.fit(), true)
+      assert.deepEqual([r.viewW, r.viewH], [915, 412])
+      assert.deepEqual([c.width, c.height], [915, 412])
+      assert.equal(r.fit(), false)
+    })
+
+    it('resizes when only the device pixel ratio changed', () => {
+      const prev = globalThis.devicePixelRatio
+      globalThis.devicePixelRatio = 1
+      const c = fakeCanvas(400, 300)
+      const r = new Renderer(c)
+      r.resize()
+      globalThis.devicePixelRatio = 2
+      assert.equal(r.fit(), true)
+      assert.deepEqual([c.width, c.height], [800, 600])
+      assert.deepEqual([r.viewW, r.viewH], [400, 300])
+      globalThis.devicePixelRatio = prev
+    })
+
+    it('sizes a renderer that was never sized', () => {
+      const c = fakeCanvas(400, 300)
+      const r = new Renderer(c)
+      assert.equal(r.fit(), true)
+      assert.deepEqual([c.width, c.height, r.viewW, r.viewH], [400, 300, 400, 300])
+    })
+  })
 })
 
 describe('drawRiteCeremony', () => {

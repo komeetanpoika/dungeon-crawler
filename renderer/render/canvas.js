@@ -1352,6 +1352,7 @@ export class Renderer {
     // Backing store at devicePixelRatio for crisp rendering; all camera/view
     // math stays in logical CSS pixels via viewW/viewH.
     const dpr = globalThis.devicePixelRatio ?? 1
+    this.viewDpr = dpr
     this.viewW = this.canvas.offsetWidth
     this.viewH = this.canvas.offsetHeight
     this.canvas.width = Math.round(this.viewW * dpr)
@@ -1360,6 +1361,18 @@ export class Renderer {
     this.ctx.imageSmoothingEnabled = false
     this.weatherLayer?.resize(this.viewW, this.viewH)
     this.tranceLayer?.resize(this.viewW, this.viewH)
+  }
+
+  // resize(), but only when the canvas's box on the page or the device pixel
+  // ratio is no longer what the buffer was sized for; true when it resized.
+  // A buffer left at an old size is drawn stretched over the new box (a phone
+  // turned on its side: 2.2 times too wide), and resizing one that still fits
+  // would blank the frame for nothing.
+  fit() {
+    const dpr = globalThis.devicePixelRatio ?? 1
+    if (this.viewDpr === dpr && this.viewW === this.canvas.offsetWidth && this.viewH === this.canvas.offsetHeight) return false
+    this.resize()
+    return true
   }
 
   // The Wilds window re-centred by (dxTiles, dyTiles): move the tile cache
