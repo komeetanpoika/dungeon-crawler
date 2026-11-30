@@ -148,8 +148,9 @@ test("the city's law is wired in: violence from npcStruck, the arrest's fade, a 
   assert.match(upd.slice(0, 700), /ARREST_FADE \/ 2[\s\S]*seatInStocks\(\)/)
   // the window built round the stocks when the square is beyond it: the same arrival as a wake's
   assert.match(SRC, /function seatInStocks\(\) \{[\s\S]{0,80}toStocks\(state, wildsWorld, at => \{\s*enterWilds\(state, wildsWorld, at, wildsHooks\)\s*arriveTales\(state, wildsWorld, taleHooks, \{ fresh: true \}\)\s*arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)/)
-  // in the stocks a key press only jeers
-  assert.match(SRC, /if \(state\.player\.stocks\) sfx\(state, 'jeer'[^}]*\}\)\n\s*else struggle\(state\.player\)/)
+  // in the stocks a key press only jeers (the presses are systems/hero-step.js's heroPresses)
+  const STEP = fs.readFileSync(new URL('../renderer/systems/hero-step.js', import.meta.url), 'utf8')
+  assert.match(STEP, /if \(hero\.stocks\) sfx\(state, 'jeer'[^}]*\}\)\n\s*else struggle\(hero\)/)
   // a wake and a load forget
   assert.equal((SRC.match(/arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)\s*clearCrime\(state\)/g) ?? []).length, 2)
 })

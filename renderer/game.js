@@ -50,7 +50,7 @@ import { toWorld } from './wilds/window.js'
 import { tickStorm, calmStorm, sightHere, mapHero, mapHazed } from './wilds/storm.js'
 import { tickHeat, besideWater } from './wilds/heat.js'
 import { tickPoison, curePoison } from './systems/poison.js'
-import { sandSlowMul, tickSandSlow } from './systems/sand-slow.js'
+import { tickSandSlow } from './systems/sand-slow.js'
 import { clearOfTops } from './wilds/over.js'
 import { makeBuilding, stairAt, shutAt, blockedBy, sayNow, sayKey, travel as travelFloor } from './interior/floors.js'
 import { buildBuilding } from './interior/buildings/index.js'
@@ -98,38 +98,34 @@ import { deathDrop, carriedDrop } from './systems/drops.js'
 import { cullDead, tickDying } from './systems/dying.js'
 import { NPC_SPECIES } from './data/npcs.js'
 import { applyShockwave, SHOCK_RADIUS } from './systems/shockwave.js'
-import { startStanceSwitch, tickStanceSwitch, nextStance, tryFire, fireBurst, BURST_GAP, DRAW_CHARGE, resolveDrawTier, shouldAutoReleaseDraw, FIRE_FAIL_MESSAGES, noAmmoMessage } from './systems/ranged.js'
-import { castCone, GUST, GUST_CHARGE, GUST_TIERS, resolveGustTier, shouldAutoReleaseGust } from './systems/magic.js'
+import { tickStanceSwitch, nextStance, tryFire, fireBurst, BURST_GAP, resolveDrawTier, shouldAutoReleaseDraw, FIRE_FAIL_MESSAGES, noAmmoMessage } from './systems/ranged.js'
+import { castCone, GUST, GUST_TIERS, resolveGustTier, shouldAutoReleaseGust } from './systems/magic.js'
 import { spellFor, tryCast } from './systems/spells.js'
 import { tickZones } from './systems/zones.js'
 import { castLightning, tickLightning } from './systems/spells/lightning.js'
-import { HAMMER, applyShock, tickShock, chainNodes, applyChain, thunderclap, tickArcs, lightningMods, applyRain, tickRain, rainSlow } from './systems/hammer.js'
+import { HAMMER, applyShock, tickShock, chainNodes, applyChain, thunderclap, tickArcs, lightningMods, applyRain, tickRain } from './systems/hammer.js'
 import { stepProjectiles } from './systems/projectiles.js'
 import { nearestPoint } from './systems/hitbox.js'
 import { tickStatus, shatterBonus } from './systems/status.js'
 import { rollChestLoot } from './systems/loot.js'
 import { TALENTS, hasTalent, grantTalent, RUSH_START_TALENTS, applyTalents } from './systems/talents.js'
 import { tickTribes, noteBlow, clearWrath, atPeace } from './systems/tribes.js'
-import { tickHex, clearHex, hasHands, frogSpeedMul } from './systems/hex.js'
+import { clearHex } from './systems/hex.js'
 import { tryBuy } from './systems/trade.js'
 import { coinsOf, addCoins, sell, stock, buy, offer, vendorOf, vendorName, vendorNear, greeting, purseOf } from './systems/coin.js'
 import { VENDORS, SAID } from './data/coin.js'
-import { order, fareCost, sleepItOff, tickTavern, tavernSpeedMul, stagger, sway } from './systems/tavern.js'
+import { order, fareCost, sleepItOff, sway } from './systems/tavern.js'
 import { RETIRED_TALENT_OUTFITS, MAP_CLEAR_OUTFITS, BOSS_DROP_OUTFITS, BOSS_DROP_WORN, RUSH_START_OUTFITS, RUSH_START_WORN, wearOutfit, ownsOutfit, outfitToast } from './systems/outfits.js'
 import { startTrance, tickTrance, riteConditionMet, RITE_DURATION, riteVisuals,
   TRANCE_FADE, PULL_DURATION, PULL_TELEPORT_AT, pullTarget } from './systems/rites.js'
 import { signNearby } from './systems/signs.js'
 import { showSign, hideSign } from './ui/sign-panel.js'
 import { showToast, hideToast } from './ui/toast.js'
-import { getAttack, getSwingArc, inSwing, isChargeWeapon, resolveCharge, chargeMoveFactor, shouldAutoRelease, tierMods, OFFHAND_COOLDOWN_MUL, swingHand, nextHandAfter } from './systems/melee.js'
-import { tickShield, blockSpeedMul } from './systems/shield.js'
-import { tickBinds, playerBound, struggle } from './systems/player-bind.js'
+import { getAttack, getSwingArc, inSwing, isChargeWeapon, resolveCharge, shouldAutoRelease, tierMods, OFFHAND_COOLDOWN_MUL, swingHand, nextHandAfter } from './systems/melee.js'
 import { computeBlastTiles, applyBurst, makeFireZone, updateFireZones, BURST_DAMAGE } from './systems/fire.js'
-import { meleeCost, canAfford, spendStamina, tickStamina, sprintProfile, makeSprintDetector } from './systems/stamina.js'
-import { tickArmor, wornSprintMul, tickMending, purseMul, walkMul, wornPower, dealtBonus, onDealt, onKill, rushMul, tickRush,
+import { meleeCost, canAfford, spendStamina, tickStamina, makeSprintDetector } from './systems/stamina.js'
+import { tickArmor, tickMending, purseMul, wornPower, dealtBonus, onDealt, onKill, tickRush,
   sightBonus, mendAmount, tickDawn, echoTurn } from './systems/worn.js'
-import { tickRam } from './systems/ram.js'
-import { tickFootwork, STOMP } from './systems/footwork.js'
 import { tickJackdaw } from './systems/jackdaw.js'
 import { tickAfflictions } from './systems/afflict.js'
 import { swingBonus, afterSwing, thirstWhiff, tickFlurry, QUAKE } from './systems/arms.js'
@@ -137,9 +133,10 @@ import { landReprisals } from './systems/reprisal.js'
 import { tickShell } from './systems/shell.js'
 import { makeWeather, advanceClock, weatherLook, isNight } from './systems/weather.js'
 import { DAY_START } from './data/weather.js'
-import { canMoveTo, moveEntity, PLAYER_HALF, PLAYER_SPEED } from './systems/movement.js'
+import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
+import { handsFree, heroPresses, heroMove } from './systems/hero-step.js'
 
 // Fresh weather state for a depth's map — rebuilt on every surface-map
 // construction so a departing map's weather (and its fog cells, keyed to
@@ -271,13 +268,8 @@ window.addEventListener('keydown', e => {
   }
 })
 
-// What takes hands: the sack, the map, the offhand and a change of stance
-// (here), and every swing, shot, cast and raised shield (the update loop).
-// A bound hero has none (systems/player-bind.js), and neither has a frog
-// (the coven's hex, systems/hex.js), who can still walk and sprint.
-const handsFree = player => !playerBound(player) && hasHands(player)
-
-// I toggles the inventory panel: open while playing, close while it's open.
+// I toggles the inventory panel: open while playing, close while it's open
+// (with free hands: handsFree, systems/hero-step.js).
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if ((e.key !== 'i' && e.key !== 'I') || e.repeat) return
@@ -804,6 +796,12 @@ const projectileHooks = {
   // what a shot kills leaves what a blade's kill leaves (its drop, its purse)
   // and counts for the hero the same (noteHeroKill).
   cull: () => { cullEntities(); return state.entities },
+}
+
+// What the hero's own step (systems/hero-step.js) asks of game.js.
+const heroHooks = {
+  useOffhand,
+  darkNow,
 }
 
 // The hero's own shot or bolt has landed on `struck` (once for each thing it
@@ -2083,21 +2081,9 @@ function update(delta) {
   // The hero's input this frame (systems/hero-input.js): the keys held, and
   // the presses since the last frame, read once.
   const input = keyboardInput(keys, pulses, sprintDetector.sprinting())
-  // The presses act first, in the order their listeners always did, and a
-  // rite or a trip-pull does not stop them: the off hand, each struggle, the
-  // change of stance. The off hand and the change of stance need free hands.
-  if (input.offPress && handsFree(state.player)) useOffhand()
-  for (let n = 0; n < input.struggle; n++) {
-    if (state.player.stocks) sfx(state, 'jeer', { px: state.player.px, py: state.player.py })
-    else struggle(state.player)
-  }
-  if (input.swap && handsFree(state.player)) {
-    // startStanceSwitch drops any charge in progress itself (it belongs to the
-    // stance being left); `false` back means a switch was already running and
-    // this Shift is ignored outright.
-    const target = startStanceSwitch(state.player)
-    if (target === null) think(state, 'I know no other ways to fight.')
-  }
+  // The presses act first (systems/hero-step.js), and a rite or a trip-pull
+  // does not stop them: the off hand, each struggle, the change of stance.
+  heroPresses(state, state.player, input, heroHooks)
   // A running rite is a short cutscene: the world holds its breath.
   if (state.rite) {
     state.rite.t += delta
@@ -2197,70 +2183,11 @@ function update(delta) {
   state.shake = Math.max(0, (state.shake ?? 0) - 30 * delta)   // px/s decay
   tickMsgCooldowns(delta)
 
-  // Player movement — skip if grabbed by a crab this frame
-  const wasGrabbed = player.grabbed ?? false
-  player.grabbed = false
-  // Frozen solid or held in a grip (systems/player-bind.js): no walking,
-  // turning, sprinting, shield, swing, cast or talk until it ends.
-  tickBinds(player, delta, state.entities)
-  const bound = playerBound(player)
-  // The coven's hex (systems/hex.js): a frog walks and sprints, but has no
-  // hands for a shield, a swing, a shot or a cast until it ends.
-  tickHex(player, delta)
-  const frog = !hasHands(player)
-  // The taproom's leavings (systems/tavern.js): drink and a full belly fade; a hiccup now and then.
-  if (tickTavern(player, delta) === 'hic') {
-    addFloat(state.feedback, { px: player.px, py: player.py - 12, text: 'Hic!', kind: 'coin' })
-    sfx(state, 'hic')
-  }
-  // The shield: up while Q is held with a shield in the offhand. Raised, the
-  // player walks at half speed, cannot sprint, and every attack is dead.
-  player.blockedHit = false
-  const blocking = tickShield(player, !bound && !frog && input.off, delta)
-  if (blocking || bound || frog) player.charging = null
-  let vx = 0, vy = 0
-  if (!bound) {
-    vx = input.move.x
-    vy = input.move.y
-    if (input.facing) player.facing = input.facing
-  }
-  if (vx !== 0 && vy !== 0) { const len = Math.SQRT2; vx /= len; vy /= len }
-  const boss = state.entities.find(e => e.type === 'dragon_boss') ?? null
-  const moving = vx !== 0 || vy !== 0
-  const profile = sprintProfile(player.attackMode, { drainMul: wornSprintMul(player) })
-  const sprinting = moving && !player.charging && !blocking && player.stamina > 0 && !wasGrabbed &&
-    input.sprint
-  player.sprinting = sprinting   // for whoever draws or reads the run (the boots' puff, the Horned Helm's ram)
-  const chargeFactor = player.charging
-    ? (player.charging.kind === 'spell' ? GUST_CHARGE.moveFactor
-      : player.charging.kind === 'draw' ? DRAW_CHARGE.moveFactor
-                                        : chargeMoveFactor(player.weapon?.weaponType))
-    : 1
-  // a tipsy hero's steps wander from where he means to go, a stuffed one's are slow (systems/tavern.js)
-  const reel = moving ? stagger(player, performance.now() / 1000) : 0
-  if (reel) { const c = Math.cos(reel), s = Math.sin(reel); [vx, vy] = [vx * c - vy * s, vx * s + vy * c] }
-  // (the Wolf's-head Hood: quicker after a kill; a Tower Shield raised is slower still than
-  // another; Bog Shoes take the sand and the rain out of their own multipliers: systems/worn.js, systems/shield.js)
-  const speed = PLAYER_SPEED * chargeFactor * rainSlow(player) * sandSlowMul(player) * frogSpeedMul(player) * tavernSpeedMul(player) * rushMul(player) * (blocking ? blockSpeedMul(player) : 1) * (sprinting ? profile.speedMul : walkMul(player))
-  if (sprinting) spendStamina(player, profile.drain * delta)
-  const walkedFrom = { px: player.px, py: player.py }
-  if (!wasGrabbed) moveEntity(player, vx * speed * delta, vy * speed * delta, map, PLAYER_HALF, boss)
-  tickRam(state, player, { sprinting, dt: delta })   // the Horned Helm (systems/ram.js)
-  // the boots that change a sprint (systems/footwork.js): the hare's bound, the embers' trail, the clogs' stomp
-  const foot = tickFootwork(state, player, { sprinting, dt: delta })
-  if (foot.leapt) {
-    state.blinkTrail = { from: foot.leapt.from, to: foot.leapt.to, t: 0 }
-    sfx(state, 'magic-cast', { px: player.px, py: player.py })
-  }
-  if (foot.stomped) {
-    state.shockwaves.push({ px: player.px, py: player.py, t: 0, dur: 0.3, maxRadius: STOMP.radius, color: '#d6d3d1' })
-    state.shake = Math.max(state.shake ?? 0, 5)
-    sfx(state, 'wall-slam', { px: player.px, py: player.py })
-  }
-  // how long the hero has stood where he stands (the Seer's Circlet), and whether it is
-  // dark where he is (the Moon Ring; the Owl-feather Hood reads the same in render)
-  player.stillT = player.px === walkedFrom.px && player.py === walkedFrom.py ? (player.stillT ?? 0) + delta : 0
-  player.moonlit = darkNow()
+  // Player movement (systems/hero-step.js): binds, the hex, the taproom, the
+  // shield, the sprint and the step itself. What the rest of the frame reads
+  // comes back: the heading after the tavern's reel and where the step began.
+  const moved = heroMove(state, player, input, delta, heroHooks)
+  const { bound, frog, vx, vy, walkedFrom } = moved
   // the castle gate let down for the night (wilds/city/fx.js): walking into it says so
   if (vy < 0 && player.py === walkedFrom.py && !state.cave && isShutGate(map[player.y - 1]?.[player.x])) throttledThink('castle-gate', GATE_SHUT_LINE)
   // Päivölä: walking into a mirror turns it (systems/sunroom-run.js)
