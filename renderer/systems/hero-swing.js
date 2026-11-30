@@ -2,12 +2,12 @@
 // stamina it costs to what it leaves behind (the flute's tune, the struck, a
 // ring's fire or frost, the Maunonmiekka's shockwave, the hammer's lightning,
 // a felled tree or a mined rock, Verenjuoja's wound). Lifted out of game.js's
-// update(), which still decides when a swing lands (a light blade at the
+// update(), so the same code can swing for any hero. heroFight
+// (systems/hero-step.js) decides when a swing lands (a light blade at the
 // press, a charge weapon at its release) and hands over `mods` (what
 // systems/melee.js resolveCharge returns) and `offBlade` (the off hand's
-// blade when two small blades alternate, else null), so the same code can
-// swing for any hero. DOM-free: what only game.js has comes in on `hooks`
-// (game.js's `heroHooks`):
+// blade when two small blades alternate, else null). DOM-free: what only
+// game.js has comes in on `hooks` (game.js's `heroHooks`):
 //   wildsWorld        () => the live Wilds world, or null (read at each call: game.js reassigns it)
 //   sampoHooks        the Sampo story's seams (wilds/city/sampo-run.js), for the anvil in the giant's belly
 //   npcStruck         a blow landed on an npc: its cry, its drop, the village's wrath, the city's law
@@ -17,8 +17,6 @@
 //   npcsStruckSince   ...and the reaction of each one the splash hit
 //   hurtEntity        the hit path of shots, zones and lightning (the hammer's chain)
 //   persistIfSurface  save the run, on a map that keeps one
-//   TILE_SIZE         game.js's tile, in px
-//   STONES_PER_ROCK   the sling stones a rock cracked with a pick gives
 import { getAttack, getSwingArc, inSwing, tierMods, OFFHAND_COOLDOWN_MUL, swingHand, nextHandAfter } from './melee.js'
 import { playTune } from './tune.js'
 import { meleeCost, canAfford, spendStamina } from './stamina.js'
@@ -40,8 +38,9 @@ import { startKnockback } from './knockback.js'
 import { applyShockwave, SHOCK_RADIUS } from './shockwave.js'
 import { HAMMER, applyShock, chainNodes, applyChain, thunderclap, lightningMods, applyRain } from './hammer.js'
 import { damagePlayer } from './player-damage.js'
-import { findHarvestHit, harvest, resolveTool } from './lumber.js'
+import { findHarvestHit, harvest, resolveTool, STONES_PER_ROCK } from './lumber.js'
 import { addAmmo } from './inventory.js'
+import { TILE_SIZE } from './movement.js'
 
 export function heroSwing(state, hero, mods, offBlade, hooks) {
   const hand = swingHand(hero, offBlade)
@@ -222,21 +221,21 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
       met = true
       const res = harvest(state.map, spot.x, spot.y, tool)
       // no hit flash here: chopping and mining show by the fall, as they always have
-      const spx = spot.x * hooks.TILE_SIZE + hooks.TILE_SIZE / 2, spy = spot.y * hooks.TILE_SIZE + hooks.TILE_SIZE / 2
+      const spx = spot.x * TILE_SIZE + TILE_SIZE / 2, spy = spot.y * TILE_SIZE + TILE_SIZE / 2
       const cue = res.kind === 'rock' ? 'wall-slam' : res.felled ? 'tree-fall' : 'chop'
       sfx(state, cue, { px: spx, py: spy })
       // A cracked rock is where sling stones come from — straight into the
       // pouch, never a sack slot.
       if (res.felled && res.kind === 'rock') {
-        const got = addAmmo(hero, 'stone', hooks.STONES_PER_ROCK)
+        const got = addAmmo(hero, 'stone', STONES_PER_ROCK)
         if (got > 0) addFloat(state.feedback, { px: hero.px, py: hero.py - 10, text: `+${got}`, kind: 'heal' })
       }
       if (res.felled) {
         if (res.yield > 0) {
           state.entities.push({
             type: 'floating_item', contents: { type: res.drop ?? 'lumber', count: res.yield }, x: spot.x, y: spot.y,
-            startPx: spx, startPy: spy - hooks.TILE_SIZE, targetPx: spx, targetPy: spy,
-            px: spx, py: spy - hooks.TILE_SIZE, progress: 0, duration: 0.35,
+            startPx: spx, startPy: spy - TILE_SIZE, targetPx: spx, targetPy: spy,
+            px: spx, py: spy - TILE_SIZE, progress: 0, duration: 0.35,
           })
         }
         hooks.persistIfSurface()

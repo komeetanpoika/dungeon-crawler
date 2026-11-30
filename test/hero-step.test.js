@@ -15,7 +15,7 @@ import { GUST_CHARGE } from '../renderer/systems/magic.js'
 import { gearWearing } from './helpers/outfits.js'
 // a 5×5 room of floor; the hero stands in the middle of its middle cell;
 // game.js's heroHooks as spies, each call noted by name
-import { mkHero, mkState, heroHookSpies as spies } from './helpers/hero-state.js'
+import { mkHero, mkState, heroHookSpies as spies, mkDecoyState, heroFields, changedFields } from './helpers/hero-state.js'
 
 const DT = 1 / 8
 const record = over => ({ ...neutralInput(), ...over })
@@ -44,6 +44,18 @@ test('a step east walks at PLAYER_SPEED and faces east', () => {
   assert.equal(moved.frog, false)
   assert.equal(moved.blocking, false)
   assert.equal(moved.wasGrabbed, false)
+})
+
+test('a step east walks the hero it is handed, and state.player stays where it was', () => {
+  const hero = mkHero()
+  const { state, decoy } = mkDecoyState(hero)
+  const before = heroFields(decoy)
+  heroMove(state, hero, record({ move: { x: 1, y: 0 }, facing: 'east' }), DT, spies().hooks)
+  assert.equal(hero.px, 80 + PLAYER_SPEED * DT)
+  assert.equal(hero.py, 80)
+  assert.equal(hero.facing, 'east')
+  assert.ok(state.player === decoy)
+  assert.deepEqual(changedFields(decoy, before), [])
 })
 
 test('facing follows the record even with no net move', () => {
@@ -150,13 +162,27 @@ test('heroPresses: Q without free hands does nothing', () => {
   const state = mkState(hero)
   holdHero(state, hero)
   const bound = spies()
-  heroPresses(state, hero, record({ offPress: true }), bound.hooks)
+  heroPresses(state, hero, record({ offPress: 1 }), bound.hooks)
   assert.deepEqual(bound.calls, [])
   // and with free hands the same press reaches the hook, once
   const free = mkHero()
   const open = spies()
-  heroPresses(mkState(free), free, record({ offPress: true }), open.hooks)
+  heroPresses(mkState(free), free, record({ offPress: 1 }), open.hooks)
   assert.deepEqual(open.calls, ['useOffhand'])
+})
+
+test('heroPresses: two Q presses in one frame are two uses, and none without hands', () => {
+  // (a frame in the Wilds can last 0.3 s while pieces generate; each keydown used the off hand once)
+  const free = mkHero()
+  const open = spies()
+  heroPresses(mkState(free), free, record({ offPress: 2 }), open.hooks)
+  assert.deepEqual(open.calls, ['useOffhand', 'useOffhand'])
+  const held = mkHero()
+  const state = mkState(held)
+  holdHero(state, held)
+  const bound = spies()
+  heroPresses(state, held, record({ offPress: 2 }), bound.hooks)
+  assert.deepEqual(bound.calls, [])
 })
 
 // The fight (heroFight): the clocks, then the melee, magic and ranged dispatch.
@@ -280,6 +306,22 @@ test('a bow looses a friendly shot and spends an arrow', () => {
   assert.deepEqual(calls, [])
 })
 
+test('a bow shot leaves the hero it is handed, from his arrows, and state.player is untouched', () => {
+  const hero = archer('shortbow')
+  const { state, decoy } = mkDecoyState(hero)
+  const before = heroFields(decoy)
+  heroFight(state, hero, HOLD, DT, spies().hooks, still())
+  assert.equal(state.projectiles.length, 1)
+  // from where the hero stands, the way he faces (the decoy faces north from 48, 48)
+  assert.equal(state.projectiles[0].px, 80)
+  assert.equal(state.projectiles[0].py, 80)
+  assert.equal(state.projectiles[0].dy, PROJECTILE_SPEED)
+  assert.equal(hero.ammo.arrow, 9)
+  assert.equal(hero.rangedCooldown, makeRangedContents('shortbow').cooldown)
+  assert.ok(state.player === decoy)
+  assert.deepEqual(changedFields(decoy, before), [])
+})
+
 test('an empty quiver says what is missing', () => {
   const hero = archer('shortbow', { ammo: { arrow: 0, bolt: 0, stone: 0 } })
   const state = mkState(hero)
@@ -322,6 +364,22 @@ test('a repeating crossbow\'s trigger looses its burst on the beat', () => {
   assert.equal(hero.burstShots, null)
   assert.equal(hero.ammo.bolt, 10 - burst)
 })
+
+for (const [why, movedOver] of [['a bind', { bound: true }], ['a frog', { frog: true }]]) {
+  test(`${why} drops the rest of a burst`, () => {
+    // a bolt owed now (its beat already up): only the cancel keeps it from leaving
+    const hero = archer('repeater', { burstShots: { left: 2, t: 0 } })
+    const state = mkState(hero)
+    heroFight(state, hero, LET_GO, DT, spies().hooks, still(movedOver))
+    assert.equal(hero.burstShots, null)
+    assert.equal(state.projectiles.length, 0, 'no bolt loosed')
+    // and a free hero owed the same looses it
+    const free = archer('repeater', { burstShots: { left: 2, t: 0 } })
+    const open = mkState(free)
+    heroFight(open, free, LET_GO, DT, spies().hooks, still())
+    assert.equal(open.projectiles.length, 1)
+  })
+}
 
 test('a spell is held, then cast on release, and asks for a release', () => {
   const hero = mage()

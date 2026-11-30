@@ -11,6 +11,7 @@ import { markTileDirty } from './tile-dirty.js'
 
 export const STUMP = 'ow_stump'
 const TILE_SIZE = 32
+export const STONES_PER_ROCK = 3      // sling ammo from a rock cracked with a pick
 
 // Keyed by the overlay buildOpenMap stamps on the blocking cell. Two-cell
 // trees are addressed by the trunk; the `_top` overlay sits at y-1.

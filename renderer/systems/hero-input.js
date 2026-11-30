@@ -9,7 +9,7 @@ export function neutralInput() {
     facing: null,
     attack: false,
     off: false,
-    offPress: false,
+    offPress: 0,
     sprint: false,
     interact: false,
     swap: false,
@@ -39,12 +39,14 @@ export function inputFromKeys(keys, sprinting = false) {
   return i
 }
 
+// `off` and `struggle` count their presses (two inside one long frame are
+// two); `swap` is one change of stance however often Shift went down.
 export function makePulses() {
-  return { off: false, swap: false, struggle: 0 }
+  return { off: 0, swap: false, struggle: 0 }
 }
 
 export function clearPulses(p) {
-  p.off = false
+  p.off = 0
   p.swap = false
   p.struggle = 0
 }

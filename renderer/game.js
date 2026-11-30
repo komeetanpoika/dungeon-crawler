@@ -145,7 +145,6 @@ const mapDataFor = depth => depth === WILDS_DEPTH ? WILDS_MAP : OPEN_MAPS[depth]
 const weatherForDepth = depth => mapDataFor(depth) ? makeWeather(mapDataFor(depth)) : null
 
 const TILE_SIZE = 32
-const STONES_PER_ROCK = 3      // sling ammo from a rock cracked with a pick
 const CONTACT_RANGE = 20
 const ENEMY_HALF = 4
 const SPIDER_SHOOT_RANGE = 130
@@ -290,14 +289,15 @@ window.addEventListener('keydown', e => {
 
 // Q (and the green touch button): use whatever the active offhand holds.
 // Only the two that act on a press land here — a consumable and the offhand
-// wand. A shield rises while Q is *held* (the update loop's tickShield reads
-// the record's `off`) and an offhand blade needs no key at all. The press is
-// a pulse, used at the top of update() (useOffhand, when the hands are free).
+// wand. A shield rises while Q is *held* (heroMove's tickShield,
+// systems/hero-step.js, reads the record's `off`) and an offhand blade needs
+// no key at all. Each press is counted, and each is used at the top of
+// update() (useOffhand, when the hands are free).
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if ((e.key !== 'q' && e.key !== 'Q') || e.repeat) return
   if (phase !== PHASE.PLAYING || !state) return
-  pulses.off = true
+  pulses.off += 1
 })
 
 // Held in a monster's grip (systems/player-bind.js), every key press is a
@@ -809,8 +809,6 @@ const heroHooks = {
   npcsStruckSince,
   hurtEntity,
   persistIfSurface,
-  TILE_SIZE,
-  STONES_PER_ROCK,
 }
 
 // The hero's own shot or bolt has landed on `struck` (once for each thing it
@@ -1558,6 +1556,7 @@ async function beginRun(depth = 1, mode = modeForDepth(depth), arenaOverride = n
   setPhase(PHASE.PLAYING)
   menu.hide()
   keys[' '] = false   // swallow the confirming Space so update() can't read it as an attack
+  clearPulses(pulses)   // and no press from the run before acts in this one
   startNewRun(depth, arenaCfg)
 }
 

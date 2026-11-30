@@ -11,7 +11,7 @@ describe('hero input record', () => {
     assert.equal(i.facing, null)
     assert.equal(i.attack, false)
     assert.equal(i.off, false)
-    assert.equal(i.offPress, false)
+    assert.equal(i.offPress, 0)
     assert.equal(i.sprint, false)
     assert.equal(i.interact, false)
     assert.equal(i.swap, false)
@@ -42,21 +42,23 @@ describe('hero input record', () => {
 
   it('pulses are read once', () => {
     const p = makePulses()
-    p.off = true; p.swap = true; p.struggle = 2
+    // two Q presses inside one frame are two (a frame in the Wilds can last 0.3 s)
+    p.off = 2; p.swap = true; p.struggle = 2
     const i = keyboardInput({}, p, false)
-    assert.equal(i.offPress, true)
+    assert.equal(i.offPress, 2)
     assert.equal(i.swap, true)
     assert.equal(i.struggle, 2)
     const j = keyboardInput({}, p, false)
-    assert.equal(j.offPress, false)
+    assert.equal(j.offPress, 0)
     assert.equal(j.swap, false)
     assert.equal(j.struggle, 0)
   })
 
   it('clearPulses resets every pulse', () => {
-    const p = { off: true, swap: true, struggle: 3 }
+    const p = { off: 2, swap: true, struggle: 3 }
     clearPulses(p)
     assert.deepEqual(p, makePulses())
+    assert.deepEqual(makePulses(), { off: 0, swap: false, struggle: 0 })
   })
 
   it('sprint is the touch key or the detector', () => {
@@ -77,9 +79,17 @@ describe('hero input record', () => {
     assert.equal(inputFromKeys({}).interact, false)
   })
 
+  it('facing from a single key', () => {
+    assert.equal(inputFromKeys({ a: true }).facing, 'west')
+    assert.equal(inputFromKeys({ ArrowLeft: true }).facing, 'west')
+    assert.equal(inputFromKeys({ d: true }).facing, 'east')
+    assert.equal(inputFromKeys({ w: true }).facing, 'north')
+    assert.equal(inputFromKeys({ s: true }).facing, 'south')
+  })
+
   it('pure input leaves the pulses false and zero', () => {
     const i = inputFromKeys({ q: true, f: true })
-    assert.equal(i.offPress, false)
+    assert.equal(i.offPress, 0)
     assert.equal(i.swap, false)
     assert.equal(i.struggle, 0)
   })

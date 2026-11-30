@@ -348,7 +348,8 @@ describe('game.js wires the kit', () => {
     assert.match(SRC, /import \{[^}]*\bhandsFree\b[^}]*\} from '\.\/systems\/hero-step\.js'/)
     assert.match(SRC, /if \(handsFree\(state\.player\)\) openInventory\(\)/)
     assert.match(SRC, /handsFree\(state\.player\)\) openMap\(\)/)
-    assert.match(STEP, /if \(input\.offPress && handsFree\(hero\)\) hooks\.useOffhand\(\)/)
+    // (each Q press of the frame asks for free hands in turn)
+    assert.match(STEP, /for \(let n = 0; n < input\.offPress; n\+\+\) \{\n\s*if \(handsFree\(hero\)\) hooks\.useOffhand\(\)\n\s*\}/)
     assert.match(STEP, /if \(input\.swap && handsFree\(hero\)\) \{\n[^\n]*\n[^\n]*\n[^\n]*\n\s*const target = startStanceSwitch/)
     assert.match(STEP, /tickShield\(hero, !bound && !frog && /)
     assert.match(STEP, /if \(blocking \|\| bound \|\| frog\) hero\.charging = null/)
@@ -363,6 +364,8 @@ describe('game.js wires the kit', () => {
       assert.equal(SRC.split(call).length - 1, call === 'openMap()' ? 2 : call === 'useOffhand()' ? 1 : 0, call)
     for (const call of ['useOffhand()', 'startStanceSwitch('])
       assert.equal(STEP.split(call).length - 1, 1, `hero-step.js: ${call}`)
+    // and that one change of stance is the hero's it is handed
+    assert.equal(STEP.split('startStanceSwitch(hero)').length - 1, 1, 'hero-step.js: startStanceSwitch(hero)')
     // the sack opens by its key and from a vendor's menu (systems/coin.js), both behind the gate
     assert.match(SRC, /if \(!wanted \|\| !handsFree\(player\)\) \{ openTrade\(npc, i, [^\n]*\n\s*leaveTrade\(\); openInventory\(npc\)/)
     assert.equal(SRC.split('openInventory(').length - 1, 3, 'openInventory: defined, the bag key, the vendor\'s menu')

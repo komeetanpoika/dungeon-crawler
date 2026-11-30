@@ -1,16 +1,19 @@
 // The hero's melee swing (systems/hero-swing.js), run on whichever hero it is
 // handed, with game.js's own bindings passed in as hooks (spies here). The
-// enemies are plain monsters, whose blow the swing deals itself; hurtEntity
-// (registry monsters, the hammer's chain) is a spy that is never reached.
+// enemies are plain monsters, whose blow the swing deals itself (a registry
+// monster's goes through the imported hurtCreature); hurtEntity is a spy,
+// reached only by the overcharged hammer's chain.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { heroSwing } from '../renderer/systems/hero-swing.js'
 import { makeMonster, weaponContents, WEAPON_TYPES, TILE } from '../renderer/systems/entities.js'
-import { getAttack, resolveCharge, OFFHAND_COOLDOWN_MUL } from '../renderer/systems/melee.js'
+import { getAttack, resolveCharge, OFFHAND_COOLDOWN_MUL, CHARGE } from '../renderer/systems/melee.js'
+import { HAMMER } from '../renderer/systems/hammer.js'
 import { meleeCost } from '../renderer/systems/stamina.js'
 import { TUNE_SECONDS } from '../renderer/systems/tune.js'
+import { STONES_PER_ROCK } from '../renderer/systems/lumber.js'
 // game.js's heroHooks, as spies: each call is noted by name
-import { mkHero, mkState, heroHookSpies as spies } from './helpers/hero-state.js'
+import { mkHero, mkState, heroHookSpies as spies, mkDecoyState, heroFields, changedFields } from './helpers/hero-state.js'
 
 const armed = (weaponType, over = {}) => mkHero({ weapon: weaponContents(weaponType), ...over })
 // a plain monster on a cell, at its centre
@@ -64,6 +67,71 @@ test('an enemy in the wedge loses the sword\'s damage, one behind does not', () 
   assert.deepEqual(calls, ['npcStruck', 'cullEntities'])
 })
 
+test('a sword swing tires the hero it is handed and strikes from where he stands; state.player is untouched', () => {
+  const hero = armed('sword')
+  const { state, decoy } = mkDecoyState(hero)
+  state.entities.push(monsterAt(2, 3))   // ahead of the hero; behind the decoy, who faces north from (1, 1)
+  const before = heroFields(decoy)
+  heroSwing(state, hero, resolveCharge('sword', 0), null, spies().hooks)
+  assert.equal(hero.stamina, 100 - meleeCost('sword', 'full'))
+  assert.equal(hero.meleeCooldown, getAttack('sword').cooldown)
+  assert.equal(hero.attackTimer, getAttack('sword').duration)
+  assert.equal(hero.attackFacing, 'south')
+  assert.equal(state.entities[0].hp, 3 - WEAPON_TYPES.sword.damage)
+  assert.ok(state.player === decoy)
+  assert.deepEqual(changedFields(decoy, before), [])
+})
+
+test('a blow that finishes a monster sounds its death and the frame culls it', () => {
+  const hero = armed('sword')
+  const state = mkState(hero)
+  state.entities.push(monsterAt(2, 3, 'medium'))   // 2 hp: the sword's 2 finishes it
+  const { calls, hooks } = spies()
+  heroSwing(state, hero, resolveCharge('sword', 0), null, hooks)
+  assert.equal(state.entities[0].hp, 2 - WEAPON_TYPES.sword.damage)
+  assert.ok(state.entities[0].hp <= 0)
+  // the cue game.js's deathCue names is queued in place of the hit's
+  assert.deepEqual(cues(state), ['melee-swing', 'enemy-death'])
+  assert.equal(state.sfx.cues[1].px, 2 * 32 + 16)
+  assert.equal(state.sfx.cues[1].py, 3 * 32 + 16)
+  assert.deepEqual(calls, ['npcStruck', 'deathCue', 'cullEntities'])
+})
+
+test('an overcharged hammer claps and chains through two enemies, the last link on the hero', () => {
+  const hero = armed('ukonvasara')
+  const state = mkState(hero)
+  const near = monsterAt(2, 3), beside = monsterAt(1, 3)   // both in the wedge, a tile apart
+  state.entities.push(near, beside)
+  const { calls, hooks } = spies()
+  // the chain's enemy links go through hurtEntity (game.js's hit path, a spy here): which, and how hard
+  const hurts = []
+  const noteHurt = hooks.hurtEntity
+  hooks.hurtEntity = (e, damage, meta) => { noteHurt(); hurts.push({ e, damage, source: meta?.source }) }
+  const hp = hero.hp
+  const mods = resolveCharge('ukonvasara', CHARGE.ukonvasara.over)
+  assert.equal(mods.tier, 'over')
+  heroSwing(state, hero, mods, null, hooks)
+  // no blow of its own: the swing's cull, then the chain between a snapshot of the npcs and its reckoning, then its cull
+  assert.deepEqual(calls, ['cullEntities', 'npcSnapshot', 'hurtEntity', 'hurtEntity', 'npcsStruckSince', 'cullEntities'])
+  assert.ok(state.entities[0] === near && state.entities[1] === beside, 'nothing struck as a copy')
+  assert.equal(near.hp, 3)
+  assert.equal(beside.hp, 3)
+  assert.equal(hurts.length, 2)
+  assert.ok(hurts[0].e === near, 'the chain starts on the struck enemy nearest the hero')
+  assert.ok(hurts[1].e === beside)
+  assert.deepEqual(hurts.map(h => h.damage), HAMMER.chain.damage.slice(0, 2))
+  assert.deepEqual(hurts.map(h => h.source), ['lightning', 'lightning'])
+  // the enemies run out, so the chain's third link lands on the hero, through the real damagePlayer
+  assert.equal(hero.hp, hp - HAMMER.chain.damage[2])
+  assert.equal(state.arcs.length, 3)
+  // the clap shoved and slowed both
+  for (const e of [near, beside]) {
+    assert.ok(e.knockback, 'shoved')
+    assert.equal(e.slowMul, HAMMER.clap.slow.mul, 'slowed')
+  }
+  assert.deepEqual(cues(state), ['melee-swing', 'thunder', 'player-hurt', 'crackle'])
+})
+
 test('the flute plays and strikes nothing', () => {
   const hero = armed('flute')
   const state = mkState(hero)
@@ -100,8 +168,14 @@ test('a pick on a rock in reach clears it and saves', () => {
   assert.equal(cell.cleared, 'rock')
   assert.equal(cell.tile, TILE.FLOOR)
   assert.equal(saves(), 1)
-  assert.equal(hero.ammo.stone, hooks.STONES_PER_ROCK, 'the cracked rock fills the pouch')
-  assert.deepEqual(cues(state).filter(c => c === 'wall-slam').length, 3)
+  assert.equal(STONES_PER_ROCK, 3)
+  assert.equal(hero.ammo.stone, STONES_PER_ROCK, 'the cracked rock fills the pouch')
+  assert.equal(cues(state).filter(c => c === 'wall-slam').length, 3)
+  // each blow sounds at the middle of the rock's cell (2, 3), at 32 px a tile
+  for (const c of state.sfx.cues.filter(c => c.name === 'wall-slam')) {
+    assert.equal(c.px, 2 * 32 + 16)
+    assert.equal(c.py, 3 * 32 + 16)
+  }
 })
 
 test('a pick on the belt lends its mine to the blade that swings', () => {

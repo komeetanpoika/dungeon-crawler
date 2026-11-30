@@ -4,7 +4,8 @@
 // record (systems/hero-input.js), whether the keyboard filled it or not.
 // DOM-free: what only game.js knows comes in on `hooks` (game.js's `heroHooks`):
 //   useOffhand      use whatever the active offhand holds (a potion, the offhand wand)
-//   darkNow         whether it is dark where the hero is (a cave, or not an open map)
+//   darkNow         whether it is dark on the level (a cave, not an open map, or night):
+//                   the level's answer, not where a hero stands
 //   throttledThink  a thought on its key's cooldown, so a held key does not spam it
 //   showCast        the feedback of a cast that went off (what it spawned, ringed, moved)
 //   wildsWorld      () => the live Wilds world, or null (read at each call: game.js reassigns it)
@@ -35,17 +36,21 @@ import { noteCitySwing } from '../wilds/city/runtime.js'
 import { heroSwing } from './hero-swing.js'
 
 // What takes hands: the sack, the map, the offhand and a change of stance
-// (game.js's I and M keys, and heroPresses here), and every swing, shot, cast
-// and raised shield (the update loop). A bound hero has none
+// (game.js's I and M keys and the vendor menu's way into the bag, the menu
+// openTrade opens; and heroPresses here), and every swing, shot, cast and
+// raised shield (heroFight and heroMove here). A bound hero has none
 // (systems/player-bind.js), and neither has a frog (the coven's hex,
 // systems/hex.js), who can still walk and sprint.
 export const handsFree = hero => !playerBound(hero) && hasHands(hero)
 
 // The presses act first, in the order their listeners always did, and a rite
 // or a trip-pull does not stop them: the off hand, each struggle, the change
-// of stance. The off hand and the change of stance need free hands.
+// of stance. The off hand and the change of stance need free hands: each Q
+// press asks for them in turn, as each keydown did.
 export function heroPresses(state, hero, input, hooks) {
-  if (input.offPress && handsFree(hero)) hooks.useOffhand()
+  for (let n = 0; n < input.offPress; n++) {
+    if (handsFree(hero)) hooks.useOffhand()
+  }
   for (let n = 0; n < input.struggle; n++) {
     if (hero.stocks) sfx(state, 'jeer', { px: hero.px, py: hero.py })
     else struggle(hero)

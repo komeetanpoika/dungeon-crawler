@@ -113,8 +113,9 @@ function shotOf(r, tier = 'tap') {
 // The Blowpipe (`breath`) draws on no quiver: a dart costs stamina, and a
 // hero too winded for one is refused as 'winded'. A weapon with `burst`
 // (the Repeating Crossbow) answers with `burst`: how many more shots the
-// trigger owes; heroFight (systems/hero-step.js) looses them BURST_GAP apart through fireBurst. The
-// Ring of Echoes makes every fourth shot cost nothing (systems/worn.js).
+// trigger owes; heroFight (systems/hero-step.js) looses them BURST_GAP
+// apart through fireBurst. The Ring of Echoes makes every fourth shot cost
+// nothing (systems/worn.js).
 export function tryFire(player, tier = 'tap') {
   if (!loadoutAvailable(player, 'ranged')) return { ok: false, reason: 'not_learned' }
   const r = player.ranged

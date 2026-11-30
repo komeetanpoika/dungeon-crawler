@@ -34,9 +34,26 @@ test('the one let-go inside a frame (stepping off the coach) lets go of that fra
   assert.match(body, /arriveByCoach\(town\)\n[^\n]*\n\s*Object\.assign\(input, neutralInput\(\)\)/)
 })
 
-test('the press listeners only raise a pulse', () => {
+test('the press listeners only raise a pulse, and only in play', () => {
   // each keydown listener's own body, from its opening to the `})` that closes it at column 0
   const listeners = SRC.split("window.addEventListener('keydown'").slice(1).map(c => c.slice(0, c.indexOf('\n})')))
   for (const l of listeners) assert.doesNotMatch(l, /useOffhand\(\)|startStanceSwitch\(|struggle\(state\.player\)/)
-  assert.equal(listeners.filter(l => /pulses\.(off = true|swap = true|struggle \+= 1)/.test(l)).length, 3)
+  // each Q and each struggle is counted (two in one long frame are two), a Shift is one
+  const pulsing = listeners.filter(l => /pulses\.(off \+= 1|swap = true|struggle \+= 1)/.test(l))
+  assert.equal(pulsing.length, 3)
+  // and none is raised outside a run: the base's listeners acted only there
+  for (const l of pulsing) assert.match(l, /if \(phase !== PHASE\.PLAYING \|\| !state\) return\n[\s\S]*pulses\./)
+})
+
+test('the presses act at the top of update, after the record is read and before a rite holds the frame', () => {
+  const read = body.indexOf('const input = keyboardInput(keys, pulses, sprintDetector.sprinting())')
+  const presses = body.indexOf('heroPresses(state, state.player, input, heroHooks)')
+  const rite = body.indexOf('if (state.rite)')
+  assert.ok(read > 0 && presses > read && rite > presses, `keyboardInput at ${read}, heroPresses at ${presses}, the rite at ${rite}`)
+})
+
+test('a new run starts with no press from before it', () => {
+  const begin = SRC.slice(SRC.indexOf('async function beginRun'), SRC.indexOf('\nfunction resumeGame'))
+  // beside the swallowed confirming Space, before the run is built
+  assert.match(begin, /keys\[' '\] = false[^\n]*\n\s*clearPulses\(pulses\)[^\n]*\n\s*startNewRun\(/)
 })
