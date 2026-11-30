@@ -311,8 +311,11 @@ describe('tribes', () => {
 // (as test/wilds-game.test.js does).
 describe('game.js wires the kit', () => {
   const SRC = readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
-  const order = (...marks) => marks.map(m => { const i = SRC.indexOf(m); assert.ok(i >= 0, `missing: ${m}`); return i })
+  // the hero's swing is systems/hero-swing.js
+  const SWING = readFileSync(new URL('../renderer/systems/hero-swing.js', import.meta.url), 'utf8')
+  const orderIn = (text, ...marks) => marks.map(m => { const i = text.indexOf(m); assert.ok(i >= 0, `missing: ${m}`); return i })
     .every((at, i, all) => i === 0 || all[i - 1] < at)
+  const order = (...marks) => orderIn(SRC, ...marks)
 
   it('ticks the tribes once a frame, before the enemy loop', () => {
     assert.ok(order('  tickTribes(state, delta)', 'Enemy AI — iterate a snapshot'))
@@ -323,9 +326,11 @@ describe('game.js wires the kit', () => {
     assert.ok(order('asleep(e, player)) continue', 'bench?.isFrozen(e)) continue', 'if (e.peaceful && getMonsterDef(e.type))'))
   })
   it('the blade notes its blow before the damage, and so does the player\'s own shot, never a tribe\'s', () => {
-    assert.ok(order('if (!bodyHit(e)) return e', '        noteBlow(state, e)', "hurtCreature(state, e, dmg, { source: 'player', via: 'melee'"))
+    assert.ok(orderIn(SWING, 'if (!bodyHit(e)) return e', '      noteBlow(state, e)', "hurtCreature(state, e, dmg, { source: 'player', via: 'melee'"))
     assert.match(SRC, /function hurtEntity\(e, damage, meta\) \{\n\s*const source = meta\?\.source \?\? 'player'\n\s*if \(meta\?\.friendly && !meta\.tribe\) noteBlow\(state, e\)/)
-    assert.equal(SRC.split('noteBlow(state, e)').length, 3, 'two call sites: the blade, the shot')
+    // two call sites: the blade (hero-swing.js), the shot (game.js)
+    assert.equal(SWING.split('noteBlow(state, e)').length, 2, 'hero-swing.js: the blade')
+    assert.equal(SRC.split('noteBlow(state, e)').length, 2, 'game.js: the shot')
   })
   it('tells a creature\'s hook how the player\'s blow came', () => {
     assert.match(SRC, /cast\.projectiles\.map\(p => \(\{ \.\.\.p, via: 'spell' \}\)\)/)

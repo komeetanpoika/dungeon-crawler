@@ -5,18 +5,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { heroMove, heroPresses } from '../renderer/systems/hero-step.js'
 import { neutralInput } from '../renderer/systems/hero-input.js'
-import { makePlayer, makeShieldContents, TILE } from '../renderer/systems/entities.js'
-import { makeFeedback } from '../renderer/systems/feedback.js'
-import { makeSfx } from '../renderer/systems/sfx.js'
+import { makeShieldContents } from '../renderer/systems/entities.js'
 import { PLAYER_SPEED } from '../renderer/systems/movement.js'
 import { sprintProfile } from '../renderer/systems/stamina.js'
 import { grabPlayer } from '../renderer/systems/player-bind.js'
+// a 5×5 room of floor; the hero stands in the middle of its middle cell
+import { mkHero, mkState } from './helpers/hero-state.js'
 
 const DT = 1 / 8
-// a 5×5 room of floor; the hero stands in the middle of its middle cell
-const room = () => Array.from({ length: 5 }, () => Array.from({ length: 5 }, () => ({ tile: TILE.FLOOR })))
-const mkHero = (over = {}) => ({ ...makePlayer(2, 2), px: 80, py: 80, facing: 'south', stamina: 100, ...over })
-const mkState = hero => ({ player: hero, map: room(), entities: [], feedback: makeFeedback(), sfx: makeSfx(), shockwaves: [] })
 const spies = () => {
   const calls = []
   return { calls, hooks: { useOffhand: () => calls.push('useOffhand'), darkNow: () => { calls.push('darkNow'); return true } } }

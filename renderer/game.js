@@ -17,9 +17,9 @@ import { countBosses, spawnBossDrop } from './systems/progression.js'
 import { PHASE, canTransition } from './systems/phase.js'
 import * as menu from './ui/menu.js'
 import { damagePlayer } from './systems/player-damage.js'
-import { startKnockback, stepKnockback } from './systems/knockback.js'
+import { stepKnockback } from './systems/knockback.js'
 import { tryStartEnemyAttack, stepEnemyAttack } from './systems/enemy-attack.js'
-import { meleeDamageToDragon, coreBlocks } from './systems/capsules.js'
+import { coreBlocks } from './systems/capsules.js'
 import { updateBrain } from './systems/brain.js'
 import { act } from './systems/act.js'
 import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents } from './systems/cheats.js'
@@ -68,13 +68,13 @@ import { fracOf } from './wilds/city/runtime.js'
 import { startTelling, tickSampo } from './wilds/city/sampo-run.js'
 import { tickSampoPlaces } from './wilds/city/sampo-places.js'
 import { passageFor, guardWaves } from './wilds/city/sampo.js'
-import { noteSampoSwing, tickSampoEnd } from './wilds/city/sampo-end.js'
+import { tickSampoEnd } from './wilds/city/sampo-end.js'
 import { cityHouseSpec, cityBuildingSpec, leaveCityHouse, doorShut, struckInBuilding, spareStruck } from './wilds/city/indoors.js'
 import { cityViolence, arrest, toStocks, clearCrime } from './wilds/city/law.js'
 import { violenceUnseen } from './wilds/city/law.js'
 import { ARREST_FADE } from './wilds/city/crime.js'
 import { isShutGate, GATE_SHUT_LINE } from './wilds/city/fx.js'
-import { playTune, tickTune } from './systems/tune.js'
+import { tickTune } from './systems/tune.js'
 import { makeWorld, hear } from './wilds/world.js'
 import { tickCoach, refusal, REFUSAL_LINES, destinations, coachLabel } from './wilds/coach.js'
 import { startRide, tickCoachRide } from './wilds/coach-ride.js'
@@ -89,24 +89,22 @@ import { updateEcho } from './systems/echo.js'
 import { EPISODE_MODULES } from './systems/episodes/index.js'
 import { questFor, questFlags, questLines, makeQuestCtx } from './systems/quests.js'
 import { QUEST_MODULES } from './systems/quests/index.js'
-import { felledCells, findHarvestHit, harvest, resolveTool } from './systems/lumber.js'
+import { felledCells } from './systems/lumber.js'
 import { canBuildCampfire, spendLumber, buildSpot, makeCampfire, tickCampfires, cookMeat, tickBlueRest } from './systems/campfire.js'
-import { isEnemy, isHittable, isSpellTarget } from './systems/factions.js'
+import { isEnemy, isHittable } from './systems/factions.js'
 import { hurtCreature, CREATURE_UPDATE, CREATURE_HIT } from './systems/creatures.js'
 import { registerMonsters, getMonsterDef, makeMonsterFromDef, updateMonsterPose, isStoryCreature, spellSpares } from './systems/monsters.js'
 import { deathDrop, carriedDrop } from './systems/drops.js'
 import { cullDead, tickDying } from './systems/dying.js'
 import { NPC_SPECIES } from './data/npcs.js'
-import { applyShockwave, SHOCK_RADIUS } from './systems/shockwave.js'
 import { tickStanceSwitch, nextStance, tryFire, fireBurst, BURST_GAP, resolveDrawTier, shouldAutoReleaseDraw, FIRE_FAIL_MESSAGES, noAmmoMessage } from './systems/ranged.js'
 import { castCone, GUST, GUST_TIERS, resolveGustTier, shouldAutoReleaseGust } from './systems/magic.js'
 import { spellFor, tryCast } from './systems/spells.js'
 import { tickZones } from './systems/zones.js'
 import { castLightning, tickLightning } from './systems/spells/lightning.js'
-import { HAMMER, applyShock, tickShock, chainNodes, applyChain, thunderclap, tickArcs, lightningMods, applyRain, tickRain } from './systems/hammer.js'
+import { HAMMER, tickShock, tickArcs, tickRain } from './systems/hammer.js'
 import { stepProjectiles } from './systems/projectiles.js'
-import { nearestPoint } from './systems/hitbox.js'
-import { tickStatus, shatterBonus } from './systems/status.js'
+import { tickStatus } from './systems/status.js'
 import { rollChestLoot } from './systems/loot.js'
 import { TALENTS, hasTalent, grantTalent, RUSH_START_TALENTS, applyTalents } from './systems/talents.js'
 import { tickTribes, noteBlow, clearWrath, atPeace } from './systems/tribes.js'
@@ -121,14 +119,14 @@ import { startTrance, tickTrance, riteConditionMet, RITE_DURATION, riteVisuals,
 import { signNearby } from './systems/signs.js'
 import { showSign, hideSign } from './ui/sign-panel.js'
 import { showToast, hideToast } from './ui/toast.js'
-import { getAttack, getSwingArc, inSwing, isChargeWeapon, resolveCharge, shouldAutoRelease, tierMods, OFFHAND_COOLDOWN_MUL, swingHand, nextHandAfter } from './systems/melee.js'
+import { isChargeWeapon, resolveCharge, shouldAutoRelease } from './systems/melee.js'
 import { computeBlastTiles, applyBurst, makeFireZone, updateFireZones, BURST_DAMAGE } from './systems/fire.js'
-import { meleeCost, canAfford, spendStamina, tickStamina, makeSprintDetector } from './systems/stamina.js'
+import { tickStamina, makeSprintDetector } from './systems/stamina.js'
 import { tickArmor, tickMending, purseMul, wornPower, dealtBonus, onDealt, onKill, tickRush,
-  sightBonus, mendAmount, tickDawn, echoTurn } from './systems/worn.js'
+  sightBonus, mendAmount, tickDawn } from './systems/worn.js'
 import { tickJackdaw } from './systems/jackdaw.js'
 import { tickAfflictions } from './systems/afflict.js'
-import { swingBonus, afterSwing, thirstWhiff, tickFlurry, QUAKE } from './systems/arms.js'
+import { tickFlurry } from './systems/arms.js'
 import { landReprisals } from './systems/reprisal.js'
 import { tickShell } from './systems/shell.js'
 import { makeWeather, advanceClock, weatherLook, isNight } from './systems/weather.js'
@@ -137,6 +135,7 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove } from './systems/hero-step.js'
+import { heroSwing } from './systems/hero-swing.js'
 
 // Fresh weather state for a depth's map — rebuilt on every surface-map
 // construction so a departing map's weather (and its fog cells, keyed to
@@ -798,10 +797,22 @@ const projectileHooks = {
   cull: () => { cullEntities(); return state.entities },
 }
 
-// What the hero's own step (systems/hero-step.js) asks of game.js.
+// What the hero's own step and swing (systems/hero-step.js, systems/hero-swing.js) ask of game.js.
 const heroHooks = {
   useOffhand,
   darkNow,
+  // the swing's (wildsWorld is reassigned, so it is read at each call)
+  wildsWorld: () => wildsWorld,
+  sampoHooks,
+  npcStruck,
+  deathCue,
+  cullEntities,
+  npcSnapshot,
+  npcsStruckSince,
+  hurtEntity,
+  persistIfSurface,
+  TILE_SIZE,
+  STONES_PER_ROCK,
 }
 
 // The hero's own shot or bolt has landed on `struck` (once for each thing it
@@ -2504,212 +2515,8 @@ function update(delta) {
   // Nor does the off hand swing beside the flute: a tune kept going would
   // otherwise stab, on every second press, the mice it is leading.
   const offBlade = off?.kind === 'weapon' && !isChargeWeapon(meleeWT) && !player.weapon?.tune ? off : null
-  const swing = (mods) => {
-    const hand = swingHand(player, offBlade)
-    const wpn = hand === 'off' ? offBlade : player.weapon
-    const wt = wpn.weaponType
-    // The piper's flute strikes nothing and tires nobody: a swing plays its
-    // tune (systems/tune.js), and the flute stays in the hand while it sounds.
-    if (wpn.tune) {
-      playTune(state)
-      player.meleeCooldown = 0.6
-      player.swingHand = hand
-      player.nextHand = nextHandAfter(hand, offBlade)
-      return
-    }
-    const cost = meleeCost(wt, mods.tier)
-    if (echoTurn(player)) {
-      // the Ring of Echoes: every fourth swing costs nothing (systems/worn.js)
-    } else if (!canAfford(player, cost)) {
-      mods = tierMods('tap', wt)                 // starved: weak swing
-      player.staminaRefusedT = 0.4
-      spendStamina(player, player.stamina)        // starved swing drains all remaining stamina
-    } else {
-      spendStamina(player, cost)
-    }
-    const atk = getAttack(wt)
-    player.meleeCooldown = atk.cooldown * mods.cooldownMul * (hand === 'off' ? OFFHAND_COOLDOWN_MUL : 1)
-    player.swingHand = hand
-    player.nextHand = nextHandAfter(hand, offBlade)
-    player.attackTimer = atk.duration
-    player.attackDuration = atk.duration
-    player.attackStyle = atk.style
-    player.attackFacing = player.facing
-    sfx(state, 'melee-swing', { px: player.px, py: player.py })
-    noteCitySwing(state, wildsWorld)
-    if (wildsWorld && state.wilds) noteSampoSwing(state, wildsWorld, sampoHooks)   // a blow on the anvil in the giant's belly
-    player.attackReachMul = mods.reachMul
-    const fa = FACING_ANGLE[player.facing] ?? 0
-    const arc = getSwingArc(atk.style)
-    const hitAt = (dx, dy) => inSwing(arc.reach * mods.reachMul, arc.halfAngle, fa, dx, dy)
-    // The swing bites a body by its nearest edge (systems/hitbox.js), so a
-    // big beast is hit where the blade meets it, not at a centre point. A
-    // body the player is standing inside is hit whichever way they face —
-    // inSwing treats a target on top of the swinger as caught.
-    const bodyHit = e => { const n = nearestPoint(e, player.px, player.py); return hitAt(n.x - player.px, n.y - player.py) }
-    // The blow: the blade's own, what the blade adds on this swing (a
-    // Rapier's run of hits, a Scythe's count of the caught: systems/arms.js)
-    // and, for each thing struck, what the wearer's pieces add (systems/worn.js).
-    const caught = wpn.reap ? state.entities.filter(e => isHittable(e) && bodyHit(e)).length : 0
-    const extra = swingBonus(player, wpn, caught)
-    const base = Math.max(1, Math.round((wpn.damage ?? 1) * mods.dmgMul)) + extra
-    const blow = e => base + dealtBonus(player, e, base)
-    const landed = []   // everything this swing took hp from, as it stands after the blow
-    let met = false     // the swing met a body at all, whether or not it took hp (a shield, a hide that absorbs)
-    const miekka = wt === 'maunonmiekka'
-    const hammer = !!wpn.lightning                     // Ukonvasara (systems/hammer.js)
-    // An overcharged hammer lands no blow of its own: the wedge only decides
-    // where the chain starts, and every point of damage is lightning.
-    const zap = hammer && mods.tier === 'over'
-    const collect = miekka || hammer
-    const struck = []   // enemies hit this swing (for the Maunonmiekka's shockwave)
-    // a blow's flash on what it lands on (state.hitEffects, aged over HIT_LIFE)
-    const slash = e => state.hitEffects?.push({ x: e.x, y: e.y })
-    state.entities = state.entities
-      .map(e => {
-        if (!isHittable(e)) return e
-        if (zap) {
-          if (bodyHit(e)) struck.push(e)
-          return e
-        }
-        if (e.type === 'dragon_boss') {
-          const swingHit = (cx, cy) => hitAt(cx - player.px, cy - player.py)
-          const raw = meleeDamageToDragon(player, e, swingHit)
-          if (raw <= 0) return e
-          met = true
-          const bossDmg = Math.max(1, Math.round(raw * mods.dmgMul)) + extra + dealtBonus(player, e, 0)
-          const bossHit = { ...e, hp: e.hp - bossDmg, inCombat: true, notHero: false }
-          landed.push(bossHit)
-          addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${bossDmg}`, kind: 'dealt' })
-          sfx(state, 'melee-hit', { px: e.px, py: e.py })
-          slash(e)
-          if (collect) struck.push(bossHit)
-          return bossHit
-        }
-        if (!bodyHit(e)) return e
-        met = true
-        if (e.type === 'wizard' && e.shieldTimer > 0) return e
-        // a blade on one of a tribe at peace is that tribe's quarrel (systems/tribes.js)
-        noteBlow(state, e)
-        if (CREATURE_HIT[e.type] && getMonsterDef(e.type)) {
-          // (knockback: for a creature that takes a blade's shove like any monster, the roused scorpion;
-          // via: a blade, as against a shot or a spell: see hurtEntity)
-          const dmg = blow(e)
-          const r = hurtCreature(state, e, dmg, { source: 'player', via: 'melee', knockback: atk.knockback * mods.kbMul })
-          slash(e)
-          if (r.cue) sfx(state, r.cue, { px: e.px, py: e.py })
-          if (r.think) think(state, r.think)
-          if (!r.absorbed) { addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${dmg}`, kind: 'dealt' }); e.notHero = false; landed.push(e) }
-          // Only the hammer collects registry creatures: the Maunonmiekka's
-          // shockwave never bursts from these (hirvi, boarhound, kivihiisi,
-          // etc.) — miekka and hammer never coexist on one weapon, so this
-          // doesn't change anything for the miekka.
-          if (hammer) struck.push(e)
-          return e
-        }
-        // Shatter: a rimed-over enemy takes +2 and thaws on the blow. Read
-        // before the copy is taken, so the cleared `frozen` rides along.
-        const total = blow(e) + shatterBonus(e)
-        const hitEnemy = { ...e, hp: e.hp - total, inCombat: true, notHero: false }
-        landed.push(hitEnemy)
-        slash(e)
-        npcStruck(hitEnemy)
-        addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${total}`, kind: 'dealt' })
-        sfx(state, hitEnemy.hp <= 0 ? deathCue(hitEnemy) : 'melee-hit', { px: e.px, py: e.py })
-        startKnockback(hitEnemy, hitEnemy.px - player.px, hitEnemy.py - player.py, atk.knockback * mods.kbMul)
-        if (collect) struck.push(hitEnemy)
-        return hitEnemy
-      })
-    // what the blow leaves behind: a ring's fire or frost on each thing
-    // struck, then the blade's own doing (systems/arms.js afterSwing)
-    for (const e of landed) onDealt(player, e, 'melee')
-    const arms = afterSwing(state, player, wpn, landed, mods.tier)
-    if (arms.healed) addFloat(state.feedback, { px: player.px, py: player.py - 10, text: `+${arms.healed}`, kind: 'heal' })
-    if (arms.quaked) {
-      state.shockwaves.push({ px: player.px, py: player.py, t: 0, dur: 0.35, maxRadius: QUAKE.radius, color: '#d6d3d1' })
-      state.shake = Math.max(state.shake ?? 0, 8)
-      sfx(state, 'wall-slam', { px: player.px, py: player.py })
-    }
-    cullEntities()
-    // Maunonmiekka magic: a crimson shockwave bursts from every struck enemy,
-    // splashing damage + knockback onto its neighbours.
-    if (miekka && struck.length) {
-      const exclude = new Set(struck)
-      for (const s of struck) {
-        const snap = npcSnapshot()
-        const res = applyShockwave(state.entities, s.px, s.py, exclude)
-        state.entities = res.entities
-        npcsStruckSince(snap)
-        state.shockwaves.push({ px: s.px, py: s.py, t: 0, dur: 0.35, maxRadius: SHOCK_RADIUS })
-        sfx(state, 'shockwave', { px: s.px, py: s.py })
-      }
-    }
-    // Ukonvasara: a full swing shocks what it struck (three strokes over
-    // three seconds); an overcharge is the thunderclap and the chain. The
-    // hero is the chain's last node when the enemies run out, so a lone foe
-    // costs 3 hp; a whiff with nothing in reach costs no hp at all — just a
-    // rain cloud over the hero that slows the walk for a few seconds.
-    if (hammer && mods.tier === 'full') {
-      for (const s of struck) if (isSpellTarget(s)) applyShock(s)
-    }
-    if (zap) {
-      thunderclap(player, state.entities)
-      state.shockwaves.push({ px: player.px, py: player.py, t: 0, dur: 0.35, maxRadius: HAMMER.clap.radius, color: '#e9d5ff' })
-      sfx(state, 'thunder', { px: player.px, py: player.py })
-      const nodes = chainNodes(player, struck, state.entities, lightningMods(player))
-      if (nodes.length) {
-        const snap = npcSnapshot()
-        applyChain(state, nodes, {
-          hurt: hurtEntity,
-          damagePlayer: d => damagePlayer(state, d, 'lightning'),
-        })
-        npcsStruckSince(snap)
-        sfx(state, 'crackle', { px: player.px, py: player.py })
-        cullEntities()
-      } else {
-        applyRain(player)
-      }
-    }
-    // Harvesting: a hatchet/axe swing lands on the nearest tree in the
-    // wedge, a pick's mine also lands on the nearest rock. Damage is silent
-    // bar-less chopHp on the cell; the fall/clear is what you hear and see,
-    // and the lumber (trees only) arcs onto the stump for a walk-onto
-    // pickup.
-    // The belt lends its chop/mine to whichever blade swings (spec §5).
-    const tool = resolveTool(wpn, player.belt)
-    if (tool.chop || tool.mine) {
-      const spot = findHarvestHit(state.map, player, hitAt, arc.reach * mods.reachMul, wpn)
-      if (spot) {
-        met = true
-        const res = harvest(state.map, spot.x, spot.y, tool)
-        // no hit flash here: chopping and mining show by the fall, as they always have
-        const spx = spot.x * TILE_SIZE + TILE_SIZE / 2, spy = spot.y * TILE_SIZE + TILE_SIZE / 2
-        const cue = res.kind === 'rock' ? 'wall-slam' : res.felled ? 'tree-fall' : 'chop'
-        sfx(state, cue, { px: spx, py: spy })
-        // A cracked rock is where sling stones come from — straight into the
-        // pouch, never a sack slot.
-        if (res.felled && res.kind === 'rock') {
-          const got = addAmmo(player, 'stone', STONES_PER_ROCK)
-          if (got > 0) addFloat(state.feedback, { px: player.px, py: player.py - 10, text: `+${got}`, kind: 'heal' })
-        }
-        if (res.felled) {
-          if (res.yield > 0) {
-            state.entities.push({
-              type: 'floating_item', contents: { type: res.drop ?? 'lumber', count: res.yield }, x: spot.x, y: spot.y,
-              startPx: spx, startPy: spy - TILE_SIZE, targetPx: spx, targetPy: spy,
-              px: spx, py: spy - TILE_SIZE, progress: 0, duration: 0.35,
-            })
-          }
-          persistIfSurface()
-        }
-      }
-    }
-    // Verenjuoja: a swing that met nothing (no body, no tree, no rock) opens a wound
-    if (!met && thirstWhiff(player, wpn)) {
-      addFloat(state.feedback, { px: player.px, py: player.py - 10, text: '-1', kind: 'taken' })
-      sfx(state, 'player-hurt', { px: player.px, py: player.py })
-    }
-  }
+  // the swing itself, on the hero it is handed: systems/hero-swing.js
+  const swing = mods => heroSwing(state, player, mods, offBlade, heroHooks)
   if (player.charging?.kind && CHARGE_STANCE[player.charging.kind] !== player.attackMode)
     player.charging = null
   if (player.attackMode === 'melee' && !player.weapon) {

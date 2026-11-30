@@ -8,6 +8,8 @@ import * as fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
 const SRC = fs.readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
+// the hero's swing, lifted out of game.js's update()
+const SWING = fs.readFileSync(new URL('../renderer/systems/hero-swing.js', import.meta.url), 'utf8')
 
 test('game.js still parses', () => {
   execFileSync(process.execPath, ['--check', new URL('../renderer/game.js', import.meta.url).pathname])
@@ -93,8 +95,12 @@ test('the city runtime is wired in beside the tales, with the screen and the swi
   assert.match(SRC, /viewHalf: \(\) => \(renderer \? \{ w: renderer\.viewW \/ \(2 \* TILE_SIZE\), h: renderer\.viewH \/ \(2 \* TILE_SIZE\) \}/)
   // the game's route requests stop once a millisecond is spent (the tests' go by count)
   assert.match(SRC, /now: \(\) => performance\.now\(\),\n\}/)
-  // a swing, a shot and a cast each make the townsfolk flinch
-  assert.equal((SRC.match(/noteCitySwing\(state, wildsWorld\)/g) ?? []).length, 3)
+  // a swing, a shot and a cast each make the townsfolk flinch: the shot and
+  // the cast in game.js, the swing in hero-swing.js on the world game.js has now
+  assert.equal((SRC.match(/noteCitySwing\(state, wildsWorld\)/g) ?? []).length, 2)
+  assert.match(SWING, /import \{ noteCitySwing \} from '\.\.\/wilds\/city\/runtime\.js'/)
+  assert.equal((SWING.match(/noteCitySwing\(state, hooks\.wildsWorld\(\)\)/g) ?? []).length, 1)
+  assert.match(SRC, /const heroHooks = \{[^}]*\n\s*wildsWorld: \(\) => wildsWorld,\n/)
 })
 
 // The coach (wilds/coach.js); its rules are test/wilds-coach.test.js, the
@@ -178,8 +184,11 @@ test('the title: Adventure is the Wilds, PvP arena is online play on the web and
 })
 
 test('the flute plays instead of striking, and its tune is ticked every frame', () => {
-  assert.match(SRC, /import \{[^}]*\bplayTune\b[^}]*\btickTune\b[^}]*\} from '.\/systems\/tune.js'/)
-  const swing = SRC.slice(SRC.indexOf('const swing = (mods) => {'), SRC.indexOf("sfx(state, 'melee-swing'"))
+  // the swing is hero-swing.js's (game.js hands it the hero), the tune's tick game.js's
+  assert.match(SWING, /import \{[^}]*\bplayTune\b[^}]*\} from '.\/tune.js'/)
+  assert.match(SRC, /import \{[^}]*\btickTune\b[^}]*\} from '.\/systems\/tune.js'/)
+  assert.match(SRC, /const swing = mods => heroSwing\(state, player, mods, offBlade, heroHooks\)/)
+  const swing = SWING.slice(SWING.indexOf('export function heroSwing('), SWING.indexOf("sfx(state, 'melee-swing'"))
   assert.match(swing, /if \(wpn\.tune\) \{[^}]*playTune\(state\)[^}]*return/s, 'the flute must return before any stamina is spent or blow dealt')
   assert.ok(swing.indexOf('wpn.tune') < swing.indexOf('meleeCost('), 'the flute costs no stamina')
   assert.match(SRC, /tickTune\(state, delta\)/)
