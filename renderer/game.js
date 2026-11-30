@@ -1,7 +1,7 @@
 import { generateLevel } from './systems/map.js'
 import { ROAD_TILES } from './systems/overworld.js'
 import { OPEN_MAPS, OPEN_MAP_SPRITES } from './data/open-maps.js'
-import { maybeComputeFOV, hasLineOfSight, makePlayer, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, DIRS, FACING_ANGLE, OUTFIT_TYPES, makeOutfitContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
+import { maybeComputeFOV, hasLineOfSight, makePlayer, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, OUTFIT_TYPES, makeOutfitContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
 import { makeCyclops, updateCyclops } from './systems/cyclops.js'
 import { makeWizard, updateWizard } from './systems/wizard.js'
 import { makeCrab, updateCrab } from './systems/crab.js'
@@ -41,7 +41,7 @@ import { makeNetPanels } from './ui/net-panels.js'
 import { PVP_ARENAS, nextArenaIndex } from './data/pvp-arenas.js'
 import { comboShake } from './render/pvp-fx.js'
 import { openGate, updateGates } from './systems/gates.js'
-import { itemFromContents, contentsFromItem, autoEquipOnPickup, addAmmo, removeItem, equipItem, equipOutfit, unequipOutfit, unequipMain, equipOffhand, unequipOffhand, equipBelt, unequipBelt, equipWorn, unequipWorn, resolveOffhand, offhand, outfitOf, gearOf, loadoutAvailable, EQUIP_FAIL_MESSAGES } from './systems/inventory.js'
+import { itemFromContents, contentsFromItem, autoEquipOnPickup, addAmmo, removeItem, equipItem, equipOutfit, unequipOutfit, unequipMain, equipOffhand, unequipOffhand, equipBelt, unequipBelt, equipWorn, unequipWorn, resolveOffhand, offhand, outfitOf, gearOf, EQUIP_FAIL_MESSAGES } from './systems/inventory.js'
 import { showInventory, hideInventory, refreshInventory } from './ui/inventory-panel.js'
 import { showMap, hideMap } from './ui/map-panel.js'
 import { watchViewSize } from './ui/view-fit.js'
@@ -97,8 +97,8 @@ import { registerMonsters, getMonsterDef, makeMonsterFromDef, updateMonsterPose,
 import { deathDrop, carriedDrop } from './systems/drops.js'
 import { cullDead, tickDying } from './systems/dying.js'
 import { NPC_SPECIES } from './data/npcs.js'
-import { tickStanceSwitch, nextStance, tryFire, fireBurst, BURST_GAP, resolveDrawTier, shouldAutoReleaseDraw, FIRE_FAIL_MESSAGES, noAmmoMessage } from './systems/ranged.js'
-import { castCone, GUST, GUST_TIERS, resolveGustTier, shouldAutoReleaseGust } from './systems/magic.js'
+import { nextStance } from './systems/ranged.js'
+import { castCone, GUST, GUST_TIERS } from './systems/magic.js'
 import { spellFor, tryCast } from './systems/spells.js'
 import { tickZones } from './systems/zones.js'
 import { castLightning, tickLightning } from './systems/spells/lightning.js'
@@ -119,23 +119,19 @@ import { startTrance, tickTrance, riteConditionMet, RITE_DURATION, riteVisuals,
 import { signNearby } from './systems/signs.js'
 import { showSign, hideSign } from './ui/sign-panel.js'
 import { showToast, hideToast } from './ui/toast.js'
-import { isChargeWeapon, resolveCharge, shouldAutoRelease } from './systems/melee.js'
 import { computeBlastTiles, applyBurst, makeFireZone, updateFireZones, BURST_DAMAGE } from './systems/fire.js'
-import { tickStamina, makeSprintDetector } from './systems/stamina.js'
-import { tickArmor, tickMending, purseMul, wornPower, dealtBonus, onDealt, onKill, tickRush,
-  sightBonus, mendAmount, tickDawn } from './systems/worn.js'
+import { makeSprintDetector } from './systems/stamina.js'
+import { purseMul, wornPower, dealtBonus, onDealt, onKill,
+  sightBonus, mendAmount } from './systems/worn.js'
 import { tickJackdaw } from './systems/jackdaw.js'
 import { tickAfflictions } from './systems/afflict.js'
-import { tickFlurry } from './systems/arms.js'
 import { landReprisals } from './systems/reprisal.js'
-import { tickShell } from './systems/shell.js'
 import { makeWeather, advanceClock, weatherLook, isNight } from './systems/weather.js'
 import { DAY_START } from './data/weather.js'
 import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
-import { handsFree, heroPresses, heroMove } from './systems/hero-step.js'
-import { heroSwing } from './systems/hero-swing.js'
+import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 
 // Fresh weather state for a depth's map — rebuilt on every surface-map
 // construction so a departing map's weather (and its fog cells, keyed to
@@ -149,7 +145,6 @@ const mapDataFor = depth => depth === WILDS_DEPTH ? WILDS_MAP : OPEN_MAPS[depth]
 const weatherForDepth = depth => mapDataFor(depth) ? makeWeather(mapDataFor(depth)) : null
 
 const TILE_SIZE = 32
-const PROJECTILE_SPEED = 280
 const STONES_PER_ROCK = 3      // sling ammo from a rock cracked with a pick
 const CONTACT_RANGE = 20
 const ENEMY_HALF = 4
@@ -797,11 +792,14 @@ const projectileHooks = {
   cull: () => { cullEntities(); return state.entities },
 }
 
-// What the hero's own step and swing (systems/hero-step.js, systems/hero-swing.js) ask of game.js.
+// What the hero's own step, fight and swing (systems/hero-step.js, systems/hero-swing.js) ask of game.js.
 const heroHooks = {
   useOffhand,
   darkNow,
-  // the swing's (wildsWorld is reassigned, so it is read at each call)
+  // the fight's
+  throttledThink,
+  showCast,
+  // the swing's, and the shot's (wildsWorld is reassigned, so it is read at each call)
   wildsWorld: () => wildsWorld,
   sampoHooks,
   npcStruck,
@@ -1105,14 +1103,6 @@ function resolveEpisode() {
   if (runMode === 'timewarp') savedTimewarp.episodes[mapData.name].resolved = true
   persistRun()
 }
-
-// Which stance owns each kind of charge. startStanceSwitch already drops a
-// charge on the way out of its stance; the update loop re-checks against this
-// as the backstop for any other path that could move attackMode under a live
-// charge, so the move-speed penalty and the charge ring can never outlive the
-// stance that can release them. A melee wind-up carries no `kind` and is
-// governed by its own branch instead.
-const CHARGE_STANCE = { draw: 'ranged', spell: 'magic' }
 
 function startNewRun(depth = 1, arenaCfg = null) {
   const theme = DEPTH_THEMES.find(t => t.depths.includes(depth)) ?? DEPTH_THEMES[0]
@@ -2198,7 +2188,7 @@ function update(delta) {
   // shield, the sprint and the step itself. What the rest of the frame reads
   // comes back: the heading after the tavern's reel and where the step began.
   const moved = heroMove(state, player, input, delta, heroHooks)
-  const { bound, frog, vx, vy, walkedFrom } = moved
+  const { bound, vx, vy, walkedFrom } = moved
   // the castle gate let down for the night (wilds/city/fx.js): walking into it says so
   if (vy < 0 && player.py === walkedFrom.py && !state.cave && isShutGate(map[player.y - 1]?.[player.x])) throttledThink('castle-gate', GATE_SHUT_LINE)
   // Päivölä: walking into a mirror turns it (systems/sunroom-run.js)
@@ -2477,160 +2467,11 @@ function update(delta) {
     }
   }
 
-  // Combat cooldowns
-  player.meleeCooldown  = Math.max(0, player.meleeCooldown  - delta)
-  player.rangedCooldown = Math.max(0, player.rangedCooldown - delta)
-  player.attackTimer    = Math.max(0, player.attackTimer    - delta)
-  player.invulnTimer = Math.max(0, (player.invulnTimer ?? 0) - delta)
-  player.magicCooldown = Math.max(0, (player.magicCooldown ?? 0) - delta)
-  player.offCooldown = Math.max(0, (player.offCooldown ?? 0) - delta)
-  tickStamina(player, delta)
-  tickArmor(player, delta)
-  if (tickMending(player, delta)) addFloat(state.feedback, { px: player.px, py: player.py - 10, text: '+1', kind: 'heal' })   // the Ring of Mending
-  tickRush(player, delta)      // the Wolf's-head Hood's quickened walk
-  tickDawn(player, delta)      // the Ring of Second Dawn's sleep
-  tickShell(player, delta)     // the Ward Wand's shell
-  tickFlurry(player, delta)    // the Rapier's run of hits
   // what strikers owe for their blows (the Crown of Thorns, the Spiked Shield: systems/reprisal.js)
   if (landReprisals(state, (e, d) => hurtEntity(e, d, { via: 'dot', hitCue: 'melee-hit' }))) cullEntities()
-  player.staminaRefusedT = Math.max(0, (player.staminaRefusedT ?? 0) - delta)
-  const landedStance = tickStanceSwitch(player, delta)
-  if (landedStance) {
-    sfx(state, 'stance-switch')
-  }
-  // Mid-switch the old stance is still set but every attack is dead — and so
-  // is a raised shield: the hand that would swing is holding it up. A frog
-  // (systems/hex.js) swings, shoots and casts nothing.
-  const attacking = input.attack && !player.needRelease && !player.stanceSwitch && !player.blocking && !bound && !frog
-
-  // Melee (Space): light blades swing the instant the key lands; charge
-  // weapons wind up while held and swing on release, tiered by hold time.
-  // The charge path is the main hand's alone, so it keeps reading meleeWT;
-  // inside the swing the hand that actually swings names its own weapon. A
-  // charge weapon in the main hand therefore suspends alternation outright:
-  // its wind-up belongs to that weapon, and handing every second release to
-  // the offhand blade would spend the main hand's charge on the wrong steel.
-  const meleeWT = player.weapon?.weaponType
-  const off = offhand(player)
-  // Nor does the off hand swing beside the flute: a tune kept going would
-  // otherwise stab, on every second press, the mice it is leading.
-  const offBlade = off?.kind === 'weapon' && !isChargeWeapon(meleeWT) && !player.weapon?.tune ? off : null
-  // the swing itself, on the hero it is handed: systems/hero-swing.js
-  const swing = mods => heroSwing(state, player, mods, offBlade, heroHooks)
-  if (player.charging?.kind && CHARGE_STANCE[player.charging.kind] !== player.attackMode)
-    player.charging = null
-  if (player.attackMode === 'melee' && !player.weapon) {
-    // Truly unarmed: no swing at all — like the empty ranged slot, the fix
-    // is finding a weapon, and the game says so instead of doing nothing.
-    player.charging = null
-    player.nextHand = 'main'
-    if (attacking) throttledThink('melee', 'Unarmed — you need a weapon.')
-  } else if (player.attackMode === 'melee' && isChargeWeapon(meleeWT)) {
-    if (player.charging) {
-      if (input.attack && !player.needRelease && !shouldAutoRelease(meleeWT, player.charging.t)) {
-        player.charging.t += delta
-      } else {
-        const held = player.charging.t
-        player.charging = null
-        swing(resolveCharge(meleeWT, held))
-        player.needRelease = true     // an auto-release must not instantly re-wind
-      }
-    } else if (attacking && player.meleeCooldown <= 0) player.charging = { t: 0 }
-  } else {
-    if (player.charging && !player.charging.kind) player.charging = null   // weapon swapped mid-wind-up
-    if (attacking && player.attackMode === 'melee' && player.meleeCooldown <= 0) swing(resolveCharge(meleeWT, 0))
-  }
-
-  // Magic (Space in the magic stance): hold to charge, release to cast the
-  // held wand's spell — or Gust of Wind with an empty wand hand. Overlong
-  // holds auto-release, and tryCast degrades the tier to what the tank can
-  // cover rather than refusing the cast outright.
-  if (player.attackMode === 'magic') {
-    if (player.charging?.kind === 'spell') {
-      if (input.attack && !player.needRelease && !shouldAutoReleaseGust(player.charging.t)) {
-        player.charging.t += delta
-      } else {
-        const reached = resolveGustTier(player.charging.t)
-        player.charging = null
-        player.needRelease = true
-        const cast = tryCast(state, spellFor(player).id, reached, { modules: { lightning: castLightning } })
-        if (cast.ok) showCast(cast)
-        else if (cast.reason === 'stamina') {
-          player.staminaRefusedT = 0.4
-          throttledThink('magic', 'Too winded to shape the wind.')
-        }
-      }
-    } else if (attacking && (player.magicCooldown ?? 0) <= 0 && loadoutAvailable(player, 'magic')) {
-      player.charging = { t: 0, kind: 'spell' }
-    }
-  }
-
-  // Ranged (Space in the ranged stance). tryFire gates on the weapon, the
-  // shared quiver and the per-weapon cooldown; failures (except cooldown)
-  // get a throttled thought.
-  const loose = (tier = 'tap') => {
-    const shot = tryFire(player, tier)
-    if (!shot.ok) {
-      // A no_ammo failure never carries an ammoKind of its own (tryFire only
-      // sets one on a successful shot), so the held weapon's kind names the
-      // noun — and noAmmoMessage falls back to "ammo" if there is no weapon.
-      const msg = shot.reason === 'no_ammo'
-        ? noAmmoMessage(player.ranged?.ammoKind)
-        : FIRE_FAIL_MESSAGES[shot.reason]
-      if (msg) throttledThink('fire', msg, 1.5)
-      return
-    }
-    spawnShot(shot)
-    // a burst (the Repeating Crossbow): the rest of the trigger's bolts follow on their beat
-    player.burstShots = shot.burst ? { left: shot.burst, t: BURST_GAP } : null
-  }
-  function spawnShot(shot) {
-    const dir = DIRS[player.facing] ?? DIRS.east
-    const proj = { px: player.px, py: player.py,
-      dx: dir[0]*PROJECTILE_SPEED, dy: dir[1]*PROJECTILE_SPEED,
-      damage: shot.damage, color: shot.color, shape: shot.shape, friendly: true, via: 'shot' }
-    // Only the flags the shot actually carries — projectiles.js reads their
-    // presence, not their value, for pierce/fork/chain decisions.
-    if (shot.pierce !== undefined) proj.pierce = shot.pierce
-    if (shot.fork) proj.fork = { ...shot.fork }
-    if (shot.onHit) proj.onHit = { ...shot.onHit }
-    if (shot.piercesShield) proj.piercesShield = true
-    if (shot.explodes) { proj.explodes = true; proj.blastTiles = shot.blastTiles; if (shot.fireOnly) proj.fireOnly = true }
-    if (shot.bounce) proj.bounce = shot.bounce
-    if (shot.chain) proj.chain = { ...shot.chain }
-    state.projectiles.push(proj)
-    sfx(state, 'ranged-shot', { px: player.px, py: player.py })
-    noteCitySwing(state, wildsWorld)
-  }
-  if (player.burstShots) {
-    const b = player.burstShots
-    b.t -= delta
-    if (player.attackMode !== 'ranged' || player.stanceSwitch || frog || bound) player.burstShots = null
-    else if (b.t <= 0) {
-      const shot = fireBurst(player)
-      if (shot.ok) { spawnShot(shot); b.left -= 1; b.t = BURST_GAP }
-      if (!shot.ok || b.left <= 0) player.burstShots = null
-    }
-  }
-
-  // A `draw` bow (the longbow) winds up while Space is held and looses on
-  // release, tiered by hold time; every other bow fires on its cooldown, so
-  // holding Space streams shots as it always did.
-  if (player.attackMode === 'ranged') {
-    if (player.charging?.kind === 'draw') {
-      if (input.attack && !player.needRelease && !shouldAutoReleaseDraw(player.charging.t)) {
-        player.charging.t += delta
-      } else {
-        const held = player.charging.t
-        player.charging = null
-        player.needRelease = true     // an auto-release must not instantly re-draw
-        loose(resolveDrawTier(held))
-      }
-    } else if (attacking) {
-      if (player.ranged?.draw) { if (player.rangedCooldown <= 0) player.charging = { t: 0, kind: 'draw' } }
-      else loose()
-    }
-  }
+  // The fight (systems/hero-step.js): the cooldowns and the gear's clocks, a
+  // change of stance landing, then the swing, the cast or the shot
+  heroFight(state, player, input, delta, heroHooks, moved)
   // Space let go where the fight code asked for it (an auto-release), in the
   // frame it asked, as it always was
   keyboardRelease(keys, player)

@@ -4,7 +4,8 @@
 // weather layer for an instant, and it conducts through open water, so a
 // bolt into the lake hits everything swimming in that body.
 //
-// Pure logic — no canvas, no game.js. game.js owns the wiring: it injects
+// Pure logic — no canvas, no game.js. game.js owns the wiring: it (and, for
+// the main hand's cast, the hero's fight in systems/hero-step.js) injects
 // `castLightning` into the spell dispatcher (systems/spells.js never imports
 // this file), calls `tickLightning` every frame with a `hurt` hook, decays
 // `state.flash`, and canvas.js draws `state.lightning` / `state.strikes`.

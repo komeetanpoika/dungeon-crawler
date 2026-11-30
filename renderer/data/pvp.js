@@ -9,7 +9,7 @@ export const PVP = {
   creditWindow: 5,       // s — the last hero to hurt you within this gets the kill
   ccMul: 0.5,            // every stun/slow/root on a hero lasts this fraction
   hp: 8,                 // 2a: fights end sooner (a sword kills anyone in 4)
-  arrowSpeed: 280,       // px/s, as game.js PROJECTILE_SPEED
+  arrowSpeed: 280,       // px/s, as systems/hero-step.js PROJECTILE_SPEED
   blinkTrailDur: 0.2,    // s, as canvas.js BLINK_DUR
   localBots: 3,
   minHeroes: 2,   // the match clock runs only with at least this many heroes

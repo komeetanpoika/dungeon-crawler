@@ -9,29 +9,9 @@ import { makeMonster, weaponContents, WEAPON_TYPES, TILE } from '../renderer/sys
 import { getAttack, resolveCharge, OFFHAND_COOLDOWN_MUL } from '../renderer/systems/melee.js'
 import { meleeCost } from '../renderer/systems/stamina.js'
 import { TUNE_SECONDS } from '../renderer/systems/tune.js'
-import { mkHero, mkState } from './helpers/hero-state.js'
-
 // game.js's heroHooks, as spies: each call is noted by name
-const spies = () => {
-  const calls = []
-  const note = name => () => { calls.push(name) }
-  return {
-    calls,
-    hooks: {
-      wildsWorld: () => null,
-      sampoHooks: {},
-      deathCue: () => 'enemy-death',
-      npcStruck: note('npcStruck'),
-      cullEntities: note('cullEntities'),
-      npcSnapshot: () => [],
-      npcsStruckSince: note('npcsStruckSince'),
-      hurtEntity: note('hurtEntity'),
-      persistIfSurface: note('persistIfSurface'),
-      TILE_SIZE: 32,
-      STONES_PER_ROCK: 3,
-    },
-  }
-}
+import { mkHero, mkState, heroHookSpies as spies } from './helpers/hero-state.js'
+
 const armed = (weaponType, over = {}) => mkHero({ weapon: weaponContents(weaponType), ...over })
 // a plain monster on a cell, at its centre
 const monsterAt = (x, y, variant = 'strong') => ({ ...makeMonster(x, y, variant), px: x * 32 + 16, py: y * 32 + 16 })

@@ -16,6 +16,14 @@ test('update reads no key but through the record', () => {
   assert.match(body, /keyboardRelease\(keys, player\)/)
 })
 
+test('update swings, shoots and casts nothing itself: the fight is heroFight, between the reprisals and the let-go', () => {
+  for (const call of ['swing', 'loose', 'spawnShot', 'tryFire', 'tryCast'])
+    assert.doesNotMatch(body, new RegExp(`\\b${call}\\(`), `update calls ${call}(`)
+  assert.equal(body.split('heroFight(').length - 1, 1)
+  assert.match(body, /\) cullEntities\(\)\n(\s*\/\/[^\n]*\n)*\s*heroFight\(state, player, input, delta, heroHooks, moved\)\n(\s*\/\/[^\n]*\n)*\s*keyboardRelease\(keys, player\)\n/)
+  assert.match(body, /if \(landReprisals\(state, [^\n]*\) cullEntities\(\)\n(\s*\/\/[^\n]*\n)*\s*heroFight\(/)
+})
+
 test('all keys are let go in one place, and the pulses with them', () => {
   assert.equal((SRC.match(/for \(const k of Object\.keys\(keys\)\) keys\[k\] = false/g) ?? []).length, 1)
   assert.match(SRC, /function releaseAllKeys\(\) \{[^}]*clearPulses\(pulses\)/)

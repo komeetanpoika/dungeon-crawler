@@ -313,6 +313,8 @@ describe('game.js wires the kit', () => {
   const SRC = readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
   // the hero's swing is systems/hero-swing.js
   const SWING = readFileSync(new URL('../renderer/systems/hero-swing.js', import.meta.url), 'utf8')
+  // the hero's presses, walk and fight are systems/hero-step.js
+  const STEP = readFileSync(new URL('../renderer/systems/hero-step.js', import.meta.url), 'utf8')
   const orderIn = (text, ...marks) => marks.map(m => { const i = text.indexOf(m); assert.ok(i >= 0, `missing: ${m}`); return i })
     .every((at, i, all) => i === 0 || all[i - 1] < at)
   const order = (...marks) => orderIn(SRC, ...marks)
@@ -334,15 +336,14 @@ describe('game.js wires the kit', () => {
   })
   it('tells a creature\'s hook how the player\'s blow came', () => {
     assert.match(SRC, /cast\.projectiles\.map\(p => \(\{ \.\.\.p, via: 'spell' \}\)\)/)
-    assert.match(SRC, /friendly: true, via: 'shot' \}/)
+    assert.match(STEP, /friendly: true, via: 'shot' \}/)
     assert.match(SRC, /tickZones\(state, delta, \{ hurt: \(e, dmg\) => hurtEntity\(e, dmg, \{ via: 'spell' \}\) \}\)/)
   })
   it('the hero\'s death ends the hex and every grudge before he wakes', () => {
     assert.ok(order('if (player.hp <= 0) {', 'clearHex(player)', 'clearWrath(state)', 'adventureRespawn(state,'))
   })
   it('everything that takes hands is gated on the frog too', () => {
-    // the hero's presses and walk are systems/hero-step.js, and game.js takes its handsFree from there
-    const STEP = readFileSync(new URL('../renderer/systems/hero-step.js', import.meta.url), 'utf8')
+    // the hero's presses, walk and fight are systems/hero-step.js (STEP), and game.js takes its handsFree from there
     assert.match(STEP, /const handsFree = hero => !playerBound\(hero\) && hasHands\(hero\)/)
     assert.match(SRC, /import \{[^}]*\bhandsFree\b[^}]*\} from '\.\/systems\/hero-step\.js'/)
     assert.match(SRC, /if \(handsFree\(state\.player\)\) openInventory\(\)/)
@@ -351,7 +352,9 @@ describe('game.js wires the kit', () => {
     assert.match(STEP, /if \(input\.swap && handsFree\(hero\)\) \{\n[^\n]*\n[^\n]*\n[^\n]*\n\s*const target = startStanceSwitch/)
     assert.match(STEP, /tickShield\(hero, !bound && !frog && /)
     assert.match(STEP, /if \(blocking \|\| bound \|\| frog\) hero\.charging = null/)
-    assert.match(SRC, /const attacking = input\.attack && !player\.needRelease && !player\.stanceSwitch && !player\.blocking && !bound && !frog/)
+    assert.match(STEP, /const attacking = input\.attack && !hero\.needRelease && !hero\.stanceSwitch && !hero\.blocking && !bound && !frog/)
+    // (the fight's bound and frog are the walk's: heroFight reads them off what heroMove returned)
+    assert.match(STEP, /export function heroFight\(state, hero, input, dt, hooks, moved\) \{\n\s*const \{ bound, frog \} = moved\n/)
     assert.match(STEP, /sandSlowMul\(hero\) \* frogSpeedMul\(hero\)/)
     // nothing else opens the sack or the map, uses the offhand or switches stance:
     // game.js defines openMap and calls it once, defines useOffhand, and switches no stance;

@@ -1,26 +1,38 @@
 // The hero's own step, once a frame: the presses that act at the top of the
-// frame (heroPresses) and the walk (heroMove). Lifted out of game.js's
-// update() so the same code can run any hero from an input record
-// (systems/hero-input.js), whether the keyboard filled it or not. DOM-free:
-// what only game.js knows comes in on `hooks` (game.js's `heroHooks`):
-//   useOffhand   use whatever the active offhand holds (a potion, the offhand wand)
-//   darkNow      whether it is dark where the hero is (a cave, or not an open map)
+// frame (heroPresses), the walk (heroMove) and the fight (heroFight). Lifted
+// out of game.js's update() so the same code can run any hero from an input
+// record (systems/hero-input.js), whether the keyboard filled it or not.
+// DOM-free: what only game.js knows comes in on `hooks` (game.js's `heroHooks`):
+//   useOffhand      use whatever the active offhand holds (a potion, the offhand wand)
+//   darkNow         whether it is dark where the hero is (a cave, or not an open map)
+//   throttledThink  a thought on its key's cooldown, so a held key does not spam it
+//   showCast        the feedback of a cast that went off (what it spawned, ringed, moved)
+//   wildsWorld      () => the live Wilds world, or null (read at each call: game.js reassigns it)
+// and heroFight hands the same `hooks` on to the swing (systems/hero-swing.js), which names its own.
 import { think, addFloat } from './feedback.js'
 import { sfx } from './sfx.js'
 import { tickBinds, playerBound, struggle } from './player-bind.js'
 import { tickHex, hasHands, frogSpeedMul } from './hex.js'
-import { startStanceSwitch, DRAW_CHARGE } from './ranged.js'
-import { GUST_CHARGE } from './magic.js'
-import { chargeMoveFactor } from './melee.js'
+import { startStanceSwitch, DRAW_CHARGE, tickStanceSwitch, tryFire, fireBurst, BURST_GAP, resolveDrawTier, shouldAutoReleaseDraw, FIRE_FAIL_MESSAGES, noAmmoMessage } from './ranged.js'
+import { GUST_CHARGE, resolveGustTier, shouldAutoReleaseGust } from './magic.js'
+import { chargeMoveFactor, isChargeWeapon, resolveCharge, shouldAutoRelease } from './melee.js'
 import { tickTavern, tavernSpeedMul, stagger } from './tavern.js'
 import { tickShield, blockSpeedMul } from './shield.js'
-import { spendStamina, sprintProfile } from './stamina.js'
-import { wornSprintMul, walkMul, rushMul } from './worn.js'
+import { spendStamina, sprintProfile, tickStamina } from './stamina.js'
+import { wornSprintMul, walkMul, rushMul, tickArmor, tickMending, tickRush, tickDawn } from './worn.js'
 import { rainSlow } from './hammer.js'
 import { sandSlowMul } from './sand-slow.js'
 import { moveEntity, PLAYER_HALF, PLAYER_SPEED } from './movement.js'
 import { tickRam } from './ram.js'
 import { tickFootwork, STOMP } from './footwork.js'
+import { tickShell } from './shell.js'
+import { tickFlurry } from './arms.js'
+import { spellFor, tryCast } from './spells.js'
+import { castLightning } from './spells/lightning.js'
+import { offhand, loadoutAvailable } from './inventory.js'
+import { DIRS } from './entities.js'
+import { noteCitySwing } from '../wilds/city/runtime.js'
+import { heroSwing } from './hero-swing.js'
 
 // What takes hands: the sack, the map, the offhand and a change of stance
 // (game.js's I and M keys, and heroPresses here), and every swing, shot, cast
@@ -119,4 +131,176 @@ export function heroMove(state, hero, input, dt, hooks) {
   hero.stillT = hero.px === walkedFrom.px && hero.py === walkedFrom.py ? (hero.stillT ?? 0) + dt : 0
   hero.moonlit = hooks.darkNow()
   return { vx, vy, walkedFrom, bound, frog, blocking, wasGrabbed }
+}
+
+// Which stance owns each kind of charge. startStanceSwitch already drops a
+// charge on the way out of its stance; heroFight re-checks against this
+// as the backstop for any other path that could move attackMode under a live
+// charge, so the move-speed penalty and the charge ring can never outlive the
+// stance that can release them. A melee wind-up carries no `kind` and is
+// governed by its own branch instead.
+export const CHARGE_STANCE = { draw: 'ranged', spell: 'magic' }
+// px/s: the hero's own arrows, bolts, stones and darts (spawnShot below)
+export const PROJECTILE_SPEED = 280
+
+// The fight, after the walk and the world's triggers: the cooldowns and the
+// gear's clocks, a change of stance landing, then Space in whichever stance
+// is held (the swing or its wind-up, the spell's hold and cast, the shot, the
+// burst, the draw). Reads `bound` and `frog` off what heroMove returned
+// (`moved`). Every charge it lets go sets `hero.needRelease`; game.js lets
+// Space go straight after (systems/hero-input.js keyboardRelease).
+export function heroFight(state, hero, input, dt, hooks, moved) {
+  const { bound, frog } = moved
+  // Combat cooldowns
+  hero.meleeCooldown  = Math.max(0, hero.meleeCooldown  - dt)
+  hero.rangedCooldown = Math.max(0, hero.rangedCooldown - dt)
+  hero.attackTimer    = Math.max(0, hero.attackTimer    - dt)
+  hero.invulnTimer = Math.max(0, (hero.invulnTimer ?? 0) - dt)
+  hero.magicCooldown = Math.max(0, (hero.magicCooldown ?? 0) - dt)
+  hero.offCooldown = Math.max(0, (hero.offCooldown ?? 0) - dt)
+  tickStamina(hero, dt)
+  tickArmor(hero, dt)
+  if (tickMending(hero, dt)) addFloat(state.feedback, { px: hero.px, py: hero.py - 10, text: '+1', kind: 'heal' })   // the Ring of Mending
+  tickRush(hero, dt)      // the Wolf's-head Hood's quickened walk
+  tickDawn(hero, dt)      // the Ring of Second Dawn's sleep
+  tickShell(hero, dt)     // the Ward Wand's shell
+  tickFlurry(hero, dt)    // the Rapier's run of hits
+  hero.staminaRefusedT = Math.max(0, (hero.staminaRefusedT ?? 0) - dt)
+  const landedStance = tickStanceSwitch(hero, dt)
+  if (landedStance) {
+    sfx(state, 'stance-switch')
+  }
+  // Mid-switch the old stance is still set but every attack is dead — and so
+  // is a raised shield: the hand that would swing is holding it up. A frog
+  // (systems/hex.js) swings, shoots and casts nothing.
+  const attacking = input.attack && !hero.needRelease && !hero.stanceSwitch && !hero.blocking && !bound && !frog
+
+  // Melee (Space): light blades swing the instant the key lands; charge
+  // weapons wind up while held and swing on release, tiered by hold time.
+  // The charge path is the main hand's alone, so it keeps reading meleeWT;
+  // inside the swing the hand that actually swings names its own weapon. A
+  // charge weapon in the main hand therefore suspends alternation outright:
+  // its wind-up belongs to that weapon, and handing every second release to
+  // the offhand blade would spend the main hand's charge on the wrong steel.
+  const meleeWT = hero.weapon?.weaponType
+  const off = offhand(hero)
+  // Nor does the off hand swing beside the flute: a tune kept going would
+  // otherwise stab, on every second press, the mice it is leading.
+  const offBlade = off?.kind === 'weapon' && !isChargeWeapon(meleeWT) && !hero.weapon?.tune ? off : null
+  // the swing itself, on the hero it is handed: systems/hero-swing.js
+  const swing = mods => heroSwing(state, hero, mods, offBlade, hooks)
+  if (hero.charging?.kind && CHARGE_STANCE[hero.charging.kind] !== hero.attackMode)
+    hero.charging = null
+  if (hero.attackMode === 'melee' && !hero.weapon) {
+    // Truly unarmed: no swing at all — like the empty ranged slot, the fix
+    // is finding a weapon, and the game says so instead of doing nothing.
+    hero.charging = null
+    hero.nextHand = 'main'
+    if (attacking) hooks.throttledThink('melee', 'Unarmed — you need a weapon.')
+  } else if (hero.attackMode === 'melee' && isChargeWeapon(meleeWT)) {
+    if (hero.charging) {
+      if (input.attack && !hero.needRelease && !shouldAutoRelease(meleeWT, hero.charging.t)) {
+        hero.charging.t += dt
+      } else {
+        const held = hero.charging.t
+        hero.charging = null
+        swing(resolveCharge(meleeWT, held))
+        hero.needRelease = true     // an auto-release must not instantly re-wind
+      }
+    } else if (attacking && hero.meleeCooldown <= 0) hero.charging = { t: 0 }
+  } else {
+    if (hero.charging && !hero.charging.kind) hero.charging = null   // weapon swapped mid-wind-up
+    if (attacking && hero.attackMode === 'melee' && hero.meleeCooldown <= 0) swing(resolveCharge(meleeWT, 0))
+  }
+
+  // Magic (Space in the magic stance): hold to charge, release to cast the
+  // held wand's spell — or Gust of Wind with an empty wand hand. Overlong
+  // holds auto-release, and tryCast degrades the tier to what the tank can
+  // cover rather than refusing the cast outright.
+  if (hero.attackMode === 'magic') {
+    if (hero.charging?.kind === 'spell') {
+      if (input.attack && !hero.needRelease && !shouldAutoReleaseGust(hero.charging.t)) {
+        hero.charging.t += dt
+      } else {
+        const reached = resolveGustTier(hero.charging.t)
+        hero.charging = null
+        hero.needRelease = true
+        const cast = tryCast(state, spellFor(hero).id, reached, { modules: { lightning: castLightning } })
+        if (cast.ok) hooks.showCast(cast)
+        else if (cast.reason === 'stamina') {
+          hero.staminaRefusedT = 0.4
+          hooks.throttledThink('magic', 'Too winded to shape the wind.')
+        }
+      }
+    } else if (attacking && (hero.magicCooldown ?? 0) <= 0 && loadoutAvailable(hero, 'magic')) {
+      hero.charging = { t: 0, kind: 'spell' }
+    }
+  }
+
+  // Ranged (Space in the ranged stance). tryFire gates on the weapon, the
+  // shared quiver and the per-weapon cooldown; failures (except cooldown)
+  // get a throttled thought.
+  const loose = (tier = 'tap') => {
+    const shot = tryFire(hero, tier)
+    if (!shot.ok) {
+      // A no_ammo failure never carries an ammoKind of its own (tryFire only
+      // sets one on a successful shot), so the held weapon's kind names the
+      // noun — and noAmmoMessage falls back to "ammo" if there is no weapon.
+      const msg = shot.reason === 'no_ammo'
+        ? noAmmoMessage(hero.ranged?.ammoKind)
+        : FIRE_FAIL_MESSAGES[shot.reason]
+      if (msg) hooks.throttledThink('fire', msg, 1.5)
+      return
+    }
+    spawnShot(shot)
+    // a burst (the Repeating Crossbow): the rest of the trigger's bolts follow on their beat
+    hero.burstShots = shot.burst ? { left: shot.burst, t: BURST_GAP } : null
+  }
+  function spawnShot(shot) {
+    const dir = DIRS[hero.facing] ?? DIRS.east
+    const proj = { px: hero.px, py: hero.py,
+      dx: dir[0]*PROJECTILE_SPEED, dy: dir[1]*PROJECTILE_SPEED,
+      damage: shot.damage, color: shot.color, shape: shot.shape, friendly: true, via: 'shot' }
+    // Only the flags the shot actually carries — projectiles.js reads their
+    // presence, not their value, for pierce/fork/chain decisions.
+    if (shot.pierce !== undefined) proj.pierce = shot.pierce
+    if (shot.fork) proj.fork = { ...shot.fork }
+    if (shot.onHit) proj.onHit = { ...shot.onHit }
+    if (shot.piercesShield) proj.piercesShield = true
+    if (shot.explodes) { proj.explodes = true; proj.blastTiles = shot.blastTiles; if (shot.fireOnly) proj.fireOnly = true }
+    if (shot.bounce) proj.bounce = shot.bounce
+    if (shot.chain) proj.chain = { ...shot.chain }
+    state.projectiles.push(proj)
+    sfx(state, 'ranged-shot', { px: hero.px, py: hero.py })
+    noteCitySwing(state, hooks.wildsWorld())
+  }
+  if (hero.burstShots) {
+    const b = hero.burstShots
+    b.t -= dt
+    if (hero.attackMode !== 'ranged' || hero.stanceSwitch || frog || bound) hero.burstShots = null
+    else if (b.t <= 0) {
+      const shot = fireBurst(hero)
+      if (shot.ok) { spawnShot(shot); b.left -= 1; b.t = BURST_GAP }
+      if (!shot.ok || b.left <= 0) hero.burstShots = null
+    }
+  }
+
+  // A `draw` bow (the longbow) winds up while Space is held and looses on
+  // release, tiered by hold time; every other bow fires on its cooldown, so
+  // holding Space streams shots as it always did.
+  if (hero.attackMode === 'ranged') {
+    if (hero.charging?.kind === 'draw') {
+      if (input.attack && !hero.needRelease && !shouldAutoReleaseDraw(hero.charging.t)) {
+        hero.charging.t += dt
+      } else {
+        const held = hero.charging.t
+        hero.charging = null
+        hero.needRelease = true     // an auto-release must not instantly re-draw
+        loose(resolveDrawTier(held))
+      }
+    } else if (attacking) {
+      if (hero.ranged?.draw) { if (hero.rangedCooldown <= 0) hero.charging = { t: 0, kind: 'draw' } }
+      else loose()
+    }
+  }
 }

@@ -1,5 +1,6 @@
 // Melee/ranged stance and projectile firing. Pure player-state logic —
-// game.js owns projectile spawning, log messages, and input.
+// the hero's fight (systems/hero-step.js heroFight) owns projectile spawning
+// and the thoughts, game.js the input.
 import { spendAmmo, loadoutAvailable } from './inventory.js'
 import { spendStamina } from './stamina.js'
 import { echoTurn } from './worn.js'
@@ -112,7 +113,7 @@ function shotOf(r, tier = 'tap') {
 // The Blowpipe (`breath`) draws on no quiver: a dart costs stamina, and a
 // hero too winded for one is refused as 'winded'. A weapon with `burst`
 // (the Repeating Crossbow) answers with `burst`: how many more shots the
-// trigger owes; game.js looses them BURST_GAP apart through fireBurst. The
+// trigger owes; heroFight (systems/hero-step.js) looses them BURST_GAP apart through fireBurst. The
 // Ring of Echoes makes every fourth shot cost nothing (systems/worn.js).
 export function tryFire(player, tier = 'tap') {
   if (!loadoutAvailable(player, 'ranged')) return { ok: false, reason: 'not_learned' }

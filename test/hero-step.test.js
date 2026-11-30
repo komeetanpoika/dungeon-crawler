@@ -1,22 +1,23 @@
-// The hero's step (systems/hero-step.js): the frame's presses and the walk,
-// run from an input record (systems/hero-input.js) on whichever hero it is
-// handed, with game.js's own bindings passed in as hooks (spies here).
+// The hero's step (systems/hero-step.js): the frame's presses, the walk and
+// the fight, run from an input record (systems/hero-input.js) on whichever
+// hero it is handed, with game.js's own bindings passed in as hooks (spies here).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { heroMove, heroPresses } from '../renderer/systems/hero-step.js'
-import { neutralInput } from '../renderer/systems/hero-input.js'
-import { makeShieldContents } from '../renderer/systems/entities.js'
+import { heroMove, heroPresses, heroFight, PROJECTILE_SPEED } from '../renderer/systems/hero-step.js'
+import { neutralInput, keyboardRelease } from '../renderer/systems/hero-input.js'
+import { makeShieldContents, weaponContents, makeRangedContents } from '../renderer/systems/entities.js'
 import { PLAYER_SPEED } from '../renderer/systems/movement.js'
-import { sprintProfile } from '../renderer/systems/stamina.js'
+import { sprintProfile, GUST_COSTS } from '../renderer/systems/stamina.js'
 import { grabPlayer } from '../renderer/systems/player-bind.js'
-// a 5×5 room of floor; the hero stands in the middle of its middle cell
-import { mkHero, mkState } from './helpers/hero-state.js'
+import { getAttack, resolveCharge, shouldAutoRelease, CHARGE } from '../renderer/systems/melee.js'
+import { noAmmoMessage, DRAW_CHARGE, BURST_GAP } from '../renderer/systems/ranged.js'
+import { GUST_CHARGE } from '../renderer/systems/magic.js'
+import { gearWearing } from './helpers/outfits.js'
+// a 5×5 room of floor; the hero stands in the middle of its middle cell;
+// game.js's heroHooks as spies, each call noted by name
+import { mkHero, mkState, heroHookSpies as spies } from './helpers/hero-state.js'
 
 const DT = 1 / 8
-const spies = () => {
-  const calls = []
-  return { calls, hooks: { useOffhand: () => calls.push('useOffhand'), darkNow: () => { calls.push('darkNow'); return true } } }
-}
 const record = over => ({ ...neutralInput(), ...over })
 const buckler = () => { const { type, ...s } = makeShieldContents('buckler'); return { kind: 'shield', ...s } }
 // held in a grip, as player-bind does it; the holder is alive and on the level, so the grip lasts the frame
@@ -156,4 +157,229 @@ test('heroPresses: Q without free hands does nothing', () => {
   const open = spies()
   heroPresses(mkState(free), free, record({ offPress: true }), open.hooks)
   assert.deepEqual(open.calls, ['useOffhand'])
+})
+
+// The fight (heroFight): the clocks, then the melee, magic and ranged dispatch.
+// What heroMove handed back, for a hero standing free: not bound, not a frog.
+const still = (over = {}) => ({ vx: 0, vy: 0, walkedFrom: { px: 80, py: 80 }, bound: false, frog: false, blocking: false, wasGrabbed: false, ...over })
+// a hero as a run sets him up (game.js startNewRun): the three clocks at 0
+const fighter = (over = {}) => mkHero({ meleeCooldown: 0, rangedCooldown: 0, attackTimer: 0, ...over })
+const armed = (wt, over = {}) => fighter({ weapon: weaponContents(wt), ...over })
+const archer = (wt, over = {}) => fighter({ gear: gearWearing('ranger'), attackMode: 'ranged', ranged: makeRangedContents(wt), ammo: { arrow: 10, bolt: 10, stone: 10 }, ...over })
+const mage = (over = {}) => fighter({ gear: gearWearing('robe'), attackMode: 'magic', ...over })
+const HOLD = record({ attack: true })
+const LET_GO = record()
+const cues = state => state.sfx.cues.map(c => c.name)
+
+test('a tap with a light blade swings once per cooldown', () => {
+  const hero = armed('sword')
+  const state = mkState(hero)
+  const { hooks } = spies()
+  const dt = 1 / 64, cooldown = getAttack('sword').cooldown
+  const swings = []
+  for (let f = 0; f < 64; f++) {
+    const before = hero.meleeCooldown
+    heroFight(state, hero, HOLD, dt, hooks, still())
+    if (hero.meleeCooldown > before) swings.push(f)
+  }
+  // the press swings at once; each next swing waits for the first frame by
+  // which a whole cooldown has run down
+  assert.equal(swings[0], 0)
+  for (let i = 1; i < swings.length; i++) {
+    const gap = swings[i] - swings[i - 1]
+    assert.ok(gap * dt >= cooldown && (gap - 1) * dt < cooldown, `a swing ${gap} frames after the last`)
+  }
+  assert.equal(swings.length, 3, 'a second held is three swings of a 0.4 s cooldown')
+})
+
+test('an unarmed Warrior is told so', () => {
+  const hero = fighter({ charging: { t: 0.2 }, nextHand: 'off' })
+  const state = mkState(hero)
+  const { calls, thoughts, hooks } = spies()
+  heroFight(state, hero, HOLD, DT, hooks, still())
+  assert.deepEqual(thoughts, [['melee', 'Unarmed — you need a weapon.']])
+  assert.deepEqual(calls, ['throttledThink'])
+  assert.equal(hero.charging, null)
+  assert.equal(hero.nextHand, 'main')
+  assert.equal(hero.attackTimer, 0, 'no swing')
+})
+
+test('a charge weapon winds while held and swings on release', () => {
+  const hero = armed('longsword')
+  const state = mkState(hero)
+  const { hooks } = spies()
+  heroFight(state, hero, HOLD, DT, hooks, still())   // the press begins the wind-up
+  assert.equal(hero.charging?.t, 0)
+  for (let f = 0; f < 3; f++) heroFight(state, hero, HOLD, DT, hooks, still())
+  assert.equal(hero.charging.t, 3 * DT)
+  assert.equal(hero.meleeCooldown, 0, 'no swing while it winds')
+  heroFight(state, hero, LET_GO, DT, hooks, still())
+  assert.equal(hero.charging, null)
+  assert.ok(hero.meleeCooldown > 0)
+  // 3 * DT is short of the full swing: the release swings a tap
+  assert.equal(hero.meleeCooldown, getAttack('longsword').cooldown * resolveCharge('longsword', 3 * DT).cooldownMul)
+  assert.equal(hero.attackStyle, getAttack('longsword').style)
+  // every release asks for Space to be let go, and game.js lets it go
+  // straight after the fight (keyboardRelease), so the frame ends with none asked
+  assert.equal(hero.needRelease, true)
+  keyboardRelease({ ' ': false }, hero)
+  assert.ok(!hero.needRelease)
+})
+
+test('an overlong hold lets go by itself and asks for a release', () => {
+  const hero = armed('longsword')
+  const state = mkState(hero)
+  const { hooks } = spies()
+  heroFight(state, hero, HOLD, DT, hooks, still())
+  let winds = 0
+  while (hero.charging && winds < 100) {
+    const held = hero.charging.t
+    heroFight(state, hero, HOLD, DT, hooks, still())
+    if (hero.charging) winds++
+    else assert.ok(shouldAutoRelease('longsword', held), `let go at ${held} s, before the hold was overlong`)
+  }
+  assert.equal(hero.charging, null, 'the swing let go with Space still down')
+  assert.ok(winds * DT > CHARGE.longsword.over, 'held past the overcharge')
+  assert.ok(hero.meleeCooldown > 0, 'and swung')
+  assert.equal(hero.attackReachMul, resolveCharge('longsword', CHARGE.longsword.over).reachMul, 'an overcharged swing')
+  assert.equal(hero.needRelease, true)
+})
+
+test('needRelease silences the attack', () => {
+  for (const wt of ['longsword', 'sword']) {
+    const hero = armed(wt, { needRelease: true })
+    heroFight(mkState(hero), hero, HOLD, DT, spies().hooks, still())
+    assert.ok(!hero.charging, `${wt}: no wind-up begun`)
+    assert.equal(hero.meleeCooldown, 0, `${wt}: no swing`)
+    assert.equal(hero.attackTimer, 0, `${wt}: no swing`)
+  }
+  const bowman = archer('shortbow', { needRelease: true })
+  const state = mkState(bowman)
+  heroFight(state, bowman, HOLD, DT, spies().hooks, still())
+  assert.equal(state.projectiles.length, 0, 'no shot')
+})
+
+test('a bow looses a friendly shot and spends an arrow', () => {
+  const hero = archer('shortbow')
+  const state = mkState(hero)
+  const { calls, hooks } = spies()
+  heroFight(state, hero, HOLD, DT, hooks, still())
+  assert.equal(state.projectiles.length, 1)
+  const p = state.projectiles[0]
+  assert.equal(p.friendly, true)
+  assert.equal(p.via, 'shot')
+  assert.equal(p.px, 80)
+  assert.equal(p.py, 80)
+  // facing south
+  assert.equal(p.dx, 0)
+  assert.equal(p.dy, PROJECTILE_SPEED)
+  assert.equal(p.damage, makeRangedContents('shortbow').damage)
+  assert.equal(hero.ammo.arrow, 9)
+  assert.equal(hero.rangedCooldown, makeRangedContents('shortbow').cooldown)
+  assert.deepEqual(cues(state), ['ranged-shot'])
+  assert.deepEqual(calls, [])
+})
+
+test('an empty quiver says what is missing', () => {
+  const hero = archer('shortbow', { ammo: { arrow: 0, bolt: 0, stone: 0 } })
+  const state = mkState(hero)
+  const { thoughts, hooks } = spies()
+  heroFight(state, hero, HOLD, DT, hooks, still())
+  assert.deepEqual(thoughts, [['fire', noAmmoMessage('arrow'), 1.5]])
+  assert.equal(state.projectiles.length, 0)
+})
+
+test('the longbow draws while held and looses on release', () => {
+  const hero = archer('longbow')
+  const state = mkState(hero)
+  const { hooks } = spies()
+  heroFight(state, hero, HOLD, DT, hooks, still())
+  assert.equal(hero.charging?.kind, 'draw')
+  for (let f = 0; f < 4; f++) heroFight(state, hero, HOLD, DT, hooks, still())
+  assert.equal(hero.charging.kind, 'draw')
+  assert.ok(hero.charging.t >= DRAW_CHARGE.full && hero.charging.t < DRAW_CHARGE.over, 'drawn to the full tier')
+  assert.equal(state.projectiles.length, 0, 'nothing loosed while it draws')
+  heroFight(state, hero, LET_GO, DT, hooks, still())
+  assert.equal(hero.charging, null)
+  assert.equal(state.projectiles.length, 1)
+  assert.equal(state.projectiles[0].pierce, 1, 'a full draw pierces')
+  assert.equal(hero.ammo.arrow, 9)
+  assert.equal(hero.needRelease, true)
+})
+
+test('a repeating crossbow\'s trigger looses its burst on the beat', () => {
+  const hero = archer('repeater')
+  const state = mkState(hero)
+  const { hooks } = spies()
+  const burst = makeRangedContents('repeater').burst
+  heroFight(state, hero, HOLD, DT, hooks, still())
+  assert.equal(state.projectiles.length, 1)
+  assert.equal(hero.burstShots.left, burst - 1)
+  // DT is longer than the beat, so each frame after looses the next bolt
+  assert.ok(DT > BURST_GAP)
+  for (let f = 1; f < burst; f++) heroFight(state, hero, LET_GO, DT, hooks, still())
+  assert.equal(state.projectiles.length, burst)
+  assert.equal(hero.burstShots, null)
+  assert.equal(hero.ammo.bolt, 10 - burst)
+})
+
+test('a spell is held, then cast on release, and asks for a release', () => {
+  const hero = mage()
+  const state = mkState(hero)
+  const { calls, casts, hooks } = spies()
+  heroFight(state, hero, HOLD, DT, hooks, still())
+  assert.equal(hero.charging?.kind, 'spell')
+  for (let f = 0; f < 4; f++) heroFight(state, hero, HOLD, DT, hooks, still())
+  assert.ok(hero.charging.t >= GUST_CHARGE.full && hero.charging.t < GUST_CHARGE.over, 'held to the full tier')
+  assert.deepEqual(calls, [], 'nothing cast while it is held')
+  heroFight(state, hero, LET_GO, DT, hooks, still())
+  assert.deepEqual(calls, ['showCast'])
+  assert.equal(casts[0].ok, true)
+  assert.equal(casts[0].spell.id, 'gust', 'an empty wand hand casts the gust')
+  assert.equal(casts[0].tier, 'full')
+  assert.equal(hero.stamina, 100 - GUST_COSTS.full)
+  assert.ok(hero.magicCooldown > 0)
+  assert.equal(hero.charging, null)
+  assert.equal(hero.needRelease, true)
+})
+
+test('a raised shield, a bind and a frog all silence the attack', () => {
+  const silenced = [
+    ['a raised shield', { blocking: true }, {}],
+    ['a bind', {}, { bound: true }],
+    ['a frog', {}, { frog: true }],
+  ]
+  for (const [why, heroOver, movedOver] of silenced) {
+    for (const wt of ['sword', 'longsword']) {
+      const hero = armed(wt, heroOver)
+      heroFight(mkState(hero), hero, HOLD, DT, spies().hooks, still(movedOver))
+      assert.equal(hero.meleeCooldown, 0, `${why}, ${wt}: no swing`)
+      assert.ok(!hero.charging, `${why}, ${wt}: no wind-up`)
+    }
+    const bowman = archer('shortbow', heroOver)
+    const state = mkState(bowman)
+    heroFight(state, bowman, HOLD, DT, spies().hooks, still(movedOver))
+    assert.equal(state.projectiles.length, 0, `${why}: no shot`)
+  }
+})
+
+test('a change of stance lands with its sound', () => {
+  const hero = fighter({ gear: gearWearing('ranger'), stanceSwitch: { from: 'melee', to: 'ranged', t: 0.7 - DT, dur: 0.7 } })
+  const state = mkState(hero)
+  heroFight(state, hero, LET_GO, DT, spies().hooks, still())
+  assert.equal(hero.attackMode, 'ranged')
+  assert.equal(hero.stanceSwitch, null)
+  assert.deepEqual(cues(state), ['stance-switch'])
+})
+
+test('cooldowns run down by dt', () => {
+  const clocks = ['meleeCooldown', 'rangedCooldown', 'magicCooldown', 'offCooldown', 'invulnTimer', 'attackTimer', 'staminaRefusedT']
+  const hero = fighter(Object.fromEntries(clocks.map(k => [k, 1])))
+  heroFight(mkState(hero), hero, LET_GO, DT, spies().hooks, still())
+  for (const k of clocks) assert.equal(hero[k], 1 - DT, k)
+  // and stop at 0; the ones a fresh hero lacks count from 0
+  const fresh = fighter({ meleeCooldown: DT / 2, rangedCooldown: DT / 2, attackTimer: DT / 2 })
+  delete fresh.magicCooldown
+  heroFight(mkState(fresh), fresh, LET_GO, DT, spies().hooks, still())
+  for (const k of clocks) assert.equal(fresh[k], 0, k)
 })
