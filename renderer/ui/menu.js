@@ -1,6 +1,7 @@
 import { CHEAT_HOLD_MS, cheatStep } from '../systems/cheats.js'
 import { CLASS_HINTS } from '../data/pvp.js'
 import { startTitleScene } from './title-scene.js'
+import { registerPixelFont } from './pixfont.js'
 
 // Overlay menu screens (title / pause / game over). DOM-only; receives callbacks.
 // Keep all document access inside functions so the pure helper stays importable
@@ -67,6 +68,7 @@ function coinTag(className, count) {
 // the buttons are still built (hidden by index.html CSS), so the keys, the
 // cheats and the touch controls work as on every other screen.
 function renderScreen({ title, subtitle, lines = [], buttons, onCheat, onPvp, onNet, input, onEscape, selected = 0, compact = false, purse = null, scene = null }) {
+  registerPixelFont({ idle: !!scene })   // the menus are set in the game's pixel face (index.html CSS)
   stopScene()
   const el = overlayEl()
   el.innerHTML = ''
@@ -350,7 +352,7 @@ export function showControls({ rows, waiting = null, selected = 0 }, { onPick, o
 
 export function showGameOver({ won, deepestLevel }, { onPlayAgain, onQuitToTitle }) {
   renderScreen({
-    title: won ? '🏆 Victory!' : '💀 You Died',
+    title: won ? 'Victory!' : 'You died',
     subtitle: `Reached Level ${deepestLevel}`,
     buttons: [
       { label: 'Play Again', onSelect: onPlayAgain },

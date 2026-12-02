@@ -1,8 +1,9 @@
-// A small hand-drawn bitmap font, for screens drawn on the game's pixel grid
-// (the title's signpost). Seven rows of cap height and two more for
-// descenders. `maskOf` and `measure` are pure; `textCanvas1x` paints the text
-// with its outline and fill into a canvas at one pixel per font pixel, for
-// the caller to scale up with smoothing off.
+// A small hand-drawn bitmap font: the title's signpost draws it on canvas
+// (`textCanvas1x`), and the menus set their text in it as a web font built
+// from the same glyphs (`registerPixelFont`, ui/pixfont-ttf.js). Seven rows
+// of cap height and two more for descenders. `maskOf` and `measure` are pure.
+
+import { buildTTF } from './pixfont-ttf.js'
 
 const PLAIN = {
   A: '.###.|#...#|#...#|#####|#...#|#...#|#...#',
@@ -69,6 +70,53 @@ const PLAIN = {
   7: '#####|....#|...#.|..#..|.#...|.#...|.#...',
   8: '.###.|#...#|#...#|.###.|#...#|#...#|.###.',
   9: '.###.|#...#|#...#|.####|....#|....#|.###.',
+  'Ä': '.#.#.|.....|.###.|#...#|#####|#...#|#...#',
+  'Ö': '.#.#.|.....|.###.|#...#|#...#|#...#|.###.',
+  'Å': '.###.|.#.#.|.###.|#...#|#####|#...#|#...#',
+  'å': '..#..|.#.#.|.###.|....#|.####|#...#|.####',
+  'é': '...#.|..#..|.###.|#...#|#####|#....|.###.',
+  'ü': '.#.#.|.....|#...#|#...#|#...#|#...#|.####',
+  'Ü': '.#.#.|.....|#...#|#...#|#...#|#...#|.###.',
+  '"': '#.#|#.#|...|...|...|...|...',
+  '#': '.#.#.|.#.#.|#####|.#.#.|#####|.#.#.|.#.#.',
+  '$': '..#..|.####|#.#..|.###.|..#.#|####.|..#..',
+  '%': '##..#|##.#.|...#.|..#..|.#...|.#.##|#..##',
+  '&': '.##..|#..#.|#.#..|.#...|#.#.#|#..#.|.##.#',
+  '(': '..#|.#.|#..|#..|#..|.#.|..#',
+  ')': '#..|.#.|..#|..#|..#|.#.|#..',
+  '*': '.....|..#..|#.#.#|.###.|#.#.#|..#..|.....',
+  '+': '.....|..#..|..#..|#####|..#..|..#..|.....',
+  ';': '..|..|.#|..|..|.#|.#|#.|..',
+  '<': '...#|..#.|.#..|#...|.#..|..#.|...#',
+  '=': '....|....|####|....|####|....|....',
+  '>': '#...|.#..|..#.|...#|..#.|.#..|#...',
+  '@': '.###.|#...#|#.###|#.#.#|#.##.|#....|.####',
+  '[': '##|#.|#.|#.|#.|#.|##',
+  '\\': '#....|.#...|.#...|..#..|...#.|...#.|....#',
+  ']': '##|.#|.#|.#|.#|.#|##',
+  '^': '..#..|.#.#.|#...#|.....|.....|.....|.....',
+  '_': '.....|.....|.....|.....|.....|.....|.....|#####|.....',
+  '`': '#.|.#|..|..|..|..|..',
+  '{': '..#|.#.|.#.|#..|.#.|.#.|..#',
+  '|': '#|#|#|#|#|#|#',
+  '}': '#..|.#.|.#.|..#|.#.|.#.|#..',
+  '~': '.....|.....|.#...|#.#.#|...#.|.....|.....',
+  '—': '.......|.......|.......|#######|.......|.......|.......',
+  '–': '.....|.....|.....|#####|.....|.....|.....',
+  '…': '.....|.....|.....|.....|.....|.....|#.#.#',
+  '’': '.#|.#|#.|..|..|..|..',
+  '‘': '.#|#.|#.|..|..|..|..',
+  '“': '.#.#|#.#.|#.#.|....|....|....|....',
+  '”': '.#.#|.#.#|#.#.|....|....|....|....',
+  '·': '.|.|.|#|.|.|.',
+  '×': '.....|.....|#...#|.#.#.|..#..|.#.#.|#...#',
+  '°': '.#.|#.#|.#.|...|...|...|...',
+  '←': '.......|..#....|.#.....|#######|.#.....|..#....|.......',
+  '→': '.......|....#..|.....#.|#######|.....#.|....#..|.......',
+  '↑': '..#..|.###.|#.#.#|..#..|..#..|..#..|..#..',
+  '↓': '..#..|..#..|..#..|..#..|#.#.#|.###.|..#..',
+  '█': '#####|#####|#####|#####|#####|#####|#####',
+  '░': '#.#.#|.#.#.|#.#.#|.#.#.|#.#.#|.#.#.|#.#.#',
   ' ': '...|...|...|...|...|...|...',
   '.': '.|.|.|.|.|.|#',
   ',': '..|..|..|..|..|.#|.#|#.|..',
@@ -81,8 +129,8 @@ const PLAIN = {
 }
 
 // The heavy face, for titles: two-pixel strokes drawn letter by letter
-// (not thickened, so the counters stay open). Capitals only; anything else
-// falls back to the plain face.
+// (not thickened, so the counters stay open). Capitals, digits and the
+// punctuation titles use; anything else falls back to the plain face.
 const HEAVY = {
   A: '.####.|##..##|##..##|######|##..##|##..##|##..##',
   B: '#####.|##..##|##..##|#####.|##..##|##..##|#####.',
@@ -106,10 +154,83 @@ const HEAVY = {
   V: '##..##|##..##|##..##|##..##|##..##|.####.|..##..',
   W: '##...##|##...##|##...##|##.#.##|#######|###.###|##...##',
   Y: '##..##|##..##|.####.|..##..|..##..|..##..|..##..',
+  J: '....##|....##|....##|....##|##..##|##..##|.####.',
+  Q: '.####.|##..##|##..##|##..##|##.###|##.##.|.##.##',
+  X: '##..##|##..##|.####.|..##..|.####.|##..##|##..##',
+  Z: '######|....##|...##.|..##..|.##...|##....|######',
+  'Ä': '##..##|......|.####.|##..##|######|##..##|##..##',
+  'Ö': '##..##|......|.####.|##..##|##..##|##..##|.####.',
+  'Å': '..##..|.#..#.|.####.|##..##|######|##..##|##..##',
+  0: '.####.|##..##|##.###|######|###.##|##..##|.####.',
+  1: '..##..|.###..|..##..|..##..|..##..|..##..|.####.',
+  2: '.####.|##..##|....##|...##.|..##..|.##...|######',
+  3: '#####.|....##|....##|.####.|....##|....##|#####.',
+  4: '...##.|..###.|.####.|##.##.|######|...##.|...##.',
+  5: '######|##....|#####.|....##|....##|##..##|.####.',
+  6: '.####.|##....|##....|#####.|##..##|##..##|.####.',
+  7: '######|....##|...##.|..##..|.##...|.##...|.##...',
+  8: '.####.|##..##|##..##|.####.|##..##|##..##|.####.',
+  9: '.####.|##..##|##..##|.#####|....##|....##|.####.',
+  '!': '##|##|##|##|##|..|##',
+  '?': '.####.|##..##|....##|...##.|..##..|......|..##..',
+  '.': '..|..|..|..|..|##|##',
+  ',': '..|..|..|..|..|##|##|.#|#.',
+  ':': '..|##|##|..|##|##|..',
+  "'": '##|##|.#|..|..|..|..',
+  '-': '....|....|....|####|####|....|....',
+  '…': '........|........|........|........|........|##.##.##|##.##.##',
   ' ': '....|....|....|....|....|....|....',
 }
 
 export const GLYPHS = { plain: PLAIN, heavy: HEAVY }
+
+// The web font's family. Weight 400 is the plain face, 700 the heavy one
+// (with the plain glyphs behind it for anything it has no letter for).
+export const FAMILY = 'DC Pixel'
+
+// The em is ten font pixels, so a font-size of 10·k CSS px makes each font
+// pixel k CSS px. For the pixels to stay sharp k must be a whole number of
+// *device* pixels: the CSS font-size that gives about `css` CSS px per font
+// pixel at this pixel ratio. 2 at a ratio of 1 is 20px; at 1.25 it is 24px
+// (three device pixels); 1.5 at a ratio of 3 is 16.67px (five).
+export const pixelFontSize = (css, dpr = 1) => 10 * Math.max(1, Math.round(css * dpr)) / dpr
+
+// The sizes index.html's menu CSS reads, by how many CSS px a font pixel
+// should be about: --pf-s 1.5 (hints, prices, the small lines), --pf-m 2
+// (buttons), --pf-l 3 and --pf-xl 4 (headings).
+export const PF_SIZES = { s: 1.5, m: 2, l: 3, xl: 4 }
+function fitSizes() {
+  const dpr = window.devicePixelRatio || 1
+  for (const [k, css] of Object.entries(PF_SIZES)) document.documentElement.style.setProperty(`--pf-${k}`, `${pixelFontSize(css, dpr)}px`)
+}
+
+// Builds the two faces (some tens of ms, once) and adds them to the page.
+// With `idle` it waits for a quiet moment instead: the title draws on canvas
+// and does not need the font, so its first frame should not wait for it. A
+// menu that does need it calls without `idle` and gets it at once.
+let registered = false, pending = false
+export function registerPixelFont({ idle = false } = {}) {
+  if (registered || typeof document === 'undefined' || !document.fonts || typeof FontFace === 'undefined') return
+  if (idle) {
+    if (!pending) {
+      pending = true
+      const later = window.requestIdleCallback ?? (f => setTimeout(f, 300))
+      later(() => registerPixelFont(), { timeout: 2000 })
+    }
+    return
+  }
+  registered = true
+  fitSizes()
+  // browser zoom and a move to another screen change the ratio; both resize
+  window.addEventListener('resize', fitSizes)
+  for (const [table, weight] of [[PLAIN, 400], [{ ...PLAIN, ...HEAVY }, 700]]) {
+    const face = new FontFace(FAMILY, buildTTF(table, { family: FAMILY, weight }), { weight: String(weight) })
+    document.fonts.add(face)
+    // a font from bytes loads at once; a rejection means the browser's font
+    // checker refused it, and the menus fall back to monospace
+    face.load().catch(err => console.warn(`${FAMILY} ${weight}:`, err))
+  }
+}
 export const CAP = 7       // rows of a capital
 export const FONT_H = 9    // rows with the descenders
 
