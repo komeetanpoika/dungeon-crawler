@@ -61,7 +61,7 @@ import { tickSunroom, storedSunroom } from './systems/sunroom-run.js'
 import { dungeonLabels, markCleared, isMapComplete, nextMapDepth, normalizeAdventureSave, npcRecordFor, recordNpcState, resetNpcs, recordVisit, waystoneDestinations } from './systems/adventure.js'
 import { modeForDepth } from './systems/mode.js'
 import { cityFor } from './wilds/city/build.js'
-import { enterWilds, tickWilds, snapshotWilds, wildsRespawn, asleep, capInstances, landOf } from './wilds/session.js'
+import { enterWilds, tickWilds, snapshotWilds, wildsRespawn, innWake, asleep, capInstances, landOf } from './wilds/session.js'
 import { arriveTales, tickTales, storyEpisode } from './wilds/tale-run.js'
 import { arriveCity, tickCity, noteCitySwing } from './wilds/city/runtime.js'
 import { fracOf } from './wilds/city/runtime.js'
@@ -2407,7 +2407,11 @@ function update(delta) {
     // the hours go by the clock the town keeps (cityHooks.clock)
     const clock = cityHooks.clock()
     const shut = doorShut(door, fracOf(clock))
-    if (shut !== null) { think(state, shut); state.entranceHold = true } else { enterHouse(door); return }
+    if (shut !== null) { think(state, shut); state.entranceHold = true } else {
+      // the crossroads inn (not the city's) is where a fall wakes from now on
+      if (door.kind === 'inn' && !door.city && wildsWorld && state.wilds) wildsWorld.lastVillage = innWake(wildsWorld.origin, door)
+      enterHouse(door); return
+    }
   }
   if (!arch && !door) state.entranceHold = false
   if (state.cave) {

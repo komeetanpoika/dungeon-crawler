@@ -66,7 +66,11 @@ export function makeWorld(saved = null, { seed = 1 } = {}) {
   if (!ok) return world
   if (Number.isFinite(saved.playtime) && saved.playtime >= 0) world.playtime = saved.playtime
   if (isInt(saved.day) && saved.day >= 0) world.day = saved.day
-  if (isPieceRef(saved.lastVillage)) world.lastVillage = { wx: saved.lastVillage.wx, wy: saved.lastVillage.wy }
+  if (isPieceRef(saved.lastVillage)) {
+    world.lastVillage = { wx: saved.lastVillage.wx, wy: saved.lastVillage.wy }
+    // the crossroads inn's doorstep, when that was the last place slept at
+    if (isInt(saved.lastVillage.X) && isInt(saved.lastVillage.Y)) Object.assign(world.lastVillage, { X: saved.lastVillage.X, Y: saved.lastVillage.Y })
+  }
   if (Array.isArray(saved.visited)) world.visited = [...new Set(['0,0', ...saved.visited.filter(k => typeof k === 'string')])]
   for (const [key, n] of Object.entries(saved.deals ?? {})) if (isInt(n) && n > 0) world.deals.set(key, n)
   // Tales, their places and the rewards already had outlive a generator
