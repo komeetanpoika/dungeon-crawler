@@ -1148,8 +1148,10 @@ describe('a bound hero', () => {
     const stack = []
     const base = {
       ops,
-      drawImage: (img, x, y) => ops.push({ name: 'drawImage', img, x, y, filter }),
+      drawImage: (img, x, y) => ops.push({ name: 'drawImage', img, x, y, filter, alpha }),
       fillRect: (...a) => ops.push({ name: 'fillRect', a, fs }),
+      arc: (...a) => ops.push({ name: 'arc', a }),
+      ellipse: (...a) => ops.push({ name: 'ellipse', a }),
       translate: (x, y) => ops.push({ name: 'translate', x, y }),
       save: () => stack.push({ filter, alpha, fs }),
       restore: () => { ({ filter, alpha, fs } = stack.pop()) },
@@ -1199,6 +1201,27 @@ describe('a bound hero', () => {
     }
     assert.ok(!rots({}).some(a => Math.abs(a) === Math.PI / 2))
     assert.ok(rots({ fainted: true, hp: 0 }).some(a => Math.abs(a) === Math.PI / 2))
+  })
+
+  it('a fainted hero lies faded, holding nothing, with no swing, wind-up ring or Ward drawn', () => {
+    const SW = { ...SPR, weapon_longsword: 'SWORD' }
+    const sword = { type: 'weapon', weaponType: 'longsword' }
+    // mid-swing with a wind-up ring and a Ward of two blows: the arc and the sword, the ring, the shell
+    const busy = { weapon: sword, attackTimer: 0.15, attackDuration: 0.22, attackStyle: 'arc', attackFacing: 'south', charging: { t: 0.5 }, shell: { hits: 2, t: 3 } }
+    const ops = over => { const c = heroCtx(); drawHero(c, hero(over), SW, 0, 0, 32); return c.ops }
+    const has = (list, name, img) => list.some(o => o.name === name && (img === undefined || o.img === img))
+    const up = ops(busy)
+    assert.ok(has(up, 'drawImage', 'SWORD'), 'standing: the swung sword')
+    assert.ok(has(up, 'arc'), 'standing: the swing\'s trail and the wind-up ring')
+    assert.ok(has(up, 'ellipse'), 'standing: the Ward')
+    assert.ok(has(ops({ weapon: sword }), 'drawImage', 'SWORD'), 'standing idle: the sword in the hand')
+    for (const [label, over] of [['busy', busy], ['idle', { weapon: sword }]]) {
+      const down = ops({ ...over, fainted: true, hp: 0 })
+      assert.ok(!has(down, 'drawImage', 'SWORD'), `${label}: no sword, held or swung`)
+      assert.ok(!has(down, 'arc'), `${label}: no swing arc and no wind-up ring`)
+      assert.ok(!has(down, 'ellipse'), `${label}: no Ward`)
+      assert.equal(down.find(o => o.name === 'drawImage' && o.img === 'PLAYER')?.alpha, 0.6, `${label}: the body faded to 0.6`)
+    }
   })
 
   it('a monster’s effects are drawn over the hero', async () => {

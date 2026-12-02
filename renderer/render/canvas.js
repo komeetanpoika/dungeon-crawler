@@ -733,12 +733,13 @@ export function drawHero(ctx, hero, sprites, camX, camY, S, { lift = 0, trail = 
     ctx.fillRect(hx, hy, S, S)
     ctx.restore()
   }
-  // (a frog swings and winds up nothing: systems/hex.js)
-  if (!isFrog(hero)) {
+  // (a frog swings and winds up nothing: systems/hex.js; nor does one who
+  // has fainted, who wears no Ward either: systems/party-faint.js)
+  if (!isFrog(hero) && !hero.fainted) {
     drawMeleeSwing(ctx, hero, sprites, camX, camY, S)
     drawChargeRing(ctx, hero, camX, camY)
   }
-  drawShell(ctx, hero, camX, camY, S)
+  if (!hero.fainted) drawShell(ctx, hero, camX, camY, S)
   drawComboFx(ctx, hero, camX, camY)
   if (hero.rain) drawRainCloud(ctx, hx + S / 2, hy - 14, S, hero.rain.t, hero.rain.t / hero.rain.dur)
   return { px: hx, py: hy }

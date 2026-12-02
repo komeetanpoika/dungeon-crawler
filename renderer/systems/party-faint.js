@@ -30,13 +30,16 @@ import { addFloat } from './feedback.js'
 import { sfx } from './sfx.js'
 
 // Everything that ails, holds or drives a body, gone: poison, frost, a
-// shove, rain and sand in the face, a wind-up, a burst, the follow and fight
-// records, the hex, a grip from both ends, a crab's pinch, a raised shield, a
-// run, a key waiting to be let go, drink and a full belly. The mushroom trip
-// is left alone: the trip and the rite are the driven member's.
+// shove, rain and sand in the face, a wind-up, a burst, the swing it was in,
+// the Ward Wand's shell, the follow and fight records, the hex, a grip from
+// both ends, a crab's pinch, a raised shield, a run, a key waiting to be let
+// go, drink and a full belly. (The fainted are not stepped, so nothing would
+// run a swing or a shell down while they lie.) The mushroom trip is left
+// alone: the trip and the rite are the driven member's.
 export function clearStatuses(hero) {
   hero.poison = null; hero.ice = null; hero.knockback = null; hero.rain = null; hero.sandSlow = null
-  hero.charging = null; hero.burstShots = null; hero.follow = null; hero.fight = null
+  hero.charging = null; hero.burstShots = null; hero.attackTimer = 0; hero.shell = null
+  hero.follow = null; hero.fight = null
   clearHex(hero)
   releaseHolds(hero)
   hero.grabbed = false; hero.blocking = false; hero.sprinting = false; hero.wasSprinting = false; hero.needRelease = false

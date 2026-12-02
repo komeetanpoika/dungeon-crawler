@@ -50,9 +50,12 @@ test('a member at 0 faints: statuses gone, holds let go from both ends', () => {
     poison: { t: 3 }, hex: { t: 5 }, hexWard: 2, ice: { t: 1, dur: 1 }, knockback: { vx: 1, vy: 0, t: 0.2 },
     rain: { t: 2 }, sandSlow: { t: 2 }, charging: { kind: 'draw', t: 0.5 }, burstShots: { n: 2 }, follow: { stuck: 1 }, fight: { foe: 1 },
     grabbed: true, blocking: true, sprinting: true, wasSprinting: true, needRelease: true,
-    drunk: 2, full: 1, sprintT: 0.4, trance: 4,
+    drunk: 2, full: 1, sprintT: 0.4, trance: 4, attackTimer: 0.15, attackDuration: 0.22, shell: { hits: 2, t: 3 },
   })
   assert.deepEqual(faintFallen(state), ['ranged'])
+  // the swing it was in and the Ward on it end with the faint: nothing would run them down while it lies (it is not stepped)
+  assert.equal(archer.attackTimer, 0, 'no swing arc frozen over the fainted')
+  assert.equal(archer.shell, null, 'no Ward on the fainted')
   assert.equal(archer.fainted, true)
   assert.equal(archer.hp, 0)
   assert.equal(archer.held, null)

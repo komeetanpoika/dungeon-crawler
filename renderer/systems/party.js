@@ -339,7 +339,10 @@ export function passLead(state) {
 
 // The hand-over itself, Shift's and a faint's: the one left behind lets go
 // of what it was doing, member `key` is driven, the camera glides on to it
-// and nothing underfoot fires.
+// and nothing underfoot fires. The one taken over drops what the helpers'
+// brain had it doing too (a wind-up, a burst, its fight record): a wind-up
+// carried over would go off as a blow on the first frame with the attack
+// key up, one the player never asked for.
 export function handTo(state, key) {
   const party = state.party
   const old = leadOf(state)
@@ -351,6 +354,7 @@ export function handTo(state, key) {
   // (footwork.js would read that end as the Giant's Clogs' stomp)
   old.wasSprinting = false; old.sprintT = 0
   taken.needRelease = false; taken.follow = null
+  taken.charging = null; taken.burstShots = null; taken.fight = null
   party.lead = key
   state.player = taken
   party.glide = { px: from.px, py: from.py, t: 0 }

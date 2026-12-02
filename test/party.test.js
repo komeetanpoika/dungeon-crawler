@@ -4,7 +4,9 @@
 // points state.player at one of them for a step.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, handTo, holdUnderfoot, tickGlide, cameraPoint, visibleFollowers, partyRecord, normalizeParty } from '../renderer/systems/party.js'
+import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, passLead, handTo, holdUnderfoot, tickGlide, cameraPoint, visibleFollowers, partyRecord, normalizeParty } from '../renderer/systems/party.js'
+import { heroFight } from '../renderer/systems/hero-step.js'
+import { neutralInput } from '../renderer/systems/hero-input.js'
 import { grabPlayer } from '../renderer/systems/player-bind.js'
 import { makeCrab } from '../renderer/systems/crab.js'
 import { tickWalk } from '../renderer/systems/walk.js'
@@ -14,7 +16,7 @@ import { HERO_START, TILE } from '../renderer/systems/entities.js'
 import { partyClasses } from '../renderer/systems/inventory.js'
 import { buildCaveState, restoreSurface, adventureRespawn } from '../renderer/systems/cave.js'
 import { applyTalents, grantTalent, HEART_BONUS } from '../renderer/systems/talents.js'
-import { mkHero, mkState } from './helpers/hero-state.js'
+import { mkHero, mkState, heroHookSpies } from './helpers/hero-state.js'
 
 const partyOf = (lead = mkHero()) => {
   const state = mkState(lead); state.party = makeParty(lead)
@@ -488,4 +490,25 @@ test('Shift and the hand-over share the hand-over itself: handTo drives the memb
   assert.equal(state.entranceHold, true)
   assert.ok(state.party.glide)
   assert.equal(state.sfx.cues.at(-1).name, 'stance-switch')
+})
+
+// ---- stage 3 final review: the one taken over ----
+test('the one taken over drops its brain\'s wind-up, burst and fight: no blow goes off nobody asked for', () => {
+  const sword = { type: 'weapon', weaponType: 'longsword', name: 'Longsword', damage: 3, heavy: true }
+  for (const how of ['switchLead', 'passLead']) {
+    const { lead, archer, mage, state } = threeOf()
+    state.map = roomOf(20)
+    for (const [b, x] of [[lead, 10], [archer, 8], [mage, 12]]) { b.x = x; b.y = 10; b.px = centre(x); b.py = centre(10) }
+    lead.weapon = sword
+    switchLead(state)                                            // the Archer drives; the Warrior is a helper
+    assert.ok(state.player === archer)
+    // what the helpers' brain left on the Warrior: a charge blade held this long, a burst, its fight record
+    Object.assign(lead, { charging: { t: 0.3 }, burstShots: { n: 2 }, fight: { foe: 1 }, meleeCooldown: 0, attackTimer: 0 })
+    if (how === 'switchLead') { switchLead(state); switchLead(state) }   // the Archer, the Mage, the Warrior
+    else { mage.fainted = true; mage.hp = 0; passLead(state) }           // the Mage down: the Warrior is next
+    assert.ok(state.player === lead, `${how}: the Warrior drives`)
+    for (const k of ['charging', 'burstShots', 'fight']) assert.equal(lead[k], null, `${how}: ${k}`)
+    heroFight(state, lead, neutralInput(), 1 / 60, heroHookSpies().hooks, { bound: false, frog: false })
+    assert.equal(lead.attackTimer, 0, `${how}: no swing on the first frame with nothing pressed`)
+  }
 })
