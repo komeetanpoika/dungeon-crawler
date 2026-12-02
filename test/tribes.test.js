@@ -351,7 +351,7 @@ describe('game.js wires the kit', () => {
     assert.match(SRC, /handsFree\(state\.player\)\) openMap\(\)/)
     // (each Q press of the frame asks for free hands in turn)
     assert.match(STEP, /for \(let n = 0; n < input\.offPress; n\+\+\) \{\n\s*if \(handsFree\(hero\)\) hooks\.useOffhand\(\)\n\s*\}/)
-    assert.match(STEP, /if \(input\.swap && handsFree\(hero\)\) \{\n(\s*\/\/[^\n]*\n)*\s*if \(!switchLead\(state\)\) think\(state, followerKeys\(state\)\.length \? 'No one else is standing\.' : 'I walk alone\.'\)\n\s*\}/)
+    assert.match(STEP, /if \(input\.swap && handsFree\(hero\)\) trySwitch\(state\)\n/)
     assert.match(STEP, /tickShield\(hero, !bound && !frog && /)
     assert.match(STEP, /if \(blocking \|\| bound \|\| frog\) hero\.charging = null/)
     assert.match(STEP, /const attacking = input\.attack && !hero\.needRelease && !hero\.blocking && !bound && !frog/)

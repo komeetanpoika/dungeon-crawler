@@ -7,7 +7,8 @@
 // that one while it stays in sight; a target out of sight for PARTY.aimLost
 // seconds, farther than PARTY.aimDrop tiles, fainted or riding unseen on the
 // coach is dropped, at once. One that holds a member in its grip keeps it
-// whoever is nearer and whoever the player switches to. With nobody to go
+// whoever is nearer and whoever the player switches to, and lets go of it
+// when it drops out (a crab's pinch passes to nobody). With nobody to go
 // for it runs as the driven member, and its brain
 // hunts and patrols as it does for a hero alone.
 //
@@ -66,17 +67,25 @@ export function aimFor(state, e, dt) {
   if (!isEnemy(e) || leadOnly(e)) return lead
   const bodies = partyBodies(state)
   let cur = e.aimKey !== undefined ? state.party.members[e.aimKey] : undefined
+  const holding = !!e.mech?.grip || e.grabState === 'grabbing'
   // a target that dropped out of the bodies since the last frame (fainted,
   // at 0 health, riding unseen) is forgotten now, not at the next look
   if (e.aimKey !== undefined && !(cur && bodies.includes(cur))) {
     cur = undefined
     e.aimKey = undefined
     forgetAim(e)
+    // and a holder lets go of it: the crab's pinch ends (Monsteri's grip
+    // record went with the faint, player-bind.js releaseHolds), and it runs
+    // as the driven member without naming them, so its hold does not pass on
+    if (holding) {
+      if (e.grabState === 'grabbing') { e.grabState = null; e.grabTimer = 0 }
+      return lead
+    }
   }
   // A holder does not look round: it keeps the body it holds. With no target
   // it ran as the driven member, so that is the one it caught, and it names
   // it now: a switch to another member does not move the grip
-  if (e.mech?.grip || e.grabState === 'grabbing') {
+  if (holding) {
     if (e.aimKey === undefined) e.aimKey = keyOf(state, lead)
     return cur ?? lead
   }

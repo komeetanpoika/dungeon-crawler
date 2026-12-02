@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 const SRC = readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
 const SHIFT = readFileSync(new URL('../renderer/wilds/shift.js', import.meta.url), 'utf8')
 const STEP = readFileSync(new URL('../renderer/systems/party-step.js', import.meta.url), 'utf8')
+const STEP_HERO = readFileSync(new URL('../renderer/systems/hero-step.js', import.meta.url), 'utf8')
 const fn = name => {
   const at = SRC.indexOf(`function ${name}(`)
   assert.ok(at >= 0, `function ${name} is in game.js`)
@@ -62,7 +63,11 @@ test('the camera looks where the party says', () => {
 })
 
 test('the bag\'s yellow button hands control on', () => {
-  assert.match(fn('openInventory'), /onSwap: \(\) => \{ if \(switchLead\(state\)\) afterInventoryChange\(\) \}/)
+  // through the same helper as Shift, so a refusal thinks the same line (systems/party.js trySwitch)
+  assert.match(fn('openInventory'), /onSwap: \(\) => \{ if \(trySwitch\(state\)\) afterInventoryChange\(\) \}/)
+  assert.match(STEP_HERO, /if \(input\.swap && handsFree\(hero\)\) trySwitch\(state\)\n/)
+  assert.ok(!/\bswitchLead\(/.test(STEP_HERO), 'hero-step.js hands on only through trySwitch')
+  assert.ok(!/think\(state, '(I walk alone|No one else is standing)\.'\)/.test(STEP_HERO), 'the lines are the helper\'s')
 })
 
 test('the window\'s shift moves the party', () => {

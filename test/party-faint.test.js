@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { faint, faintFallen, allDown, inFight, tickWake, reviveParty, clearStatuses } from '../renderer/systems/party-faint.js'
-import { makeParty, joinMember, switchLead, passLead, leadOf, followerKeys, adoptLead, seatFollowers, partyField } from '../renderer/systems/party.js'
+import { makeParty, joinMember, switchLead, passLead, leadOf, followerKeys, adoptLead, seatFollowers, partyField, trySwitch, switchRefusal } from '../renderer/systems/party.js'
 import { stepFollowers } from '../renderer/systems/party-step.js'
 import { slotTile } from '../renderer/systems/party-follow.js'
 import { PARTY } from '../renderer/data/party.js'
@@ -126,6 +126,43 @@ test('Shift skips the fainted, and with nobody standing says so', () => {
   s1.party = makeParty(one)
   press(s1, one)
   assert.equal(s1.feedback.bubble.text, 'I walk alone.')
+})
+
+test('a refused switch says the true reason, and only that: alone, nobody standing, or nothing at all', () => {
+  // nobody else joined (and no party at all): I walk alone
+  const one = mkHero({ attackMode: 'melee' }), s1 = mkState(one)
+  s1.party = makeParty(one)
+  assert.equal(trySwitch(s1), false)
+  assert.equal(s1.feedback.bubble.text, 'I walk alone.')
+  assert.equal(switchRefusal(s1), 'I walk alone.')
+  const plain = mkState(mkHero())
+  assert.equal(trySwitch(plain), false)
+  assert.equal(plain.feedback.bubble.text, 'I walk alone.')
+  // followers joined, none on their feet
+  const down = threeOf()
+  down.archer.fainted = true; down.mage.hp = 0
+  assert.equal(trySwitch(down.state), false)
+  assert.equal(down.state.feedback.bubble.text, 'No one else is standing.')
+  assert.ok(down.state.player === down.lead)
+  // refused for anything else: no thought
+  for (const why of [s => { s.state.rite = { t: 0 } }, s => { s.state.tripPull = { t: 0 } }, s => { s.lead.stocks = { t: 9 } }, s => { s.state.coachRide = {} }]) {
+    const t = threeOf()
+    why(t)
+    assert.equal(trySwitch(t.state), false)
+    assert.equal(t.state.feedback.bubble, null, why.toString())
+    assert.equal(switchRefusal(t.state), null)
+    assert.ok(t.state.player === t.lead)
+  }
+  // handed on: no thought either
+  const ok = threeOf()
+  assert.equal(trySwitch(ok.state), true)
+  assert.ok(ok.state.player === ok.archer)
+  assert.equal(ok.state.feedback.bubble, null)
+  // Shift goes through it: during the rite, with everyone standing, Shift thinks nothing
+  const rite = threeOf()
+  rite.state.rite = { t: 0 }
+  press(rite.state, rite.lead)
+  assert.equal(rite.state.feedback.bubble, null)
 })
 
 test('the fainted wake with 1 health after 2 s out of a fight, and not while it lasts', () => {

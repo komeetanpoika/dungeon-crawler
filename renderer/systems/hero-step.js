@@ -10,7 +10,7 @@
 //   showCast        the feedback of a cast that went off (what it spawned, ringed, moved)
 //   wildsWorld      () => the live Wilds world, or null (read at each call: game.js reassigns it)
 // and heroFight hands the same `hooks` on to the swing (systems/hero-swing.js), which names its own.
-import { think, addFloat } from './feedback.js'
+import { addFloat } from './feedback.js'
 import { sfx } from './sfx.js'
 import { tickBinds, playerBound, struggle } from './player-bind.js'
 import { tickHex, hasHands, frogSpeedMul } from './hex.js'
@@ -28,7 +28,7 @@ import { tickRam } from './ram.js'
 import { tickFootwork, STOMP } from './footwork.js'
 import { tickShell } from './shell.js'
 import { tickFlurry } from './arms.js'
-import { switchLead, isDriven, keyOf, stampFrom, followerKeys } from './party.js'
+import { trySwitch, isDriven, keyOf, stampFrom } from './party.js'
 import { spellFor, tryCast } from './spells.js'
 import { castLightning } from './spells/lightning.js'
 import { offhand } from './inventory.js'
@@ -56,10 +56,8 @@ export function heroPresses(state, hero, input, hooks) {
     if (hero.stocks) sfx(state, 'jeer', { px: hero.px, py: hero.py })
     else struggle(hero)
   }
-  if (input.swap && handsFree(hero)) {
-    // refused: nobody else has joined, or nobody else is on their feet
-    if (!switchLead(state)) think(state, followerKeys(state).length ? 'No one else is standing.' : 'I walk alone.')
-  }
+  // Shift: control passes on, or the driven member thinks why not (systems/party.js trySwitch)
+  if (input.swap && handsFree(hero)) trySwitch(state)
 }
 
 // The walk, and what rides on it: binds, the hex, the taproom's leavings, the

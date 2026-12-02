@@ -21,6 +21,7 @@ import { TILE_SIZE } from './movement.js'
 import { slotTile } from './party-follow.js'
 import { applyTalents } from './talents.js'
 import { sfx } from './sfx.js'
+import { think } from './feedback.js'
 import { releaseHolds } from './player-bind.js'
 
 // What the members share. `weapon`, `ranged`, `wand` and `gear` are keyed by
@@ -294,6 +295,27 @@ export function switchLead(state) {
   if (!next) return false
   handTo(state, next)
   return true
+}
+
+// Why a switch handed nothing on, as the driven member thinks it: nobody
+// else has joined, or nobody else is on their feet. Refused for anything
+// else (the stocks, the coach, the rite, the pull to it) there is nothing to
+// say: null.
+export function switchRefusal(state) {
+  const keys = followerKeys(state)
+  if (!keys.length) return 'I walk alone.'
+  if (!keys.some(k => isConscious(state.party.members[k]))) return 'No one else is standing.'
+  return null
+}
+
+// Shift and the bag's yellow button: control passes on (switchLead), or the
+// driven member thinks the true reason it did not (switchRefusal). Returns
+// whether it passed.
+export function trySwitch(state) {
+  if (switchLead(state)) return true
+  const line = switchRefusal(state)
+  if (line) think(state, line)
+  return false
 }
 
 // The driven member has fainted: control passes at once to the next member

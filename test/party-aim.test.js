@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { makeParty, joinMember, leadOf, partyBodies, eachBody, isConscious, switchLead } from '../renderer/systems/party.js'
 import { PARTY } from '../renderer/data/party.js'
 import { TILE } from '../renderer/systems/entities.js'
+import { makeCrab, updateCrab } from '../renderer/systems/crab.js'
 import { mkHero, mkState } from './helpers/hero-state.js'
 
 const centre = t => t * 32 + 16
@@ -135,6 +136,30 @@ test('a holder with no target keeps the one it caught when the player switches t
     assert.ok(state.player === archer, label)
     for (let i = 0; i < 8; i++) assert.ok(looks(state, e, 1) === lead, `${label}: still the Warrior it holds`)
   }
+})
+
+test('a crab whose target faints mid-grab lets go, pins nobody, and does not pinch the driven member', () => {
+  const { state, lead, archer } = scene()
+  const crab = place(makeCrab(4, 10), 4, 10)
+  state.entities.push(crab)
+  Object.assign(crab, { aimKey: 'ranged', grabState: 'grabbing', grabTimer: 1.5, grabDamageTimer: 0.3 })
+  assert.ok(aimFor(state, crab, 0.016) === archer, 'it holds the Archer')
+  archer.hp = 0; archer.fainted = true
+  assert.ok(aimFor(state, crab, 0.016) === lead)
+  assert.notEqual(crab.grabState, 'grabbing')
+  assert.equal(crab.grabTimer, 0)
+  assert.equal(crab.aimKey, undefined, 'no key pinned on the driven member')
+  const hp = lead.hp
+  lead.grabbed = false
+  updateCrab(crab, state, 0.016)                            // its next step, as the driven member it runs as
+  assert.equal(lead.grabbed, false, 'the pinch did not pass to the Warrior')
+  assert.equal(lead.hp, hp)
+  // a grip whose member dropped out before the faint let it go (a blow after the faint pass) runs as the driver, unnamed:
+  // Monsteri's own hold then finds the driver not held and rests
+  const m = scene({ mech: { grip: {} }, aimKey: 'ranged' })
+  m.archer.fainted = true
+  assert.ok(aimFor(m.state, m.e, 0.016) === m.lead)
+  assert.equal(m.e.aimKey, undefined)
 })
 
 test('a target that drops out between looks is forgotten at once', () => {

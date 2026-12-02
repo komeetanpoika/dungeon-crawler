@@ -132,7 +132,7 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { partyBodies, ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
+import { partyBodies, ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
 import { aimFor } from './systems/party-aim.js'
 import { stepFollowers } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
@@ -349,8 +349,8 @@ function castOffhand() {
   }
 }
 
-// Shift: hands control to the next member of the party, or a lone hero says
-// so (heroPresses, systems/party.js switchLead). Edge-triggered: e.repeat
+// Shift: hands control to the next member of the party, or the driven member
+// thinks why not (heroPresses, systems/party.js trySwitch). Edge-triggered: e.repeat
 // filters the held-key auto-repeat. The press is a pulse, answered at the
 // top of update().
 window.addEventListener('keydown', e => {
@@ -1747,8 +1747,9 @@ function openInventory(beside = null) {
     onDrop: i => dropInventoryItem(i),
     onSell: i => { if (buyer && sell(state.player, i, buyer.kind).ok) { sfx(state, 'coin'); afterInventoryChange() } },
     onBuild: slot => buildCampfire(state.player.inventory[slot]?.kind ?? 'lumber'),
-    // the yellow button: the next member of the party takes over, and the bag shows theirs
-    onSwap: () => { if (switchLead(state)) afterInventoryChange() },
+    // the yellow button: the next member of the party takes over, and the bag
+    // shows theirs; refused, the driven member thinks why, as with Shift
+    onSwap: () => { if (trySwitch(state)) afterInventoryChange() },
     onClose: closeInventory,
   }, {
     touch: coarsePointer(),
