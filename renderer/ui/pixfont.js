@@ -4,6 +4,7 @@
 // of cap height and two more for descenders. `maskOf` and `measure` are pure.
 
 import { buildTTF } from './pixfont-ttf.js'
+import { resnapAll } from './pixel-snap.js'
 
 const PLAIN = {
   A: '.###.|#...#|#...#|#####|#...#|#...#|#...#',
@@ -117,6 +118,7 @@ const PLAIN = {
   '↓': '..#..|..#..|..#..|..#..|#.#.#|.###.|..#..',
   '█': '#####|#####|#####|#####|#####|#####|#####',
   '░': '#.#.#|.#.#.|#.#.#|.#.#.|#.#.#|.#.#.|#.#.#',
+  '▸': '...|#..|##.|###|##.|#..|...',
   ' ': '...|...|...|...|...|...|...',
   '.': '.|.|.|.|.|.|#',
   ',': '..|..|..|..|..|.#|.#|#.|..',
@@ -195,10 +197,12 @@ export const FAMILY = 'DC Pixel'
 // (three device pixels); 1.5 at a ratio of 3 is 16.67px (five).
 export const pixelFontSize = (css, dpr = 1) => 10 * Math.max(1, Math.round(css * dpr)) / dpr
 
-// The sizes index.html's menu CSS reads, by how many CSS px a font pixel
-// should be about: --pf-s 1.5 (hints, prices, the small lines), --pf-m 2
-// (buttons), --pf-l 3 and --pf-xl 4 (headings).
-export const PF_SIZES = { s: 1.5, m: 2, l: 3, xl: 4 }
+// The sizes index.html's CSS reads, by how many CSS px a font pixel should
+// be about: --pf-xs 1 (the bag's slot names, counts and key caps), --pf-sm
+// 1.25 (the bag's labels on a phone), --pf-s 1.5 (hints, prices, the small
+// lines, the bag's words), --pf-m 2 (buttons), --pf-l 3 and --pf-xl 4
+// (headings).
+export const PF_SIZES = { xs: 1, sm: 1.25, s: 1.5, m: 2, l: 3, xl: 4 }
 function fitSizes() {
   const dpr = window.devicePixelRatio || 1
   for (const [k, css] of Object.entries(PF_SIZES)) document.documentElement.style.setProperty(`--pf-${k}`, `${pixelFontSize(css, dpr)}px`)
@@ -221,14 +225,16 @@ export function registerPixelFont({ idle = false } = {}) {
   }
   registered = true
   fitSizes()
-  // browser zoom and a move to another screen change the ratio; both resize
-  window.addEventListener('resize', fitSizes)
+  // browser zoom and a move to another screen change the ratio; both resize.
+  // Whatever is open is laid out afresh, so its words are put back on whole
+  // pixels once the new layout stands.
+  window.addEventListener('resize', () => { fitSizes(); requestAnimationFrame(resnapAll) })
   for (const [table, weight] of [[PLAIN, 400], [{ ...PLAIN, ...HEAVY }, 700]]) {
     const face = new FontFace(FAMILY, buildTTF(table, { family: FAMILY, weight }), { weight: String(weight) })
     document.fonts.add(face)
     // a font from bytes loads at once; a rejection means the browser's font
     // checker refused it, and the menus fall back to monospace
-    face.load().catch(err => console.warn(`${FAMILY} ${weight}:`, err))
+    face.load().then(() => requestAnimationFrame(resnapAll), err => console.warn(`${FAMILY} ${weight}:`, err))
   }
 }
 export const CAP = 7       // rows of a capital

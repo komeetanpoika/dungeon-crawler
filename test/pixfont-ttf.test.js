@@ -6,6 +6,10 @@ import { GLYPHS, pixelFontSize, PF_SIZES } from '../renderer/ui/pixfont.js'
 import { ACTIONS, keysLabel, defaultBindings } from '../renderer/systems/bindings.js'
 import { CLASS_HINTS } from '../renderer/data/pvp.js'
 import { volumeLabel } from '../renderer/ui/menu.js'
+import { snapDelta } from '../renderer/ui/pixel-snap.js'
+import { SLOT_NAMES } from '../renderer/ui/inventory-panel-model.js'
+import { readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 
 const inkOf = src => [...src].filter(c => c === '#').length
 
@@ -130,6 +134,52 @@ describe('menu sizes on whole device pixels', () => {
     assert.equal(pixelFontSize(4, 1), 40)
     assert.equal(pixelFontSize(2, 1.25), 24)
     assert.equal(pixelFontSize(1.5, 2), 15)
+  })
+})
+
+describe('putting text on whole device pixels', () => {
+  it('says how far a position must move to land on a device pixel', () => {
+    assert.equal(snapDelta(10, 1), 0)
+    assert.equal(snapDelta(10.5, 1), 0.5)      // (half way rounds up)
+    assert.equal(snapDelta(10.25, 1), -0.25)
+    assert.ok(Math.abs(snapDelta(100.4, 1.25) - 0.4) < 1e-9, '100.4 CSS px is 125.5 device px: on to 126')
+    assert.ok(Math.abs(snapDelta(100.3, 1.25) - (-0.3)) < 1e-9, '100.3 CSS px is 125.375 device px: back to 125')
+    assert.ok(Math.abs(snapDelta(7.5, 2)) < 1e-9, 'a half CSS px is a whole device px at 2')
+    for (const dpr of [1, 1.25, 1.5, 1.75, 2, 3]) for (const v of [0, 3.3, 17.81, 250.5, 1023.49]) {
+      const at = (v + snapDelta(v, dpr)) * dpr
+      assert.ok(Math.abs(at - Math.round(at)) < 1e-9 && Math.abs(snapDelta(v, dpr) * dpr) <= 0.5 + 1e-9, `${v} at ${dpr}`)
+    }
+  })
+})
+
+const stringsIn = file => {
+  const src = readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  const quoted = [...src.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map(m => m[1])
+  // the words of a template, without what it fills in or any markup
+  const templated = [...src.matchAll(/`((?:[^`\\]|\\.)*)`/g)].map(m => m[1].replace(/\$\{[^}]*\}/g, ' ').replace(/<[^>]*>/g, ' '))
+  return [...quoted, ...templated]
+    .filter(s => !/^[.#/]|\.js$|^(menu|inv)-|^[a-z]+$|^\[|^\.\//.test(s.trim()))
+    .filter(s => !/\p{Extended_Pictographic}/u.test(s))   // an emoji stands in for a missing icon: the emoji font draws it
+}
+
+describe('the bag writes only letters the font has', () => {
+  const missing = s => [...s].filter(ch => !GLYPHS.plain[ch] && !/\s/.test(ch))
+  it('every string in the bag and its model, the slot names', () => {
+    const texts = [...stringsIn('../renderer/ui/inventory-panel.js'), ...stringsIn('../renderer/ui/inventory-panel-model.js'), ...Object.values(SLOT_NAMES), '×12']
+    assert.ok(texts.length > 40, `only ${texts.length} strings found: the scan is broken`)
+    for (const t of texts) assert.deepEqual(missing(t), [], `"${t}"`)
+  })
+  it('every name the game gives a thing (items, places, people)', () => {
+    const root = new URL('../renderer/', import.meta.url).pathname
+    const files = []
+    const walk = d => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) { if (f !== 'assets') walk(p) } else if (/\.(js|json)$/.test(f) && f !== 'painter-maps.json') files.push(p) } }
+    walk(root)
+    let names = 0
+    for (const f of files) for (const m of readFileSync(f, 'utf8').matchAll(/["']?name["']?\s*:\s*(['"])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
+      names++
+      assert.deepEqual(missing(m[2]), [], `${f.slice(root.length)}: "${m[2]}"`)
+    }
+    assert.ok(names > 100, `only ${names} names found: the scan is broken`)
   })
 })
 
