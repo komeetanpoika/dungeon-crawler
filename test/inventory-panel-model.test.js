@@ -4,6 +4,7 @@ import { bagTiles, gearPanel, placesFor, refusal, buttonsFor, describe as tell, 
 import { makePlayer, weaponContents, makeRangedContents, makeGarbContents, makeWornContents, WORN_TYPES, SACK_BASE } from '../renderer/systems/entities.js'
 import { makeItem, addItem, itemFromContents } from '../renderer/systems/inventory.js'
 import { gearWearing } from './helpers/garb.js'
+import { makeParty, joinMember } from '../renderer/systems/party.js'
 
 const mk = over => ({ ...makePlayer(1, 1), ...over })
 const give = (p, contents) => { const item = itemFromContents(contents); p.inventory.push(item); return item }
@@ -95,6 +96,17 @@ describe('buttonsFor', () => {
   it('the yellow button is off for a lone hero', () => {
     const p = mk({ gear: gearWearing('ranger', 'robe', 'plate') })
     assert.deepEqual(buttonsFor(p, sack(0)).yellow, { label: 'Switch character', fn: null })
+  })
+  it('the yellow button switches once the party has someone else, whichever area is chosen', () => {
+    const p = mk()
+    const state = { player: p }
+    state.party = makeParty(p)
+    assert.deepEqual(buttonsFor(p, sack(0)).yellow, { label: 'Switch character', fn: null }, 'a party of one')
+    const archer = joinMember(state, 'ranged')
+    for (const body of [p, archer]) {
+      assert.deepEqual(buttonsFor(body, sack(0)).yellow, { label: 'Switch character', fn: 'onSwap' })
+      assert.deepEqual(buttonsFor(body, gear('main')).yellow, { label: 'Switch character', fn: 'onSwap' })
+    }
   })
   it('green eats, drinks and builds', () => {
     const p = mk()

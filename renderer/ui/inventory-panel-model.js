@@ -122,10 +122,12 @@ const useOf = item => {
 //   green   Use: eat, drink, build a fire
 //   blue    Drop, held; beside a vendor (`buyer`: { kind, name }, systems/coin.js)
 //           it is Sell for whatever that vendor buys, with what they pay
-//   yellow  Switch character
+//   yellow  Switch character: hands control to the next member of the party
+//           (game.js onSwap, systems/party.js switchLead); off with nobody else
 export function buttonsFor(player, sel, { buyer = null } = {}) {
   const off = label => ({ label, fn: null })
-  const yellow = off('Switch character')   // stage 2 wires it to the lead switch
+  // (`joinedClasses` is the party's roll, read through any member; a body in no party has none)
+  const yellow = (player.joinedClasses?.length ?? 0) > 1 ? { label: 'Switch character', fn: 'onSwap' } : off('Switch character')
   if (sel.area === 'gear') {
     const slot = GEAR_SLOTS[sel.index], label = unequipLabel(player, slot)
     return {

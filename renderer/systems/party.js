@@ -177,6 +177,9 @@ export function switchLead(state) {
   const taken = party.members[next]
   old.charging = null; old.sprinting = false; old.burstShots = null
   old.blocking = false; old.regenScale = 1; old.needRelease = false; old.follow = null
+  // and the sprint it was on ends here, not in its first step as a follower
+  // (footwork.js would read that end as the Giant's Clogs' stomp)
+  old.wasSprinting = false; old.sprintT = 0
   taken.needRelease = false; taken.follow = null
   party.lead = next
   state.player = taken

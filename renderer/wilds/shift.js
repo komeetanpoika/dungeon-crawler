@@ -38,7 +38,9 @@ export function shiftDeep(value, dxTiles, dyTiles, seen = new Set()) {
 
 const LISTS = ['entities', 'projectiles', 'zones', 'fireZones', 'lightning', 'strikes', 'shockwaves', 'arcs',
   'hitEffects', 'caveEntrances', 'houseDoors', 'signs']
-const SINGLES = ['player', 'blinkTrail', 'lastBossTile', 'tripPull', 'rite']
+// (the party's members, the driven one already moved as `player` and passed
+// over by `seen`; with them each follower's walk state and the camera's glide)
+const SINGLES = ['player', 'party', 'blinkTrail', 'lastBossTile', 'tripPull', 'rite']
 
 export function shiftState(state, dxTiles, dyTiles) {
   const seen = new Set()

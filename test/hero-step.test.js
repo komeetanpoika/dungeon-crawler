@@ -4,9 +4,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { heroMove, heroPresses, heroFight, PROJECTILE_SPEED } from '../renderer/systems/hero-step.js'
-import { makeParty, joinMember } from '../renderer/systems/party.js'
+import { makeParty, joinMember, switchLead } from '../renderer/systems/party.js'
 import { neutralInput, keyboardRelease } from '../renderer/systems/hero-input.js'
-import { makeShieldContents, weaponContents, makeRangedContents } from '../renderer/systems/entities.js'
+import { makeShieldContents, weaponContents, makeRangedContents, makeWornContents, makeMonster } from '../renderer/systems/entities.js'
 import { PLAYER_SPEED } from '../renderer/systems/movement.js'
 import { sprintProfile, GUST_COSTS } from '../renderer/systems/stamina.js'
 import { grabPlayer } from '../renderer/systems/player-bind.js'
@@ -460,4 +460,72 @@ test('Shift in a party hands control on; alone in a party, the Warrior walks alo
   holdHero(s2, bound)
   heroPresses(s2, bound, record({ swap: true }), spies().hooks)
   assert.ok(s2.player === bound)
+})
+
+// ---- the party: what a sprint does is the driven member's alone ----
+const wornPiece = key => { const { type, ...p } = makeWornContents(key); return p }
+// a party of the Warrior (driven) and the Archer, both on the middle cell;
+// a piece is dressed on a member's own class (as worn-powers.test.js does)
+const pair = () => {
+  const lead = mkHero({ attackMode: 'melee' })
+  const state = mkState(lead); state.party = makeParty(lead)
+  return { lead, archer: joinMember(state, 'ranged'), state }
+}
+const SPRINT_EAST = record({ move: { x: 1, y: 0 }, facing: 'east', sprint: true })
+
+test('the sprint\'s gear verbs are the driven member\'s alone', () => {
+  // the Horned Helm: a follower sprinting into a foe rams nothing; the one driven stuns it
+  const rammed = driven => {
+    const { lead, archer, state } = pair()
+    const hero = driven ? lead : archer
+    hero.gear[hero.attackMode].head = wornPiece('horned')
+    const foe = { ...makeMonster(2, 2, 'medium'), px: hero.px + 4, py: hero.py }
+    state.entities.push(foe)
+    heroMove(state, hero, SPRINT_EAST, 1 / 60, spies().hooks)
+    return { foe, hero }
+  }
+  const off = rammed(false)
+  assert.ok(!off.foe.stunTimer, 'a follower\'s helm rams nothing')
+  assert.equal(off.hero.sprinting, true, 'the follower still sprints')
+  assert.ok(rammed(true).foe.stunTimer > 0, 'the driven member\'s helm rams')
+  // the Hare-foot Boots: a follower starting a sprint does not bound; the one driven does
+  const bound = driven => {
+    const { lead, archer, state } = pair()
+    const hero = driven ? lead : archer
+    hero.gear[hero.attackMode].boots = wornPiece('hare')
+    heroMove(state, hero, SPRINT_EAST, 1 / 60, spies().hooks)
+    return state
+  }
+  assert.ok(!bound(false).blinkTrail, 'a follower\'s boots do not bound')
+  assert.ok(bound(true).blinkTrail, 'the driven member\'s boots bound')
+})
+
+test('every enemy\'s ram cooldown runs down once a frame, in the driven member\'s step only', () => {
+  const { lead, archer, state } = pair()
+  const foe = { ...makeMonster(0, 0, 'medium'), px: 16, py: 16, ramT: 0.5 }
+  state.entities.push(foe)
+  heroMove(state, archer, record(), 0.1, spies().hooks)
+  assert.equal(foe.ramT, 0.5)
+  heroMove(state, lead, record(), 0.1, spies().hooks)
+  assert.ok(Math.abs(foe.ramT - 0.4) < 1e-9, `ramT ${foe.ramT}`)
+  // a body in no party is driven, as ever
+  const lone = mkHero(), s2 = mkState(lone)
+  const f2 = { ...makeMonster(0, 0, 'medium'), px: 16, py: 16, ramT: 0.5 }
+  s2.entities.push(f2)
+  heroMove(s2, lone, record(), 0.1, spies().hooks)
+  assert.ok(Math.abs(f2.ramT - 0.4) < 1e-9)
+})
+
+test('a sprint cut short by the switch does not stomp from the one left behind', () => {
+  // the Giant's Clogs stomp when a sprint of half a second or more ends
+  const stomps = switching => {
+    const { lead, state } = pair()
+    lead.gear.melee.boots = wornPiece('clogs')
+    for (let i = 0; i < 40; i++) heroMove(state, lead, SPRINT_EAST, 1 / 60, spies().hooks)
+    if (switching) switchLead(state)
+    heroMove(state, lead, record(), 1 / 60, spies().hooks)
+    return state.shockwaves.length
+  }
+  assert.equal(stomps(false), 1, 'the driven member\'s sprint ends in a stomp')
+  assert.equal(stomps(true), 0, 'switched away mid-sprint, he stomps nothing as a follower')
 })

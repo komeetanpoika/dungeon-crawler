@@ -132,6 +132,9 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
+import { makeParty, joinMember, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, parsePartyCheat } from './systems/party.js'
+import { stepFollowers } from './systems/party-step.js'
+import { PARTY } from './data/party.js'
 
 // Fresh weather state for a depth's map — rebuilt on every surface-map
 // construction so a departing map's weather (and its fog cells, keyed to
@@ -337,9 +340,10 @@ function castOffhand() {
   }
 }
 
-// Shift: for now the lone hero only says so (heroPresses). Edge-triggered:
-// e.repeat filters the held-key auto-repeat. The press is a pulse, answered
-// at the top of update().
+// Shift: hands control to the next member of the party, or a lone hero says
+// so (heroPresses, systems/party.js switchLead). Edge-triggered: e.repeat
+// filters the held-key auto-repeat. The press is a pulse, answered at the
+// top of update().
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if (e.key !== 'Shift' || e.repeat) return
@@ -383,7 +387,39 @@ window.addEventListener('keydown', e => {
     announce(state, `An armoury falls out of the sky: ${n} ${rack} in the bag.`)
     updateHUD(state)
   }
+  // "party": the Archer and the Mage come into the run
+  if (parsePartyCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    partyCheat()
+  }
 })
+
+// The `party` cheat, in any run but the arena and online: whoever of the
+// three is missing joins, set down beside the one driven. Each brings a
+// starting kit into the party's things, put there through the lead and only
+// where the party has none: the Archer the Ranger's Coat (on the Archer, by
+// its class), a short bow and a quiver of arrows; the Mage the robe (with an
+// empty wand hand she casts the Gust from her own tank); the Warrior nothing.
+function partyCheat() {
+  if (pvp || net) return
+  state.party ??= makeParty(state.player)
+  const lead = leadOf(state)
+  const missing = PARTY.order.filter(k => !state.party.members[k])
+  const wear = ot => { const { type, ...payload } = makeGarbContents(ot); wearGarb(lead, payload) }
+  for (const key of missing) {
+    if (key === 'ranged') {
+      if (!ownsGarb(lead, 'ranger')) wear('ranger')
+      if (!lead.ranged) lead.ranged = handPayload(makeRangedContents('shortbow'))
+      if (!(lead.ammo.arrow > 0)) addAmmo(lead, 'arrow', PARTY.cheatArrows)
+    } else if (key === 'magic') {
+      if (!ownsGarb(lead, 'robe')) wear('robe')
+    }
+    joinMember(state, key)
+  }
+  seatFollowers(state)
+  updateHUD(state)
+  announce(state, missing.length ? 'The party falls in beside you. Shift hands control on.' : 'The party is all here.')
+}
 
 // A cheat's haul into the bag: only what the hero does not hold already (in
 // the bag, in a hand, on the belt or on any character), as far as there is
@@ -1668,6 +1704,8 @@ function openInventory(beside = null) {
     onDrop: i => dropInventoryItem(i),
     onSell: i => { if (buyer && sell(state.player, i, buyer.kind).ok) { sfx(state, 'coin'); afterInventoryChange() } },
     onBuild: slot => buildCampfire(state.player.inventory[slot]?.kind ?? 'lumber'),
+    // the yellow button: the next member of the party takes over, and the bag shows theirs
+    onSwap: () => { if (switchLead(state)) afterInventoryChange() },
     onClose: closeInventory,
   }, {
     touch: coarsePointer(),
@@ -1952,7 +1990,10 @@ function gameLoop(timestamp) {
     else {
       const d = bench ? bench.frameDelta(delta) : delta
       if (d !== null) update(d)
-      if (state) render()
+      // a driven member rebuilt during update() (a cave, a house, a floor, a
+      // waystone map, a descent, a wake) is taken in before the draw, so no
+      // frame shows the followers still standing on the old map
+      if (state) { adoptLead(state); render() }
     }
   }
   // Drain sound cues every frame — UI cues fire while PAUSED too.
@@ -2002,6 +2043,9 @@ function seatInStocks() {
     arriveTales(state, wildsWorld, taleHooks, { fresh: true })
     arriveCity(state, wildsWorld, cityHooks, { fresh: true })
   })
+  // the party stands by the stocks (across the square, or in a window built
+  // anew round them, where the followers' old places mean nothing)
+  seatFollowers(state)
 }
 
 // ---- the coach (wilds/coach.js) ------------------------------------------------
@@ -2058,12 +2102,17 @@ function arriveByCoach(town) {
   calmStorm(wildsWorld)   // nobody steps off the coach into a storm
   sfx(state, 'coach-arrive')
   announce(state, `You reach ${town.name}.`)
+  seatFollowers(state)   // the party, left at the stop it set off from, gets down beside him
   persistRun()
   releaseAllKeys()   // nothing pressed on the way acts on arriving
 }
 
 function update(delta) {
   if (!state) return
+  // A driven member rebuilt since the last frame (by a menu's choice or a
+  // wake between frames) is taken in before anything reads or steps it
+  // (systems/party.js; never inside withHero)
+  adoptLead(state)
   if (!state.sfx) state.sfx = makeSfx(loadMutedPref())
   // The hero's input this frame (systems/hero-input.js): the keys held, and
   // the presses since the last frame, read once.
@@ -2167,6 +2216,9 @@ function update(delta) {
     // night or day, for the creatures that keep hours (the scorpions lie buried by day)
     state.night = isNight(clock)
   } else state.player.regenScale = 1   // no heat outside the Wilds, whatever a player carried in
+  // and one rebuilt inside the Wilds tick above (the giant's belly coughs the
+  // hero out onto another floor: sampoHooks.travel) before anyone walks
+  adoptLead(state)
   const { player, map } = state
   // On top of the coach nothing underfoot is opened, picked up, entered or
   // stepped onto: those wait until the hero is on foot again.
@@ -2186,6 +2238,10 @@ function update(delta) {
     const sun = tickSunroom(state, { vx, vy, blockedX: vx !== 0 && player.px === walkedFrom.px, blockedY: vy !== 0 && player.py === walkedFrom.py })
     if (sun) onSunroom(sun)
   }
+  // The party's followers walk to their places beside the driven member, each
+  // through the same step under the lens (systems/party-step.js); nothing
+  // underfoot below fires for them. None on the coach: arriveByCoach sets them down.
+  if (state.party && onFoot) stepFollowers(state, delta, heroHooks)
 
   // Chest interaction (walk onto chest tile)
   const chestIdx = !onFoot ? -1 : state.entities.findIndex(e =>
@@ -2868,7 +2924,8 @@ function render() {
   if (state.weather) state.weather.look = state.cave ? null : weatherLook(state, activeSave)
   // a house is framed whole in the window when it fits
   const frame = state.cave?.label?.startsWith('house:') ? { w: state.map[0].length * TILE_SIZE, h: state.map.length * TILE_SIZE } : null
-  renderer.updateCamera(state.player, state.shake ?? 0, fx, frame)
+  // the driven member, or on the way to them after a switch (systems/party.js)
+  renderer.updateCamera(cameraPoint(state), state.shake ?? 0, fx, frame)
   // and the view of a hero in his cups drifts (systems/tavern.js)
   const drift = sway(state.player, performance.now() / 1000)
   renderer.camX += drift.dx; renderer.camY += drift.dy
@@ -3136,8 +3193,9 @@ async function init() {
   // your device" while the sprites come in, and a turn (or the first tap's
   // fullscreen and landscape lock) that nobody heard left the view stretched.
   // Resizing blanks the canvas, so the current frame is painted again even
-  // when not in PLAYING, since the loop no longer renders every frame.
-  watchViewSize(renderer, () => { if (state) render() })
+  // when not in PLAYING, since the loop no longer renders every frame (and,
+  // as the loop does, with a rebuilt driven member taken in first).
+  watchViewSize(renderer, () => { if (state) { adoptLead(state); render() } })
   rulesets = (await window.saveAPI.loadRulesets()) ?? {}
   await registerMonsters((await window.saveAPI.loadMonsters?.()) ?? [])
   structures = (await window.saveAPI.loadStructures()) ?? {}
