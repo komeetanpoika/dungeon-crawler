@@ -153,7 +153,70 @@ try {
   check(ok2 && !!sp && sp.n === 3, 'reload and start again: the party has three members', fmt(sp))
   await shot('6-reloaded')
 
-  // 7. errors
+  // 7. the fight: two wolves four tiles from the party, no key held
+  if (ok2 && sp && sp.n === 3) {
+    const wolfCount = () => ev(() => window.__dc.state.entities.filter(e => e.species === 'wolf' && e.id?.startsWith('dbg') && e.hp > 0).length)
+    const placeWolves = (who = null, r0 = 4) => ev(([who, r0]) => {
+      const s = window.__dc.state, p = who ? s.party.members[who] : s.player
+      const ok = (x, y) => s.map[y]?.[x]?.tile === 1
+      const spots = []
+      for (let r = r0; r <= r0 + 2 && spots.length < 2; r++)
+        for (let a = 0; a < 16 && spots.length < 2; a++) {
+          const x = Math.round(p.x + r * Math.cos(a * Math.PI / 8)), y = Math.round(p.y + r * Math.sin(a * Math.PI / 8))
+          if (ok(x, y) && !spots.some(q => q.x === x && q.y === y)) spots.push({ x, y })
+        }
+      return spots.map(q => !!window.__dc.spawn('wolf', q.x, q.y)).length
+    }, [who, r0])
+    const clearWolves = () => ev(() => {
+      const es = window.__dc.state.entities
+      for (let i = es.length - 1; i >= 0; i--) if (es[i].species === 'wolf' && es[i].id?.startsWith('dbg')) es.splice(i, 1)
+    })
+    const members = () => ev(() => { const m = window.__dc.state.party.members; return { ranged: { hp: m.ranged.hp, fainted: !!m.ranged.fainted }, lead: window.__dc.state.player === m.melee ? 'melee' : window.__dc.state.player === m.ranged ? 'ranged' : 'magic' } })
+    const placed = await placeWolves()
+    check(placed === 2, 'two wolves placed four or more tiles from the party', `placed ${placed}`)
+    // 7a. a follower damages a wolf within 5 s, nothing pressed (the lead can only be hurt, not swing)
+    let hurt = false
+    // the 5 s run from the moment a wolf has noticed the party (it takes a few seconds to: the wolf's own sight)
+    const noticedAt = { t: 0 }
+    for (const until = Date.now() + 15_000; Date.now() < until && !hurt && !(noticedAt.t && Date.now() - noticedAt.t > 5000); await sleep(150)) {
+      if (!noticedAt.t && await ev(() => window.__dc.state.entities.some(e => e.id?.startsWith('dbg') && e.ai?.mode === 'chase'))) noticedAt.t = Date.now()
+      hurt = await ev(() => window.__dc.state.entities.some(e => e.id?.startsWith('dbg') && e.species === 'wolf' && (e.hp < e.maxHp || e.hp <= 0)))
+    }
+    const dbgW = await ev(() => { const s = window.__dc.state; return window.__dc.state.entities.filter(e => e.id?.startsWith('dbg')).map(e => ({ hp: e.hp, mode: e.ai?.mode, d: +Math.hypot(e.x - s.player.x, e.y - s.player.y).toFixed(1), hostile: e.hostile, inCombat: e.inCombat })) })
+    check(hurt, 'with no key held, a follower damages a wolf within 5 s of its noticing', JSON.stringify(dbgW))
+    await shot('7-fight')
+    // 7b. a follower on 1 hp faints when struck: fresh wolves, the Archer on 1 hp
+    await clearWolves(); await sleep(300)
+    await ev(() => { const m = window.__dc.state.party.members; m.melee.hp = m.melee.maxHp; m.magic.hp = m.magic.maxHp; m.ranged.hp = 1; m.ranged.fainted = false })
+    await placeWolves('ranged', 2)   // by the Archer himself, so he is the nearest to strike
+    let fell = false
+    for (const until = Date.now() + 20_000; Date.now() < until && !fell; await sleep(100)) {
+      fell = (await members()).ranged.fainted
+      await ev(() => { const m = window.__dc.state.party.members; m.melee.hp = m.melee.maxHp; m.magic.hp = m.magic.maxHp })   // only the Archer may go down
+      if (!fell && (await wolfCount()) === 0) await placeWolves('ranged', 2)   // the others killed them first: two more
+    }
+    const mm = await members()
+    check(fell, 'a follower on 1 hp faints when struck', `hp ${mm.ranged.hp}, fainted ${mm.ranged.fainted}`)
+    await shot('8-fainted')
+    // 7c. Shift skips it (the lead is the Warrior; the Archer is next)
+    const before = (await members()).lead
+    await page.keyboard.press('Shift'); await sleep(400)
+    const after = (await members()).lead
+    check(fell && before === 'melee' && after === 'magic', 'Shift skips the fainted member', `${before} -> ${after}`)
+    // 7d. wolves removed: back up with 1 hp within 4 s
+    await clearWolves()
+    // a blow dealt or taken keeps the party in the fight for PARTY.blowMemory (3 s): the 4 s start when that has run out
+    for (const until = Date.now() + 4000; Date.now() < until && await ev(() => window.__dc.state.party.blowT > 0); await sleep(100));
+    let up = false
+    for (const until = Date.now() + 4000; Date.now() < until && !up; await sleep(100)) {
+      const m = await members(); up = !m.ranged.fainted && m.ranged.hp >= 1
+    }
+    const m2 = await members()
+    check(up && m2.ranged.hp === 1, 'with the wolves gone, the fainted member is up with 1 hp within 4 s', `hp ${m2.ranged.hp}, fainted ${m2.ranged.fainted}`)
+    await shot('9-woke')
+  }
+
+  // 8. errors
   check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '))
 } catch (e) {
   if (e !== STOP) check(false, 'the run finished', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))
