@@ -389,21 +389,9 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
     ctx.translate(px + S / 2, py + S)        // pivot at the feet
     ctx.rotate(tilt * Math.PI / 180)
     ctx.scale(flip ? -1 : 1, 1)              // flip handled here, so draw un-flipped below
-    const sw = entity.stanceSwitch
-    if (sw) {
-      // Mid-switch: the old form fades into the new one.
-      const k = Math.min(1, sw.t / sw.dur)
-      const fromS = heroPicture(entity, sw.from, sprites)
-      const toS = heroPicture(entity, sw.to, sprites)
-      const prevAlpha = ctx.globalAlpha
-      if (fromS) { ctx.globalAlpha = 1 - k; ctx.drawImage(fromS, -S / 2, -S, S, S) }
-      if (toS) { ctx.globalAlpha = k; ctx.drawImage(toS, -S / 2, -S, S, S) }
-      ctx.globalAlpha = prevAlpha
-    } else {
-      const s = heroPicture(entity, entity.attackMode ?? 'melee', sprites)
-      if (s) ctx.drawImage(s, -S / 2, -S, S, S)
-      drawRingGlint(ctx, entity, S)
-    }
+    const s = heroPicture(entity, entity.attackMode ?? 'melee', sprites)
+    if (s) ctx.drawImage(s, -S / 2, -S, S, S)
+    drawRingGlint(ctx, entity, S)
     if (!(entity.attackTimer > 0)) {   // the swing animation draws the melee weapon instead
       // One hand per stance: the bow in ranged, the wand hand in magic (a bow
       // stays slung there), the blade in melee.

@@ -86,7 +86,7 @@ try {
         const s = window.__dc.state, p = s.player
         Object.assign(p, { x: 8, y: 9, px: 8 * S + 16, py: 9 * S + 16, facing: 'east', attackMode: mode, hp: p.maxHp, stamina: 100,
           weapon: null, ranged: null, wand: null, dents: 0, invulnTimer: 0, meleeCooldown: 0, rangedCooldown: 0, magicCooldown: 0,
-          charging: null, flurry: 0, flurryT: 0, shell: null, dawnT: 0, burstShots: null, stanceSwitch: null })
+          charging: null, flurry: 0, flurryT: 0, shell: null, dawnT: 0, burstShots: null })
         for (const g of Object.values(p.gear)) Object.assign(g, { head: null, armor: null, boots: null, ring: null, off: null })
         p.ammo = { arrow: 30, bolt: 12, stone: 30 }
         L.applyLoadout(p, o)

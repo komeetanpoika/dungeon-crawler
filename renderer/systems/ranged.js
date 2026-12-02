@@ -5,50 +5,6 @@ import { spendAmmo, loadoutAvailable } from './inventory.js'
 import { spendStamina } from './stamina.js'
 import { echoTurn } from './worn.js'
 
-const STANCE_ORDER = ['melee', 'ranged', 'magic']
-
-// Changing stance is a commitment: the new form takes a moment to settle,
-// and no attack works until it does.
-export const STANCE_SWITCH_DURATION = 0.7
-
-// The next open loadout in the cycle; null when only the Warrior is open.
-// Pure query — flipping attackMode is tickStanceSwitch's job.
-export function nextStance(player) {
-  const from = STANCE_ORDER.indexOf(player.attackMode)
-  for (let step = 1; step <= STANCE_ORDER.length; step++) {
-    const mode = STANCE_ORDER[(from + step) % STANCE_ORDER.length]
-    if (mode === player.attackMode) break
-    if (loadoutAvailable(player, mode)) return mode
-  }
-  return null
-}
-
-// Begin the timed transition. Returns the target mode, null when there is
-// nothing to switch to, or false when a switch is already running (ignored).
-export function startStanceSwitch(player) {
-  if (player.stanceSwitch) return false
-  const to = nextStance(player)
-  if (!to) return null
-  player.stanceSwitch = { from: player.attackMode, to, t: 0, dur: STANCE_SWITCH_DURATION }
-  // A charge belongs to the stance that began it: the draw's and the gust's
-  // release branches only run in their own stance, so a charge left standing
-  // here would keep the move-speed penalty and the charge ring for good.
-  player.charging = null
-  return to
-}
-
-// Advance a running switch; on completion flips attackMode and returns the
-// landed mode (the caller announces it), otherwise null.
-export function tickStanceSwitch(player, dt) {
-  const sw = player.stanceSwitch
-  if (!sw) return null
-  sw.t += dt
-  if (sw.t < sw.dur) return null
-  player.attackMode = sw.to
-  player.stanceSwitch = null
-  return sw.to
-}
-
 // Longbow hold-to-draw tiers, mirroring magic.js's GUST_CHARGE/resolveGustTier.
 // tap = plain shot; full/over add damage and pierce (see tryFire). Only the
 // longbow sets the `draw` flag, so other bows ignore the tier entirely.

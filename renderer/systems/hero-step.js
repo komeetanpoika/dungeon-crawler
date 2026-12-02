@@ -14,7 +14,7 @@ import { think, addFloat } from './feedback.js'
 import { sfx } from './sfx.js'
 import { tickBinds, playerBound, struggle } from './player-bind.js'
 import { tickHex, hasHands, frogSpeedMul } from './hex.js'
-import { startStanceSwitch, DRAW_CHARGE, tickStanceSwitch, tryFire, fireBurst, BURST_GAP, resolveDrawTier, shouldAutoReleaseDraw, FIRE_FAIL_MESSAGES, noAmmoMessage } from './ranged.js'
+import { DRAW_CHARGE, tryFire, fireBurst, BURST_GAP, resolveDrawTier, shouldAutoReleaseDraw, FIRE_FAIL_MESSAGES, noAmmoMessage } from './ranged.js'
 import { GUST_CHARGE, resolveGustTier, shouldAutoReleaseGust } from './magic.js'
 import { chargeMoveFactor, isChargeWeapon, resolveCharge, shouldAutoRelease } from './melee.js'
 import { tickTavern, tavernSpeedMul, stagger } from './tavern.js'
@@ -35,7 +35,7 @@ import { DIRS } from './entities.js'
 import { noteCitySwing } from '../wilds/city/runtime.js'
 import { heroSwing } from './hero-swing.js'
 
-// What takes hands: the sack, the map, the offhand and a change of stance
+// What takes hands: the sack, the map, the offhand and Shift's thought
 // (game.js's I and M keys and the vendor menu's way into the bag, the menu
 // openTrade opens; and heroPresses here), and every swing, shot, cast and
 // raised shield (heroFight and heroMove here). A bound hero has none
@@ -45,8 +45,8 @@ export const handsFree = hero => !playerBound(hero) && hasHands(hero)
 
 // The presses act first, in the order their listeners always did, and a rite
 // or a trip-pull does not stop them: the off hand, each struggle, the change
-// of stance. The off hand and the change of stance need free hands: each Q
-// press asks for them in turn, as each keydown did.
+// of stance. The off hand and Shift need free hands: each Q press asks for
+// them in turn, as each keydown did.
 export function heroPresses(state, hero, input, hooks) {
   for (let n = 0; n < input.offPress; n++) {
     if (handsFree(hero)) hooks.useOffhand()
@@ -56,11 +56,7 @@ export function heroPresses(state, hero, input, hooks) {
     else struggle(hero)
   }
   if (input.swap && handsFree(hero)) {
-    // startStanceSwitch drops any charge in progress itself (it belongs to the
-    // stance being left); `false` back means a switch was already running and
-    // this Shift is ignored outright.
-    const target = startStanceSwitch(hero)
-    if (target === null) think(state, 'I know no other ways to fight.')
+    think(state, 'I walk alone.')
   }
 }
 
@@ -138,9 +134,8 @@ export function heroMove(state, hero, input, dt, hooks) {
   return { vx, vy, walkedFrom, bound, frog, blocking, wasGrabbed }
 }
 
-// Which stance owns each kind of charge. startStanceSwitch already drops a
-// charge on the way out of its stance; heroFight re-checks against this
-// as the backstop for any other path that could move attackMode under a live
+// Which stance owns each kind of charge. heroFight checks against this
+// as the backstop for any path that could move attackMode under a live
 // charge, so the move-speed penalty and the charge ring can never outlive the
 // stance that can release them. A melee wind-up carries no `kind` and is
 // governed by its own branch instead.
@@ -149,7 +144,7 @@ export const CHARGE_STANCE = { draw: 'ranged', spell: 'magic' }
 export const PROJECTILE_SPEED = 280
 
 // The fight, after the walk and the world's triggers: the cooldowns and the
-// gear's clocks, a change of stance landing, then Space in whichever stance
+// gear's clocks, then Space in whichever stance
 // is held (the swing or its wind-up, the spell's hold and cast, the shot, the
 // burst, the draw). Reads `bound` and `frog` off what heroMove returned
 // (`moved`). Every charge it lets go sets `hero.needRelease`; game.js lets
@@ -171,14 +166,9 @@ export function heroFight(state, hero, input, dt, hooks, moved) {
   tickShell(hero, dt)     // the Ward Wand's shell
   tickFlurry(hero, dt)    // the Rapier's run of hits
   hero.staminaRefusedT = Math.max(0, (hero.staminaRefusedT ?? 0) - dt)
-  const landedStance = tickStanceSwitch(hero, dt)
-  if (landedStance) {
-    sfx(state, 'stance-switch')
-  }
-  // Mid-switch the old stance is still set but every attack is dead — and so
-  // is a raised shield: the hand that would swing is holding it up. A frog
-  // (systems/hex.js) swings, shoots and casts nothing.
-  const attacking = input.attack && !hero.needRelease && !hero.stanceSwitch && !hero.blocking && !bound && !frog
+  // A raised shield kills every attack: the hand that would swing is holding
+  // it up. A frog (systems/hex.js) swings, shoots and casts nothing.
+  const attacking = input.attack && !hero.needRelease && !hero.blocking && !bound && !frog
 
   // Melee (Space): light blades swing the instant the key lands; charge
   // weapons wind up while held and swing on release, tiered by hold time.
@@ -282,7 +272,7 @@ export function heroFight(state, hero, input, dt, hooks, moved) {
   if (hero.burstShots) {
     const b = hero.burstShots
     b.t -= dt
-    if (hero.attackMode !== 'ranged' || hero.stanceSwitch || frog || bound) hero.burstShots = null
+    if (hero.attackMode !== 'ranged' || frog || bound) hero.burstShots = null
     else if (b.t <= 0) {
       const shot = fireBurst(hero)
       if (shot.ok) { spawnShot(shot); b.left -= 1; b.t = BURST_GAP }

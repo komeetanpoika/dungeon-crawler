@@ -97,7 +97,6 @@ import { registerMonsters, getMonsterDef, makeMonsterFromDef, updateMonsterPose,
 import { deathDrop, carriedDrop } from './systems/drops.js'
 import { cullDead, tickDying } from './systems/dying.js'
 import { NPC_SPECIES } from './data/npcs.js'
-import { nextStance } from './systems/ranged.js'
 import { castCone, GUST, GUST_TIERS } from './systems/magic.js'
 import { spellFor, tryCast } from './systems/spells.js'
 import { tickZones } from './systems/zones.js'
@@ -328,7 +327,7 @@ function useOffhand() {
 // The offhand wand: a tap cast on its own cooldown, from the shared tank.
 function castOffhand() {
   const player = state.player
-  if (player.attackMode !== 'magic' || player.stanceSwitch) return
+  if (player.attackMode !== 'magic') return
   const cast = tryCast(state, spellFor(player, 'off').id, 'tap', { modules: { lightning: castLightning }, hand: 'off' })
   if (cast.ok) showCast(cast)
   else if (cast.reason === 'stamina') {
@@ -337,10 +336,9 @@ function castOffhand() {
   }
 }
 
-// Shift starts a stance switch. Edge-triggered: e.repeat filters the
-// held-key auto-repeat so holding Shift doesn't flap the mode. The press is
-// a pulse, and the switch starts at the top of update(); it takes a moment
-// (see STANCE_SWITCH_DURATION) — the mode lands later in update().
+// Shift: for now the lone hero only says so (heroPresses). Edge-triggered:
+// e.repeat filters the held-key auto-repeat. The press is a pulse, answered
+// at the top of update().
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if (e.key !== 'Shift' || e.repeat) return
@@ -1670,17 +1668,6 @@ function openInventory(beside = null) {
     onDrop: i => dropInventoryItem(i),
     onSell: i => { if (buyer && sell(state.player, i, buyer.kind).ok) { sfx(state, 'coin'); afterInventoryChange() } },
     onBuild: slot => buildCampfire(state.player.inventory[slot]?.kind ?? 'lumber'),
-    // The yellow button: the same switch as in play, done at once since the
-    // game stands still while the bag is open.
-    onSwap: () => {
-      const to = nextStance(state.player)
-      if (!to) return
-      state.player.attackMode = to
-      state.player.stanceSwitch = null
-      state.player.charging = null
-      sfx(state, 'stance-switch')
-      afterInventoryChange()
-    },
     onClose: closeInventory,
   }, {
     touch: coarsePointer(),

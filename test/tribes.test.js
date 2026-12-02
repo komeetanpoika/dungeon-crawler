@@ -350,22 +350,18 @@ describe('game.js wires the kit', () => {
     assert.match(SRC, /handsFree\(state\.player\)\) openMap\(\)/)
     // (each Q press of the frame asks for free hands in turn)
     assert.match(STEP, /for \(let n = 0; n < input\.offPress; n\+\+\) \{\n\s*if \(handsFree\(hero\)\) hooks\.useOffhand\(\)\n\s*\}/)
-    assert.match(STEP, /if \(input\.swap && handsFree\(hero\)\) \{\n[^\n]*\n[^\n]*\n[^\n]*\n\s*const target = startStanceSwitch/)
+    assert.match(STEP, /if \(input\.swap && handsFree\(hero\)\) \{\n\s*think\(state, 'I walk alone\.'\)\n\s*\}/)
     assert.match(STEP, /tickShield\(hero, !bound && !frog && /)
     assert.match(STEP, /if \(blocking \|\| bound \|\| frog\) hero\.charging = null/)
-    assert.match(STEP, /const attacking = input\.attack && !hero\.needRelease && !hero\.stanceSwitch && !hero\.blocking && !bound && !frog/)
+    assert.match(STEP, /const attacking = input\.attack && !hero\.needRelease && !hero\.blocking && !bound && !frog/)
     // (the fight's bound and frog are the walk's: heroFight reads them off what heroMove returned)
     assert.match(STEP, /export function heroFight\(state, hero, input, dt, hooks, moved\) \{\n\s*const \{ bound, frog \} = moved\n/)
     assert.match(STEP, /sandSlowMul\(hero\) \* frogSpeedMul\(hero\)/)
-    // nothing else opens the sack or the map, uses the offhand or switches stance:
-    // game.js defines openMap and calls it once, defines useOffhand, and switches no stance;
-    // hero-step.js uses the offhand once and switches stance once
-    for (const call of ['openMap()', 'useOffhand()', 'startStanceSwitch('])
-      assert.equal(SRC.split(call).length - 1, call === 'openMap()' ? 2 : call === 'useOffhand()' ? 1 : 0, call)
-    for (const call of ['useOffhand()', 'startStanceSwitch('])
-      assert.equal(STEP.split(call).length - 1, 1, `hero-step.js: ${call}`)
-    // and that one change of stance is the hero's it is handed
-    assert.equal(STEP.split('startStanceSwitch(hero)').length - 1, 1, 'hero-step.js: startStanceSwitch(hero)')
+    // nothing else opens the sack or the map or uses the offhand: game.js defines
+    // openMap and calls it once, defines useOffhand; hero-step.js uses the offhand once
+    for (const call of ['openMap()', 'useOffhand()'])
+      assert.equal(SRC.split(call).length - 1, call === 'openMap()' ? 2 : 1, call)
+    assert.equal(STEP.split('useOffhand()').length - 1, 1, 'hero-step.js: useOffhand()')
     // the sack opens by its key and from a vendor's menu (systems/coin.js), both behind the gate
     assert.match(SRC, /if \(!wanted \|\| !handsFree\(player\)\) \{ openTrade\(npc, i, [^\n]*\n\s*leaveTrade\(\); openInventory\(npc\)/)
     assert.equal(SRC.split('openInventory(').length - 1, 3, 'openInventory: defined, the bag key, the vendor\'s menu')

@@ -137,15 +137,25 @@ test('a diagonal is no faster than a straight step', () => {
   assert.ok(Math.abs(moved.vy - Math.SQRT1_2) < 1e-12)
 })
 
-test('heroPresses: Shift with no other loadout thinks so', () => {
-  const hero = mkHero()
+test('heroPresses: Shift on a lone hero only says so, and keeps the charge and the class', () => {
+  const c = { kind: null, t: 0.3 }
+  const hero = mkHero({ attackMode: 'ranged', charging: c })
   const state = mkState(hero)
   const { calls, hooks } = spies()
   heroPresses(state, hero, record({ swap: true }), hooks)
-  assert.equal(state.feedback.bubble?.text, 'I know no other ways to fight.')
-  assert.equal(state.feedback.bubble?.kind, 'thought')
-  assert.equal(hero.stanceSwitch, undefined)
+  assert.equal(state.feedback.bubble.text, 'I walk alone.')
+  assert.equal(state.feedback.bubble.kind, 'thought')
+  assert.equal(hero.attackMode, 'ranged')
+  assert.ok(hero.charging === c)
   assert.deepEqual(calls, [])
+})
+
+test('heroPresses: a bound hero gets no Shift bubble', () => {
+  const hero = mkHero()
+  const state = mkState(hero)
+  holdHero(state, hero)
+  heroPresses(state, hero, record({ swap: true }), spies().hooks)
+  assert.equal(state.feedback.bubble?.text, undefined)
 })
 
 test('heroPresses: three struggles are three', () => {
@@ -419,15 +429,6 @@ test('a raised shield, a bind and a frog all silence the attack', () => {
     heroFight(state, bowman, HOLD, DT, spies().hooks, still(movedOver))
     assert.equal(state.projectiles.length, 0, `${why}: no shot`)
   }
-})
-
-test('a change of stance lands with its sound', () => {
-  const hero = fighter({ gear: gearWearing('ranger'), stanceSwitch: { from: 'melee', to: 'ranged', t: 0.7 - DT, dur: 0.7 } })
-  const state = mkState(hero)
-  heroFight(state, hero, LET_GO, DT, spies().hooks, still())
-  assert.equal(hero.attackMode, 'ranged')
-  assert.equal(hero.stanceSwitch, null)
-  assert.deepEqual(cues(state), ['stance-switch'])
 })
 
 test('cooldowns run down by dt', () => {

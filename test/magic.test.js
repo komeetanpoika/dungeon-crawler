@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { GUST, GUST_CHARGE, GUST_TIERS, resolveGustTier, shouldAutoReleaseGust, tryGust, affordableGustTier } from '../renderer/systems/magic.js'
-import { nextStance } from '../renderer/systems/ranged.js'
 import { makeFeedback } from '../renderer/systems/feedback.js'
 import { registerMonsters, clearMonsters } from '../renderer/systems/monsters.js'
 import { defaultGear } from '../renderer/systems/entities.js'
@@ -25,18 +24,6 @@ const mkPlayer = () => ({
 })
 const mkState = (entities = []) => ({ player: mkPlayer(), entities, feedback: makeFeedback() })
 const guardAt = (dx, dy) => ({ type: 'guard', px: 100 + dx, py: 100 + dy, x: 0, y: 0, hp: 4, maxHp: 4 })
-
-describe('stance cycle', () => {
-  it('magic is reachable in the cycle once learned', () => {
-    const p = { attackMode: 'ranged', gear: gearWearing('ranger', 'robe') }
-    assert.equal(nextStance(p), 'magic')
-  })
-
-  it('skips magic when unlearned', () => {
-    const p = { attackMode: 'ranged', gear: gearWearing('ranger') }
-    assert.equal(nextStance(p), 'melee')
-  })
-})
 
 describe('tryGust', () => {
   it('spends the tap cost, starts the cooldown, and reports ok', () => {

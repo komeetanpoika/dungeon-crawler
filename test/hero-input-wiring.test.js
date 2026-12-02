@@ -37,7 +37,7 @@ test('the one let-go inside a frame (stepping off the coach) lets go of that fra
 test('the press listeners only raise a pulse, and only in play', () => {
   // each keydown listener's own body, from its opening to the `})` that closes it at column 0
   const listeners = SRC.split("window.addEventListener('keydown'").slice(1).map(c => c.slice(0, c.indexOf('\n})')))
-  for (const l of listeners) assert.doesNotMatch(l, /useOffhand\(\)|startStanceSwitch\(|struggle\(state\.player\)/)
+  for (const l of listeners) assert.doesNotMatch(l, /useOffhand\(\)|struggle\(state\.player\)/)
   // each Q and each struggle is counted (two in one long frame are two), a Shift is one
   const pulsing = listeners.filter(l => /pulses\.(off \+= 1|swap = true|struggle \+= 1)/.test(l))
   assert.equal(pulsing.length, 3)

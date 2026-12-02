@@ -429,25 +429,6 @@ describe('player stance sprites', () => {
     assert.deepEqual(ctx.images, [{ img: 'MAGIC', alpha: 1, dw: 32 }])
   })
 
-  it('crossfades both sprites at complementary alphas mid-switch', () => {
-    const ctx = playerCtx()
-    drawEntity(ctx, player({ stanceSwitch: { from: 'melee', to: 'ranged', t: 0.35, dur: 0.7 } }), 0, 0, 32, SPR2)
-    assert.equal(ctx.images.length, 2)
-    const from = ctx.images.find(i => i.img === 'BASE')
-    const to = ctx.images.find(i => i.img === 'RANGED')
-    assert.ok(Math.abs(from.alpha - 0.5) < 1e-9)
-    assert.ok(Math.abs(to.alpha - 0.5) < 1e-9)
-  })
-
-  it('the target sprite honors garb gating during the fade', () => {
-    const ctx = playerCtx()
-    drawEntity(ctx, player({ gear: gearWearing('plate'), attackMode: 'ranged',
-      stanceSwitch: { from: 'ranged', to: 'melee', t: 0.7 * 0.75, dur: 0.7 } }), 0, 0, 32, SPR2)
-    const to = ctx.images.find(i => i.img === 'HEAVY')
-    assert.ok(to, 'melee target renders the knight for a plate-wearing player')
-    assert.ok(Math.abs(to.alpha - 0.75) < 1e-9)
-  })
-
   it('an old Leather Coat still lying on a saved floor is drawn as the jerkin it will be', () => {
     const ctx = playerCtx()
     drawEntity(ctx, { type: 'floating_item', contents: { type: 'garb', garbType: 'leather', name: 'Leather Coat' } }, 0, 0, 32, { gear_leather: 'JERKIN' })
@@ -475,18 +456,6 @@ describe('player stance sprites', () => {
     assert.ok(ctx.images[0].img === made[0])
     assert.equal(ctx.images[0].dw, 32)
     assert.deepEqual(made[0].layers, ['HERO_FEET_ELK', 'HERO_BODY_CHAIN', 'HERO_HEAD_HELM'])
-  }))
-
-  it('a change of character fades between the two characters\' own pictures', () => withDocument(made => {
-    const ctx = playerCtx()
-    const gear = gearWearing('plate', 'ranger')
-    gear.melee.head = wornPiece('helm')
-    drawEntity(ctx, player({ gear, stanceSwitch: { from: 'melee', to: 'ranged', t: 0.35, dur: 0.7 } }), 0, 0, 32, DRESS())
-    assert.equal(ctx.images.length, 2)
-    assert.deepEqual(made.map(c => c.layers), [
-      ['HERO_FEET_BARE', 'HERO_BODY_TABARD', 'HERO_HEAD_HELM'],
-      ['HERO_FEET_BARE', 'HERO_BODY_COAT', 'HERO_HEAD_HOOD'],
-    ])
   }))
 
   it('an arena hero stays the whole figure of its class', () => withDocument(made => {

@@ -414,14 +414,9 @@ function evictHands(player, hands) {
 // charge that belonged to the stance being closed.
 function closeIfLocked(player, stance) {
   if (loadoutAvailable(player, stance)) return
-  // A switch *into* the loadout that just closed is abandoned where it stands:
-  // tickStanceSwitch flips attackMode with no availability re-check, so a
-  // switch left running would land the player in a loadout they cannot use.
-  if (player.stanceSwitch?.to === stance) player.stanceSwitch = null
   if (player.attackMode !== stance) return
   player.attackMode = 'melee'
   player.charging = null
-  player.stanceSwitch = null
 }
 
 // Wear the sack garb at `index` in `stance` (default: the garb's own

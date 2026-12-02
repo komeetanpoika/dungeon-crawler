@@ -92,9 +92,9 @@ describe('buttonsFor', () => {
     assert.deepEqual([b.blue.fn, b.blue.hold], ['onDrop', 0.5])
     assert.equal(b.yellow.fn, null)
   })
-  it('yellow switches once a second character is open', () => {
-    const p = mk({ gear: gearWearing('ranger') })
-    assert.equal(buttonsFor(p, sack(0)).yellow.fn, 'onSwap')
+  it('the yellow button is off for a lone hero', () => {
+    const p = mk({ gear: gearWearing('ranger', 'robe', 'plate') })
+    assert.deepEqual(buttonsFor(p, sack(0)).yellow, { label: 'Switch character', fn: null })
   })
   it('green eats, drinks and builds', () => {
     const p = mk()

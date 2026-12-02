@@ -7,7 +7,6 @@ import {
   gearOf, loadoutAvailable, makeItem, offhandItem, canEquip, wornItem,
 } from '../systems/inventory.js'
 import { WORN_SLOTS } from '../systems/entities.js'
-import { nextStance } from '../systems/ranged.js'
 import { SPELLS } from '../systems/spells.js'
 import { offer, worth, hasPurse } from '../systems/coin.js'
 import { POWER_LINES, ARMS_LINES, SPELL_LINES } from '../data/gear-lines.js'
@@ -127,7 +126,7 @@ const useOf = item => {
 //   yellow  Switch character
 export function buttonsFor(player, sel, { buyer = null } = {}) {
   const off = label => ({ label, fn: null })
-  const yellow = nextStance(player) ? { label: 'Switch character', fn: 'onSwap' } : off('Switch character')
+  const yellow = off('Switch character')   // stage 2 wires it to the lead switch
   if (sel.area === 'gear') {
     const slot = GEAR_SLOTS[sel.index], label = unequipLabel(player, slot)
     return {

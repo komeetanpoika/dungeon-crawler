@@ -81,13 +81,6 @@ describe('equipGarb / unequipGarb', () => {
     assert.equal(equipGarb(p, 0).ok, true)            // plain coat out, plate + axe in
     assert.equal(p.inventory.length, 2)
   })
-  it('abandons an in-flight switch into a loadout that just closed', () => {
-    const p = mk({ gear: gearWearing('ranger'), attackMode: 'melee',
-      stanceSwitch: { from: 'melee', to: 'ranged', t: 0.2, dur: 0.7 } })
-    assert.equal(unequipGarb(p, 'ranged').ok, true)
-    assert.equal(p.stanceSwitch, null, 'the switch is abandoned, not left to land in a locked loadout')
-    assert.equal(p.attackMode, 'melee', 'the player stays where they are')
-  })
   it('taking the coat off sends the held bow to the sack with it', () => {
     const p = mk({ gear: gearWearing('ranger'), ranged: makeRangedContents('shortbow') })
     assert.equal(unequipGarb(p, 'ranged').ok, true)
