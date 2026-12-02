@@ -107,7 +107,9 @@ describe('arena config', () => {
     assert.deepEqual(c.enemies, [{ kind: 'glorp', x: 13, y: 7 }])
     assert.equal(c.player.y - c.enemies[0].y, 8)
     assert.equal(c.player.weaponType, 'sword')
-    assert.deepEqual(BENCH_KIT.garb, ['ranger', 'robe'])
+    // the bench is the Warrior; garb opens nothing, so the kit wears none
+    assert.deepEqual(BENCH_KIT, { weaponType: 'sword', rangedType: 'shortbow', wandType: 'sparkwand', ammo: { arrow: 999 } })
+    assert.equal('garb' in c.player, false)
   })
   it('respawnSpots clamps count to 1..7', () => {
     assert.equal(respawnSpots(0).length, 1)

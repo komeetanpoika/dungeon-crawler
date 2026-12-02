@@ -4,15 +4,20 @@
 import { WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, GARB_TYPES, WORN_TYPES,
   weaponContents, makeRangedContents, makeWandContents, makeShieldContents, makeGarbContents, makeWornContents,
   emptyAmmo } from './entities.js'
-import { gearOf } from './inventory.js'
+import { gearOf, misfitsToBag, STANCES, LOADOUT_NAMES } from './inventory.js'
 import { wearGarb, RETIRED_TALENT_GARB } from './garb.js'
 import { TALENTS } from './talents.js'
 
 // Apply a loadout override (arena config's `player`, or a timewarp episode's
-// kit — same shape): weaponType/rangedType/wandType/ammo/hp/talents/garb/
-// offhand/worn, each optional.
+// kit — same shape): stance/weaponType/rangedType/wandType/ammo/hp/talents/
+// garb/offhand/worn, each optional. A kit that hands a class something it may
+// not hold puts it in the bag and warns, as an unknown item warns.
 export function applyLoadout(player, po, warn = console.warn) {
   if (!po) return
+  // `stance` names the class the lone body is built as (melee the Warrior,
+  // ranged the Archer, magic the Mage), as PvP's kits do. Set once, here.
+  if (STANCES.includes(po.stance)) player.attackMode = po.stance
+  else if (po.stance !== undefined) warn(`loadout: unknown stance "${po.stance}" — keeping the ${LOADOUT_NAMES[player.attackMode ?? 'melee']}`)
   const def = WEAPON_TYPES[po.weaponType]
   if (def) player.weapon = weaponContents(po.weaponType)
   else if (po.weaponType !== undefined) warn(`loadout: unknown player weaponType "${po.weaponType}" — keeping current weapon`)
@@ -29,7 +34,9 @@ export function applyLoadout(player, po, warn = console.warn) {
     player.hp = Math.round(po.hp)
   }
   // A kit's `talents` may still name a retired stance talent — it means the
-  // garb now. `garb` names garb directly.
+  // garb now (`heavy_weapons` the tabard, which teaches Heavy steel where the
+  // run is built: game.js startNewRun, systems/teach.js learnQuietly). `garb`
+  // names garb directly.
   // (the Leather Coat was a garb once: an old kit that names it means the armor piece)
   const wear = ot => {
     if (ot === 'leather') { const { type, ...jerkin } = makeWornContents('leather'); gearOf(player, 'melee').armor ??= jerkin; return }
@@ -66,6 +73,7 @@ export function applyLoadout(player, po, warn = console.warn) {
       gearOf(player, stance)[slot] = payload
     }
   }
+  for (const { stance, item } of misfitsToBag(player)) warn(`loadout: ${item.name} is not the ${LOADOUT_NAMES[stance]}'s — put in the bag`)
 }
 
 // A hand slot holds a *Contents() object minus its `type` tag — that field

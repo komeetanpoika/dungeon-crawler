@@ -106,6 +106,7 @@ import { stepProjectiles } from './systems/projectiles.js'
 import { tickStatus } from './systems/status.js'
 import { rollChestLoot } from './systems/loot.js'
 import { TALENTS, hasTalent, grantTalent, RUSH_START_TALENTS, applyTalents } from './systems/talents.js'
+import { learnHeld, learnQuietly } from './systems/teach.js'
 import { tickTribes, noteBlow, clearWrath, atPeace } from './systems/tribes.js'
 import { clearHex } from './systems/hex.js'
 import { tryBuy } from './systems/trade.js'
@@ -359,9 +360,9 @@ window.addEventListener('keydown', e => {
     state.player.weapon = weaponContents(wt)
     announce(state, `The ${def.name} answers your call! (${def.damage} dmg)`)
   }
-  // "gear": the whole wardrobe. The three garb go on (so every character
-  // is open and the cuirass can be lifted) and one of every worn piece lands
-  // in the bag, as far as it has room.
+  // "gear": the whole wardrobe. The three garb go on, each on its own class
+  // (the tabard teaches Heavy steel on the next frame, so the cuirass can be
+  // lifted), and one of every worn piece lands in the bag, as far as it has room.
   if (parseGearCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
     const { player } = state
@@ -371,6 +372,7 @@ window.addEventListener('keydown', e => {
     updateHUD(state)
   }
   // "blades", "bows", "wands": the armoury, a rack at a time, the same way
+  // (the three garb on, and Heavy steel from the tabard on the next frame)
   const rack = parseArmsCheat(gameCheatBuffer)
   if (rack) {
     gameCheatBuffer = ''
@@ -1167,6 +1169,10 @@ function startNewRun(depth = 1, arenaCfg = null) {
   // First entry into an episode: the fixed kit, not the adventure body.
   // A mid-episode resume has a body in the mini-save and restored it above.
   if (runMode === 'timewarp' && !activeSave.body) applyLoadout(player, episodeFor(OPEN_MAPS[depth])?.kit)
+  // What the body, the Rush garb and the kits hold teaches its talent before
+  // the first frame, quietly: a run opens on no pausing toast (the tabard on
+  // a Rush start knows Heavy steel from the first step).
+  learnQuietly(player)
   // What the talents the body now has change on it (the walrus's two more
   // hearts): hp is never saved, so a loaded hero is made whole here.
   applyTalents(player)
@@ -2071,6 +2077,10 @@ function update(delta) {
   // The presses act first (systems/hero-step.js), and a rite or a trip-pull
   // does not stop them: the off hand, each struggle, Shift's thought.
   heroPresses(state, state.player, input, heroHooks)
+  // What came into the party's hands since the last frame teaches its talent
+  // (systems/teach.js: the Knight's Tabard, Heavy steel), with its own toast;
+  // a talent newly learned on a surface map is saved at once.
+  if (learnHeld(state).length) persistIfSurface()
   // A running rite is a short cutscene: the world holds its breath.
   if (state.rite) {
     state.rite.t += delta

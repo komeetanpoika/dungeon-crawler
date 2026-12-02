@@ -92,8 +92,9 @@ describe('garbToast', () => {
     assert.deepEqual(state.feedback.toasts, [{ title: 'Garb found', lines: [GARB_TOAST_LINES.ranger] }])
     assert.deepEqual(state.sfx.cues.map(c => c.name), ['talent-learned'])
   })
-  it('has a line for every garb', () => {
-    for (const ot of Object.keys(GARB_TYPES)) assert.ok(GARB_TOAST_LINES[ot], ot)
+  it('has a line for every garb that teaches nothing; a garb that teaches leaves it to the talent', () => {
+    for (const [ot, def] of Object.entries(GARB_TYPES)) assert.equal(!!GARB_TOAST_LINES[ot], !def.teaches, ot)
+    assert.deepEqual(GARB_TOAST_LINES, { ranger: "Ranger's Coat — the Archer's garb.", robe: "Mage's Robe — the Mage's garb." })
   })
 })
 

@@ -269,6 +269,35 @@ export function canEquipOffhand(player, item, stance = classOf(player)) {
   return { ok: true }
 }
 
+// What a class may not hold goes to the bag, past its size if need be, so
+// nothing is ever lost: an offhand item of a kind or weight that class's
+// offhand does not take (a heavy shield outside the Warrior), a heavy worn
+// piece outside the Warrior, a garb of another class. Only the class decides:
+// the Warrior keeps his heavy things without Heavy steel. `body` is a live
+// player or a saved body record (adventure.js normalizeBody, loadout.js
+// applyLoadout). Returns what it moved, as [{ stance, slot, item }].
+const CLASS_REASONS = ['wrong_class', 'not_equippable']
+export function misfitsToBag(body) {
+  const moved = []
+  const toBag = (stance, slot, item) => {
+    (body.inventory ??= []).push(item)
+    gearOf(body, stance)[slot] = null
+    moved.push({ stance, slot, item })
+  }
+  for (const stance of STANCES) {
+    const g = body.gear?.[stance]
+    if (!g) continue
+    const off = offhandItem(g.off)
+    if (off) {
+      const r = canEquipOffhand(body, off, stance)
+      if (!r.ok && CLASS_REASONS.includes(r.reason)) toBag(stance, 'off', off)
+    }
+    for (const slot of WORN_SLOTS) if (g[slot]?.heavy && stance !== 'melee') toBag(stance, slot, wornItem(slot, g[slot]))
+    if (g.garb?.cls && g.garb.cls !== stance) toBag(stance, 'garb', garbItem(g.garb))
+  }
+  return moved
+}
+
 const HAND_OF_KIND = { weapon: 'weapon', ranged: 'ranged', wand: 'wand' }
 
 const handItem = (hand, payload) =>

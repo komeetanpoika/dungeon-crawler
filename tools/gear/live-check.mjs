@@ -3,7 +3,11 @@
 // written to arena-config.json and restored after), and a hero the debug hook
 // (--dcdebug) dresses for each check. Every blow, shot and cast is a real key
 // held on the real loop; what came of it is read back off the game's state.
+// Each check's hero is built as its class by the kit's `stance` (garb opens
+// nothing); the three garb are only worn, and the tabard among them teaches
+// Heavy steel, quietly, as the arena is built.
 //
+//   start    the tabard taught Heavy steel before the first frame, with no toast
 //   blades   spear (two in a line), whip (drags), fang (venom keeps biting),
 //            rapier (the run of hits), maul (the quake), scythe (the reaping),
 //            Hallanterä (the freeze), Verenjuoja (a whiff bleeds)
@@ -37,7 +41,8 @@ const errors = []
 let fails = 0, passed = 0
 const check = (ok, what, detail = '') => { if (ok) passed++; else fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail !== '' ? ` (${typeof detail === 'string' ? detail : JSON.stringify(detail)})` : ''}`); return ok }
 
-// an empty arena: no boss, no chests, a hero who cannot die and may wear anything
+// an empty arena: no boss, no chests, a hero who cannot die, in the three garb
+// (clothing only; the tabard teaches Heavy steel, which the first check reads)
 const hadConfig = fs.existsSync(CONFIG) ? fs.readFileSync(CONFIG, 'utf8') : null
 fs.writeFileSync(CONFIG, JSON.stringify({
   size: { w: 26, h: 18 }, enemies: [], chests: [],
@@ -73,6 +78,10 @@ try {
   for (let t = 0; t < 15_000 && !started; t += 250) { started = await ev(read); if (!started) await sleep(250) }
   if (!started) await shot('no-arena')
   if (!check(started?.level === 0 && started.hp === 200, 'the empty arena is up', started)) throw new Error('no arena')
+  // (a toast queued is drained into the pausing panel the next frame: look at both)
+  const taught = await ev(() => { const s = window.__dc.state; return { talents: [...(s.player.talents ?? [])], queued: s.feedback.toasts.length,
+    panel: document.getElementById('toast-overlay')?.style.display === 'flex' } })
+  check(taught.talents.includes('heavy_steel') && taught.queued === 0 && !taught.panel, 'the tabard taught Heavy steel as the arena was built, with no toast', taught)
 
   // ---- in-page helpers ---------------------------------------------------------
   await ev(async () => {
@@ -81,15 +90,16 @@ try {
     const S = 32
     const G = window.__gear = {
       E, I,
-      // the hero back at his post, facing east, whole and rested, in the given kit
+      // the hero back at his post, facing east, whole and rested, in the given
+      // kit, built as the class `mode` names (the kit's `stance`)
       kit(mode, o = {}) {
         const s = window.__dc.state, p = s.player
-        Object.assign(p, { x: 8, y: 9, px: 8 * S + 16, py: 9 * S + 16, facing: 'east', attackMode: mode, hp: p.maxHp, stamina: 100,
+        Object.assign(p, { x: 8, y: 9, px: 8 * S + 16, py: 9 * S + 16, facing: 'east', hp: p.maxHp, stamina: 100,
           weapon: null, ranged: null, wand: null, dents: 0, invulnTimer: 0, meleeCooldown: 0, rangedCooldown: 0, magicCooldown: 0,
           charging: null, flurry: 0, flurryT: 0, shell: null, dawnT: 0, burstShots: null })
         for (const g of Object.values(p.gear)) Object.assign(g, { head: null, armor: null, boots: null, ring: null, off: null })
         p.ammo = { arrow: 30, bolt: 12, stone: 30 }
-        L.applyLoadout(p, o)
+        L.applyLoadout(p, { stance: mode, ...o })
         s.projectiles = []; s.fireZones = []
         s.entities = s.entities.filter(e => e.maxHp === undefined)
       },

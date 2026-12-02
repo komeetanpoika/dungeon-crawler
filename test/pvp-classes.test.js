@@ -6,6 +6,8 @@ import { PVP, KITS, RUNE_POWER, GARB_OVERRIDES, PICKUPS, WARRIOR_COMBOS, DOUBLE_
 import { makeHero, placeHero } from '../renderer/pvp/hero.js'
 import { hurtHero } from '../renderer/pvp/combat.js'
 import { STAMINA_MAX } from '../renderer/systems/stamina.js'
+import { makePlayer } from '../renderer/systems/entities.js'
+import { applyLoadout } from '../renderer/systems/loadout.js'
 import { testMatch } from './pvp-helpers.js'
 
 describe('2a numbers', () => {
@@ -20,6 +22,21 @@ describe('2a numbers', () => {
     assert.deepEqual(RUNE_POWER.mage, { wandType: 'firewand' })
     assert.equal(KITS.warrior.loadout.weaponType, 'sword')
     assert.equal(KITS.warrior.loadout.offhand.weaponType, 'buckler')
+  })
+  it('every kit fits its class: nothing is put in the bag, nothing warned', () => {
+    for (const cls of Object.keys(KITS)) {
+      const warned = []
+      const p = makePlayer(0, 0)
+      applyLoadout(p, { stance: KITS[cls].stance, ...KITS[cls].loadout }, w => warned.push(w))
+      assert.deepEqual(warned, [], cls)
+      assert.deepEqual(p.inventory, [], cls)
+      assert.equal(p.attackMode, KITS[cls].stance, cls)
+    }
+    // and a hero dressed by applyKit holds each piece in its own class's place
+    const w = makeHero({ id: 'w', name: 'w', cls: 'warrior' })
+    assert.equal(w.gear.melee.garb.garbType, 'plate'); assert.equal(w.gear.melee.off.weaponType, 'buckler'); assert.deepEqual(w.inventory, [])
+    const m = makeHero({ id: 'm', name: 'm', cls: 'mage' })
+    assert.equal(m.gear.magic.garb.garbType, 'robe'); assert.equal(m.gear.magic.off.weaponType, 'blinkwand'); assert.deepEqual(m.inventory, [])
   })
   it('warrior combos', () => {
     assert.equal(WARRIOR_COMBOS.holdMoveMul, 0.5)

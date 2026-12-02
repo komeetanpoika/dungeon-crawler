@@ -420,7 +420,8 @@ describe('v8 save shape — gear and garb', () => {
       body: { weapon: null, ranged: null, wand: null, ammo: { arrow: 0, bolt: 0, stone: 0 }, inventory: [] },
       gates: {}, npcs: {}, felled: {}, leaps: {}, quests: {}, clock: 0, v6: true, v7: true }
     const s = normalizeAdventureSave(v7)
-    assert.deepEqual(s.talents, ['lake_breath'])
+    // (Might became the tabard, and the tabard teaches Heavy steel)
+    assert.deepEqual(s.talents, ['lake_breath', 'heavy_steel'])
     assert.equal(s.body.gear.ranged.garb.garbType, 'ranger')
     assert.equal(s.body.gear.magic.garb.garbType, 'robe')
     assert.equal(s.body.gear.melee.garb.garbType, 'plate')

@@ -25,10 +25,12 @@ export const RUSH_START_WORN = { melee: { head: 'helm', armor: 'plate', boots: '
 // kill still turns the adventurer into the knight).
 export const BOSS_DROP_WORN = { cyclops: ['plate', 'helm'] }
 
+// What a garb found says: its name and whose it is. The tabard has no line:
+// it teaches Heavy steel (systems/teach.js), and the talent's own toast is
+// the announcement, so no second toast follows for the same moment.
 export const GARB_TOAST_LINES = {
-  ranger:  "Ranger's Coat — the Archer's way is open.",
-  robe:    "Mage's Robe — the Mage's way is open.",
-  plate:   "Knight's Tabard — heavy steel sits easy now.",
+  ranger:  "Ranger's Coat — the Archer's garb.",
+  robe:    "Mage's Robe — the Mage's garb.",
 }
 
 export const garbStance = (payload, fallback = 'melee') => payload.cls ?? fallback
@@ -89,6 +91,8 @@ export function migrateToWorn(body, talents = []) {
 }
 
 export function garbToast(state, payload) {
-  queueToast(state, { title: 'Garb found', lines: [GARB_TOAST_LINES[payload.garbType]].filter(Boolean) })
+  const line = GARB_TOAST_LINES[payload?.garbType]
+  if (payload?.teaches || !line) return
+  queueToast(state, { title: 'Garb found', lines: [line] })
   sfx(state, 'talent-learned')
 }

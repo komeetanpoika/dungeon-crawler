@@ -8,8 +8,9 @@ import { DAY_START } from '../data/weather.js'
 import { WAND_TYPES, RANGED_WEAPON_TYPES, makeWandContents, makeRangedContents, emptyAmmo,
   GARB_TYPES, makeGarbContents, defaultGear, WEAPON_TYPES, weaponContents, SHIELD_TYPES, makeShieldContents, SACK_BASE,
   WORN_SLOTS, WORN_TYPES, makeWornContents } from './entities.js'
-import { itemFromContents, OFFHAND_KINDS, offhandItem, wornItem } from './inventory.js'
+import { itemFromContents, OFFHAND_KINDS, offhandItem, wornItem, misfitsToBag } from './inventory.js'
 import { migrateTalentsToGarb, migrateToWorn } from './garb.js'
+import { taughtBy } from './teach.js'
 
 // Item offhands are table data like the hands: rebuilt by kind, dropped when
 // the table has never heard of them. A consumable pointer is copied as-is.
@@ -125,6 +126,10 @@ export function normalizeBody(body) {
   }
   out.gear = gear
   out.belt = WEAPON_TYPES[out.belt?.weaponType] ? weaponContents(out.belt.weaponType) : null
+  // Fixed classes (2026-12-02): what a character may no longer hold goes to
+  // the bag, even past its size: a Mage's Kite Shield, the Plate Cuirass on
+  // the Archer or the Mage, as the tabard once allowed. Idempotent.
+  misfitsToBag(out)
   return out
 }
 
@@ -174,6 +179,9 @@ export function nextMapDepth(depth) {
 // Boots and the Warrior's plate into the tabard with a Plate Cuirass
 // (garb.js migrateToWorn). The four worn slots themselves need no step:
 // normalizeBody gives every body them, and rebuilds them, on each load.
+// Fixed classes (2026-12-02) need no flag either: on every load the old
+// `outfit` names read as garb and what a class may not hold goes to the bag
+// (normalizeBody), and what the body holds teaches its talent (after v9).
 // Migration is additive — missing fields default.
 export function normalizeAdventureSave(raw) {
   const base = (raw && typeof raw === 'object' && raw.progress) ? { ...raw }
@@ -213,6 +221,11 @@ export function normalizeAdventureSave(raw) {
     base.talents = m.talents
     base.v9 = true
   }
+  // What the body holds teaches (systems/teach.js): a save that owns the
+  // Knight's Tabard knows Heavy steel. Every load, no flag: a talent known is
+  // not taught again.
+  const taught = taughtBy({ ...base.body, talents: base.talents })
+  if (taught.length) base.talents = [...base.talents, ...taught]
   return base
 }
 
