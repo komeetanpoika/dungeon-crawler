@@ -1403,3 +1403,30 @@ describe('drawPriceTags', () => {
     assert.equal(alphaOf({ tribeWrath: { norpat: 0 } }), 1)
   })
 })
+
+describe('Renderer.render: a follower is clipped by his own cell', () => {
+  it('asks clipBehind about the follower\'s tile, and he is clipped on his own wall face while the plain-cell lead is not', async () => {
+    const { makeParty, joinMember } = await import('../renderer/systems/party.js')
+    const map = createMap(4, 3)
+    for (const row of map) for (const c of row) { c.tile = TILE.FLOOR; c.explored = true; c.visible = true }
+    map[1][2].over = true          // the follower's cell, a wall's face south of him
+    map[2][2].tile = TILE.WALL
+    const ctx = orderCtx()
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer() })
+    r.viewW = 128; r.viewH = 96
+    const state = { ...scene(null, []), map }
+    state.player = { ...state.player, x: 1, y: 1, hp: 5, maxHp: 5 }
+    state.party = makeParty(state.player)
+    const archer = joinMember(state, 'ranged')
+    archer.x = 2; archer.y = 1; archer.px = 80; archer.py = 48
+    const asked = [], real = r.clipBehind.bind(r)
+    r.clipBehind = (m, x, y) => { const b = real(m, x, y); asked.push([x, y, b]); return b }
+    r.updateCamera(state.player, 0)
+    r.render(state, null)
+    assert.deepEqual(asked.filter(a => a[0] === 2 && a[1] === 1), [[2, 1, true]], 'the follower is clipped at his own cell')
+    assert.deepEqual(asked.filter(a => a[0] === 1 && a[1] === 1), [[1, 1, false]], 'the lead on a plain cell is not')
+    const rects = ctx.ops.filter(o => o.name === 'rect').map(o => o.args)
+    assert.ok(rects.some(a => a[3] > 0 && a[1] < -1e4 && a[1] + a[3] === Math.round(2 * 32 - r.camY)), 'cut at the wall face\'s top edge')
+  })
+})

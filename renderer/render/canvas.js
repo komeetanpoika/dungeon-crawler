@@ -1652,8 +1652,13 @@ export class Renderer {
     // The blink ghosts belong with the player: behind him, in front of the floor.
     // On the coach he sits on top of it, among the people as he is on foot,
     // so a gate's arch or a roof's top row goes over him and the coach alike.
+    // Each follower stands behind (or not) by his own cell, not the lead's.
+    for (const m of visibleFollowers(state)) {
+      const behindM = this.clipBehind(map, m.x, m.y)
+      drawHero(ctx, m, sprites, camX, camY, S, { trail: null })
+      if (behindM) ctx.restore()
+    }
     const heroBehind = this.clipBehind(map, player.x, player.y)
-    for (const m of visibleFollowers(state)) drawHero(ctx, m, sprites, camX, camY, S, { trail: null })
     if (state.coachRide) drawCoach(ctx, state.coachRide, player, sprites, camX, camY, S)
     else drawHero(ctx, player, sprites, camX, camY, S,
       { lift, trail: player.blinkTrail ?? state.blinkTrail, greenAlpha: fx?.greenAlpha ?? 0 })
