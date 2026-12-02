@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { encodePng } from '../tools/png-write.mjs'
 import { decodePng } from '../tools/png-read.mjs'
-import { buildTileSheet, watchTileSheet } from '../server/tile-sheet.js'
+import { buildTileSheet, watchTileSheet, writeTileSheet, readTileSheet } from '../server/tile-sheet.js'
 import { makeStaticHandler } from '../server/static.js'
 import { loadAll, loadMoreSprites } from '../renderer/render/sprites.js'
 
@@ -25,6 +25,17 @@ const tileDir = files => {
   for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), body)
   return dir
 }
+
+// The same PNG with a chunk put in after IHDR (CRC computed, so the file stays valid).
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
+const crc32 = buf => { let c = 0xffffffff; for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
+const withChunk = (png, type, data) => {
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length)
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body))
+  return Buffer.concat([png.subarray(0, 33), len, body, crc, png.subarray(33)])
+}
+const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b }
 
 const pixel = (img, x, y) => [...img.pixels.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 4)]
 
@@ -56,6 +67,18 @@ describe('buildTileSheet', () => {
       assert.equal(warned.length, 1, 'the broken picture is named once and left out')
       assert.match(warned[0], /broken\.png/)
     } finally { console.warn = warn; fs.rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  it('leaves out a tile whose colours a browser would change (it loads as its own file)', () => {
+    const dir = tileDir({
+      'plain.png': tile(16, 16, [1, 2, 3]),
+      'srgb_gamma.png': withChunk(tile(16, 16, [1, 2, 3]), 'gAMA', u32(45455)),
+      'odd_gamma.png': withChunk(tile(16, 16, [1, 2, 3]), 'gAMA', u32(100000)),
+      'profile.png': withChunk(tile(16, 16, [1, 2, 3]), 'iCCP', Buffer.from('p\0\0')),
+    })
+    try {
+      assert.deepEqual(JSON.parse(buildTileSheet(dir).json).names, ['plain', 'srgb_gamma'])
+    } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   })
 
   it('carries a version that changes when a tile changes', () => {
@@ -99,6 +122,20 @@ describe('watchTileSheet', () => {
       assert.equal(String(sheet.json()), 'j')
       assert.equal(String(sheet.png()), 'p')
     } finally { console.warn = warn; sheet.close(); fs.rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+describe('a sheet packed ahead (the Docker build)', () => {
+  it('is written to a folder and read back unchanged', () => {
+    const dir = tileDir({ 'a.png': tile(16, 16, [1, 2, 3]), 'b.png': tile(16, 16, [4, 5, 6]) })
+    const out = path.join(dir, 'packed')
+    try {
+      writeTileSheet(dir, out)
+      const built = buildTileSheet(dir)
+      const read = readTileSheet(out)
+      assert.ok(read.png().equals(built.png))
+      assert.ok(read.json().equals(built.json))
+    } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   })
 })
 
