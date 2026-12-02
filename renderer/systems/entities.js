@@ -563,6 +563,9 @@ export function makePlayer(x, y, bonuses = []) {
     magicCooldown: 0,   // Gust of Wind is the Mage's (systems/magic.js tryGust)
   }
 }
+// How a hero stands when a run begins (game.js startNewRun) and when a member
+// joins the party (systems/party.js joinMember): facing south, clocks at rest.
+export const HERO_START = { facing: 'south', meleeCooldown: 0, rangedCooldown: 0, attackTimer: 0, attackDuration: 0.20, attackStyle: 'arc', attackFacing: 'south' }
 
 export function makeGuard(x, y) {
   return { type: 'guard', x, y, hp: 4, maxHp: 4, inCombat: false }
