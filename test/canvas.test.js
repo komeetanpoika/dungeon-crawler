@@ -1190,6 +1190,17 @@ describe('a bound hero', () => {
     assert.ok(at({ presses: 1, jolt: 1, side: -1 }) < still)
   })
 
+  it('a fainted hero is drawn lying', () => {
+    const rots = h => {
+      const c = heroCtx(); const r = []
+      const p = new Proxy(c, { get: (t, k) => k === 'rotate' ? a => r.push(a) : Reflect.get(t, k) })
+      drawHero(p, hero(h), SPR, 0, 0, 32)
+      return r
+    }
+    assert.ok(!rots({}).some(a => Math.abs(a) === Math.PI / 2))
+    assert.ok(rots({ fainted: true, hp: 0 }).some(a => Math.abs(a) === Math.PI / 2))
+  })
+
   it('a monster’s effects are drawn over the hero', async () => {
     clearMonsters()
     const rig = { RIG_ID: 'r', PARAM_SCHEMA: [], drawMonster: () => {} }

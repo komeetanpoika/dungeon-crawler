@@ -704,7 +704,17 @@ export function drawHero(ctx, hero, sprites, camX, camY, S, { lift = 0, trail = 
   const tint = hero.ice ? FROZEN_FILTER : isPoisoned(hero) ? POISON_FILTER : null
   const prevFilter = tint ? ctx.filter : null
   if (tint) ctx.filter = tint
-  if (isFlickerVisible(hero.invulnTimer)) drawEntity(ctx, hero, hx, hy, S, sprites)
+  if (hero.fainted) {
+    // A fainted party member lies where they fell: turned a quarter about the
+    // feet, faded, holding nothing and not flickering (a placeholder look).
+    ctx.save()
+    ctx.globalAlpha *= 0.6
+    ctx.translate(hx + S / 2, hy + S)
+    ctx.rotate(Math.PI / 2)
+    ctx.translate(-(hx + S / 2), -(hy + S))
+    drawEntity(ctx, { ...hero, attackTimer: 1 }, hx, hy, S, sprites)   // a swing in progress is what hides the held weapon
+    ctx.restore()
+  } else if (isFlickerVisible(hero.invulnTimer)) drawEntity(ctx, hero, hx, hy, S, sprites)
   if (tint) ctx.filter = prevFilter
   drawBootPuff(ctx, hero, hx, hy, S)
   if (hero.ice) drawFrozenSheen(ctx, hx, hy, S)

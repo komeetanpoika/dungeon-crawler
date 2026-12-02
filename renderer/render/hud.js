@@ -57,7 +57,7 @@ export function partyRowHtml(state) {
       const h = Math.max(0, Math.min(2, m.hp - i * 2))
       return heart(h === 2 ? 'full' : h === 1 ? 'half' : 'empty', isPoisoned(m), 9)
     }).join('')
-    return `<span class="hud-member" data-member="${k}"><b>${BADGE[k]}</b>${hearts}</span>`
+    return `<span class="hud-member${m.fainted ? ' fainted' : ''}" data-member="${k}"><b>${BADGE[k]}</b>${hearts}</span>`
   }).join('')
 }
 

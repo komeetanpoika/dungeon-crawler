@@ -36,6 +36,8 @@
     #hud-party { display: flex; flex-direction: column; gap: 2px; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9)); }
     #hud-party .hud-member { display: flex; align-items: center; gap: 1px; }
     #hud-party .hud-member b { width: 12px; font: bold 9px monospace; color: #e5e7eb; }
+    #hud-party .hud-member.fainted { opacity: .45; filter: grayscale(1); }   /* a fainted member's row: greyed, the badge tipped over */
+    #hud-party .hud-member.fainted b { display: inline-block; transform: rotate(90deg); }
     #hud-party .heart { image-rendering: pixelated; }
     #hud-hearts .heart:not(.armor) + .armor { margin-left: 5px; }   /* the armor shields stand a little apart from the hearts */
     /* Blue pixel-framed stamina bar: stepped 8-bit border + 25% ticks */

@@ -271,4 +271,18 @@ describe('the party row', () => {
     updateHUD(s)
     assert.ok(nodes['hud-party'].innerHTML.includes('data-member="ranged"'))
   })
+
+  it('a fainted follower\'s row is greyed and tipped', async () => {
+    const { makeParty, joinMember } = await import('../renderer/systems/party.js')
+    const { mkHero, mkState } = await import('./helpers/hero-state.js')
+    const { partyRowHtml } = await import('../renderer/render/hud.js')
+    const s = mkState(mkHero({ maxHp: 10, hp: 10 }))
+    s.party = makeParty(s.player)
+    const archer = joinMember(s, 'ranged'); joinMember(s, 'magic')
+    assert.ok(!partyRowHtml(s).includes('fainted'))
+    archer.hp = 0; archer.fainted = true
+    const html = partyRowHtml(s)
+    assert.equal((html.match(/class="hud-member fainted"/g) ?? []).length, 1)
+    assert.equal((html.match(/class="hud-member"/g) ?? []).length, 1)
+  })
 })
