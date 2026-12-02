@@ -74,7 +74,8 @@ test('typing party brings in whoever is missing, with a kit, in any run but the 
   assert.match(listener, /if \(parsePartyCheat\(gameCheatBuffer\)\) \{\s*gameCheatBuffer = ''\s*partyCheat\(\)/)
   const cheat = fn('partyCheat')
   assert.match(cheat, /if \(pvp \|\| net\) return/)
-  assert.match(cheat, /state\.party \?\?= makeParty\(state\.player\)/)
+  // made, and carried onto the surface when typed indoors (systems/party.js ensureParty)
+  assert.match(cheat, /if \(pvp \|\| net\) return\n\s*ensureParty\(state\)/)
   for (const s of ["!ownsGarb(lead, 'ranger')", '!lead.ranged', "handPayload(makeRangedContents('shortbow'))",
     '!(lead.ammo.arrow > 0)', "addAmmo(lead, 'arrow', PARTY.cheatArrows)", "!ownsGarb(lead, 'robe')",
     'joinMember(state, key)', 'seatFollowers(state)', 'updateHUD(state)',

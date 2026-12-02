@@ -62,6 +62,18 @@ export function makeParty(lead) {
   return party
 }
 
+// The run's party, made from the driven hero if there is none yet. Made
+// under a roof (a cave, a house, a city building), it is put on the surface
+// stashed in `state.cave` too: that surface was copied before the party
+// existed, and stepping out (restoreSurface) or waking (adventureRespawn)
+// rebuilds the state from it. A building's floors share one `surface`
+// (interior/floors.js travel), so its stairs need nothing more.
+export function ensureParty(state) {
+  state.party ??= makeParty(state.player)
+  if (state.cave) state.cave.surface.party = state.party
+  return state.party
+}
+
 // The hero the player drives, and whether `hero` is that one.
 export const leadOf = state => state.party ? state.party.members[state.party.lead] : state.player
 export const isDriven = (state, hero) => !state.party || leadOf(state) === hero

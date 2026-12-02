@@ -4,11 +4,12 @@
 // points state.player at one of them for a step.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, holdUnderfoot, tickGlide, cameraPoint } from '../renderer/systems/party.js'
+import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, holdUnderfoot, tickGlide, cameraPoint } from '../renderer/systems/party.js'
 import { followInput, slotTile } from '../renderer/systems/party-follow.js'
 import { PARTY } from '../renderer/data/party.js'
 import { HERO_START, TILE } from '../renderer/systems/entities.js'
 import { partyClasses } from '../renderer/systems/inventory.js'
+import { buildCaveState, restoreSurface, adventureRespawn } from '../renderer/systems/cave.js'
 import { mkHero, mkState } from './helpers/hero-state.js'
 
 const partyOf = (lead = mkHero()) => {
@@ -302,4 +303,34 @@ test('the camera glides to the new body in a fifth of a second', () => {
   tickGlide(state.party, 0.1)
   assert.deepEqual(cameraPoint(state), { px: archer.px, py: archer.py })
   assert.equal(state.party.glide, null)
+})
+
+// ---- fix round: a party made indoors outlives the door ----
+test('a party made in a cave, a house or a building is the surface\'s too: stepping out or waking keeps it', () => {
+  // a surface, and a cave entered from it (the surface is copied into state.cave before any party exists)
+  const lead = mkHero({ x: 3, y: 3, px: centre(3), py: centre(3) })
+  const surface = mkState(lead)
+  surface.map = roomOf(12)
+  const cave = () => buildCaveState(surface, { x: 3, y: 3, caveDepth: 2, label: 'cave 1' },
+    { map: roomOf(12), entities: [], playerSpawn: { x: 6, y: 6 }, theme: 'cave' })
+  for (const leave of [s => restoreSurface(s), s => adventureRespawn(s, { x: 5, y: 5 })]) {
+    const state = cave()
+    assert.equal(surface.party, undefined)
+    // as the cheat makes it, the Archer and the Mage joining in the cave
+    const party = ensureParty(state)
+    assert.ok(party === state.party && ensureParty(state) === party)
+    joinMember(state, 'ranged'); joinMember(state, 'magic')
+    state.player.coins = 4                                     // a coin picked up in the cave
+    const out = leave(state)
+    assert.ok(out.party === party, 'the party is the surface\'s after the door')
+    assert.equal(adoptLead(out), true)
+    assert.ok(out.party.members[out.party.lead] === out.player)
+    assert.equal(out.party.members.ranged.coins, 4)            // the purse came out too
+    assert.deepEqual(followerKeys(out), ['ranged', 'magic'])
+    delete surface.party                                       // the next round's surface, as it was
+  }
+  // on the surface, nothing to carry: the party is made and kept as before
+  const open = mkState(mkHero())
+  const made = ensureParty(open)
+  assert.ok(open.party === made && made.members.melee === open.player)
 })

@@ -132,7 +132,7 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { makeParty, joinMember, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, parsePartyCheat } from './systems/party.js'
+import { ensureParty, joinMember, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, parsePartyCheat } from './systems/party.js'
 import { stepFollowers } from './systems/party-step.js'
 import { PARTY } from './data/party.js'
 
@@ -402,7 +402,7 @@ window.addEventListener('keydown', e => {
 // empty wand hand she casts the Gust from her own tank); the Warrior nothing.
 function partyCheat() {
   if (pvp || net) return
-  state.party ??= makeParty(state.player)
+  ensureParty(state)   // (typed indoors, the surface outside gets it too)
   const lead = leadOf(state)
   const missing = PARTY.order.filter(k => !state.party.members[k])
   const wear = ot => { const { type, ...payload } = makeGarbContents(ot); wearGarb(lead, payload) }
