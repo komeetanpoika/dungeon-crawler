@@ -132,8 +132,8 @@ export function bounceOff(p, map, delta, candidates = []) {
 // -> entity, detonate(px, py, blastTiles, { fireOnly }, { owner, struck }) —
 // the fifth argument names the shooter and the entity struck directly (null
 // at a wall or the end of range), for PvP's burst and kill credit —
-// damagePlayer(damage, from, hero) — hero is the body the shot met, heroes() (optional)
-// the bodies a shot can meet (absent: just state.player), reflected(p, hero) (optional)
+// damagePlayer(damage, from, hero) — hero is the body the shot met, heroes(p) (optional)
+// the bodies hostile shot p can meet (absent: just state.player), reflected(p, hero) (optional)
 // told when a Mirror Shield turned a shot round,
 // isHittable(e), cull(entities) -> entities (optional, defaults to identity
 // — game.js passes its real cullDead with the keep predicate it uses
@@ -245,8 +245,8 @@ export function stepProjectiles(state, delta, hooks) {
         state.entities = cull(state.entities)
       })
     } else {
-      // the first body the shot meets (a party's: hooks.heroes; else the hero)
-      const hero = (hooks.heroes?.() ?? [player]).find(h => pointHits(h, p.px, p.py, PROJECTILE_PAD, PLAYER_SHAPE))
+      // the first body the shot meets (a party's, as the hook gives them for this shot: hooks.heroes; else the hero)
+      const hero = (hooks.heroes?.(p) ?? [player]).find(h => pointHits(h, p.px, p.py, PROJECTILE_PAD, PLAYER_SHAPE))
       if (hero) {
         // 'reflect': a Mirror Shield stopped it (systems/shield.js). The shot
         // turns round and is the hero's own from here on.

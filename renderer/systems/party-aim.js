@@ -54,6 +54,16 @@ export const helperSpares = (state, hero, e) => !!state.party && !isDriven(state
 // The members `e`'s blows can land on.
 export const struckBodies = (state, e) => leadOnly(e) ? [leadOf(state)] : partyBodies(state)
 
+// What `e` shot in its step this frame (the projectiles from index `from`
+// on) flies for the driven member alone when `e` goes only for them: a
+// wronged seal watch's harpoon passes through the followers as its blows do
+// (game.js's enemy loop marks it, its projectileHooks.heroes reads
+// `leadOnly`). A body in no party marks nothing.
+export function markLeadOnlyShots(state, e, from) {
+  if (!state.party || !leadOnly(e)) return
+  for (let i = from; i < state.projectiles.length; i++) state.projectiles[i].leadOnly = true
+}
+
 // Drops the memories of how fast the hero moves, which a change of target
 // would read as a sprint: the sand worm's (hiekkamato.js) and the rockfall
 // troll's (louhija.js `quarry`).
@@ -67,6 +77,17 @@ export function forgetAim(e) {
 const distOf = (e, b) => Math.hypot(b.px - e.px, b.py - e.py)
 const sees = (state, e, b) => !b.riding && distOf(e, b) <= PARTY.aimSight * S && hasLineOfSight(state.map, e.y, e.x, b.y, b.x)
 const keyOf = (state, b) => PARTY.order.find(k => state.party.members[k] === b)
+// Whether `e` holds a body: Monsteri's grip or a crab's pinch.
+const holds = e => !!e.mech?.grip || e.grabState === 'grabbing'
+
+// A holder that caught someone in its own step with no key yet (it ran as
+// the driven member: game.js stepFoe calls this right after its update)
+// names the one it caught there and then, so a switch before its next look
+// does not move the hold to the member taken over. A named holder, one
+// holding nothing and a body in no party are left as they are.
+export function pinHold(state, e) {
+  if (state.party && e.aimKey === undefined && holds(e)) e.aimKey = keyOf(state, state.player)
+}
 
 // The body `e`'s update runs as this frame: the member it goes for, or the
 // driven member.
@@ -76,7 +97,7 @@ export function aimFor(state, e, dt) {
   if (!isEnemy(e) || leadOnly(e)) return lead
   const bodies = partyBodies(state)
   let cur = e.aimKey !== undefined ? state.party.members[e.aimKey] : undefined
-  const holding = !!e.mech?.grip || e.grabState === 'grabbing'
+  const holding = holds(e)
   // a target that dropped out of the bodies since the last frame (fainted,
   // at 0 health, riding unseen) is forgotten now, not at the next look
   if (e.aimKey !== undefined && !(cur && bodies.includes(cur))) {
@@ -95,7 +116,8 @@ export function aimFor(state, e, dt) {
   }
   // A holder does not look round: it keeps the body it holds. With no target
   // it ran as the driven member, so that is the one it caught, and it names
-  // it now: a switch to another member does not move the grip
+  // it now if its step did not (pinHold): a switch to another member does
+  // not move the grip
   if (holding) {
     if (e.aimKey === undefined) e.aimKey = keyOf(state, lead)
     return cur ?? lead

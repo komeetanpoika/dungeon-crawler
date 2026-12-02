@@ -325,6 +325,10 @@ describe('a swing in a party', () => {
     assert.equal(lead.hp, 10, 'the shield took it')
     assert.equal(archer.hp, 9, 'the archer beside him was hit')
     assert.equal(e.attack?.phase, 'swing')
+    // the swing is spent as one that landed: the blade bit the Archer, so it does not skid off the shield
+    assert.equal(e.knockback ?? null, null, 'no shove when another member was hit')
+    assert.equal(e.kvx, undefined)
+    assert.ok(e.damageCooldown > 0, 'spent: its cooldown runs')
     // blocked and nobody else hit: the blade skids off
     const c = scene(); c.archer.fainted = true; c.lead.blocking = true
     c.lead.gear.melee.off = { kind: 'shield', ...b }

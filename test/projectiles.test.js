@@ -459,6 +459,24 @@ describe('a hostile shot in a party', () => {
     assert.equal(got.length, 1)
     assert.ok(got[0] === player)
   })
+  it('the heroes hook is asked with the shot: one it gives the driven member alone flies through a follower', () => {
+    const lead = { px: 0, py: 200 }, archer = { px: 20, py: 0 }
+    const asked = [], got = []
+    const heroes = p => { asked.push(p); return p.leadOnly ? [lead] : [lead, archer] }
+    const { hooks } = makeHooks({ heroes, damagePlayer: (d, from, hero) => { got.push(hero); return true } })
+    const marked = { ...shot(), leadOnly: true }
+    const state = baseState([], [marked])
+    state.player = lead
+    stepProjectiles(state, 0.1, hooks)
+    assert.ok(asked[0] === marked, 'handed the shot itself')
+    assert.equal(got.length, 0, 'the Archer in its path is not struck')
+    assert.ok(state.projectiles[0] === marked, 'and it flies on')
+    // the same shot unmarked meets the Archer
+    const plain = baseState([], [shot()])
+    plain.player = lead
+    stepProjectiles(plain, 0.1, hooks)
+    assert.ok(got[0] === archer)
+  })
   it('a reflected shot tells hooks.reflected which body turned it', () => {
     const archer = { px: 20, py: 0 }, told = []
     const { hooks } = makeHooks({ heroes: () => [archer], damagePlayer: () => 'reflect', reflected: (p, h) => told.push(h) })

@@ -122,8 +122,9 @@ const useOf = item => {
 //   green   Use: eat, drink, build a fire
 //   blue    Drop, held; beside a vendor (`buyer`: { kind, name }, systems/coin.js)
 //           it is Sell for whatever that vendor buys, with what they pay
-//   yellow  Switch character: hands control to the next member of the party
-//           (game.js onSwap, systems/party.js switchLead); off with nobody else
+//   yellow  Switch character: hands control to the next member of the party,
+//           or the driven member thinks why not (game.js onSwap, systems/party.js
+//           trySwitch); off with nobody else
 export function buttonsFor(player, sel, { buyer = null } = {}) {
   const off = label => ({ label, fn: null })
   // (`joinedClasses` is the party's roll, read through any member; a body in no party has none)

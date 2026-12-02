@@ -147,8 +147,8 @@ test('a refused switch says the true reason, and only that: alone, nobody standi
   assert.equal(trySwitch(down.state), false)
   assert.equal(down.state.feedback.bubble.text, 'No one else is standing.')
   assert.ok(down.state.player === down.lead)
-  // refused for anything else: no thought
-  for (const why of [s => { s.state.rite = { t: 0 } }, s => { s.state.tripPull = { t: 0 } }, s => { s.lead.stocks = { t: 9 } }, s => { s.state.coachRide = {} }]) {
+  // refused for anything else: no thought (the stocks, the coach, the rite, the pull to it, a crab's pinch)
+  for (const why of [s => { s.state.rite = { t: 0 } }, s => { s.state.tripPull = { t: 0 } }, s => { s.lead.stocks = { t: 9 } }, s => { s.state.coachRide = {} }, s => { s.lead.grabbed = true }]) {
     const t = threeOf()
     why(t)
     assert.equal(trySwitch(t.state), false)
@@ -166,6 +166,13 @@ test('a refused switch says the true reason, and only that: alone, nobody standi
   rite.state.rite = { t: 0 }
   press(rite.state, rite.lead)
   assert.equal(rite.state.feedback.bubble, null)
+  // and in a crab's pincers Shift hands nothing on and thinks nothing (passLead, a faint's hand-over, still hands on)
+  const pinched = threeOf()
+  pinched.lead.grabbed = true
+  press(pinched.state, pinched.lead)
+  assert.ok(pinched.state.player === pinched.lead)
+  assert.equal(pinched.state.feedback.bubble, null)
+  assert.equal(passLead(pinched.state), 'ranged')
 })
 
 test('the fainted wake with 1 health after 2 s out of a fight, and not while it lasts', () => {

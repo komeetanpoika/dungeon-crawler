@@ -5,9 +5,9 @@
 // partyBodies, eachBody).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { aimFor, leadOnly, foeOfParty, struckBodies, forgetAim } from '../renderer/systems/party-aim.js'
+import { aimFor, leadOnly, foeOfParty, struckBodies, forgetAim, pinHold, markLeadOnlyShots } from '../renderer/systems/party-aim.js'
 import { readFileSync } from 'node:fs'
-import { makeParty, joinMember, leadOf, partyBodies, eachBody, isConscious, switchLead } from '../renderer/systems/party.js'
+import { makeParty, joinMember, leadOf, partyBodies, eachBody, isConscious, switchLead, withHero } from '../renderer/systems/party.js'
 import { PARTY } from '../renderer/data/party.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { makeCrab, updateCrab } from '../renderer/systems/crab.js'
@@ -176,6 +176,65 @@ test('a crab whose target faints mid-grab does not grab the driven member beside
   assert.notEqual(crab.grabState, 'grabbing', 'no fresh grab on the Warrior')
   assert.equal(lead.grabbed, false)
   assert.ok(crab.grabCooldown > 0, 'it waits out its cooldown, as after a grab of its own')
+})
+
+test('a crab names the member it pinches in the frame the pinch begins: a switch straight after does not move it', () => {
+  const { state, lead, archer } = scene()
+  const crab = place(makeCrab(4, 10), 4, 10)
+  state.entities.push(crab)
+  place(lead, 4, 10); lead.px = crab.px + 20                 // 20 px off: inside the crab's grab range
+  // with nobody named it steps as the driven member (game.js stepFoe, no lens), and catches him
+  updateCrab(crab, state, 0.016)
+  assert.equal(crab.grabState, 'grabbing')
+  assert.equal(crab.aimKey, undefined, 'the crab\'s own step names nobody')
+  pinHold(state, crab)                                      // stepFoe, right after its update
+  assert.equal(crab.aimKey, 'melee', 'the pinch is the Warrior\'s from this frame on')
+  // were the driver to change before its next look (the pinch refuses Shift; a faint's hand-over does not ask),
+  // the crab still holds the Warrior, and nobody else is pinched
+  lead.grabbed = false
+  assert.equal(switchLead(state), true)
+  assert.ok(state.player === archer)
+  assert.ok(aimFor(state, crab, 0.016) === lead)
+  assert.equal(crab.aimKey, 'melee')
+  // Monsteri's grip is named the same way, and a named holder, one holding nothing or a body in no party are left as they are
+  const m = scene()
+  m.e.mech = { grip: {} }
+  withHero(m.state, m.archer, () => pinHold(m.state, m.e))   // the body its step ran as
+  assert.equal(m.e.aimKey, 'ranged')
+  pinHold(m.state, m.e)
+  assert.equal(m.e.aimKey, 'ranged', 'a named holder keeps its name')
+  const idle = scene()
+  pinHold(idle.state, idle.e)
+  assert.equal(idle.e.aimKey, undefined, 'nothing held, nothing named')
+  const plain = mkState(mkHero()); plain.map = roomOf(20)
+  const lone = place({ ...makeCrab(4, 10), grabState: 'grabbing' }, 4, 10)
+  pinHold(plain, lone)
+  assert.equal(lone.aimKey, undefined, 'no party, no key')
+})
+
+test('what a story creature or the city shot this frame is marked for the driven member alone; a foe\'s shot is not', () => {
+  const { state } = scene()
+  const old = { px: 0, py: 0, friendly: false }
+  const watch = place({ type: 'norppavahti', hp: 5, maxHp: 5 }, 4, 10)
+  const wolf = place({ type: 'npc', species: 'wolf', hp: 5, maxHp: 5 }, 4, 10)
+  state.projectiles = [old]
+  const from = state.projectiles.length
+  const harpoon = { px: 1, py: 1, friendly: false }
+  state.projectiles.push(harpoon)                           // its step threw a harpoon
+  markLeadOnlyShots(state, watch, from)
+  assert.equal(harpoon.leadOnly, true)
+  assert.equal(old.leadOnly, undefined, 'a shot already in the air before its step is not its')
+  const bite = { px: 2, py: 2, friendly: false }
+  const at = state.projectiles.length
+  state.projectiles.push(bite)
+  markLeadOnlyShots(state, wolf, at)
+  assert.equal(bite.leadOnly, undefined, 'a wolf\'s is the party\'s affair')
+  // a body in no party marks nothing
+  const plain = mkState(mkHero())
+  const lone = { px: 0, py: 0, friendly: false }
+  plain.projectiles.push(lone)
+  markLeadOnlyShots(plain, watch, 0)
+  assert.equal(lone.leadOnly, undefined)
 })
 
 test('a target that drops out between looks is forgotten at once', () => {

@@ -117,7 +117,7 @@ test('each enemy steps as the member it goes for: stepFoe under the lens, the sl
   const loop = update.slice(update.indexOf('for (const e of [...state.entities]) {'), update.indexOf('// Footfall screenshake'))
   assert.ok(loop.length > 0, 'the enemy loop is in update')
   assert.ok(loop.includes('asleep(e, player)'), 'asleep reads the driven member')
-  assert.match(loop, /const aim = aimFor\(state, e, delta\)\n\s*if \(aim === state\.player\) stepFoe\(e, delta\)\n\s*else withHero\(state, aim, \(\) => stepFoe\(e, delta\)\)\n\s*\}\s*$/)
+  assert.match(loop, /const aim = aimFor\(state, e, delta\)\n(\s*\/\/[^\n]*\n)*\s*const shots = state\.projectiles\.length\n\s*if \(aim === state\.player\) stepFoe\(e, delta\)\n\s*else withHero\(state, aim, \(\) => stepFoe\(e, delta\)\)\n\s*markLeadOnlyShots\(state, e, shots\)\n\s*\}\s*$/)
   assert.ok(loop.indexOf('tickAfflictions(') < loop.indexOf('aimFor('), 'the afflictions tick before the aim')
   for (const s of ['updateNpc(', 'tryStartEnemyAttack(', 'updateBrain(', 'DRAGON_SHOOT_RANGE'])
     assert.ok(!loop.includes(s), `${s} moved out of the loop`)
@@ -127,6 +127,21 @@ test('each enemy steps as the member it goes for: stepFoe under the lens, the sl
   for (const s of ["if (e.type === 'npc') { updateNpc(e, state, delta); return }", 'tryStartEnemyAttack(e, state)', 'act(e, state, delta, updateBrain(e, state, delta))'])
     assert.ok(foe.includes(s), s)
   assert.equal(SRC.split('stepFoe(').length - 1, 3)
+})
+
+test('a holder names whom it caught in its own step: after the crab\'s update and after a monster\'s hook', () => {
+  const foe = fn('stepFoe')
+  assert.ok(foe.includes("if (e.type === 'crab')       { updateCrab(e, state, delta); pinHold(state, e); return }"))
+  assert.ok(foe.includes('if (getMonsterDef(e.type)) { updateMonsterPose(e, delta); CREATURE_UPDATE[e.type]?.(e, state, delta); pinHold(state, e) }'))
+  assert.equal(SRC.split('pinHold(').length - 1, 2)
+})
+
+test('a hostile shot meets the bodies the hook gives for it: the driven member alone for a story creature\'s or the city\'s', () => {
+  const at = SRC.indexOf('const projectileHooks = {')
+  const hooks = SRC.slice(at, SRC.indexOf('\n}', at))
+  assert.match(hooks, /\n\s*heroes: p => p\.leadOnly \? \[leadOf\(state\)\] : partyBodies\(state\),/)
+  const PROJ = readFileSync(new URL('../renderer/systems/projectiles.js', import.meta.url), 'utf8')
+  assert.ok(PROJ.includes('(hooks.heroes?.(p) ?? [player])'), 'the stepper hands the hook the shot')
 })
 
 test('a kill is the striker\'s, and what it drops is the driven member\'s', () => {
@@ -198,6 +213,21 @@ test('the death block reads allDown(state) behind state.party', () => {
   const block = deathBlock()
   assert.match(block, /\n\s*if \(state\.party \? allDown\(state\) : player\.hp <= 0\) \{\n/)
   assert.ok(block.indexOf('faintFallen(') < block.indexOf('allDown(state)'))
+})
+
+test('the death sound plays once: in a party the last faint played it, so the death block does not', () => {
+  const block = deathBlock()
+  const death = block.slice(block.indexOf('if (state.party ? allDown(state) : player.hp <= 0) {'))
+  assert.match(death, /^if \(state\.party \? allDown\(state\) : player\.hp <= 0\) \{\n(\s*\/\/[^\n]*\n)*\s*if \(!state\.party\) sfx\(state, 'player-death'\)\n/)
+  assert.equal(block.split("sfx(state, 'player-death')").length - 1, 1)
+})
+
+test('the lingering flames say what an unstamped zone would do, for whoever adds the first enemy fire', () => {
+  const update = fn('update')
+  const call = update.indexOf('updateFireZones(state.fireZones')
+  const above = update.slice(update.lastIndexOf('// Lingering fireball flames', call), call)
+  assert.match(above, /enemy/i)
+  assert.match(above, /stamp/i)
 })
 
 test('reviveParty(state) follows each adventureRespawn( in it', () => {

@@ -133,7 +133,7 @@ import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
-import { aimFor, helperSpares } from './systems/party-aim.js'
+import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
 import { releaseHolds } from './systems/player-bind.js'
@@ -850,8 +850,11 @@ const projectileHooks = {
   isHittable,
   hurt: hurtEntity,
   detonate: (px, py, blastTiles, opts) => detonateFireball(px, py, blastTiles, opts),
+  // the bodies a hostile shot can meet: the party's, but only the driven
+  // member for one a story creature or the city's man let fly (marked in the
+  // enemy loop: systems/party-aim.js markLeadOnlyShots), as with their blows
+  heroes: p => p.leadOnly ? [leadOf(state)] : partyBodies(state),
   // 'reflect': the hero's Mirror Shield stopped it, and the stepper turns it round
-  heroes: () => partyBodies(state),
   damagePlayer: (damage, from, hero = state.player) => {
     hero.lastBlock = null
     const landed = damagePlayer(state, damage, 'hit', from, hero)
@@ -2597,6 +2600,11 @@ function update(delta) {
   // member of the party lit burns that member and nobody else of the party;
   // one nobody's key is on burns the driven member, as ever (memberOf). A
   // zone a helper lit burns none but the party's foes (sparedBy).
+  // Every zone today is the party's (detonateFireball stamps its maker). An
+  // enemy's fire zone, unstamped, would burn only the driven member here and
+  // spare the followers, against "fire burns every member standing in it":
+  // whoever adds the first one must give it a rule that burns every body
+  // (partyBodies), not leave it to memberOf.
   if (state.fireZones?.length) {
     const snap = npcSnapshot()
     const foesBefore = plainFoes()
@@ -2661,8 +2669,12 @@ function update(delta) {
     // The rest of its step runs as the member of the party it goes for
     // (systems/party-aim.js); alone, or going for the driven member, as ever.
     const aim = aimFor(state, e, delta)
+    // what a story creature or the city's man shoots in its step flies for
+    // the driven member alone (projectileHooks.heroes)
+    const shots = state.projectiles.length
     if (aim === state.player) stepFoe(e, delta)
     else withHero(state, aim, () => stepFoe(e, delta))
+    markLeadOnlyShots(state, e, shots)
   }
 
   // Footfall screenshake — dragon boss stomps
@@ -2722,7 +2734,8 @@ function update(delta) {
   // wake at the village spawn, everyone on their feet; in the dungeon rush it
   // ends the run as ever.
   if (state.party ? allDown(state) : player.hp <= 0) {
-    sfx(state, 'player-death')
+    // (in a party the last one to faint played it a moment ago: systems/party-faint.js faint)
+    if (!state.party) sfx(state, 'player-death')
     // he dies a man, and the tribes he wronged hold it against him no longer
     // (systems/hex.js, systems/tribes.js)
     clearHex(player)
@@ -2872,7 +2885,8 @@ function stepFoe(e, delta) {
   if (e.stunTimer > 0) { e.stunTimer -= delta; return }
   if (e.type === 'cyclops')    { updateCyclops(e, state, delta);    return }
   if (e.type === 'wizard')     { updateWizard(e, state, delta);     return }
-  if (e.type === 'crab')       { updateCrab(e, state, delta);       return }
+  // (a holder names the member it caught in this step: systems/party-aim.js pinHold)
+  if (e.type === 'crab')       { updateCrab(e, state, delta); pinHold(state, e); return }
   if (e.type === 'dragon_boss') { updateDragonBoss(e, state, delta); return }
 
   e.damageCooldown = Math.max(0, e.damageCooldown - delta)
@@ -2880,7 +2894,7 @@ function stepFoe(e, delta) {
   const canMove = e.type !== 'dragon' || e.breathState === 'idle'
   const prevPx = e.px
   if (canMove) act(e, state, delta, updateBrain(e, state, delta))
-  if (getMonsterDef(e.type)) { updateMonsterPose(e, delta); CREATURE_UPDATE[e.type]?.(e, state, delta) }
+  if (getMonsterDef(e.type)) { updateMonsterPose(e, delta); CREATURE_UPDATE[e.type]?.(e, state, delta); pinHold(state, e) }
   const movedX = e.px - prevPx
   if (Math.abs(movedX) > 0.1) e.facing = movedX > 0 ? 'east' : 'west'
 

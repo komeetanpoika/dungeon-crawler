@@ -288,13 +288,15 @@ function nextStanding(party) {
 
 // Shift: control passes to the next member standing after the lead in
 // PARTY.order, round; the fainted are passed over. Refused (false) with no
-// party, in the stocks, on the coach, during the rite or the pull to it, or
-// with nobody else joined and standing. The camera glides on from where it
-// is (mid-glide too) to the one taken over.
+// party, in the stocks, in a crab's pincers (`grabbed`, set by crab.js each
+// frame it holds), on the coach, during the rite or the pull to it, or with
+// nobody else joined and standing. The camera glides on from where it is
+// (mid-glide too) to the one taken over.
 export function switchLead(state) {
   const party = state.party
   if (!party) return false
-  if (leadOf(state).stocks || state.coachRide || state.rite || state.tripPull) return false
+  const lead = leadOf(state)
+  if (lead.stocks || lead.grabbed || state.coachRide || state.rite || state.tripPull) return false
   const next = nextStanding(party)
   if (!next) return false
   handTo(state, next)
@@ -303,8 +305,8 @@ export function switchLead(state) {
 
 // Why a switch handed nothing on, as the driven member thinks it: nobody
 // else has joined, or nobody else is on their feet. Refused for anything
-// else (the stocks, the coach, the rite, the pull to it) there is nothing to
-// say: null.
+// else (the stocks, a crab's pinch, the coach, the rite, the pull to it)
+// there is nothing to say: null.
 export function switchRefusal(state) {
   const keys = followerKeys(state)
   if (!keys.length) return 'I walk alone.'
