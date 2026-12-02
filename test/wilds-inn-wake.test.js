@@ -25,13 +25,13 @@ test('a saved waking tile loads with X and Y, a malformed one is dropped', () =>
   assert.deepEqual(bad.lastVillage, { wx: 1, wy: 2 })
 })
 
-test('the inn door branch records the waking point just before entering', () => {
-  const at = GAME.indexOf("door.kind === 'inn'")
+test('entering a house records the inn doorstep, the city\'s doors excepted', () => {
+  const at = GAME.indexOf('function enterHouse(door) {')
   assert.ok(at >= 0)
-  const wake = GAME.indexOf('innWake(', at)
-  const enter = GAME.indexOf('enterHouse(door)', at)
-  assert.ok(wake > at && wake < enter)
-  assert.match(GAME.slice(at - 80, at + 40), /!door\.city/)
+  const body = GAME.slice(at, at + 400)
+  assert.match(body, /door\.kind === 'inn' && !door\.city && wildsWorld && state\.wilds\) wildsWorld\.lastVillage = innWake\(wildsWorld\.origin, door\)/)
+  // a shut door never reaches enterHouse, so only a real entry records
+  assert.match(GAME, /else \{ enterHouse\(door\); return \}/)
 })
 
 test('wildsRespawn enters at the inn tile when the record has one', () => {

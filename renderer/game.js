@@ -2409,11 +2409,7 @@ function update(delta) {
     // the hours go by the clock the town keeps (cityHooks.clock)
     const clock = cityHooks.clock()
     const shut = doorShut(door, fracOf(clock))
-    if (shut !== null) { think(state, shut); state.entranceHold = true } else {
-      // the crossroads inn (not the city's) is where a fall wakes from now on
-      if (door.kind === 'inn' && !door.city && wildsWorld && state.wilds) wildsWorld.lastVillage = innWake(wildsWorld.origin, door)
-      enterHouse(door); return
-    }
+    if (shut !== null) { think(state, shut); state.entranceHold = true } else { enterHouse(door); return }
   }
   if (!arch && !door) state.entranceHold = false
   if (state.cave) {
@@ -3059,6 +3055,8 @@ function enterCave(entrance) {
 // building laid by hand behind it (door.building: the church) opens onto its
 // floors, peopled the same way.
 function enterHouse(door) {
+  // the crossroads inn (not the city's) is where a fall wakes from now on
+  if (door.kind === 'inn' && !door.city && wildsWorld && state.wilds) wildsWorld.lastVillage = innWake(wildsWorld.origin, door)
   if (door.building) {
     const spec = cityBuildingSpec(state, door, wildsWorld && state.wilds ? wildsWorld.seed : 0)
     enterBuilding(door, buildBuilding(spec.kind, { ...spec, strict: false }))
