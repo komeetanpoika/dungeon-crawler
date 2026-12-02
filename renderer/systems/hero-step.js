@@ -281,7 +281,8 @@ export function heroFight(state, hero, input, dt, hooks, moved) {
     if (by !== undefined) proj.by = by
     state.projectiles.push(proj)
     sfx(state, 'ranged-shot', { px: hero.px, py: hero.py })
-    noteCitySwing(state, hooks.wildsWorld())
+    // the townsfolk flinch at the driven member's shot, never at a helper's
+    if (isDriven(state, hero)) noteCitySwing(state, hooks.wildsWorld())
   }
   if (hero.burstShots) {
     const b = hero.burstShots

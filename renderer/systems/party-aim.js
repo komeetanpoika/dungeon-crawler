@@ -30,7 +30,7 @@ import { NPC_SPECIES } from '../data/npcs.js'
 import { isEnemy } from './factions.js'
 import { hasLineOfSight } from './entities.js'
 import { TILE_SIZE as S } from './movement.js'
-import { leadOf, partyBodies } from './party.js'
+import { leadOf, partyBodies, isDriven } from './party.js'
 import { letGo } from './crab.js'
 
 // Whether `e` goes only for the driven member and lands blows only on it.
@@ -43,6 +43,13 @@ export function leadOnly(e) {
 
 // The party's foe: an enemy that fights the whole party.
 export const foeOfParty = e => isEnemy(e) && !leadOnly(e)
+
+// Whether `hero`'s blow, shot, cone, fire, thorns or lightning passes through
+// `e`: a helper (a member the player does not drive) spares all but the
+// party's foe; the driven member and a body in no party spare nothing. Asked
+// with the member who made the thing (systems/hero-swing.js, magic.js, and
+// game.js's hooks for projectiles.js, fire.js, zones.js and lightning.js).
+export const helperSpares = (state, hero, e) => !!state.party && !isDriven(state, hero) && !foeOfParty(e)
 
 // The members `e`'s blows can land on.
 export const struckBodies = (state, e) => leadOnly(e) ? [leadOf(state)] : partyBodies(state)

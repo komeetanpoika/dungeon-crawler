@@ -11,7 +11,8 @@
 //       wielder
 //         stun     the Maul: a full or overcharged swing stuns
 //         quake    the Maul overcharged: everything round the hero is
-//                  shoved and stunned, struck or not
+//                  shoved and stunned, struck or not (round a helper of the
+//                  party, only the party's foes)
 //         pull     the Whip: drags the struck toward the hero
 //         afflict  the Viper Fang: venom (systems/afflict.js)
 //         chill    Hallanterä: slows; the third cut on a chilled foe freezes
@@ -26,6 +27,7 @@ import { applySlow, applyFreeze } from './status.js'
 import { afflict } from './afflict.js'
 import { startKnockback } from './knockback.js'
 import { isEnemy } from './factions.js'
+import { helperSpares } from './party-aim.js'
 
 export const FLURRY = { window: 1.2 }
 export const CHILL = { mul: 0.55, dur: 2.5, hits: 3, freeze: 1.5 }
@@ -99,7 +101,8 @@ export function afterSwing(state, player, wpn, landed, tier = 'full') {
   if (wpn.quake && tier === 'over') {
     out.quaked = []
     for (const e of state.entities ?? []) {
-      if (!(e.hp > 0) || !isEnemy(e)) continue
+      // (a helper's quake leaves be all but the party's foe: systems/party-aim.js helperSpares)
+      if (!(e.hp > 0) || !isEnemy(e) || helperSpares(state, player, e)) continue
       if (Math.hypot(e.px - player.px, e.py - player.py) > QUAKE.radius) continue
       if (stunnable(e)) e.stunTimer = Math.max(e.stunTimer ?? 0, QUAKE.stun)
       if (!holdsGround(e)) startKnockback(e, e.px - player.px, e.py - player.py, QUAKE.shove)

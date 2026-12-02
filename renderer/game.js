@@ -132,8 +132,8 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
-import { aimFor } from './systems/party-aim.js'
+import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
+import { aimFor, helperSpares } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
 import { releaseHolds } from './systems/player-bind.js'
@@ -748,6 +748,7 @@ function npcsStruckSince(snap) {
 // the burning patch. It runs as the shot's maker (projectileHooks.as), so in
 // a party the burst burns its maker alone of the party, and the patch is
 // stamped with their key: it burns them and nobody else (the fire-zone tick).
+// A helper's burst, as its patch, passes over all but the party's foe.
 function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   const tx = Math.floor(px / TILE_SIZE), ty = Math.floor(py / TILE_SIZE)
   const tiles = computeBlastTiles(state.map, tx, ty, blastTiles)
@@ -759,7 +760,7 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   const before = state.entities
   const npcSnap = npcSnapshot()
   const foesBefore = plainFoes()
-  const burst = applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity })
+  const burst = applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity, spares: e => helperSpares(state, state.player, e) })
   // applyBurst hands back a fresh copy for everything it burned and culls the
   // dead, so positional indices shift the moment one entity dies. Diff by
   // identity instead, the way npcsStruckSince does: an entity from the before
@@ -834,6 +835,14 @@ function hurtEntity(e, damage, meta) {
   return e
 }
 
+// What a member of the party made (a shot, a fire zone, a cast's thorns or
+// marks: its key on `by`) passes through whoever its maker spares, and lands
+// as its maker. A helper (a member the player does not drive) spares all but
+// the party's foe (systems/party-aim.js helperSpares); nothing made by the
+// driven member or by nobody spares anyone (memberOf: whoever state.player is).
+const sparedBy = (made, e) => helperSpares(state, memberOf(state, made.by), e)
+const asMaker = (made, fn) => withMaker(state, made.by, fn)
+
 // Everything the projectile stepper needs from game.js, and nothing more.
 const projectileHooks = {
   isHittable,
@@ -852,7 +861,9 @@ const projectileHooks = {
   // A friendly shot's hit and every burst run as the member who made it
   // (`p.by`; none: whoever state.player is), so their gear's bonus, their
   // siphon, their burns and their kills are theirs (systems/party.js withMaker)
-  as: (p, fn) => withMaker(state, p.by, fn),
+  as: asMaker,
+  // and a helper's shot flies through all but the party's foe, its chain and its bank seek only them
+  spares: sparedBy,
   // A corpse sits at 0 hp until it is culled, and would otherwise soak a
   // second projectile arriving the same frame. The frame's own cull, so
   // what a shot kills leaves what a blade's kill leaves (its drop, its purse)
@@ -933,7 +944,8 @@ const GUST_RING = 44   // px: the ring radius a tap-tier cone draws
 function showCast(cast) {
   const player = state.player
   sfx(state, 'magic-cast', { px: player.px, py: player.py })
-  noteCitySwing(state, wildsWorld)   // the townsfolk flinch at a spell cast near them
+  // the townsfolk flinch at a spell cast near them: the driven member's, never a helper's
+  if (isDriven(state, player)) noteCitySwing(state, wildsWorld)
   // (via: what struck, for a creature's hit hook: see hurtEntity)
   if (cast.projectiles) state.projectiles.push(...cast.projectiles.map(p => ({ ...p, via: 'spell' })))
   if (cast.caught !== undefined) {
@@ -2581,11 +2593,12 @@ function update(delta) {
 
   // Lingering fireball flames — tick everyone standing in them. A zone a
   // member of the party lit burns that member and nobody else of the party;
-  // one nobody's key is on burns the driven member, as ever (memberOf).
+  // one nobody's key is on burns the driven member, as ever (memberOf). A
+  // zone a helper lit burns none but the party's foes (sparedBy).
   if (state.fireZones?.length) {
     const snap = npcSnapshot()
     const foesBefore = plainFoes()
-    const fz = updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity })
+    const fz = updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy })
     state.fireZones = fz.zones
     state.entities = fz.entities
     creditBurned(foesBefore)
@@ -2595,16 +2608,19 @@ function update(delta) {
   }
 
   // Bramble patches: root what walks in, bleed what stays. Same hit path as
-  // the projectiles, so a kill here culls like any other.
+  // the projectiles, so a kill here culls like any other. A patch a member
+  // cast bleeds as its maker (their key on the struck, so a shock or venom
+  // already on it stays theirs), and a helper's spares all but the party's foes.
   if (state.zones?.length) {
-    tickZones(state, delta, { hurt: (e, dmg) => hurtEntity(e, dmg, { via: 'spell' }) })
+    tickZones(state, delta, { hurt: (e, dmg) => hurtEntity(e, dmg, { via: 'spell' }), spares: sparedBy, as: asMaker })
     cullEntities()
   }
 
   // Call Lightning: unconditional by contract — the tick also counts the
   // weather layer's strike-light down, so skipping it on a quiet frame would
-  // leave a night map lit as day. It early-outs on its own when idle.
-  const sky = tickLightning(state, delta, { hurt: hurtEntity })
+  // leave a night map lit as day. It early-outs on its own when idle. A mark
+  // strikes as its maker, and a helper's spares all but the party's foes.
+  const sky = tickLightning(state, delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker })
   if (sky.struck) cullEntities()
   state.flash = Math.max(0, (state.flash ?? 0) - delta)
 

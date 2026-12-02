@@ -12,6 +12,7 @@ import { applyFreeze, applySlow } from './status.js'
 import { putToSleep } from './afflict.js'
 import { isStoryCreature, spellSpares } from './monsters.js'
 import { nearestPoint } from './hitbox.js'
+import { helperSpares } from './party-aim.js'
 
 export const GUST = {
   cooldown: 3,
@@ -51,7 +52,9 @@ const stunnable = e => !e.isBoss && e.type !== 'dragon_boss'
 // shove, chill, freeze). Pure effect — gating and stamina belong to the
 // caller (tryGust below, tryCast in spells.js), so the cone is never paid
 // for twice. A tier gives its cone as an explicit reach/halfAngle or lets
-// the gust defaults scale by `mul`.
+// the gust defaults scale by `mul`. A helper of the party (a member the
+// player does not drive) sweeps only the party's foes (systems/party-aim.js
+// helperSpares).
 export function castCone(state, t, p = state.player) {
   const reach = t.reach ?? GUST.reach * t.mul
   const halfAngle = t.halfAngle ?? GUST.halfAngle * t.mul
@@ -59,7 +62,7 @@ export function castCone(state, t, p = state.player) {
   const slamOpts = t.slam ? { slam: { damage: SLAM_DAMAGE } } : undefined
   let caught = 0
   for (const e of state.entities) {
-    if (!e.hp || e.type === 'player' || e === p || spellSpares(e)) continue
+    if (!e.hp || e.type === 'player' || e === p || spellSpares(e) || helperSpares(state, p, e)) continue
     // The wedge catches a body as soon as its nearest edge is in it
     // (systems/hitbox.js), so a big beast is not spared by a far-off centre.
     const n = nearestPoint(e, p.px, p.py)

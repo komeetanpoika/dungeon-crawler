@@ -144,7 +144,8 @@ test('a kill is the striker\'s, and what it drops is the driven member\'s', () =
 test('a shot lands as its maker, and a reflected one is the reflecting member\'s', () => {
   const at = SRC.indexOf('const projectileHooks = {')
   const hooks = SRC.slice(at, SRC.indexOf('\n}', at))
-  assert.match(hooks, /\n\s*as: \(p, fn\) => withMaker\(state, p\.by, fn\),/)
+  assert.match(hooks, /\n\s*as: asMaker,/)
+  assert.match(SRC, /\nconst asMaker = \(made, fn\) => withMaker\(state, made\.by, fn\)\n/)
   assert.match(hooks, /\n\s*reflected: \(p, hero\) => \{ const by = keyOf\(state, hero\); if \(by !== undefined\) p\.by = by \},/)
 })
 
@@ -163,7 +164,7 @@ test('fire burns its maker: the fireball\'s own zone and its burst, and the ling
   assert.ok(det.includes('const by = keyOf(state, state.player)'))
   assert.equal(det.split('makeFireZone(tiles, by)').length - 1, 2, 'a tarred arrow\'s patch and a fireball\'s')
   const update = fn('update')
-  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity })'))
+  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy })'))
   assert.match(update, /for \(const \{ hero, damage \} of fz\.burns\) if \(!wornPower\(hero, 'ember'\)\) damagePlayer\(state, damage, 'dot', null, hero\)/)
   assert.ok(!update.includes('fz.playerDamage'), 'every burn is its own body\'s')
 })

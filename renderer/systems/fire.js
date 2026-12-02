@@ -60,11 +60,13 @@ const cullDead = entities => entities.filter(e => !BURNABLE.has(e.type) || e.hp 
 
 // Initial detonation damage to everything standing on a blast tile. The
 // wizard's shield does NOT protect — the fireball is the counter-tool.
-export function applyBurst(entities, player, tiles, { hurt } = {}) {
+// `spares(e)` (optional) is true for whoever the burst's maker spares (game.js:
+// a helper of the party spares all but the party's foe), left as it was.
+export function applyBurst(entities, player, tiles, { hurt, spares } = {}) {
   const keys = keySet(tiles)
   let hitCount = 0
   const updated = entities.map(e => {
-    if (e.px === undefined || !burns(e, keys)) return e
+    if (e.px === undefined || !burns(e, keys) || spares?.(e)) return e
     if (hurt && hookBurnable(e)) { hitCount++; hurt(e, BURST_DAMAGE, { source: 'fire' }); return e }
     if (!BURNABLE.has(e.type)) return e
     hitCount++
@@ -83,11 +85,13 @@ export function makeFireZone(tiles, by) {
 // FIRE_TICK_INTERVAL, damaging everything standing on its tiles. `burnsWho`
 // is whom the flames can burn: one body for every zone, or
 // `zone => body | null`, a body for each zone (game.js: the member of the
-// party who lit it, and nobody else). Returns surviving zones, the updated
-// entity list (tick kills removed), what each body took (`burns`:
+// party who lit it, and nobody else). `spares(zone, e)` (optional) is true
+// for whoever that zone's maker spares (game.js: a helper of the party spares
+// all but the party's foe), left as it was. Returns surviving zones, the
+// updated entity list (tick kills removed), what each body took (`burns`:
 // [{ hero, damage }], once a body) and the total of it (`playerDamage`);
 // game.js applies each burn via damagePlayer 'dot'.
-export function updateFireZones(zones, entities, burnsWho, delta, { hurt } = {}) {
+export function updateFireZones(zones, entities, burnsWho, delta, { hurt, spares } = {}) {
   const whom = typeof burnsWho === 'function' ? burnsWho : () => burnsWho
   const burned = new Map()
   let updated = entities
@@ -98,7 +102,7 @@ export function updateFireZones(zones, entities, burnsWho, delta, { hurt } = {})
       zone.tickTimer += FIRE_TICK_INTERVAL
       const keys = keySet(zone.tiles)
       updated = updated.map(e => {
-        if (e.px === undefined || !burns(e, keys)) return e
+        if (e.px === undefined || !burns(e, keys) || spares?.(zone, e)) return e
         if (hurt && hookBurnable(e)) { hurt(e, FIRE_TICK_DAMAGE, { source: 'fire' }); return e }
         if (!BURNABLE.has(e.type)) return e
         return { ...e, hp: e.hp - FIRE_TICK_DAMAGE, inCombat: true }

@@ -41,15 +41,25 @@ import { damagePlayer } from './player-damage.js'
 import { findHarvestHit, harvest, resolveTool, STONES_PER_ROCK } from './lumber.js'
 import { addAmmo } from './inventory.js'
 import { TILE_SIZE } from './movement.js'
-import { keyOf } from './party.js'
+import { keyOf, isDriven } from './party.js'
+import { helperSpares } from './party-aim.js'
 
 export function heroSwing(state, hero, mods, offBlade, hooks) {
   const hand = swingHand(hero, offBlade)
   const wpn = hand === 'off' ? offBlade : hero.weapon
   const wt = wpn.weaponType
+  // In a party, a helper (a member the player does not drive) passes its
+  // blade, its splash and its lightning through anyone who is not the party's
+  // foe (systems/party-aim.js helperSpares), and the flute's tune, the city's
+  // notice, the anvil's blows, felling and mining are the driven member's
+  // alone. A hero in no party is always the driven one.
+  const driven = isDriven(state, hero)
+  const spares = e => helperSpares(state, hero, e)
   // The piper's flute strikes nothing and tires nobody: a swing plays its
   // tune (systems/tune.js), and the flute stays in the hand while it sounds.
+  // In a helper's hand the swing does nothing at all.
   if (wpn.tune) {
+    if (!driven) return
     playTune(state)
     hero.meleeCooldown = 0.6
     hero.swingHand = hand
@@ -75,8 +85,8 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
   hero.attackStyle = atk.style
   hero.attackFacing = hero.facing
   sfx(state, 'melee-swing', { px: hero.px, py: hero.py })
-  noteCitySwing(state, hooks.wildsWorld())
-  if (hooks.wildsWorld() && state.wilds) noteSampoSwing(state, hooks.wildsWorld(), hooks.sampoHooks)   // a blow on the anvil in the giant's belly
+  if (driven) noteCitySwing(state, hooks.wildsWorld())
+  if (driven && hooks.wildsWorld() && state.wilds) noteSampoSwing(state, hooks.wildsWorld(), hooks.sampoHooks)   // a blow on the anvil in the giant's belly
   hero.attackReachMul = mods.reachMul
   const fa = FACING_ANGLE[hero.facing] ?? 0
   const arc = getSwingArc(atk.style)
@@ -89,7 +99,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
   // The blow: the blade's own, what the blade adds on this swing (a
   // Rapier's run of hits, a Scythe's count of the caught: systems/arms.js)
   // and, for each thing struck, what the wearer's pieces add (systems/worn.js).
-  const caught = wpn.reap ? state.entities.filter(e => isHittable(e) && bodyHit(e)).length : 0
+  const caught = wpn.reap ? state.entities.filter(e => isHittable(e) && !spares(e) && bodyHit(e)).length : 0
   const extra = swingBonus(hero, wpn, caught)
   const base = Math.max(1, Math.round((wpn.damage ?? 1) * mods.dmgMul)) + extra
   const blow = e => base + dealtBonus(hero, e, base)
@@ -111,7 +121,8 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
   const slash = e => state.hitEffects?.push({ x: e.x, y: e.y })
   state.entities = state.entities
     .map(e => {
-      if (!isHittable(e)) return e
+      // (a helper's blade passes through the spared as through air: no blow, no quarrel, no flash)
+      if (!isHittable(e) || spares(e)) return e
       if (zap) {
         if (bodyHit(e)) struck.push(e)
         return e
@@ -181,7 +192,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
     const exclude = new Set(struck)
     for (const s of struck) {
       const snap = hooks.npcSnapshot()
-      const res = applyShockwave(state.entities, s.px, s.py, exclude)
+      const res = applyShockwave(state.entities, s.px, s.py, exclude, spares)
       state.entities = res.entities
       hooks.npcsStruckSince(snap)
       state.shockwaves.push({ px: s.px, py: s.py, t: 0, dur: 0.35, maxRadius: SHOCK_RADIUS })
@@ -197,10 +208,12 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
     for (const s of struck) if (isSpellTarget(s)) applyShock(s)
   }
   if (zap) {
-    thunderclap(hero, state.entities)
+    // a helper's clap and chain pass over the spared, as its blade does
+    const reach = driven ? state.entities : state.entities.filter(e => !spares(e))
+    thunderclap(hero, reach)
     state.shockwaves.push({ px: hero.px, py: hero.py, t: 0, dur: 0.35, maxRadius: HAMMER.clap.radius, color: '#e9d5ff' })
     sfx(state, 'thunder', { px: hero.px, py: hero.py })
-    const nodes = chainNodes(hero, struck, state.entities, lightningMods(hero))
+    const nodes = chainNodes(hero, struck, reach, lightningMods(hero))
     if (nodes.length) {
       const snap = hooks.npcSnapshot()
       applyChain(state, nodes, {
@@ -219,8 +232,10 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
   // bar-less chopHp on the cell; the fall/clear is what you hear and see,
   // and the lumber (trees only) arcs onto the stump for a walk-onto
   // pickup.
-  // The belt lends its chop/mine to whichever blade swings (spec §5).
-  const tool = resolveTool(wpn, hero.belt)
+  // The belt lends its chop/mine to whichever blade swings (spec §5). Only
+  // the driven member fells and mines: a helper's swing, with the belt's
+  // axe or with one in its own hand, leaves every tree and rock as it was.
+  const tool = driven ? resolveTool(wpn, hero.belt) : {}
   if (tool.chop || tool.mine) {
     const spot = findHarvestHit(state.map, hero, hitAt, arc.reach * mods.reachMul, wpn)
     if (spot) {

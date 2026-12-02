@@ -141,11 +141,15 @@ export function bounceOff(p, map, delta, candidates = []) {
 // so, and would otherwise soak a second projectile arriving the same frame),
 // as(p, fn) (optional) runs fn as the shot's maker: a friendly shot's hit
 // (hurt, landed, its burst, the cull) and every burst are resolved inside it
-// (game.js: the member of the party whose key the shot carries) }.
+// (game.js: the member of the party whose key the shot carries),
+// spares(p, e) (optional) true when a friendly shot passes through `e`: it is
+// neither struck nor sought by a chain or a banked arrow (game.js: a helper
+// of the party spares all but the party's foe) }.
 export function stepProjectiles(state, delta, hooks) {
   const { player, map } = state
   const cull = hooks.cull ?? (entities => entities)
   const as = hooks.as ?? ((shot, fn) => fn())
+  const spares = hooks.spares ?? (() => false)
   let hits = 0
   const live = []
 
@@ -166,7 +170,7 @@ export function stepProjectiles(state, delta, hooks) {
     const tile = map?.[Math.floor(p.py / TILE_SIZE)]?.[Math.floor(p.px / TILE_SIZE)]
     if (!tile || !isWalkable(tile.tile, tile)) {
       if (p.friendly && p.bounce > 0) {
-        const seen = state.entities.filter(e => isSpellTarget(e) && e.type !== 'dragon_boss' && hooks.isHittable(e))
+        const seen = state.entities.filter(e => isSpellTarget(e) && e.type !== 'dragon_boss' && hooks.isHittable(e) && !spares(p, e))
         if (bounceOff(p, map, delta, seen)) { live.push(p); continue }
       }
       if (p.explodes) as(p, () => hooks.detonate(p.lastPx ?? p.px, p.lastPy ?? p.py, p.blastTiles, { fireOnly: !!p.fireOnly }, { owner: p.owner, struck: null }))
@@ -194,7 +198,8 @@ export function stepProjectiles(state, delta, hooks) {
         if (p.tribe && (!isEnemy(e) || tribeOf(e) === p.tribe)) continue // a tribe's shot: enemies only, never its own
         if (e.type === 'dragon_boss') continue // immune to all friendly projectiles
         if (p.hitIds.has(idOf(e))) continue
-        if (pointHits(e, p.px, p.py, PROJECTILE_PAD)) { target = e; break }
+        // (and it flies through whoever its maker spares)
+        if (pointHits(e, p.px, p.py, PROJECTILE_PAD) && !spares(p, e)) { target = e; break }
       }
       // the hit is resolved as whoever made the shot (hooks.as), the burst and the cull with it
       if (target) as(p, () => {
@@ -218,7 +223,7 @@ export function stepProjectiles(state, delta, hooks) {
             // through a village must never pick out the baker. (isSpellTarget
             // is isHittable minus peaceful villagers, so it stands alone.)
             const candidates = state.entities.filter(e =>
-              isSpellTarget(e) && e.type !== 'dragon_boss' && (p.owner === undefined || e.id !== p.owner))
+              isSpellTarget(e) && e.type !== 'dragon_boss' && (p.owner === undefined || e.id !== p.owner) && !spares(p, e))
             const next = retargetChain(p, candidates)
             if (next) p.chain.left--
             else consumed = true // nothing left in range: chain ends

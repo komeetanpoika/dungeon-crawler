@@ -338,7 +338,7 @@ describe('game.js wires the kit', () => {
   it('tells a creature\'s hook how the player\'s blow came', () => {
     assert.match(SRC, /cast\.projectiles\.map\(p => \(\{ \.\.\.p, via: 'spell' \}\)\)/)
     assert.match(STEP, /friendly: true, via: 'shot' \}/)
-    assert.match(SRC, /tickZones\(state, delta, \{ hurt: \(e, dmg\) => hurtEntity\(e, dmg, \{ via: 'spell' \}\) \}\)/)
+    assert.match(SRC, /tickZones\(state, delta, \{ hurt: \(e, dmg\) => hurtEntity\(e, dmg, \{ via: 'spell' \}\)[,\s}]/)
   })
   it('the hero\'s death ends the hex and every grudge before he wakes', () => {
     assert.ok(order('if (state.party ? allDown(state) : player.hp <= 0) {', 'clearHex(player)', 'clearWrath(state)', 'adventureRespawn(state,'))
