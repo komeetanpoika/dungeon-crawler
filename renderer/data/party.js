@@ -32,6 +32,8 @@ export const PARTY = {
   swingReach: 1.1,   // tiles: a Warrior this near a foe swings
   keepMin: 4,        // tiles: the nearest an Archer (and a bolt Mage) stands to a foe
   keepMax: 6,        // tiles: the farthest an Archer (and a bolt Mage) stands from a foe
+  blastSafe: 3,      // tiles: a Mage casts no fireball at a foe this near
+  wardNear: 2,       // tiles: a Mage raises the Ward when a foe is this near
   align: 8,          // px: how far off a foe's row or column still counts as lined up
   reserve: 0.25,     // share of the stamina tank a helper keeps back
   repath: 0.25,      // seconds between a helper's path searches

@@ -55,6 +55,9 @@ import { DRAW_CHARGE } from './ranged.js'
 import { playerBound } from './player-bind.js'
 import { hasHands } from './hex.js'
 import { heldShield, inBlockArc, BLOCK_HALF_ARC } from './shield.js'
+import { spellFor } from './spells.js'
+import { offhand } from './inventory.js'
+import { GUST } from './magic.js'
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const tilesApart = (a, b) => Math.hypot(b.px - a.px, b.py - a.py) / S
@@ -87,23 +90,59 @@ export function pickFoe(member, lead, foes, reach = PARTY.leash) {
 // How far from the foe `member` fights, in tiles: the Warrior within a
 // swing's reach of it with a blade in hand (not the flute, which strikes
 // nothing in a helper's hand), the Archer PARTY.keepMin to keepMax off, with
-// a bow or without (the free shot). Null when it does not fight: an unarmed
-// Warrior (there are no fists), the flute, and the Mage, whose spells the
-// brain does not cast yet (she follows).
+// a bow or without (the free shot). The Mage by the spell her wand casts
+// (`spellBand`). Null when it does not fight from a band: an unarmed
+// Warrior (there are no fists), the flute, and a Mage whose spell is the
+// Ward, Blink or Trading Places.
 export function band(member) {
   if (member.attackMode === 'melee') return member.weapon && !member.weapon.tune ? { min: 0, max: PARTY.swingReach } : null
   if (member.attackMode === 'ranged') return { min: PARTY.keepMin, max: PARTY.keepMax }
+  if (member.attackMode === 'magic') return spellBand(spellFor(member))
   return null
 }
 
-// Whether a blow or a shot from where `member` stands would meet `foe`: the
-// Warrior within his band's reach in any direction; the others within
-// PARTY.align px of the foe's row or column, with a line of sight between
-// their tiles.
-export function lined(member, foe, map) {
+// The band a spell is cast from, in tiles: a bolt like an arrow, a fireball
+// never nearer than PARTY.blastSafe, a cone within four fifths of its tap
+// tier's reach, the 3-tiles-ahead spells (the bramble, Call Lightning) from
+// 3 tiles. The Ward, Blink and Trading Places have none.
+export function spellBand(spell) {
+  switch (spell.primitive) {
+    case 'bolt':
+      if (spell.id === 'swap') return null
+      return { min: spell.id === 'fireball' ? Math.max(PARTY.keepMin, PARTY.blastSafe) : PARTY.keepMin, max: PARTY.keepMax }
+    case 'cone': {
+      const t = spell.tiers.tap
+      return { min: 0, max: 0.8 * (t.reach ?? GUST.reach * t.mul) / S }
+    }
+    case 'zone': case 'module': return { min: 2.5, max: 3.5 }
+    default: return null
+  }
+}
+
+// The Mage's offhand wand, when its spell is a bolt or a cone: { spell, band }.
+// A potion, food, a blade, a shield or any other wand is null: she presses
+// nothing that is drunk, eaten or swung.
+function offWand(member) {
+  const off = offhand(member)
+  if (off?.kind !== 'wand') return null
+  const spell = spellFor(member, 'off')
+  if (spell.primitive !== 'bolt' && spell.primitive !== 'cone') return null
+  const b = spellBand(spell)
+  return b ? { spell, band: b } : null
+}
+
+// Whether a blow, a shot or a spell from where `member` stands would meet
+// `foe`: the Warrior within his band's reach in any direction; a cone (it
+// sweeps the wedge it faces, wide enough for the larger axis) with a line of
+// sight; the others within PARTY.align px of the foe's row or column, with a
+// line of sight between their tiles. `spell` is the Mage's, the wand in hand
+// unless the caller names the offhand's.
+export function lined(member, foe, map, spell = member.attackMode === 'magic' ? spellFor(member) : null) {
   if (member.attackMode === 'melee') return tilesApart(member, foe) <= (band(member)?.max ?? PARTY.swingReach)
+  const sight = hasLineOfSight(map, member.y, member.x, foe.y, foe.x)
+  if (spell?.primitive === 'cone') return sight
   const onLine = Math.abs(member.px - foe.px) <= PARTY.align || Math.abs(member.py - foe.py) <= PARTY.align
-  return onLine && hasLineOfSight(map, member.y, member.x, foe.y, foe.x)
+  return onLine && sight
 }
 
 // The facing toward `foe`: the larger axis wins.
@@ -199,8 +238,18 @@ export function helperInput(member, lead, view, dt) {
     return busy(input)
   }
   const b = band(member)
-  if (!b) return busy(followAtWalk(member, lead, view, dt, foe))
-  if (d >= b.min && d <= b.max && lined(member, foe, map)) return busy(strike(member, foe, closing))
+  const mage = member.attackMode === 'magic'
+  const wand = mage ? offWand(member) : null
+  // the offhand wand in place for its own spell: a pulse of the offhand press
+  const offIn = !!wand && d >= wand.band.min && d <= wand.band.max && lined(member, foe, map, wand.spell)
+  if (!b) {
+    // the Ward goes up when a foe is beside her, once; otherwise she follows
+    // (or, in place for her offhand wand, shoots it)
+    if (mage && spellFor(member).primitive === 'ward' && !member.shell && d <= PARTY.wardNear) return busy(strike(member, foe, closing, offIn))
+    if (offIn) return busy(strike(member, foe, closing, offIn, false))
+    return busy(followAtWalk(member, lead, view, dt, foe))
+  }
+  if (d >= b.min && d <= b.max && lined(member, foe, map)) return busy(strike(member, foe, closing, offIn))
   return busy(walkTo(member, lead, foe, b, view, dt, f))
 }
 
@@ -240,12 +289,22 @@ function followAtWalk(member, lead, view, dt, foe) {
 // In place: stand, face the foe, and press what the hand wants. Nothing is
 // pressed while the fight code asks for a release (`needRelease`), or the
 // ask would never end (hero-input.js brainRelease). Below PARTY.reserve of
-// the tank the blade and the Blowpipe, which spend stamina, wait.
-function strike(member, foe, closing) {
+// the tank the blade, the Blowpipe and every spell, which spend stamina,
+// wait. The Mage's spell is a tap: pressed when it is ready and not already
+// charging, so the next frame's no press lets it go below the full tier.
+// `offIn`: her offhand wand is in place too, a pulse of the offhand press (on
+// its own cooldown); `main` false leaves the main hand alone.
+function strike(member, foe, closing, offIn = false, main = true) {
   const input = neutralInput()
   input.facing = faceToward(member, foe)
   const spent = (member.stamina ?? 0) < PARTY.reserve * member.maxStamina
-  const tires = member.attackMode === 'melee' || !!member.ranged?.breath
+  const mage = member.attackMode === 'magic'
+  const tires = mage || member.attackMode === 'melee' || !!member.ranged?.breath
+  if (mage) {
+    input.attack = main && !member.needRelease && !member.charging && (member.magicCooldown ?? 0) <= 0 && !spent
+    input.offPress = offIn && !spent && (member.offCooldown ?? 0) <= 0 ? 1 : 0
+    return input
+  }
   input.attack = !member.needRelease && pressed(member, closing) && !(spent && tires)
   return input
 }

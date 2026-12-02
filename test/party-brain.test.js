@@ -18,6 +18,9 @@ import { grabPlayer, freezePlayer } from '../renderer/systems/player-bind.js'
 import { hexPlayer } from '../renderer/systems/hex.js'
 import { hasLineOfSight, weaponContents, makeRangedContents, makeShieldContents, TILE } from '../renderer/systems/entities.js'
 import { buildNavGrid, buildFlowField, passable } from '../renderer/systems/nav.js'
+import { makeWandContents } from '../renderer/systems/entities.js'
+import { gearOf } from '../renderer/systems/inventory.js'
+import { GUST_CHARGE } from '../renderer/systems/magic.js'
 import { mkHero, mkState, heroHookSpies } from './helpers/hero-state.js'
 
 const S = 32
@@ -459,5 +462,161 @@ test('pushToward gives what followInput always gave', () => {
     const want = before(member, tx, ty)
     assert.deepEqual(input.move, want.move)
     assert.equal(input.facing, want.facing)
+  }
+})
+
+// ── the Mage ────────────────────────────────────────────────────────────────
+// the Warrior drives; the Mage (at the given tile, with the given wand, or
+// none) helps; a wolf that has noticed the party
+const mageScene = (wand = null, at = [12, 12]) => {
+  const sc = scene('melee')
+  sc.mage.wand = wand ? makeWandContents(wand) : null
+  put(sc.mage, ...at); put(sc.warrior, 12, 12); put(sc.archer, 12, 12)
+  return sc
+}
+const offWandOf = (mage, wt) => { gearOf(mage, 'magic').off = { kind: 'wand', ...makeWandContents(wt) } }
+
+test('the Mage with no wand closes to Gust\'s reach and casts a tap', () => {
+  const { state, mage } = mageScene(null, [12, 12])
+  const foe = wolf(12, 17)                                    // 5 tiles: out of reach
+  assert.deepEqual(band(mage), { min: 0, max: 0.8 * 80 / S })
+  let r = think(state, mage, [foe])
+  assert.equal(r.input.attack, false)
+  assert.equal(r.input.move.y, 1, 'closing in')
+  put(mage, 12, 15)                                           // 2 tiles: within 0.8 of the reach
+  r = think(state, mage, [foe])
+  assert.deepEqual(r.input.move, { x: 0, y: 0 })
+  assert.equal(r.input.facing, 'south')
+  assert.equal(r.input.attack, true, 'press')
+  mage.charging = { t: 0, kind: 'spell' }
+  r = think(state, mage, [foe])
+  assert.equal(r.input.attack, false, 'let go on the next frame: a tap')
+  assert.ok(mage.charging.t < GUST_CHARGE.full)
+  // cooldown, a release owed, or a spent tank: no press
+  mage.charging = null; mage.magicCooldown = 1
+  assert.equal(think(state, mage, [foe]).input.attack, false)
+  mage.magicCooldown = 0; mage.needRelease = true
+  assert.equal(think(state, mage, [foe]).input.attack, false)
+})
+
+test('a spark Mage keeps 4 to 6 tiles and casts lined up', () => {
+  const { state, mage } = mageScene('sparkwand', [12, 12])
+  assert.deepEqual(band(mage), { min: PARTY.keepMin, max: PARTY.keepMax })
+  const foe = wolf(17, 12)                                    // 5 tiles east on her row
+  let r = think(state, mage, [foe])
+  assert.equal(r.input.facing, 'east')
+  assert.equal(r.input.attack, true)
+  put(mage, 12, 14)                                           // off the row: walks to a spot first
+  r = think(state, mage, [foe])
+  assert.equal(r.input.attack, false)
+  assert.ok(r.input.move.x || r.input.move.y)
+  put(mage, 15, 12)                                           // 2 tiles: too near, backs off
+  r = think(state, mage, [foe])
+  assert.equal(r.input.attack, false)
+})
+
+test('no fireball at a foe within 3 tiles', () => {
+  const { state, mage } = mageScene('firewand', [12, 12])
+  assert.ok(band(mage).min >= PARTY.blastSafe)
+  const foe = wolf(14, 12)                                    // 2 tiles on her row
+  const r = think(state, mage, [foe])
+  assert.equal(r.input.attack, false)
+  assert.ok(r.input.move.x < 0 || r.input.move.y, 'she backs off')
+  put(mage, 9, 12)                                            // 5 tiles: cast
+  assert.equal(think(state, mage, [foe]).input.attack, true)
+})
+
+test('Blink and Trading Places are never cast', () => {
+  for (const wt of ['blinkwand', 'swapwand']) {
+    const { state, mage } = mageScene(wt, [12, 12])
+    assert.equal(band(mage), null)
+    const foe = wolf(15, 12)
+    const r = think(state, mage, [foe])
+    assert.equal(r.input.attack, false, wt)
+    assert.equal(r.input.offPress, 0)
+    assert.equal(r.engaged, true)
+  }
+  // far from the party she follows
+  const { state, mage } = mageScene('blinkwand', [6, 12])
+  const r = think(state, mage, [wolf(15, 12)])
+  assert.equal(r.input.attack, false)
+})
+
+test('bramble and Call Lightning are cast from 3 tiles', () => {
+  for (const wt of ['bramblewand', 'stormwand']) {
+    const { state, mage } = mageScene(wt, [12, 12])
+    assert.deepEqual(band(mage), { min: 2.5, max: 3.5 }, wt)
+    const foe = wolf(15, 12)                                  // 3 tiles on her row
+    assert.equal(think(state, mage, [foe]).input.attack, true, wt)
+    put(mage, 9, 12)                                          // 6 tiles: closes in
+    const r = think(state, mage, [foe])
+    assert.equal(r.input.attack, false, wt)
+    assert.equal(r.input.move.x, 1)
+  }
+})
+
+test('the Ward goes up when a foe is beside her', () => {
+  const { state, mage } = mageScene('wardwand', [12, 12])
+  assert.equal(band(mage), null)
+  assert.equal(think(state, mage, [wolf(12, 16)]).input.attack, false, '4 tiles off: she follows')
+  const near = wolf(13, 13)
+  assert.equal(think(state, mage, [near]).input.attack, true)
+  mage.shell = { hits: 2, t: 5, burst: false }
+  assert.equal(think(state, mage, [near]).input.attack, false, 'once')
+})
+
+test('an offhand spark wand is pressed, a potion never', () => {
+  const { state, mage } = mageScene('sparkwand', [12, 12])
+  const foe = wolf(17, 12)
+  offWandOf(mage, 'sparkwand')
+  let r = think(state, mage, [foe])
+  assert.equal(r.input.offPress, 1)
+  mage.offCooldown = 0.3
+  assert.equal(think(state, mage, [foe]).input.offPress, 0, 'on its cooldown')
+  mage.offCooldown = 0
+  // a Blink main hand and a spark offhand: she shoots the offhand, in place
+  mage.wand = makeWandContents('blinkwand')
+  r = think(state, mage, [foe])
+  assert.equal(r.input.offPress, 1)
+  assert.equal(r.input.attack, false)
+  // a Ward or Bramble wand offhand is not pressed; nor a potion
+  offWandOf(mage, 'bramblewand')
+  assert.equal(think(state, mage, [foe]).input.offPress, 0)
+  gearOf(mage, 'magic').off = { kind: 'consumable', type: 'potion' }
+  assert.equal(think(state, mage, [foe]).input.offPress, 0)
+  mage.wand = makeWandContents('sparkwand')
+  assert.equal(think(state, mage, [foe]).input.offPress, 0)
+})
+
+test('below the reserve she casts nothing', () => {
+  const { state, mage } = mageScene('sparkwand', [12, 12])
+  offWandOf(mage, 'sparkwand')
+  const foe = wolf(17, 12)
+  mage.stamina = PARTY.reserve * mage.maxStamina - 1
+  const r = think(state, mage, [foe])
+  assert.equal(r.input.attack, false)
+  assert.equal(r.input.offPress, 0)
+  mage.stamina = mage.maxStamina
+  assert.equal(think(state, mage, [foe]).input.attack, true)
+})
+
+test('a Mage helper in the running step casts and does not flap between follow and fight', () => {
+  for (const wt of [null, 'sparkwand']) {
+    const { state, mage } = mageScene(wt, [10, 12])
+    const foe = wolf(17, 12, { hp: 999, maxHp: 999 })
+    state.entities.push(foe)
+    let casts = 0, flips = 0, last = null, lowest = Infinity
+    const hooks = heroHookSpies().hooks
+    for (let f = 0; f < 300; f++) {
+      stepFollowers(state, 1 / 60, hooks)
+      const eng = !!mage.fight?.engaged
+      if (last !== null && eng !== last) flips++
+      last = eng
+      if ((mage.magicCooldown ?? 0) > 0.9 * (wt ? 0.5 : 3)) casts++
+      lowest = Math.min(lowest, mage.stamina)
+    }
+    assert.ok(casts > 0, `${wt ?? 'gust'}: she cast`)
+    assert.ok(flips <= 2, `${wt ?? 'gust'}: ${flips} flips`)
+    assert.ok(lowest >= PARTY.reserve * mage.maxStamina - 20, `${wt ?? 'gust'}: stamina ${lowest}`)
   }
 })
