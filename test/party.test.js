@@ -4,7 +4,7 @@
 // points state.player at one of them for a step.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, holdUnderfoot, tickGlide, cameraPoint } from '../renderer/systems/party.js'
+import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, holdUnderfoot, tickGlide, cameraPoint, visibleFollowers } from '../renderer/systems/party.js'
 import { followInput, slotTile } from '../renderer/systems/party-follow.js'
 import { PARTY } from '../renderer/data/party.js'
 import { HERO_START, TILE } from '../renderer/systems/entities.js'
@@ -333,4 +333,19 @@ test('a party made in a cave, a house or a building is the surface\'s too: stepp
   const open = mkState(mkHero())
   const made = ensureParty(open)
   assert.ok(open.party === made && made.members.melee === open.player)
+})
+
+test('followers are drawn where the hero can see them, and not on the coach', () => {
+  const state = mkState(mkHero()); state.map = roomOf(20)
+  for (const row of state.map) for (const c of row) c.visible = true
+  state.party = makeParty(state.player)
+  joinMember(state, 'ranged'); joinMember(state, 'magic')
+  const keys = () => visibleFollowers(state).map(m => m.attackMode)
+  assert.deepEqual(keys(), ['ranged', 'magic'])
+  state.party.members.ranged.x = 5; state.party.members.ranged.y = 6
+  state.map[6][5].visible = false
+  assert.deepEqual(keys(), ['magic'])
+  state.coachRide = {}
+  assert.equal(visibleFollowers(state).length, 0)
+  assert.equal(visibleFollowers({ map: state.map, player: state.player }).length, 0)
 })

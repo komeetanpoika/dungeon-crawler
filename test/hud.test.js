@@ -249,3 +249,26 @@ describe('updateHUD purse', () => {
     assert.match(nodes['hud-purse'].innerHTML, /<span>0<\/span>/)
   })
 })
+
+describe('the party row', () => {
+  it('one entry per follower with half-size hearts, nothing alone', async () => {
+    const { makeParty, joinMember } = await import('../renderer/systems/party.js')
+    const { mkHero, mkState } = await import('./helpers/hero-state.js')
+    const { partyRowHtml } = await import('../renderer/render/hud.js')
+    const s = mkState(mkHero({ maxHp: 10, hp: 10 }))
+    assert.equal(partyRowHtml(s), '')
+    s.party = makeParty(s.player)
+    assert.equal(partyRowHtml(s), '')
+    const archer = joinMember(s, 'ranged'); joinMember(s, 'magic')
+    archer.hp = 5
+    const html = partyRowHtml(s)
+    assert.equal((html.match(/class="hud-member"/g) ?? []).length, 2)
+    assert.ok(html.indexOf('data-member="ranged"') < html.indexOf('data-member="magic"'))
+    const first = html.split('</span>')[0]
+    assert.equal((first.match(/width="9"/g) ?? []).length, 5)
+    assert.deepEqual([...first.matchAll(/data-state="(\w+)"/g)].map(m => m[1]), ['full', 'full', 'half', 'empty', 'empty'])
+    const nodes = fakeDom()
+    updateHUD(s)
+    assert.ok(nodes['hud-party'].innerHTML.includes('data-member="ranged"'))
+  })
+})

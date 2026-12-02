@@ -1,3 +1,4 @@
+import { visibleFollowers } from '../systems/party.js'
 import { drawSunbeam } from './sunbeam.js'
 import { FACING_ANGLE, isWalkable } from '../systems/entities.js'
 import { heroPicture, lookParts, playerSpriteKey, SPRITE_BASE, SPRITE_TINT } from './hero-look.js'
@@ -1652,6 +1653,7 @@ export class Renderer {
     // On the coach he sits on top of it, among the people as he is on foot,
     // so a gate's arch or a roof's top row goes over him and the coach alike.
     const heroBehind = this.clipBehind(map, player.x, player.y)
+    for (const m of visibleFollowers(state)) drawHero(ctx, m, sprites, camX, camY, S, { trail: null })
     if (state.coachRide) drawCoach(ctx, state.coachRide, player, sprites, camX, camY, S)
     else drawHero(ctx, player, sprites, camX, camY, S,
       { lift, trail: player.blinkTrail ?? state.blinkTrail, greenAlpha: fx?.greenAlpha ?? 0 })

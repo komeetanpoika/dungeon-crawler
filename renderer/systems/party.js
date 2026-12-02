@@ -74,6 +74,13 @@ export function ensureParty(state) {
   return state.party
 }
 
+// The followers the player can see: in the party's order, standing on a cell
+// of the map the hero has in view. None on the coach: they ride unseen.
+export function visibleFollowers(state) {
+  if (!state.party || state.coachRide) return []
+  return followerKeys(state).map(k => state.party.members[k]).filter(m => state.map?.[m.y]?.[m.x]?.visible)
+}
+
 // The hero the player drives, and whether `hero` is that one.
 export const leadOf = state => state.party ? state.party.members[state.party.lead] : state.player
 export const isDriven = (state, hero) => !state.party || leadOf(state) === hero
