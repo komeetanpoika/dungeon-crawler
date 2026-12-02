@@ -19,6 +19,7 @@ import { classOf } from './inventory.js'
 import { buildNavGrid, buildFlowField } from './nav.js'
 import { TILE_SIZE } from './movement.js'
 import { slotTile } from './party-follow.js'
+import { sfx } from './sfx.js'
 
 // What the members share. `weapon`, `ranged`, `wand` and `gear` are keyed by
 // class (a member holds only its own class's hand and `gear[its class]`);
@@ -151,6 +152,54 @@ export function adoptLead(state) {
   party.shared.joinedClasses = joinedKeys(party)   // the party's fact, not the body's snapshot of it
   seatFollowers(state)
   return true
+}
+
+// Holds `update()` already reads: a door, arch, stair, stop or waystone the
+// new driver stands on fires once per step-on, and not on a switch.
+export function holdUnderfoot(state) {
+  state.entranceHold = true
+  state.coachHold = true
+  state.exitMenuHold = true
+  if (state.cave) { state.cave.offStairs = false; state.cave.stairHold = true }
+}
+
+// Shift: control passes to the next joined member after the lead in
+// PARTY.order, round. Refused (false) with no party, in the stocks, on the
+// coach, or with nobody else joined.
+export function switchLead(state) {
+  const party = state.party
+  if (!party) return false
+  const old = leadOf(state)
+  if (old.stocks || state.coachRide) return false
+  const keys = joinedKeys(party)
+  if (keys.length < 2) return false
+  const next = keys[(keys.indexOf(party.lead) + 1) % keys.length]
+  const taken = party.members[next]
+  old.charging = null; old.sprinting = false; old.burstShots = null
+  old.blocking = false; old.regenScale = 1; old.needRelease = false; old.follow = null
+  taken.needRelease = false; taken.follow = null
+  party.lead = next
+  state.player = taken
+  party.glide = { px: old.px, py: old.py, t: 0 }
+  holdUnderfoot(state)
+  sfx(state, 'stance-switch', { px: taken.px, py: taken.py })
+  return true
+}
+
+// Advances the camera's glide; it ends after PARTY.glide seconds.
+export function tickGlide(party, dt) {
+  if (!party?.glide) return
+  party.glide.t += dt
+  if (party.glide.t >= PARTY.glide) party.glide = null
+}
+
+// Where the camera looks: the lead, or on the way to it from the body the
+// player left (ease-out).
+export function cameraPoint(state) {
+  const lead = leadOf(state), g = state.party?.glide
+  if (!g) return { px: lead.px, py: lead.py }
+  const k = Math.min(1, g.t / PARTY.glide), e = 1 - (1 - k) * (1 - k)
+  return { px: g.px + (lead.px - g.px) * e, py: g.py + (lead.py - g.py) * e }
 }
 
 // The `party` cheat word, suffix-matched like the others (systems/cheats.js).

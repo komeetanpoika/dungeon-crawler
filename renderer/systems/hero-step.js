@@ -28,6 +28,7 @@ import { tickRam } from './ram.js'
 import { tickFootwork, STOMP } from './footwork.js'
 import { tickShell } from './shell.js'
 import { tickFlurry } from './arms.js'
+import { switchLead } from './party.js'
 import { spellFor, tryCast } from './spells.js'
 import { castLightning } from './spells/lightning.js'
 import { offhand } from './inventory.js'
@@ -56,7 +57,7 @@ export function heroPresses(state, hero, input, hooks) {
     else struggle(hero)
   }
   if (input.swap && handsFree(hero)) {
-    think(state, 'I walk alone.')
+    if (!switchLead(state)) think(state, 'I walk alone.')
   }
 }
 

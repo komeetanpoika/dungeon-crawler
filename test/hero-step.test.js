@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { heroMove, heroPresses, heroFight, PROJECTILE_SPEED } from '../renderer/systems/hero-step.js'
+import { makeParty, joinMember } from '../renderer/systems/party.js'
 import { neutralInput, keyboardRelease } from '../renderer/systems/hero-input.js'
 import { makeShieldContents, weaponContents, makeRangedContents } from '../renderer/systems/entities.js'
 import { PLAYER_SPEED } from '../renderer/systems/movement.js'
@@ -441,4 +442,22 @@ test('cooldowns run down by dt', () => {
   delete fresh.magicCooldown
   heroFight(mkState(fresh), fresh, LET_GO, DT, spies().hooks, still())
   for (const k of clocks) assert.equal(fresh[k], 0, k)
+})
+
+test('Shift in a party hands control on; alone in a party, the Warrior walks alone', () => {
+  const hero = mkHero({ attackMode: 'melee' })
+  const state = mkState(hero)
+  state.party = makeParty(hero)
+  heroPresses(state, hero, record({ swap: true }), spies().hooks)
+  assert.equal(state.feedback.bubble.text, 'I walk alone.')
+  const archer = joinMember(state, 'ranged')
+  state.feedback.bubble = null
+  heroPresses(state, hero, record({ swap: true }), spies().hooks)
+  assert.ok(state.player === archer)
+  assert.equal(state.feedback.bubble, null)
+  const bound = mkHero({ attackMode: 'melee' })
+  const s2 = mkState(bound); s2.party = makeParty(bound); joinMember(s2, 'ranged')
+  holdHero(s2, bound)
+  heroPresses(s2, bound, record({ swap: true }), spies().hooks)
+  assert.ok(s2.player === bound)
 })

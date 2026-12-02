@@ -4,7 +4,7 @@
 // points state.player at one of them for a step.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers } from '../renderer/systems/party.js'
+import { makeParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, holdUnderfoot, tickGlide, cameraPoint } from '../renderer/systems/party.js'
 import { followInput, slotTile } from '../renderer/systems/party-follow.js'
 import { PARTY } from '../renderer/data/party.js'
 import { HERO_START, TILE } from '../renderer/systems/entities.js'
@@ -223,4 +223,83 @@ test('the cheat word', () => {
 test('the party\'s numbers', () => {
   assert.deepEqual(PARTY.order, ['melee', 'ranged', 'magic'])
   assert.deepEqual(PARTY.names, { melee: 'Warrior', ranged: 'Archer', magic: 'Mage' })
+})
+
+// ---- Task 3: switching, the glide, the holds ----
+const threeOf = () => {
+  const { lead, state } = partyOf(mkHero({ attackMode: 'melee' }))
+  const archer = joinMember(state, 'ranged'), mage = joinMember(state, 'magic')
+  return { lead, archer, mage, state }
+}
+
+test('the switch goes Warrior, Archer, Mage and round, skipping who has not joined', () => {
+  const { lead, state } = partyOf(mkHero({ attackMode: 'melee' }))
+  const mage = joinMember(state, 'magic')
+  assert.equal(switchLead(state), true)
+  assert.ok(state.player === mage && state.party.lead === 'magic')
+  assert.equal(switchLead(state), true)
+  assert.ok(state.player === lead && state.party.lead === 'melee')
+  const t = threeOf()
+  switchLead(t.state); assert.ok(t.state.player === t.archer)
+  switchLead(t.state); assert.ok(t.state.player === t.mage)
+  switchLead(t.state); assert.ok(t.state.player === t.lead)
+})
+
+test('alone, in the stocks or on the coach there is no switch', () => {
+  const alone = partyOf()
+  assert.equal(switchLead(alone.state), false)
+  assert.ok(alone.state.player === alone.lead)
+  const stocked = threeOf(); stocked.lead.stocks = {}
+  assert.equal(switchLead(stocked.state), false)
+  assert.ok(stocked.state.player === stocked.lead)
+  const riding = threeOf(); riding.state.coachRide = {}
+  assert.equal(switchLead(riding.state), false)
+  assert.ok(riding.state.player === riding.lead)
+  const none = mkState(mkHero())
+  assert.equal(switchLead(none), false)
+})
+
+test('the one left behind lets go of a charge, a raised shield and the heat\'s slower regain', () => {
+  const { lead, archer, state } = threeOf()
+  lead.charging = { t: 1 }; lead.blocking = true; lead.regenScale = 0.5
+  lead.sprinting = true; lead.burstShots = { n: 2 }; lead.needRelease = true
+  archer.needRelease = true; archer.follow = { stuck: 1 }; lead.follow = { stuck: 2 }
+  switchLead(state)
+  assert.equal(lead.charging, null)
+  assert.equal(lead.blocking, false)
+  assert.equal(lead.regenScale, 1)
+  assert.equal(lead.sprinting, false)
+  assert.equal(lead.burstShots, null)
+  assert.equal(lead.needRelease, false)
+  assert.equal(archer.needRelease, false)
+  assert.equal(lead.follow, null)
+  assert.equal(archer.follow, null)
+})
+
+test('the one taken over does not walk through the door, arch, stair, stop or waystone it stands on', () => {
+  const { state } = threeOf()
+  state.cave = { offStairs: true, stairHold: false }
+  state.entranceHold = false; state.coachHold = false; state.exitMenuHold = false
+  switchLead(state)
+  assert.equal(state.entranceHold, true)
+  assert.equal(state.coachHold, true)
+  assert.equal(state.exitMenuHold, true)
+  assert.equal(state.cave.offStairs, false)
+  assert.equal(state.cave.stairHold, true)
+  const open = threeOf(); holdUnderfoot(open.state)
+  assert.equal(open.state.cave, undefined)
+})
+
+test('the camera glides to the new body in a fifth of a second', () => {
+  const { lead, archer, state } = threeOf()
+  archer.px = lead.px + 64; archer.py = lead.py
+  assert.deepEqual(cameraPoint(state), { px: lead.px, py: lead.py })
+  switchLead(state)
+  assert.deepEqual(cameraPoint(state), { px: lead.px, py: lead.py })
+  tickGlide(state.party, 0.1)
+  const mid = cameraPoint(state)
+  assert.ok(mid.px > lead.px && mid.px < archer.px)
+  tickGlide(state.party, 0.1)
+  assert.deepEqual(cameraPoint(state), { px: archer.px, py: archer.py })
+  assert.equal(state.party.glide, null)
 })
