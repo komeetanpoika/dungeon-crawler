@@ -1,0 +1,99 @@
+// The followers' walk (the party of three): the place each follower takes
+// behind the member the player drives, and the input record that walks it
+// there. Pure: no `state`. Each frame the caller takes the party's flow field
+// (systems/party.js partyField, a short field round the driven member), picks
+// each follower's slot with `slotTile`, asks `followInput` for the record, and
+// either steps the follower through heroMove with it or, on `seat`, sets it
+// down beside the driven member (party.js seatFollower).
+//
+// The record presses only move, facing and sprint: the walk never attacks,
+// raises a shield, talks, swaps or struggles.
+import { PARTY } from '../data/party.js'
+import { DIRS } from './entities.js'
+import { TILE_SIZE as S } from './movement.js'
+import { passable, fieldStep } from './nav.js'
+import { neutralInput } from './hero-input.js'
+
+// The point `PARTY.slotBack` tiles behind the lead's facing. Of two
+// followers, the first (i = 0) stands `PARTY.slotSide` tiles to the lead's
+// left and the second to its right; a lone follower stands straight behind.
+export function idealSlot(lead, i, n) {
+  const [fx, fy] = DIRS[lead.facing] ?? DIRS.south
+  const side = n === 2 ? (i === 0 ? 1 : -1) * PARTY.slotSide : 0
+  // screen space (y down): the left of a facing (fx, fy) is (fy, -fx)
+  return {
+    px: lead.px - fx * PARTY.slotBack * S + fy * side * S,
+    py: lead.py - fy * PARTY.slotBack * S - fx * side * S,
+  }
+}
+
+// The tile a follower makes for: the one under its ideal slot, if it is open
+// and at most 3 steps from the lead by path (never one across a wall); else
+// the first such tile beside the lead, nearest the ideal slot first; else
+// the lead's own tile.
+export function slotTile(nav, field, lead, i, n) {
+  const ideal = idealSlot(lead, i, n)
+  const ok = (x, y) => passable(nav, x, y, 1) && field.dist[y * nav.w + x] <= 3
+  const tx = Math.floor(ideal.px / S), ty = Math.floor(ideal.py / S)
+  if (ok(tx, ty)) return { x: tx, y: ty }
+  const around = []
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue
+    const x = lead.x + dx, y = lead.y + dy
+    around.push({ x, y, d: Math.hypot(x * S + S / 2 - ideal.px, y * S + S / 2 - ideal.py) })
+  }
+  around.sort((a, b) => a.d - b.d)
+  const t = around.find(c => ok(c.x, c.y))
+  return t ? { x: t.x, y: t.y } : { x: lead.x, y: lead.y }
+}
+
+// The field's distance at tile (x, y), Infinity off the grid or out of reach.
+const fieldAt = (nav, field, x, y) =>
+  x >= 0 && y >= 0 && x < nav.w && y < nav.h ? field.dist[y * nav.w + x] : Infinity
+
+// A standing record: no push, facing where the lead faces.
+function standing(lead) {
+  const input = neutralInput()
+  input.facing = lead.facing ?? null
+  return input
+}
+
+// The record that walks `member` to `slot` (a tile, from slotTile) behind
+// `lead`, and whether it should be set down beside the lead instead. Its walk
+// state is `member.follow` (no leading underscore: the Wilds shift moves it
+// with the member); seatFollower clears it.
+export function followInput(member, lead, { nav, field, slot }, dt) {
+  const f = member.follow ??= { moving: false, stuckT: 0, lostT: 0, lastPx: member.px, lastPy: member.py }
+  const fromLead = Math.hypot(member.px - lead.px, member.py - lead.py) / S
+  // 1. too far behind
+  if (fromLead > PARTY.seatPast) return { input: standing(lead), seat: true }
+  // 2. stuck while walking, or on a tile the field does not reach
+  const moved = Math.hypot(member.px - f.lastPx, member.py - f.lastPy)
+  f.stuckT = f.moving && moved < 0.5 ? f.stuckT + dt : 0
+  const here = fieldAt(nav, field, member.x, member.y)
+  f.lostT = Number.isFinite(here) ? 0 : f.lostT + dt
+  f.lastPx = member.px; f.lastPy = member.py
+  if (f.stuckT >= PARTY.seatLost || f.lostT >= PARTY.seatLost) return { input: standing(lead), seat: true }
+  // 3. set off past startFollow, stop inside stopFollow
+  const sx = slot.x * S + S / 2, sy = slot.y * S + S / 2
+  const toSlot = Math.hypot(sx - member.px, sy - member.py) / S
+  if (!f.moving && toSlot > PARTY.startFollow) f.moving = true
+  else if (f.moving && toSlot < PARTY.stopFollow) f.moving = false
+  if (!f.moving) return { input: standing(lead), seat: false }
+  // 4. near the lead by path: straight for the slot; farther: down the field
+  let tx = sx, ty = sy
+  if (here > PARTY.directRange) {
+    const next = fieldStep(field, nav, member.x, member.y, 1, 'down')
+    if (next) { tx = next.x * S + S / 2; ty = next.y * S + S / 2 }
+  }
+  // 5. a push of -1, 0 or 1 on each axis, none inside the dead zone
+  const dx = tx - member.px, dy = ty - member.py
+  const input = neutralInput()
+  input.move = {
+    x: Math.abs(dx) > PARTY.deadZone ? Math.sign(dx) : 0,
+    y: Math.abs(dy) > PARTY.deadZone ? Math.sign(dy) : 0,
+  }
+  input.facing = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north')
+  input.sprint = fromLead > PARTY.sprintPast
+  return { input, seat: false }
+}

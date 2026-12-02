@@ -4,9 +4,10 @@
 // points state.player at one of them for a step.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED } from '../renderer/systems/party.js'
+import { makeParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers } from '../renderer/systems/party.js'
+import { followInput, slotTile } from '../renderer/systems/party-follow.js'
 import { PARTY } from '../renderer/data/party.js'
-import { HERO_START } from '../renderer/systems/entities.js'
+import { HERO_START, TILE } from '../renderer/systems/entities.js'
 import { partyClasses } from '../renderer/systems/inventory.js'
 import { mkHero, mkState } from './helpers/hero-state.js'
 
@@ -14,6 +15,8 @@ const partyOf = (lead = mkHero()) => {
   const state = mkState(lead); state.party = makeParty(lead)
   return { lead, state }
 }
+const roomOf = n => Array.from({ length: n }, () => Array.from({ length: n }, () => ({ tile: TILE.FLOOR })))
+const centre = t => t * 32 + 16
 
 test('members share the bag, purse, hands, gear and quiver through themselves', () => {
   const lead = mkHero(); lead.coins = 3
@@ -107,6 +110,87 @@ test('a body in no party is driven, and the lens puts the hero back even on a th
   assert.ok(state.player === hero)
   assert.equal(withHero(state, mage, () => state.player.attackMode), 'magic')
   assert.ok(state.player === hero)
+})
+
+test('a key that has joined already is not joined again', () => {
+  const { lead, state } = partyOf()
+  assert.ok(joinMember(state, 'melee') === lead && state.party.members.melee === lead && state.player === lead)
+  const archer = joinMember(state, 'ranged')
+  assert.ok(joinMember(state, 'ranged') === archer && state.party.members.ranged === archer)
+})
+
+test('a rebuilt lead is taken in, wired, and the others are set down beside it', () => {
+  const { lead, state } = partyOf()
+  state.map = roomOf(20)
+  joinMember(state, 'ranged'); joinMember(state, 'magic')
+  lead.coins = 5
+  state.player = { ...state.player, x: 12, y: 12, px: centre(12), py: centre(12) }   // as cave.js does
+  assert.equal(adoptLead(state), true)
+  const { melee, ranged, magic } = state.party.members
+  assert.ok(melee === state.player && melee !== lead)
+  assert.equal(ranged.coins, 5)
+  state.player.coins = 7
+  assert.equal(ranged.coins, 7); assert.equal(magic.coins, 7)
+  assert.ok(ranged.inventory === state.player.inventory && magic.gear === state.player.gear)
+  for (const m of [ranged, magic]) {
+    assert.ok(Math.max(Math.abs(m.x - 12), Math.abs(m.y - 12)) <= 2, `${m.attackMode} at ${m.x},${m.y}`)
+    assert.deepEqual([m.px, m.py], [centre(m.x), centre(m.y)])
+    assert.equal(m.facing, state.player.facing)
+  }
+  assert.ok(ranged.x !== magic.x || ranged.y !== magic.y)
+  assert.equal(state.shockwaves.length, 2)
+  assert.equal(adoptLead(state), false)
+  assert.equal(state.shockwaves.length, 2)
+})
+
+test('a follower set down stays down: no set-down again every 3 s', () => {
+  // the lead with its back to a wall, so both slots fall back to the tiles beside it
+  const { lead, state } = partyOf(mkHero({ x: 6, y: 1, px: centre(6), py: centre(1), facing: 'south' }))
+  state.map = roomOf(12)
+  for (let x = 0; x < 12; x++) state.map[0][x].tile = TILE.WALL
+  joinMember(state, 'ranged'); joinMember(state, 'magic')
+  seatFollowers(state)
+  const keys = followerKeys(state)
+  for (let call = 0; call < 12; call++) {
+    keys.forEach((k, i) => {
+      const m = state.party.members[k], { nav, field } = partyField(state)
+      assert.equal(state.map[m.y][m.x].tile, TILE.FLOOR)
+      const { input, seat } = followInput(m, lead, { nav, field, slot: slotTile(nav, field, lead, i, keys.length) }, 0.5)
+      assert.equal(seat, false, `${k} set down again on call ${call}`)
+      assert.deepEqual(input.move, { x: 0, y: 0 })
+    })
+  }
+})
+
+test('the followers\' field is short and rebuilt only when the lead changes tile', () => {
+  const lead = mkHero({ x: 5, y: 5, px: centre(5), py: centre(5) })
+  const { state } = partyOf(lead)
+  state.map = roomOf(40)
+  const a = partyField(state), b = partyField(state)
+  assert.ok(a.field === b.field && a.nav === b.nav)
+  assert.equal(a.field.dist[5 * 40 + 30], Infinity)              // 25 steps east of the lead
+  assert.ok(Number.isFinite(a.field.dist[5 * 40 + 5 + PARTY.fieldReach]))
+  lead.px += 10                                                  // within the same tile
+  assert.ok(partyField(state).field === a.field)
+  lead.px += 32; lead.x += 1                                     // one tile on
+  const c = partyField(state)
+  assert.ok(c.field !== a.field)
+  state.map = roomOf(40)                                         // a new map (a re-centre swaps it): a new nav
+  const d = partyField(state)
+  assert.ok(d.nav !== c.nav && d.field !== c.field)
+})
+
+test('a member whose stance was moved under it gets it back', () => {
+  const { lead, state } = partyOf()
+  joinMember(state, 'ranged')
+  state.party.members.ranged.attackMode = 'melee'                // anything that moved it
+  assert.equal(adoptLead(state), false)
+  assert.equal(state.party.members.ranged.attackMode, 'ranged')
+  state.player = { ...lead, attackMode: 'magic', joinedClasses: ['melee'] }   // a rebuilt lead whose stance moved too, with a stale roll
+  assert.equal(adoptLead(state), true)
+  assert.equal(state.party.members.melee.attackMode, 'melee')
+  assert.deepEqual(partyClasses(state.player), ['melee', 'ranged'])
+  assert.equal(adoptLead(mkState(mkHero())), false)              // no party: nothing
 })
 
 test('the keys come in the party\'s order', () => {

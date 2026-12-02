@@ -16,6 +16,9 @@
 import { PARTY } from '../data/party.js'
 import { makePlayer, HERO_START } from './entities.js'
 import { classOf } from './inventory.js'
+import { buildNavGrid, buildFlowField } from './nav.js'
+import { TILE_SIZE } from './movement.js'
+import { slotTile } from './party-follow.js'
 
 // What the members share. `weapon`, `ranged`, `wand` and `gear` are keyed by
 // class (a member holds only its own class's hand and `gear[its class]`);
@@ -64,9 +67,12 @@ export const isDriven = (state, hero) => !state.party || leadOf(state) === hero
 
 // A new body of class `key` standing where the lead stands, set up as a run
 // sets a hero up, with the lead's tanks full. The party's things win over the
-// new body's empty ones. Not seated: the caller seats it.
+// new body's empty ones. Not seated: the caller seats it. A key that has
+// joined already gets its member back unchanged (joining the lead's own key
+// again would otherwise orphan `state.player`).
 export function joinMember(state, key) {
   const party = state.party, lead = leadOf(state)
+  if (party.members[key]) return party.members[key]
   const member = makePlayer(lead.x, lead.y, lead.bonuses)
   Object.assign(member, HERO_START, {
     px: lead.px, py: lead.py, attackMode: key,
@@ -85,6 +91,66 @@ export function withHero(state, hero, fn) {
   const was = state.player
   state.player = hero
   try { return fn() } finally { state.player = was }
+}
+
+// The followers' flow field: a short search round the driven member's tile
+// (PARTY.fieldReach steps, about 1,200 cells), on the plain nav grid of the
+// map. Cached on `state._partyField` and rebuilt only when the driven member
+// enters another tile or the map's grid changes (a new map, a Wilds re-centre:
+// the underscore keeps the Wilds shift off the cache). This rebuild is all the
+// replanning the followers do. Not act.js's getPlayerField: off the Wilds it
+// searches the whole map each time its target changes tile.
+export function partyField(state) {
+  const lead = leadOf(state), nav = buildNavGrid(state.map)
+  const c = state._partyField
+  if (c && c.nav === nav && c.x === lead.x && c.y === lead.y) return c
+  const field = buildFlowField(nav, lead.x, lead.y, 1, PARTY.fieldReach)
+  return (state._partyField = { x: lead.x, y: lead.y, nav, field })
+}
+
+// Sets follower `key` (index `i` of `n` followers) down in the middle of its
+// slot beside the driven member, facing as they face, with a small puff. Its
+// knockback, wind-up, run and walk state are dropped.
+export function seatFollower(state, key, i, n) {
+  const m = state.party.members[key], lead = leadOf(state)
+  const { nav, field } = partyField(state)
+  const t = slotTile(nav, field, lead, i, n)
+  m.x = t.x; m.y = t.y
+  m.px = t.x * TILE_SIZE + TILE_SIZE / 2; m.py = t.y * TILE_SIZE + TILE_SIZE / 2
+  m.facing = lead.facing
+  m.knockback = null; m.charging = null; m.sprinting = false; m.follow = null
+  state.shockwaves?.push({ px: m.px, py: m.py, t: 0, dur: 0.25, maxRadius: 10, color: '#e5e7eb' })
+}
+
+// Every follower set down beside the driven member.
+export function seatFollowers(state) {
+  const keys = followerKeys(state)
+  keys.forEach((k, i) => seatFollower(state, k, i, keys.length))
+}
+
+// Once a frame (and before each draw): takes a rebuilt driven member back in.
+// Entering a cave, a house, a floor, a waystone map or a descent, or waking
+// after defeat, spreads `state.player` into a new object, which has lost the
+// read-throughs to the party's things and is not the member the party holds.
+// That body becomes the member (its things, a snapshot taken a moment ago,
+// become the party's again), and the others are set down beside it, as every
+// such move should do. Returns whether it took one in.
+// Each member's stance is put back to its key first, on every call (a cheap
+// guard: nothing moves a stance today); the body taken in gets its key too.
+// Never call it inside `withHero`: there `state.player` is the member the
+// lens points at, which this would take for a rebuilt driven member, and the
+// lens's `finally` would then put back the `state.player` it found.
+export function adoptLead(state) {
+  const party = state.party
+  if (!party) return false
+  for (const k of joinedKeys(party)) party.members[k].attackMode = k
+  if (state.player === party.members[party.lead]) return false
+  party.members[party.lead] = state.player
+  state.player.attackMode = party.lead
+  wireMember(party, state.player, { adopt: true })
+  party.shared.joinedClasses = joinedKeys(party)   // the party's fact, not the body's snapshot of it
+  seatFollowers(state)
+  return true
 }
 
 // The `party` cheat word, suffix-matched like the others (systems/cheats.js).
