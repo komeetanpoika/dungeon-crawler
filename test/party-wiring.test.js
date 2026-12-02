@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 
 const SRC = readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
 const SHIFT = readFileSync(new URL('../renderer/wilds/shift.js', import.meta.url), 'utf8')
+const STEP = readFileSync(new URL('../renderer/systems/party-step.js', import.meta.url), 'utf8')
 const fn = name => {
   const at = SRC.indexOf(`function ${name}(`)
   assert.ok(at >= 0, `function ${name} is in game.js`)
@@ -84,13 +85,31 @@ test('typing party brings in whoever is missing, with a kit, in any run but the 
   assert.ok(cheat.indexOf('joinMember(state, key)') < cheat.indexOf('seatFollowers(state)'))
 })
 
-test('the party is saved by persistRun and rebuilt by startNewRun after the map arrives', () => {
+test('the party is saved by persistRun, and a load builds it before anything persists the run', () => {
   assert.ok(fn('persistRun').includes('activeSave.party = state.party ? partyRecord(state.party) : null'))
   const run = fn('startNewRun')
-  const at = run.indexOf('if (openMap) arriveOnMap()')
-  assert.ok(at > 0)
-  const after = run.slice(at)
-  assert.match(after, /runMode !== 'timewarp' && activeSave\.party/)
-  assert.ok(after.indexOf('makeParty(state.player)') > 0)
-  assert.ok(after.indexOf('joinMember(state, k)') < after.indexOf('seatFollowers(state)'))
+  // made as soon as the state is, before a fresh world's persistRun and the arrival hooks
+  assert.match(run, /\n\s*if \(openMap && runMode !== 'timewarp' && activeSave\.party\) \{\n\s*state\.party = makeParty\(state\.player\)\n\s*for \(const k of activeSave\.party\.joined\) joinMember\(state, k\)\n\s*\}\n/)
+  const made = run.indexOf('state.party = makeParty(state.player)')
+  const at = { state: run.indexOf('\n  state = {'), wilds: run.indexOf('enterWilds('), fresh: run.indexOf('if (fresh) persistRun()'),
+    seat: run.indexOf('if (state.party) seatFollowers(state)'), arrive: run.indexOf('if (openMap) arriveOnMap()') }
+  assert.ok(at.state > 0 && made > at.state && at.wilds > made && at.fresh > made, JSON.stringify({ made, ...at }))
+  // set down once the hero stands where he wakes (enterWilds places him), before the arrival hooks
+  assert.ok(at.seat > at.wilds && at.arrive > at.seat, JSON.stringify({ made, ...at }))
+  assert.equal(run.split('makeParty(').length - 1, 1)
+  assert.equal(run.split('seatFollowers(').length - 1, 1)
+})
+
+test('a ware under a body just taken over is not bought until the driver steps off it', () => {
+  const update = fn('update')
+  const buy = update.indexOf("const got = item.price ? !state.wareHold && tryBuy(state, item, grantContents) === 'bought' : grantContents(item.contents)")
+  const clear = update.indexOf('if (state.wareHold && !(onFoot && state.entities.some(e => lying(e) && e.price))) state.wareHold = false')
+  assert.ok(buy > 0 && clear > 0, `the gated purchase at ${buy}, the clear at ${clear}`)
+})
+
+test('the camera\'s glide advances once a frame, at the top of update, on every frame', () => {
+  // past the first adoptLead and above the presses, the rite's and the pull's returns and the coach
+  assert.match(fn('update'), /^function update\(delta\) \{\n\s*if \(!state\) return\n(\s*\/\/[^\n]*\n)*\s*adoptLead\(state\)\n(\s*\/\/[^\n]*\n)*\s*tickGlide\(state\.party, delta\)\n/)
+  assert.equal(SRC.split('tickGlide(').length - 1, 1)
+  assert.ok(!STEP.includes('tickGlide('), 'stepFollowers leaves the glide alone')
 })

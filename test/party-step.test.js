@@ -68,7 +68,7 @@ test('a follower never attacks, even with a weapon and an enemy beside it', () =
   assert.equal(state.projectiles.length, 0)
 })
 
-test('a follower too far behind is set down beside the driven member, and the glide runs on', () => {
+test('a follower too far behind is set down beside the driven member; the glide is the frame\'s, not theirs', () => {
   const { lead, state } = threeOn(1, 10)
   lead.x = 19; lead.px = centre(lead.x)          // 17 tiles and more from both
   assert.ok(19 - 2 > PARTY.seatPast)
@@ -78,7 +78,8 @@ test('a follower too far behind is set down beside the driven member, and the gl
     const m = state.party.members[k]
     assert.ok(Math.max(Math.abs(m.x - lead.x), Math.abs(m.y - lead.y)) <= 2, `${k} at ${m.x},${m.y}`)
   }
-  assert.ok(state.party.glide.t > 0)
+  // update() advances it once a frame, on the coach and in a cutscene too (party-wiring.test.js)
+  assert.equal(state.party.glide.t, 0)
   assert.ok(state.player === lead)
 })
 

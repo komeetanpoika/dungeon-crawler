@@ -28,12 +28,12 @@ export function idealSlot(lead, i, n) {
 }
 
 // The tile a follower makes for: the one under its ideal slot, if it is open
-// and at most 3 steps from the lead by path (never one across a wall); else
-// the first such tile beside the lead, nearest the ideal slot first; else
-// the lead's own tile.
+// and at most PARTY.slotReach steps from the lead by path (never one across a
+// wall); else the first such tile beside the lead, nearest the ideal slot
+// first; else the lead's own tile.
 export function slotTile(nav, field, lead, i, n) {
   const ideal = idealSlot(lead, i, n)
-  const ok = (x, y) => passable(nav, x, y, 1) && field.dist[y * nav.w + x] <= 3
+  const ok = (x, y) => passable(nav, x, y, 1) && field.dist[y * nav.w + x] <= PARTY.slotReach
   const tx = Math.floor(ideal.px / S), ty = Math.floor(ideal.py / S)
   if (ok(tx, ty)) return { x: tx, y: ty }
   const around = []

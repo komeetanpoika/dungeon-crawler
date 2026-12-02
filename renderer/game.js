@@ -132,7 +132,7 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, parsePartyCheat } from './systems/party.js'
+import { ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, tickGlide, parsePartyCheat } from './systems/party.js'
 import { stepFollowers } from './systems/party-step.js'
 import { PARTY } from './data/party.js'
 
@@ -1257,6 +1257,15 @@ function startNewRun(depth = 1, arenaCfg = null) {
     // must stay recorded as dead on the next persist rather than be forgotten.
     npcSpawnIds: npcRecord ? [...npcSpawns(entitySpawns), ...npcRecord.dead] : [],
   }
+  // A load brings back whoever had joined, standing beside the Warrior (a
+  // load starts on him). Health, stamina, who is driven and the followers'
+  // places are not saved. Made at once, so that nothing below (a fresh
+  // world, the arrival hooks) saves the run without it; set down further on,
+  // once the hero stands where he wakes.
+  if (openMap && runMode !== 'timewarp' && activeSave.party) {
+    state.party = makeParty(state.player)
+    for (const k of activeSave.party.joined) joinMember(state, k)
+  }
   // The Wilds: load (or begin) the world and build the window around where
   // the player was — or the last village, or home on a fresh world.
   wildsWorld = null
@@ -1271,15 +1280,10 @@ function startNewRun(depth = 1, arenaCfg = null) {
     if (fresh) persistRun()
   }
   if (runMode === 'adventure' && OPEN_MAPS[depth]) recordVisit(activeSave.progress, OPEN_MAPS[depth].name)
+  // the party made above, set down on the map the hero stands on (in the
+  // Wilds enterWilds has just put him there; nothing below moves him)
+  if (state.party) seatFollowers(state)
   if (openMap) arriveOnMap()
-  // A load brings back whoever had joined, standing beside the Warrior (a
-  // load starts on him). Health, stamina, who is driven and the followers'
-  // places are not saved.
-  if (openMap && runMode !== 'timewarp' && activeSave.party) {
-    state.party = makeParty(state.player)
-    for (const k of activeSave.party.joined) joinMember(state, k)
-    seatFollowers(state)
-  }
   // Gates opened on an earlier visit stay open: swap in the open art and
   // set their fountains flowing before the first frame.
   for (const id of activeSave.gates[openMap?.name] ?? []) {
@@ -2122,6 +2126,9 @@ function update(delta) {
   // wake between frames) is taken in before anything reads or steps it
   // (systems/party.js; never inside withHero)
   adoptLead(state)
+  // The camera's glide onto a member switched to runs on once a frame, here
+  // above every early return: on the coach and through the rite too
+  tickGlide(state.party, delta)
   if (!state.sfx) state.sfx = makeSfx(loadMutedPref())
   // The hero's input this frame (systems/hero-input.js): the keys held, and
   // the presses since the last frame, read once.
@@ -2292,12 +2299,16 @@ function update(delta) {
   const lying = e => e.type === 'floating_item' && e.progress >= 1 && e.x === player.x && e.y === player.y
   const freeIdx = !onFoot ? -1 : state.entities.findIndex(e => lying(e) && !e.price)
   const floatIdx = !onFoot ? -1 : freeIdx !== -1 ? freeIdx : state.entities.findIndex(lying)
+  // A member switched to while standing on a ware does not buy it
+  // (systems/party.js holdUnderfoot): the hold lasts until the driver
+  // stands on no ware, as the arches' and doors' entranceHold does.
+  if (state.wareHold && !(onFoot && state.entities.some(e => lying(e) && e.price))) state.wareHold = false
   if (floatIdx !== -1) {
     const item = state.entities[floatIdx]
     // A ware (systems/trade.js) is paid for first: the price leaves the sack
     // once and the ware is granted, or nothing changes hands and its vendor
     // says why. Anything else lying about is simply picked up.
-    const got = item.price ? tryBuy(state, item, grantContents) === 'bought' : grantContents(item.contents)
+    const got = item.price ? !state.wareHold && tryBuy(state, item, grantContents) === 'bought' : grantContents(item.contents)
     if (got) {
       state.entities = state.entities.filter((_, i) => i !== floatIdx)
       if (item.price) afterInventoryChange()   // (the price left the sack: the panel, the HUD and the save follow)

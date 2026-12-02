@@ -19,6 +19,7 @@ import { classOf } from './inventory.js'
 import { buildNavGrid, buildFlowField } from './nav.js'
 import { TILE_SIZE } from './movement.js'
 import { slotTile } from './party-follow.js'
+import { applyTalents } from './talents.js'
 import { sfx } from './sfx.js'
 
 // What the members share. `weapon`, `ranged`, `wand` and `gear` are keyed by
@@ -103,13 +104,16 @@ export const isDriven = (state, hero) => !state.party || leadOf(state) === hero
 // new body's empty ones. Not seated: the caller seats it. A key that has
 // joined already gets its member back unchanged (joining the lead's own key
 // again would otherwise orphan `state.player`).
+// The lead's maxHp already holds what Mursun sydän added, so its record of
+// that (`talentHp`, talents.js applyTalents) comes along with it: the heart
+// is not added a second time.
 export function joinMember(state, key) {
   const party = state.party, lead = leadOf(state)
   if (party.members[key]) return party.members[key]
   const member = makePlayer(lead.x, lead.y, lead.bonuses)
   Object.assign(member, HERO_START, {
     px: lead.px, py: lead.py, attackMode: key,
-    maxHp: lead.maxHp, hp: lead.maxHp,
+    maxHp: lead.maxHp, hp: lead.maxHp, talentHp: lead.talentHp ?? 0,
     maxStamina: lead.maxStamina, stamina: lead.maxStamina,
   })
   wireMember(party, member, { adopt: false })
@@ -152,7 +156,8 @@ export function seatFollower(state, key, i, n) {
   m.px = t.x * TILE_SIZE + TILE_SIZE / 2; m.py = t.y * TILE_SIZE + TILE_SIZE / 2
   m.facing = lead.facing
   m.knockback = null; m.charging = null; m.sprinting = false; m.follow = null
-  state.shockwaves?.push({ px: m.px, py: m.py, t: 0, dur: 0.25, maxRadius: 10, color: '#e5e7eb' })
+  const { dur, radius, color } = PARTY.puff
+  state.shockwaves?.push({ px: m.px, py: m.py, t: 0, dur, maxRadius: radius, color })
 }
 
 // Every follower set down beside the driven member.
@@ -167,46 +172,59 @@ export function seatFollowers(state) {
 // read-throughs to the party's things and is not the member the party holds.
 // That body becomes the member (its things, a snapshot taken a moment ago,
 // become the party's again), and the others are set down beside it, as every
-// such move should do. Returns whether it took one in.
+// such move should do. Returns whether it took one in; taking one in drops
+// the camera's glide (it ran from a place on the map just left).
 // Each member's stance is put back to its key first, on every call (a cheap
 // guard: nothing moves a stance today); the body taken in gets its key too.
+// Each member's talents are settled on it too (talents.js applyTalents, which
+// changes nothing unless a talent has changed): a talent is learned by the
+// one driven (grantTalent, learnQuietly), and the party shares its talents.
 // Never call it inside `withHero`: there `state.player` is the member the
 // lens points at, which this would take for a rebuilt driven member, and the
 // lens's `finally` would then put back the `state.player` it found.
 export function adoptLead(state) {
   const party = state.party
   if (!party) return false
-  for (const k of joinedKeys(party)) party.members[k].attackMode = k
+  for (const k of joinedKeys(party)) {
+    const m = party.members[k]
+    m.attackMode = k
+    applyTalents(m)
+  }
   if (state.player === party.members[party.lead]) return false
   party.members[party.lead] = state.player
   state.player.attackMode = party.lead
   wireMember(party, state.player, { adopt: true })
   party.shared.joinedClasses = joinedKeys(party)   // the party's fact, not the body's snapshot of it
+  party.glide = null
   seatFollowers(state)
   return true
 }
 
-// Holds `update()` already reads: a door, arch, stair, stop or waystone the
-// new driver stands on fires once per step-on, and not on a switch.
+// Holds `update()` already reads: a door, arch, stair, stop, waystone or
+// priced ware the new driver stands on fires once per step-on, and not on a
+// switch.
 export function holdUnderfoot(state) {
   state.entranceHold = true
   state.coachHold = true
   state.exitMenuHold = true
+  state.wareHold = true
   if (state.cave) { state.cave.offStairs = false; state.cave.stairHold = true }
 }
 
 // Shift: control passes to the next joined member after the lead in
 // PARTY.order, round. Refused (false) with no party, in the stocks, on the
-// coach, or with nobody else joined.
+// coach, during the rite or the pull to it, or with nobody else joined. The
+// camera glides on from where it is (mid-glide too) to the one taken over.
 export function switchLead(state) {
   const party = state.party
   if (!party) return false
   const old = leadOf(state)
-  if (old.stocks || state.coachRide) return false
+  if (old.stocks || state.coachRide || state.rite || state.tripPull) return false
   const keys = joinedKeys(party)
   if (keys.length < 2) return false
   const next = keys[(keys.indexOf(party.lead) + 1) % keys.length]
   const taken = party.members[next]
+  const from = cameraPoint(state)
   old.charging = null; old.sprinting = false; old.burstShots = null
   old.blocking = false; old.regenScale = 1; old.needRelease = false; old.follow = null
   // and the sprint it was on ends here, not in its first step as a follower
@@ -215,13 +233,14 @@ export function switchLead(state) {
   taken.needRelease = false; taken.follow = null
   party.lead = next
   state.player = taken
-  party.glide = { px: old.px, py: old.py, t: 0 }
+  party.glide = { px: from.px, py: from.py, t: 0 }
   holdUnderfoot(state)
   sfx(state, 'stance-switch', { px: taken.px, py: taken.py })
   return true
 }
 
-// Advances the camera's glide; it ends after PARTY.glide seconds.
+// Advances the camera's glide; it ends after PARTY.glide seconds. update()
+// calls it once a frame, on the coach and in a cutscene too.
 export function tickGlide(party, dt) {
   if (!party?.glide) return
   party.glide.t += dt

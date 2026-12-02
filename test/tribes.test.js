@@ -367,7 +367,8 @@ describe('game.js wires the kit', () => {
     assert.equal(SRC.split('openInventory(').length - 1, 3, 'openInventory: defined, the bag key, the vendor\'s menu')
   })
   it('a ware is bought, not picked up; a registry monster is built with its home, its ring and its peace', () => {
-    assert.match(SRC, /item\.price \? tryBuy\(state, item, grantContents\) === 'bought' : grantContents\(item\.contents\)/)
+    // (not while the hold of a switch onto the ware lasts: party-wiring.test.js)
+    assert.match(SRC, /item\.price \? !state\.wareHold && tryBuy\(state, item, grantContents\) === 'bought' : grantContents\(item\.contents\)/)
     assert.match(SRC, /case 'ware': \{/)
     assert.match(SRC, /e\.home = \{ x: s\.home\.x, y: s\.home\.y \}/)
     assert.match(SRC, /if \(Number\.isFinite\(s\.ring\)\) e\.ring = s\.ring/)

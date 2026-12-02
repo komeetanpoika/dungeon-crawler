@@ -10,6 +10,7 @@ import { PARTY } from '../renderer/data/party.js'
 import { HERO_START, TILE } from '../renderer/systems/entities.js'
 import { partyClasses } from '../renderer/systems/inventory.js'
 import { buildCaveState, restoreSurface, adventureRespawn } from '../renderer/systems/cave.js'
+import { applyTalents, grantTalent, HEART_BONUS } from '../renderer/systems/talents.js'
 import { mkHero, mkState } from './helpers/hero-state.js'
 
 const partyOf = (lead = mkHero()) => {
@@ -224,6 +225,13 @@ test('the cheat word', () => {
 test('the party\'s numbers', () => {
   assert.deepEqual(PARTY.order, ['melee', 'ranged', 'magic'])
   assert.deepEqual(PARTY.names, { melee: 'Warrior', ranged: 'Archer', magic: 'Mage' })
+  assert.equal(PARTY.slotReach, 3)
+  assert.deepEqual(PARTY.puff, { dur: 0.25, radius: 10, color: '#e5e7eb' })
+  // the puff a follower set down leaves is the party's
+  const { state } = partyOf()
+  joinMember(state, 'ranged'); seatFollowers(state)
+  const [puff] = state.shockwaves
+  assert.deepEqual([puff.t, puff.dur, puff.maxRadius, puff.color], [0, PARTY.puff.dur, PARTY.puff.radius, PARTY.puff.color])
 })
 
 // ---- Task 3: switching, the glide, the holds ----
@@ -360,4 +368,73 @@ test('the save keeps who has joined, and a bad record is no party', () => {
   assert.equal(normalizeParty({}), null)
   assert.equal(normalizeParty(null), null)
   assert.equal(normalizeParty('x'), null)
+})
+
+// ---- final fix wave: talents, the ware, the rite, the glide ----
+test('a member joined after Mursun sydän has its heart once, and keeps it', () => {
+  const lead = mkHero({ attackMode: 'melee', maxHp: 10, hp: 10 })
+  lead.talents = ['mursun_sydan']
+  applyTalents(lead)                                             // as startNewRun does before the party is made
+  assert.deepEqual([lead.maxHp, lead.talentHp], [12, 2])
+  const { state } = partyOf(lead)
+  const archer = joinMember(state, 'ranged')
+  adoptLead(state)
+  assert.deepEqual([archer.maxHp, archer.talentHp], [12, 2])
+  adoptLead(state)
+  assert.deepEqual([archer.maxHp, archer.hp, archer.talentHp, lead.maxHp, lead.hp, lead.talentHp], [12, 12, 2, 12, 12, 2])
+})
+
+test('a talent learned with the Warrior driving reaches every member, once', () => {
+  const { lead, archer, mage, state } = threeOf()
+  const base = [lead, archer, mage].map(m => m.maxHp)
+  assert.ok(state.player === lead)
+  assert.equal(grantTalent(state, 'mursun_sydan'), true)
+  adoptLead(state)
+  assert.deepEqual([lead, archer, mage].map(m => m.maxHp), base.map(b => b + HEART_BONUS))
+  adoptLead(state)
+  assert.deepEqual([lead, archer, mage].map(m => m.maxHp), base.map(b => b + HEART_BONUS))
+  assert.deepEqual([lead, archer, mage].map(m => m.talentHp), [HEART_BONUS, HEART_BONUS, HEART_BONUS])
+})
+
+test('the one taken over does not buy the ware it stands on', () => {
+  const { state } = threeOf()
+  state.wareHold = false
+  switchLead(state)
+  assert.equal(state.wareHold, true)
+  const open = partyOf(); holdUnderfoot(open.state)
+  assert.equal(open.state.wareHold, true)
+})
+
+test('no switch during the rite or the pull to it', () => {
+  for (const k of ['rite', 'tripPull']) {
+    const { lead, state } = threeOf()
+    state[k] = {}
+    assert.equal(switchLead(state), false, k)
+    assert.ok(state.player === lead && state.party.lead === 'melee', k)
+  }
+})
+
+test('a second switch mid-glide sets off from where the camera is', () => {
+  const { lead, archer, mage, state } = threeOf()
+  archer.px = lead.px + 64
+  mage.py = lead.py + 64
+  switchLead(state)
+  tickGlide(state.party, 0.1)
+  const was = cameraPoint(state)
+  assert.ok(was.px > lead.px && was.px < archer.px)
+  switchLead(state)
+  assert.ok(state.player === mage)
+  assert.deepEqual(cameraPoint(state), was)
+  assert.deepEqual(state.party.glide, { px: was.px, py: was.py, t: 0 })
+})
+
+test('a rebuilt lead taken in drops the glide; a frame with none keeps it', () => {
+  const { state } = threeOf()
+  state.map = roomOf(20)
+  const glide = state.party.glide = { px: 0, py: 0, t: 0.05 }
+  assert.equal(adoptLead(state), false)
+  assert.ok(state.party.glide === glide)
+  state.player = { ...state.player }                             // as cave.js does
+  assert.equal(adoptLead(state), true)
+  assert.equal(state.party.glide, null)
 })

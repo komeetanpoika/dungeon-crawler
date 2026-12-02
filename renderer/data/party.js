@@ -6,6 +6,7 @@ export const PARTY = {
   names: { melee: 'Warrior', ranged: 'Archer', magic: 'Mage' }, // what each class key is called on screen
   slotBack: 1.5,     // how far behind the driven member's facing a follower's slot is
   slotSide: 1,       // with two followers, how far to the driven member's left and right their slots are
+  slotReach: 3,      // path steps: a slot tile farther than this from the driven member by path is not taken (never one across a wall)
   startFollow: 1,    // a standing follower sets off once its slot is farther than this
   stopFollow: 0.35,  // a walking follower stops once its slot is nearer than this
   directRange: 2,    // a follower this near the driven member by path heads straight for its slot instead of down the field
@@ -17,4 +18,5 @@ export const PARTY = {
   glide: 0.2,        // seconds the camera takes to glide onto the member the player switches to
   fieldReach: 20,    // path steps: how far from the driven member the followers' flow field reaches
   cheatArrows: 20,   // arrows the `party` cheat puts in an empty quiver
+  puff: { dur: 0.25, radius: 10, color: '#e5e7eb' },  // the puff where a follower is set down: seconds, px it grows to, colour
 }
