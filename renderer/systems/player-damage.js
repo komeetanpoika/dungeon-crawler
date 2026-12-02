@@ -64,6 +64,8 @@ function turned(state, player, text, cue) {
 
 export function damagePlayer(state, amount, kind, from = null, hero = state.player, soak = null) {
   const player = hero
+  // a fainted body takes nothing more
+  if (player.fainted) return false
   // on top of the coach (wilds/coach-ride.js) nothing reaches the hero
   if (player.riding) return false
   // the moment after the Ring of Second Dawn held: nothing reaches him, fire and venom included

@@ -132,7 +132,9 @@ export function bounceOff(p, map, delta, candidates = []) {
 // -> entity, detonate(px, py, blastTiles, { fireOnly }, { owner, struck }) —
 // the fifth argument names the shooter and the entity struck directly (null
 // at a wall or the end of range), for PvP's burst and kill credit —
-// damagePlayer(damage, from),
+// damagePlayer(damage, from, hero) — hero is the body the shot met, heroes() (optional)
+// the bodies a shot can meet (absent: just state.player), reflected(p, hero) (optional)
+// told when a Mirror Shield turned a shot round,
 // isHittable(e), cull(entities) -> entities (optional, defaults to identity
 // — game.js passes its real cullDead with the keep predicate it uses
 // elsewhere, since a corpse can sit at 0 hp without isHittable/dying saying
@@ -232,19 +234,24 @@ export function stepProjectiles(state, delta, hooks) {
         // in this same frame could still find the corpse as a target.
         state.entities = cull(state.entities)
       }
-    } else if (pointHits(player, p.px, p.py, PROJECTILE_PAD, PLAYER_SHAPE)) {
-      // 'reflect': a Mirror Shield stopped it (systems/shield.js). The shot
-      // turns round and is the hero's own from here on.
-      if (hooks.damagePlayer(p.damage, { px: p.px, py: p.py }) === 'reflect') {
-        p.dx = -p.dx; p.dy = -p.dy
-        p.friendly = true
-        p.via = 'shot'
-        p.hitIds = new Set()
-        p.distTraveled = 0   // its range starts again: it must reach whoever sent it
-        delete p.tribe
-      } else {
-        hits++
-        consumed = true
+    } else {
+      // the first body the shot meets (a party's: hooks.heroes; else the hero)
+      const hero = (hooks.heroes?.() ?? [player]).find(h => pointHits(h, p.px, p.py, PROJECTILE_PAD, PLAYER_SHAPE))
+      if (hero) {
+        // 'reflect': a Mirror Shield stopped it (systems/shield.js). The shot
+        // turns round and is the hero's own from here on.
+        if (hooks.damagePlayer(p.damage, { px: p.px, py: p.py }, hero) === 'reflect') {
+          p.dx = -p.dx; p.dy = -p.dy
+          p.friendly = true
+          p.via = 'shot'
+          p.hitIds = new Set()
+          p.distTraveled = 0   // its range starts again: it must reach whoever sent it
+          delete p.tribe
+          hooks.reflected?.(p, hero)
+        } else {
+          hits++
+          consumed = true
+        }
       }
     }
 

@@ -4,6 +4,7 @@ import { damagePlayer } from './player-damage.js'
 import { getSwingArc, inSwing } from './melee.js'
 import { startKnockback } from './knockback.js'
 import { BLOCK_SHOVE } from './shield.js'
+import { struckBodies } from './party-aim.js'
 
 export const ATTACK_COOLDOWN = 0.8
 
@@ -71,28 +72,38 @@ export function tryStartEnemyAttack(e, state) {
 function strike(e, state) {
   const w = getEnemyWeapon(e)
   const a = e.attack
-  const { player } = state
   // The blow lands only where the blade actually goes: the wedge is centred on
-  // the angle the swing committed to at windup, so a player who steps aside
-  // during a telegraph is missed even at point-blank range.
+  // the angle the swing committed to at windup, so a body that steps aside
+  // during a telegraph is missed even at point-blank range. It lands on every
+  // conscious member in the wedge (a story creature's or a city person's only
+  // on the driven one); this reads no state.player, since it runs outside the
+  // enemy's own lens.
   const { reach, halfAngle } = weaponWedge(w)
-  const connects = inSwing(reach, halfAngle, a.angle, player.px - e.px, player.py - e.py)
-  // Reset before the call so a stale flag from an earlier hit this same frame
-  // (blocked, then i-framed elsewhere) can never be misread as this swing's
-  // own outcome — only tryBlock (via damagePlayer, just below) can set it true.
-  player.blockedHit = false
-  // the striker itself is the blow's source: its position for a shield, and
-  // who it is for anyone sparing the player (Kalevanlinna's watch)
-  const landed = connects && damagePlayer(state, w.damage, 'hit', e)
+  let landed = false, connected = false, blockedBy = null
+  for (const hero of struckBodies(state, e)) {
+    if (hero.fainted) continue
+    if (!inSwing(reach, halfAngle, a.angle, hero.px - e.px, hero.py - e.py)) continue
+    connected = true
+    // Reset before the call so a stale flag from an earlier hit this same frame
+    // (blocked, then i-framed elsewhere) can never be misread as this swing's
+    // own outcome — only tryBlock (via damagePlayer, just below) can set it true.
+    hero.blockedHit = false
+    // the striker itself is the blow's source: its position for a shield, and
+    // who it is for anyone sparing the player (Kalevanlinna's watch)
+    if (damagePlayer(state, w.damage, 'hit', e, hero)) landed = true
+    else if (hero.blockedHit) {
+      hero.blockedHit = false
+      blockedBy ??= hero
+    }
+  }
   let blocked = false
-  if (connects && !landed) {
-    if (player.blockedHit) {
+  if (connected && !landed) {
+    if (blockedBy) {
       // The shield took it: the swing is spent like a landed one, and the
-      // blade skids off — a short shove away from the player.
+      // blade skids off — a short shove away from the one who blocked.
       blocked = true
-      player.blockedHit = false
       // (a spiked shield shoves twice as far: shield.js lastBlock)
-      startKnockback(e, e.px - player.px, e.py - player.py, BLOCK_SHOVE * (player.lastBlock?.shove ?? 1))
+      startKnockback(e, e.px - blockedBy.px, e.py - blockedBy.py, BLOCK_SHOVE * (blockedBy.lastBlock?.shove ?? 1))
     } else {
       e.attack = null   // i-framed: no cooldown, no animation — retries next frame
       return

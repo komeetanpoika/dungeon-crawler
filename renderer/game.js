@@ -132,7 +132,7 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, tickGlide, parsePartyCheat, withHero } from './systems/party.js'
+import { partyBodies, ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, tickGlide, parsePartyCheat, withHero } from './systems/party.js'
 import { aimFor } from './systems/party-aim.js'
 import { stepFollowers } from './systems/party-step.js'
 import { PARTY } from './data/party.js'
@@ -817,10 +817,11 @@ const projectileHooks = {
   hurt: hurtEntity,
   detonate: (px, py, blastTiles, opts) => detonateFireball(px, py, blastTiles, opts),
   // 'reflect': the hero's Mirror Shield stopped it, and the stepper turns it round
-  damagePlayer: (damage, from) => {
-    state.player.lastBlock = null
-    const landed = damagePlayer(state, damage, 'hit', from)
-    return !landed && state.player.lastBlock?.mirror ? 'reflect' : landed
+  heroes: () => partyBodies(state),
+  damagePlayer: (damage, from, hero = state.player) => {
+    hero.lastBlock = null
+    const landed = damagePlayer(state, damage, 'hit', from, hero)
+    return !landed && hero.lastBlock?.mirror ? 'reflect' : landed
   },
   landed: shotLanded,
   // A corpse sits at 0 hp until it is culled, and would otherwise soak a
