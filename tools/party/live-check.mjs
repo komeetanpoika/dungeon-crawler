@@ -1,7 +1,10 @@
 // A live check of the party in the real game: Electron on this display with a
 // throwaway profile, Adventure, the `party` cheat, following, switching, a cave
 // and back (the purse must survive), and a reload that brings the party back.
-// One ok/FAIL line per check, non-zero exit on any failure, about a minute.
+// One ok/FAIL line per check, non-zero exit on any failure. One to two
+// minutes on this machine (56 s idle, about 2 min under load: the Wilds start
+// twice, and each wait for them gives up after 60 s); it stops at once with
+// a FAIL if they never start.
 //
 //   node tools/party/live-check.mjs [shots-dir]
 import { _electron as electron } from 'playwright-core'
@@ -18,6 +21,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const errors = []
 let failed = false
 const check = (ok, what, extra = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${extra ? ' - ' + extra : ''}`); if (!ok) failed = true }
+const STOP = new Error('stop')   // thrown past the rest when there is nothing to check (the FAIL already said why)
 
 let app
 try {
@@ -27,10 +31,11 @@ try {
       '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', APP_DIR, '--dcdebug'],
     env: { ...process.env, DISPLAY: process.env.DISPLAY || ':0' }, timeout: 45_000,
   })
-  await sleep(4000)
-  const page = app.windows().find(w => !w.url().startsWith('devtools://')) ?? await app.firstWindow()
+  // the game's one window (main.cjs), heard from before it has booted
+  const page = await app.firstWindow()
   page.on('pageerror', e => errors.push('pageerror: ' + e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
+  await sleep(4000)
   const ev = (fn, arg) => page.evaluate(fn, arg)
   const shot = name => page.screenshot({ path: path.join(SHOTS, `party-${name}.png`) })
   const startAdventure = async () => {
@@ -49,7 +54,9 @@ try {
   const near = (sp, max) => !!sp && sp.n === 3 && sp.ds.length === 2 && sp.ds.every(d => d <= max)
   const fmt = sp => sp ? `members ${sp.n}, distances ${sp.ds.map(d => d.toFixed(1)).join('/')}` : 'no party'
 
-  check(await startAdventure(), 'the Wilds started')
+  const started = await startAdventure()
+  check(started, 'the Wilds started', started ? '' : 'no run after 60 s: nothing else is checked')
+  if (!started) throw STOP
   await page.bringToFront()
   await sleep(500)
 
@@ -149,7 +156,7 @@ try {
   // 7. errors
   check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '))
 } catch (e) {
-  check(false, 'the run finished', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))
+  if (e !== STOP) check(false, 'the run finished', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))
 } finally {
   try { await app?.close() } catch {}
   fs.rmSync(PROFILE, { recursive: true, force: true })
