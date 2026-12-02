@@ -114,6 +114,15 @@
       font: 18px monospace; padding: 6px 10px; margin: 8px 0; width: 12em;
       text-align: center; background: #111; color: #eee; border: 1px solid #555;
     }
+    /* A screen drawn as a picture (the title's signpost, ui/title-scene.js):
+       the canvas is the whole look; the heading and the buttons stay for the
+       keys and for screen readers, but are not shown. */
+    .menu-panel.scene { position: absolute; inset: 0; display: block; overflow: hidden; background: #070a14; }
+    .menu-panel.scene > .menu-title, .menu-panel.scene > .menu-btn {
+      position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; border: 0;
+      overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    .title-scene { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
     /* --- Mobile touch layer (coarse-pointer devices only) ---
        A bespoke virtual gamepad in the game's own materials: dark stone
        bases, worn-gold rims, jewel-toned action rings. */

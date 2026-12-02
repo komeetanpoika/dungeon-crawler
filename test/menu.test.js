@@ -1,18 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatMetaSummary, navActionFor, showTitle, showClassPicker, showTextEntry, showMessage, setSubtitle, showTrade } from '../renderer/ui/menu.js'
-
-describe('formatMetaSummary', () => {
-  it('formats a played meta with treasure stolen', () => {
-    const s = formatMetaSummary({ deepestReached: 4, runsCompleted: 12, treasureStolen: true })
-    assert.equal(s, 'Deepest: Level 4 · Runs: 12 · Treasure: ✓')
-  })
-
-  it('formats a fresh meta without treasure', () => {
-    const s = formatMetaSummary({ deepestReached: 0, runsCompleted: 0, treasureStolen: false })
-    assert.equal(s, 'Deepest: Level 0 · Runs: 0 · Treasure: ✗')
-  })
-})
+import { navActionFor, showTitle, showClassPicker, showTextEntry, showMessage, setSubtitle, showTrade } from '../renderer/ui/menu.js'
 
 describe('navActionFor', () => {
   it('maps arrows and stick keys to menu movement', () => {
@@ -306,6 +294,17 @@ describe('the Online menu', () => {
     try {
       showTitle(META, {})
       assert.deepEqual(labelsOf(d.overlay), ['Adventure', 'Dungeon Rush', 'PvP arena', 'Open Editor', 'Quit'])
+    } finally { d.cleanup() }
+  })
+  it('the title is drawn as a picture, but keeps its heading and buttons for the keys, and has no runs-and-depth line', () => {
+    const d = stubDomFull({ isWeb: false })
+    try {
+      showTitle({ deepestReached: 4, runsCompleted: 12, treasureStolen: true }, { onSettings: () => {} })
+      const panel = d.overlay.children[0]
+      assert.equal(panel.className, 'menu-panel scene')
+      assert.equal(titleOf(d.overlay), 'DUNGEON CRAWLER')
+      assert.deepEqual(labelsOf(d.overlay), ['Adventure', 'Dungeon Rush', 'PvP arena', 'Settings', 'Open Editor', 'Quit'])
+      assert.ok(!panel.children.some(c => /Deepest|Runs|Treasure/.test(c.textContent)), 'the old Adventure stats line is still under the title')
     } finally { d.cleanup() }
   })
   it('Adventure starts the Wilds', () => {
