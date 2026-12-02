@@ -1,57 +1,160 @@
 // Frame-cost tracer for the Electron game on this WSLg machine (software
 // canvas: `app.disableHardwareAcceleration()` in main.cjs). Launches the
 // game, enters a depth with the `level<N>` cheat (or opens the monster
-// bench on one monster with `bench:<name>`), walks in a square for a few
-// seconds under a Chromium trace, and prints the per-frame main-thread
-// cost split into JS (FunctionCall), canvas rasterisation
-// (Canvas2DLayerBridge::flushRecording — the software replay of every
-// drawImage/fillRect the frame recorded) and DOM style/layout.
+// bench on one monster with `bench:<name>`, or starts Adventure, the Wilds,
+// from the title with `wilds`), walks in a square for a few seconds under a
+// Chromium trace, and prints the per-frame main-thread cost split into JS
+// (FunctionCall), canvas rasterisation (Canvas2DLayerBridge::flushRecording
+// — the software replay of every drawImage/fillRect the frame recorded) and
+// DOM style/layout.
 //
-//   node tools/perf/trace.mjs [depth=12|pvp|bench:<name>] [seconds=5] [--party]
+//   node tools/perf/trace.mjs [depth=12|wilds|pvp|bench:<name>] [seconds=5] [--party] [--fight]
+//
+// Every run has a throwaway profile of its own, so nothing one run saves (a
+// party, a hero's health) reaches the next. `wilds` starts from one saved
+// world, the same for every run (made once in /tmp/dc-perf-wilds-base by a
+// run of its own, then copied in), so the solo and party arms walk the same
+// ground.
 //
 // --party types the `party` cheat once the run has started and traces with
-// the Archer and the Mage following (in a profile of its own, so a party a
-// run saves never reaches a trace without one). It stops with a FAIL if the
-// cheat brought no party of three there.
+// the Archer and the Mage following. It stops with a FAIL if the cheat
+// brought no party of three there.
+//
+// --fight places a pack of wolves round the hero once the run has started
+// (and the party formed), at the same offsets in every run: with a party
+// some stand nearer a follower than the driven member, so foes go for
+// followers too. The wolves get a large health and every body is healed
+// whole twice a step (its maximum is left alone: the HUD draws a heart per
+// two), so the fight lasts the trace and nobody dies or faints; who the
+// wolves go for, and whether they are after the party, is sampled as it
+// runs and printed. Nothing is pressed but the walk: the driven member never
+// strikes back, so alone the wolves only bite, and with a party every blow,
+// shot and cast struck back is the helpers'.
+//
+// Both --party and --fight (and `wilds`) launch with --dcdebug, for
+// window.__dc.
 //
 // Main-thread busy near 100% means dropped frames; the 2026-09-05 tile
 // cache work took the Mountain Pass from ~22 ms to ~8 ms per frame.
 import { _electron as electron } from 'playwright-core'
+import * as fs from 'node:fs'
+import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const party = process.argv.includes('--party')
-const [level = '12', secsArg = '5'] = process.argv.slice(2).filter(a => a !== '--party')
+const fight = process.argv.includes('--fight')
+const [level = '12', secsArg = '5'] = process.argv.slice(2).filter(a => !a.startsWith('--'))
 const secs = Number(secsArg)
 const bench = level.startsWith('bench:') ? level.slice('bench:'.length) : null
+const wilds = level === 'wilds'
+const debug = party || fight || wilds
 const sleep = ms => new Promise(r => setTimeout(r, ms))
+const WILDS_BASE = '/tmp/dc-perf-wilds-base'
+// the pack: tile offsets from the hero, tried in order until FIGHT_WOLVES stand
+const FIGHT_WOLVES = 4
+const FIGHT_HP = 99999
+const FIGHT_SPOTS = [[4, 0], [-4, 0], [0, 4], [0, -4], [4, 2], [-4, -2], [2, -4], [-2, 4], [5, 0], [-5, 0], [0, 5], [0, -5], [5, 3], [-5, -3], [3, 5], [-3, -5]]
 
-const app = await electron.launch({
+const launch = profile => electron.launch({
   executablePath: path.join(APP_DIR, 'node_modules/electron/dist/electron'),
-  args: ['--no-sandbox', `--user-data-dir=/tmp/dc-perf-profile${party ? '-party' : ''}`, '--disable-background-timer-throttling',
+  args: ['--no-sandbox', `--user-data-dir=${profile}`, '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', APP_DIR,
-    ...(bench ? ['--bench', bench] : party ? ['--dcdebug'] : [])],
+    ...(bench ? ['--bench', bench] : debug ? ['--dcdebug'] : [])],
   env: { ...process.env, DISPLAY: process.env.DISPLAY || ':0' }, timeout: 45_000,
 })
+const gameWindow = async app => app.windows().find(w => !w.url().startsWith('devtools://')) ?? await app.firstWindow()
+// Adventure from the title, waiting for the Wilds to be up (window.__dc)
+async function startWilds(page) {
+  await page.getByText('Adventure', { exact: true }).first().click()
+  for (const until = Date.now() + 60_000; Date.now() < until; await sleep(250))
+    if (await page.evaluate(() => !!(window.__dc?.state && window.__dc.wilds))) return true
+  return false
+}
+const fail = async (app, why) => { console.log(`FAIL ${why}`); await app?.close(); process.exit(1) }
+
+// The saved world every `wilds` run starts from, made once by a run of its own.
+const SAVE_DIR = 'dungeon-crawler'
+if (wilds && !fs.existsSync(path.join(WILDS_BASE, SAVE_DIR, 'wilds.json'))) {
+  fs.rmSync(WILDS_BASE, { recursive: true, force: true })
+  const app = await launch(WILDS_BASE)
+  await sleep(4000)
+  const page = await gameWindow(app)
+  if (!(await startWilds(page))) await fail(app, 'the Wilds did not start for the base save')
+  await sleep(2000)
+  await app.close()
+  if (!fs.existsSync(path.join(WILDS_BASE, SAVE_DIR, 'wilds.json'))) await fail(null, 'the base save was not written')
+}
+
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-perf-profile-'))
+if (wilds) fs.cpSync(path.join(WILDS_BASE, SAVE_DIR), path.join(profile, SAVE_DIR), { recursive: true })
+const app = await launch(profile)
 await sleep(4000)
-const page = app.windows().find(w => !w.url().startsWith('devtools://')) ?? await app.firstWindow()
-// the bench skips the title on its own
-const cheat = bench ? [] : level === 'pvp' ? ['p', 'v', 'p', 'Enter'] : ['l', 'e', 'v', 'e', 'l', ...level.split('')]
-for (const k of cheat) { await page.keyboard.press(k); await sleep(120) }
+const page = await gameWindow(app)
+if (wilds) {
+  if (!(await startWilds(page))) await fail(app, 'the Wilds did not start')
+  await page.bringToFront()
+} else {
+  // the bench skips the title on its own
+  const cheat = bench ? [] : level === 'pvp' ? ['p', 'v', 'p', 'Enter'] : ['l', 'e', 'v', 'e', 'l', ...level.split('')]
+  for (const k of cheat) { await page.keyboard.press(k); await sleep(120) }
+}
 await sleep(2500)
-// the party joins once the run has started (window.__dc, from --dcdebug, says who came)
+// (with window.__dc, the run is waited for, not guessed at)
+if (debug) {
+  let up = false
+  for (const until = Date.now() + 20_000; Date.now() < until && !up; await sleep(250)) up = await page.evaluate(() => !!window.__dc?.state?.player)
+  if (!up) await fail(app, `no run started at ${level}`)
+}
+// the party joins once the run has started (window.__dc says who came)
 let members = null
 if (party) {
   await page.keyboard.type('party', { delay: 60 })
   await sleep(2000)
   members = await page.evaluate(() => Object.keys(window.__dc?.state?.party?.members ?? {}).length)
-  if (members !== 3) {
-    console.log(`FAIL the party cheat brought no party of three at ${level} (members: ${members})`)
-    await app.close()
-    process.exit(1)
-  }
+  if (members !== 3) await fail(app, `the party cheat brought no party of three at ${level} (members: ${members})`)
 }
+// the pack, at the same offsets from the hero in every run; every body and wolf made to last
+let placed = 0
+if (fight) {
+  placed = await page.evaluate(async ([spots, n, hp]) => {
+    const { canMoveTo } = await import('./systems/nav.js')
+    const s = window.__dc.state, p = s.player
+    let got = 0
+    for (const [dx, dy] of spots) {
+      if (got >= n) break
+      const x = p.x + dx, y = p.y + dy
+      if (!canMoveTo(s.map, x * 32 + 16, y * 32 + 16, 8)) continue
+      const e = window.__dc.spawn('wolf', x, y)
+      if (!e) continue
+      e.maxHp = hp; e.hp = hp
+      got++
+    }
+    return got
+  }, [FIGHT_SPOTS, FIGHT_WOLVES, FIGHT_HP])
+  if (placed < FIGHT_WOLVES) await fail(app, `only ${placed} of ${FIGHT_WOLVES} wolves found room at ${level}`)
+  await sleep(1500)   // they notice and close in before the trace begins
+}
+// every body healed whole; who the wolves go for, and whether they have
+// noticed the party (brain.js noticed, as the party's fight test asks)
+const aims = { melee: 0, ranged: 0, magic: 0, none: 0 }
+let noticing = 0, samples = 0, downs = 0
+const heal = () => page.evaluate(() => {
+  const s = window.__dc.state
+  let down = 0
+  for (const b of s.party ? Object.values(s.party.members) : [s.player]) { if (b.fainted || !(b.hp > 0)) down++; else b.hp = b.maxHp }
+  return down
+})
+const sampleFight = async () => {
+  const got = await page.evaluate(async () => {
+    const { noticed } = await import('./systems/brain.js')
+    return window.__dc.state.entities.filter(e => e.id?.startsWith?.('dbg') && e.hp > 0).map(e => ({ aim: e.aimKey ?? 'none', noticed: noticed(e) }))
+  })
+  samples++
+  for (const w of got) { aims[w.aim] = (aims[w.aim] ?? 0) + 1; if (w.noticed) noticing++ }
+}
+if (fight) await heal()
 
 const cdp = await app.context().newCDPSession(page)
 const events = []
@@ -63,11 +166,16 @@ await cdp.send('Tracing.start', {
 const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']
 const t0 = Date.now()
 for (let i = 0; Date.now() - t0 < secs * 1000; i++) {
-  await page.keyboard.down(keys[i % 4]); await sleep(700); await page.keyboard.up(keys[i % 4])
+  await page.keyboard.down(keys[i % 4])
+  if (fight) { await sleep(350); downs += await heal(); await sleep(350) } else await sleep(700)
+  await page.keyboard.up(keys[i % 4])
+  if (fight) { downs += await heal(); await sampleFight() }
 }
 const done = new Promise(r => cdp.on('Tracing.tracingComplete', r))
 await cdp.send('Tracing.end'); await done
+const alive = fight ? await page.evaluate(() => window.__dc.state.entities.filter(e => e.id?.startsWith?.('dbg') && e.hp > 0).length) : 0
 await app.close()
+fs.rmSync(profile, { recursive: true, force: true })
 
 const threads = {}
 for (const e of events) if (e.ph === 'M' && e.name === 'thread_name') threads[`${e.pid}:${e.tid}`] = e.args.name
@@ -84,7 +192,9 @@ for (const [s, t] of tasks) {
   if (!cur || s > cur[1]) { if (cur) busy += cur[1] - cur[0]; cur = [s, t] } else cur[1] = Math.max(cur[1], t)
 }
 if (cur) busy += cur[1] - cur[0]
-console.log(JSON.stringify({ level, ...(party ? { party: members } : {}), wallMs: Math.round(wall), frames, fps: +(frames / wall * 1000).toFixed(1), mainBusyPct: Math.round(busy / 1000 / wall * 100) }))
+console.log(JSON.stringify({ level, ...(party ? { party: members } : {}),
+  ...(fight ? { fight: { wolves: placed, alive, samples, noticing, aims, downs } } : {}),
+  wallMs: Math.round(wall), frames, fps: +(frames / wall * 1000).toFixed(1), mainBusyPct: Math.round(busy / 1000 / wall * 100) }))
 console.log('per frame on the main thread (ms):')
 for (const [label, n] of [['JS', 'FunctionCall'], ['canvas raster', 'Canvas2DLayerBridge::flushRecording'],
   ['style+layout', 'LocalFrameView::RunStyleAndLayoutLifecyclePhases'], ['innerHTML parse', 'HTMLDocumentParser::append'],
