@@ -376,7 +376,7 @@ describe('v8 save shape — gear and garb', () => {
       magic: { off: { kind: 'consumable', item: 'mushroom' }, garb: { garbType: 'tuxedo' } } } }
     const b = normalizeBody(stale)
     assert.equal(b.gear.melee.garb.name, "Knight's Tabard")
-    assert.equal(b.gear.melee.garb.heavy, true)
+    assert.equal(b.gear.melee.garb.teaches, 'heavy_steel')
     assert.equal(b.gear.magic.garb, null)
     assert.deepEqual(b.gear.magic.off, { kind: 'consumable', item: 'mushroom' })
     assert.equal(b.gear.melee.off, null)

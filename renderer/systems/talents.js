@@ -18,6 +18,9 @@ export const TALENTS = {
   kivinahka: { name: 'Kivinahka', desc: 'A blow of three or more lands one lighter.' },
   kaarmeenkieli: { name: 'Käärmeenkieli', desc: 'No poison takes hold of you.' },
   mursun_sydan: { name: 'Mursun sydän', desc: 'One more heart.' },
+  // what the Knight's Tabard teaches (its `teaches` tag, entities.js
+  // GARB_TYPES): the gate on every heavy thing (systems/inventory.js knowsHeavy)
+  heavy_steel: { name: 'Heavy steel', desc: 'The Warrior can take up heavy blades, heavy shields and plate.' },
 }
 // Dungeon Rush starts with no talent: what it wears from the first step is
 // in systems/garb.js (RUSH_START_GARB, RUSH_START_WORN). A fixed list:

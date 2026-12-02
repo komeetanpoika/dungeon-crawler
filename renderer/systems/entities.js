@@ -87,8 +87,8 @@ export const RANGED_WEAPON_TYPES = {
   longbow:   { name: 'Longbow',     damage: 3, cooldown: 0.7, color: '#facc15', kind: 'bow',      ammoKind: 'arrow', bundle: 10, draw: true },
   splitbow:  { name: 'Splitbow',    damage: 2, cooldown: 0.8, color: '#facc15', kind: 'bow',      ammoKind: 'arrow', bundle: 10,
     fork: { after: 32, count: 3, spread: Math.PI / 9 } },
-  // No `heavy` flag: plate belongs to the Warrior now, and the archer can
-  // never wear it — the coat alone is enough to draw the crossbow.
+  // No `heavy` flag: heavy things are the Warrior's (systems/inventory.js
+  // canEquip), and any Archer may draw the crossbow.
   crossbow:  { name: 'Crossbow',    damage: 5, cooldown: 1.2, color: '#e5e7eb', kind: 'crossbow', ammoKind: 'bolt',  bundle: 8,
     knockback: 45, piercesShield: true },
   sling:     { name: 'Sling',       damage: 1, cooldown: 0.5, color: '#a8a29e', kind: 'sling',    ammoKind: 'stone', bundle: 20, stun: 0.5 },
@@ -153,7 +153,8 @@ export function makeWandContents(weaponType = 'sparkwand') {
 
 // Shields — offhand only (inventory.js canEquipOffhand). Raised by holding Q
 // (systems/shield.js); `blockCost` is the stamina each absorbed hit costs.
-// The kite shield is heavy: it rides on the plate like a heavy blade does.
+// The kite and tower shields are heavy: the Warrior's, once Heavy steel is
+// known, like a heavy blade.
 export const SHIELD_TYPES = {
   buckler: { name: 'Buckler',     blockCost: 8 },
   kite:    { name: 'Kite Shield', blockCost: 4, heavy: true },
@@ -188,15 +189,17 @@ export const isSmallBlade = weaponType => {
   return !!d && !d.heavy && !d.tune && !d.long && d.damage <= 2
 }
 
-// Garb — one per loadout slot (systems/inventory.js gearOf). A garb
-// says which ways are open to the hero and nothing else: the coat is the
-// Archer, the robe is the Mage, and `heavy` on the Warrior's (the tabard the
-// cyclops drops, key `plate` since it was the Plated Armor) is the gate for
-// every heavy thing. What protects is worn in the armor slot (WORN_TYPES).
+// Garb — one per class (systems/inventory.js gearOf). A garb is clothing:
+// it fits only its own class (`cls`) and opens nothing. The coat is the
+// Archer's, the robe the Mage's and the tabard the Warrior's (the one the
+// cyclops drops, key `plate` since it was the Plated Armor). `teaches` names
+// the talent a piece teaches whoever holds it: the tabard's is Heavy steel,
+// the gate on every heavy thing. What protects is worn in the armor slot
+// (WORN_TYPES).
 export const GARB_TYPES = {
   ranger:  { name: "Ranger's Coat",   cls: 'ranged' },
   robe:    { name: "Mage's Robe",     cls: 'magic' },
-  plate:   { name: "Knight's Tabard", cls: 'melee', heavy: true },
+  plate:   { name: "Knight's Tabard", cls: 'melee', teaches: 'heavy_steel' },
 }
 
 // Null for a key the table does not know (the Leather Coat was a garb
@@ -204,15 +207,15 @@ export const GARB_TYPES = {
 export function makeGarbContents(garbType) {
   const def = GARB_TYPES[garbType]
   if (!def) return null
-  return { type: 'garb', garbType, name: def.name, cls: def.cls, ...(def.heavy && { heavy: true }) }
+  return { type: 'garb', garbType, name: def.name, cls: def.cls, ...(def.teaches && { teaches: def.teaches }) }
 }
 
 // Worn pieces: headwear, armor, boots and a ring, one of each per character
 // (gear[stance].head/armor/boots/ring). `armor` is the armor points a piece
 // gives and `sprintMul` what it does to the sprint's stamina cost
-// (systems/worn.js); `heavy` needs the tabard, like a heavy blade; `power`
-// names what else it does, read where that thing happens; `tint` is the
-// colour of a ring's one pixel on the hand (render/hero-look.js).
+// (systems/worn.js); `heavy` is the Warrior's with Heavy steel, like a heavy
+// blade; `power` names what else it does, read where that thing happens;
+// `tint` is the colour of a ring's one pixel on the hand (render/hero-look.js).
 export const WORN_SLOTS = ['head', 'armor', 'boots', 'ring']
 export const WORN_TYPES = {
   cap:      { slot: 'head',  name: 'Leather Cap',      armor: 1 },
@@ -549,16 +552,15 @@ export function makePlayer(x, y, bonuses = []) {
     hp: 10, maxHp: 10,
     inventory: [], maxInventory: SACK_BASE + extraSlots,
     noiseFootprint: Math.max(0, 2 - quietSteps),
-    // Three loadouts of one body: the main hands live here (melee / bow /
-    // wand — combat code reads them directly), each loadout's offhand and
-    // garb live one level down in `gear`, and `belt` is the one shared tool
-    // slot. The Warrior is always open; the Archer and the Mage open when
-    // their garb is worn (inventory.js loadoutAvailable).
+    // The main hands live here (melee / bow / wand — combat code reads them
+    // directly), each class's offhand, garb and worn pieces one level down
+    // in `gear`, and `belt` is the one shared tool slot. `attackMode` is the
+    // class, and decides what may be held (inventory.js canEquip).
     bonuses, weapon: null, ranged: null, wand: null, ammo: emptyAmmo(),
     gear: defaultGear(), belt: null,
     attackMode: 'melee', talents: [],
     stamina: 100, maxStamina: 100, staminaRegenT: 0,
-    magicCooldown: 0,   // gust unlocks with the Mage's Robe (inventory.js loadoutAvailable)
+    magicCooldown: 0,   // Gust of Wind is the Mage's (systems/magic.js tryGust)
   }
 }
 

@@ -40,7 +40,7 @@ export function inputFromKeys(keys, sprinting = false) {
 }
 
 // `off` and `struggle` count their presses (two inside one long frame are
-// two); `swap` is one change of stance however often Shift went down.
+// two); `swap` is one Shift press however often Shift went down.
 export function makePulses() {
   return { off: 0, swap: false, struggle: 0 }
 }

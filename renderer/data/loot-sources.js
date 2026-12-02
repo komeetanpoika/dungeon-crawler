@@ -91,6 +91,7 @@ export const TALENT_FROM = {
   kivinahka: 'Kill the Mountain King in the trolls’ hall.',
   kaarmeenkieli: 'Kill Syöjätär at the coven’s sabbath.',
   mursun_sydan: 'Beat the walrus in a bout at the seal folk’s gong.',
+  heavy_steel: 'Hold the Knight’s Tabard: the cyclops drops it, the boss of a depth-3 cave. Dungeon Rush starts in it.',
 }
 
 // Where coin comes from and does not (data/coin.js; systems/loot.js: no chest holds coin).

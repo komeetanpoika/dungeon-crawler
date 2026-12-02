@@ -77,6 +77,7 @@ describe("single-player's Call Lightning is unchanged", () => {
     const p = makePlayer(3, 5)
     p.px = 3 * 32 + 16; p.py = 5 * 32 + 16; p.facing = 'east'
     applyLoadout(p, { wandType: 'stormwand', garb: ['robe'] })
+    p.attackMode = 'magic'
     const foe = { type: 'monster', x: 6, y: 5, px: 6 * 32 + 16, py: 5 * 32 + 16, hp: 9 }
     const state = { map: openMap(), player: p, entities: [foe], lightning: [], strikes: [] }
     const cast = tryCast(state, 'lightning', 'tap', { modules: { lightning: castLightning } })

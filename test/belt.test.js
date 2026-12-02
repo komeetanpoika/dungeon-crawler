@@ -1,11 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  isTool, canEquip, canEquipBelt, equipBelt, unequipBelt, beltItem, addItem, itemFromContents,
-  equipGarb, unequipGarb, makeItem,
+  isTool, canEquip, canEquipBelt, equipBelt, unequipBelt, beltItem, addItem, itemFromContents, makeItem,
 } from '../renderer/systems/inventory.js'
-import { makePlayer, weaponContents, makeGarbContents } from '../renderer/systems/entities.js'
-import { gearWearing, plainGarbItem } from './helpers/garb.js'
+import { makePlayer, weaponContents } from '../renderer/systems/entities.js'
 
 const mk = (over = {}) => ({ ...makePlayer(1, 1), ...over })
 const weapon = wt => itemFromContents({ type: 'weapon', ...weaponContents(wt) })
@@ -23,9 +21,10 @@ describe('what fits on the belt', () => {
     assert.deepEqual(canEquipBelt(p, makeItem('potion')), { ok: false, reason: 'not_equippable' })
     assert.deepEqual(canEquipBelt(p, null), { ok: false, reason: 'not_equippable' })
   })
-  it('the heavy axe still needs the plate', () => {
+  it('the heavy axe needs Heavy steel, and no class', () => {
     assert.deepEqual(canEquipBelt(mk(), weapon('axe')), { ok: false, reason: 'heavy' })
-    assert.equal(canEquipBelt(mk({ gear: gearWearing('plate') }), weapon('axe')).ok, true)
+    assert.equal(canEquipBelt(mk({ talents: ['heavy_steel'] }), weapon('axe')).ok, true)
+    assert.equal(canEquipBelt(mk({ attackMode: 'ranged', talents: ['heavy_steel'] }), weapon('axe')).ok, true)
   })
 })
 
@@ -65,29 +64,6 @@ describe('equipping the belt', () => {
     addItem(p, weapon('hatchet'))
     equipBelt(p, 0)
     assert.equal(p.weapon.weaponType, 'sword')
-  })
-})
-
-describe('a heavy belt rides on the plate', () => {
-  const garb = ot => ot === 'plain' ? plainGarbItem() : itemFromContents(makeGarbContents(ot))
-  it('taking the plate off sends the axe on the belt to the sack', () => {
-    const p = mk({ gear: gearWearing('plate'), belt: weaponContents('axe') })
-    assert.equal(unequipGarb(p, 'melee').ok, true)
-    assert.equal(p.belt, null)
-    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['garb', 'weapon'])
-    const q = mk({ gear: gearWearing('plate'), belt: weaponContents('axe'), maxInventory: 1 })
-    assert.deepEqual(unequipGarb(q, 'melee'), { ok: false, reason: 'full' })
-    assert.equal(q.belt.weaponType, 'axe')
-  })
-  it('swapping the plate for a plain coat evicts it too; a hatchet stays', () => {
-    const p = mk({ gear: gearWearing('plate'), belt: weaponContents('axe') })
-    addItem(p, garb('plain'))
-    assert.equal(equipGarb(p, 0, 'melee').ok, true)
-    assert.equal(p.belt, null)
-    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['garb', 'weapon'])
-    const q = mk({ gear: gearWearing('plate'), belt: weaponContents('hatchet') })
-    assert.equal(unequipGarb(q, 'melee').ok, true)
-    assert.equal(q.belt.weaponType, 'hatchet')
   })
 })
 

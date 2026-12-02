@@ -41,7 +41,7 @@ import { makeNetPanels } from './ui/net-panels.js'
 import { PVP_ARENAS, nextArenaIndex } from './data/pvp-arenas.js'
 import { comboShake } from './render/pvp-fx.js'
 import { openGate, updateGates } from './systems/gates.js'
-import { itemFromContents, contentsFromItem, autoEquipOnPickup, addAmmo, removeItem, equipItem, equipGarb, unequipGarb, unequipMain, equipOffhand, unequipOffhand, equipBelt, unequipBelt, equipWorn, unequipWorn, resolveOffhand, offhand, garbOf, gearOf, EQUIP_FAIL_MESSAGES } from './systems/inventory.js'
+import { itemFromContents, contentsFromItem, autoEquipOnPickup, addAmmo, removeItem, equipItem, equipGarb, unequipGarb, unequipMain, equipOffhand, unequipOffhand, equipBelt, unequipBelt, equipWorn, unequipWorn, resolveOffhand, offhand, garbOf, gearOf, equipFailMessage } from './systems/inventory.js'
 import { showInventory, hideInventory, refreshInventory } from './ui/inventory-panel.js'
 import { showMap, hideMap } from './ui/map-panel.js'
 import { watchViewSize } from './ui/view-fit.js'
@@ -155,7 +155,7 @@ const DRAGON_BREATH_COOLDOWN = 2.5
 const DRAGON_CONE_HALF       = Math.PI * 0.21
 
 const keys = {}
-// The presses that act once (the off hand, a change of stance, a struggle):
+// The presses that act once (the off hand, Shift's thought, a struggle):
 // raised by their listeners, read once at the top of update() (systems/hero-input.js).
 const pulses = makePulses()
 const audio = makeAudio()
@@ -1652,7 +1652,7 @@ function openInventory(beside = null) {
   setPhase(PHASE.PAUSED)
   inventoryOpen = true
   sfx(state, 'ui-open')
-  const report = r => { if (!r.ok) think(state, EQUIP_FAIL_MESSAGES[r.reason] ?? "Can't equip that."); else sfx(state, 'equip'); afterInventoryChange() }
+  const report = r => { if (!r.ok) think(state, equipFailMessage(r)); else sfx(state, 'equip'); afterInventoryChange() }
   showInventory(state, {
     onEquip: i => report(state.player.inventory[i]?.kind === 'garb' ? equipGarb(state.player, i) : equipItem(state.player, i)),
     onEquipOff: i => report(equipOffhand(state.player, i)),
@@ -2069,7 +2069,7 @@ function update(delta) {
   // the presses since the last frame, read once.
   const input = keyboardInput(keys, pulses, sprintDetector.sprinting())
   // The presses act first (systems/hero-step.js), and a rite or a trip-pull
-  // does not stop them: the off hand, each struggle, the change of stance.
+  // does not stop them: the off hand, each struggle, Shift's thought.
   heroPresses(state, state.player, input, heroHooks)
   // A running rite is a short cutscene: the world holds its breath.
   if (state.rite) {
@@ -2455,8 +2455,8 @@ function update(delta) {
 
   // what strikers owe for their blows (the Crown of Thorns, the Spiked Shield: systems/reprisal.js)
   if (landReprisals(state, (e, d) => hurtEntity(e, d, { via: 'dot', hitCue: 'melee-hit' }))) cullEntities()
-  // The fight (systems/hero-step.js): the cooldowns and the gear's clocks, a
-  // change of stance landing, then the swing, the cast or the shot
+  // The fight (systems/hero-step.js): the cooldowns and the gear's clocks,
+  // then the swing, the cast or the shot
   heroFight(state, player, input, delta, heroHooks, moved)
   // Space let go where the fight code asked for it (an auto-release), in the
   // frame it asked, as it always was

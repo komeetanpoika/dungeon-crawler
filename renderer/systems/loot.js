@@ -1,12 +1,13 @@
 // What a chest holds. Two things shape the roll: the level's difficulty rung
-// (`lootTier`, data/levels.js) picks the pool, and what the player is wearing
+// (`lootTier`, data/levels.js) picks the pool, and who is in the party
 // decides whether a category is worth offering at all.
 //
-// The garb rule exists because the three weapon categories are gated —
-// bows on the Ranger's Coat, wands on the Mage's Robe, heavy blades on the
-// Plated Armor (see canEquip) — and an Adventure run starts in none of them. A chest that
+// The party rule exists because the three weapon categories are each one
+// class's — bows the Archer's, wands the Mage's, blades the Warrior's, and
+// heavy things the Warrior's once Heavy steel is known (see canEquip) — and an
+// Adventure run starts as the Warrior alone. A chest that
 // rolls a Storm Wand on the first map is not a reward, it is a slot in the
-// sack the player cannot empty. So a category the player cannot use at all
+// sack the player cannot empty. So a category nobody in the party can use
 // keeps only a fifth of its weight and offers the humblest example of its
 // kind: enough to hint that bows exist, not enough to bury the run in gear.
 // A bow teaser is not wasted even so — a pickup's arrow bundle reaches the
@@ -20,14 +21,14 @@
 // the elder's Elk-hide Boots are never rolled — they come from the world
 // (systems/garb.js, systems/quests/clearings.js).
 import { weaponContents, makeRangedContents, makeWandContents, makeShieldContents, makeWornContents, AMMO_KINDS } from './entities.js'
-import { canEquip, itemFromContents, canWieldHeavy } from './inventory.js'
+import { canEquip, itemFromContents, partyClasses, knowsHeavy } from './inventory.js'
 import { WORN_SLOTS } from './entities.js'
 import { LEVEL_CONFIG } from '../data/levels.js'
 
 // Four rungs, one per pool. Every tier's melee and ranged row holds
-// something a player without the tabard can lift; a row he can lift nothing
-// of falls to the teaser rule below (wands and bows without their garb
-// still do). A rung is a spread of ways to fight, not a ladder of damage:
+// something a Warrior without Heavy steel can lift; a row nobody in the party
+// can use falls to the teaser rule below (wands and bows without the Mage or
+// the Archer still do). A rung is a spread of ways to fight, not a ladder of damage:
 // the plain blade of a tier sits beside the odd ones.
 export const MELEE_POOLS = {
   1: ['dagger', 'sword', 'spear'],
@@ -48,7 +49,7 @@ export const WAND_POOLS = {
   4: ['firewand', 'bramblewand', 'blinkwand', 'stormwand', 'swapwand', 'wardwand', 'sleepwand'],
 }
 // Shields have a band of their own; the kite and the tower shield need the
-// tabard, and a hero without it is offered the rest of the rung.
+// Warrior with Heavy steel, and a party without it is offered the rest of the rung.
 export const SHIELD_POOLS = {
   1: ['buckler'],
   2: ['buckler', 'targe'],
@@ -57,8 +58,9 @@ export const SHIELD_POOLS = {
 }
 // Worn pieces (entities.js WORN_TYPES keys). A missing rung is a band that
 // does not roll at that tier: the first maps are for learning the sack, not
-// filling it. The Plate Cuirass is heavy, so it is offered only to a hero in
-// the tabard (canUse); the mail beside it keeps the band at full weight.
+// filling it. The Plate Cuirass is heavy, so it is offered only to a party
+// whose Warrior knows Heavy steel (canUse); the mail beside it keeps the band
+// at full weight.
 export const ARMOR_POOLS = {
   2: ['leather', 'gambeson'],
   3: ['leather', 'chain', 'gambeson', 'bearskin', 'silks', 'shadow'],
@@ -100,19 +102,23 @@ export function lootTierFor(depth) {
   return LEVEL_CONFIG.find(c => c.depth === depth)?.lootTier ?? 1
 }
 
-// A null player means "no run to ask" — treat everything as usable, so a call
-// site with no player to hand behaves as it did before the gear gate entered the roll.
+// Whether someone in the party may hold this: each joined class is asked in
+// turn (partyClasses). A null player means "no run to ask" — treat everything
+// as usable, so a call site with no player to hand behaves as it did before
+// the gear gate entered the roll.
 function canUse(player, contents) {
   if (!player) return true
+  const classes = partyClasses(player)
   // Shields keep their own rule rather than routing through canEquip's
-  // 'off' slot: canEquipOffhand also refuses a heavy main hand or a closed
-  // loadout, neither of which should keep a shield out of the loot pool —
-  // the plate gate is the only one that matters here.
-  if (contents.type === 'shield') return !contents.heavy || canWieldHeavy(player)
+  // 'off' slot: canEquipOffhand also refuses a shield beside a heavy main
+  // hand, which should not keep a shield out of the loot pool — only the
+  // weight matters here, and heavy is the Warrior's with Heavy steel.
+  if (contents.type === 'shield') return !contents.heavy || (classes.includes('melee') && knowsHeavy(player))
   const item = itemFromContents(contents)
   if (!item) return true
-  // A worn piece is judged for its own slot (a heavy one needs the tabard).
-  return canEquip(player, item, WORN_SLOTS.includes(item.kind) ? item.kind : 'main').ok
+  // A worn piece is judged for its own slot (a heavy one is the Warrior's).
+  const slot = WORN_SLOTS.includes(item.kind) ? item.kind : 'main'
+  return classes.some(cls => canEquip({ ...player, attackMode: cls }, item, slot).ok)
 }
 
 // The ammo kinds the player actually owns a bow for, hand or sack, in

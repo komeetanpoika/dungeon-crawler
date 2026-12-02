@@ -46,7 +46,7 @@ describe('gearPanel', () => {
 
 describe('placesFor: where Equip puts a thing', () => {
   it('a longsword has one place, a dagger two, a hatchet three', () => {
-    const p = mk({ gear: gearWearing('plate') })   // the longsword is heavy: it takes the plate
+    const p = mk({ talents: ['heavy_steel'] })   // the longsword is heavy: it takes Heavy steel
     assert.deepEqual(placesFor(p, give(p, blade('longsword'))).map(x => x.slot), ['main'])
     assert.equal(refusal(mk(), p.inventory[0]), 'Too heavy — I lack the strength.')
     assert.deepEqual(placesFor(p, give(p, blade('dagger'))).map(x => x.slot), ['main', 'off'])
@@ -57,23 +57,23 @@ describe('placesFor: where Equip puts a thing', () => {
     assert.deepEqual(placesFor(p, makeItem('potion', 1)).map(x => [x.slot, x.fn]), [['off', 'onEquipOff']])
     assert.deepEqual(placesFor(p, makeItem('meat', 1)).map(x => x.slot), ['off'])
   })
-  it('a bow is the Archer\'s: no place while the Warrior is played, the main hand once switched', () => {
-    const p = mk({ gear: gearWearing('ranger') })
+  it('a bow is the Archer\'s: no place while the Warrior is played, the main hand for the Archer', () => {
+    const p = mk()
     const bow = give(p, makeRangedContents('shortbow'))
     assert.deepEqual(placesFor(p, bow), [])
-    assert.equal(refusal(p, bow), 'The Archer carries this.')
+    assert.equal(refusal(p, bow), "That's for the Archer.")
     p.attackMode = 'ranged'
     assert.deepEqual(placesFor(p, bow).map(x => x.slot), ['main'])
     assert.equal(refusal(p, bow), null)
   })
-  it('a bow with no Archer yet says why', () => {
-    const p = mk()
-    assert.equal(refusal(p, give(p, makeRangedContents('shortbow'))), "I don't know how to use this.")
-  })
-  it('a garb can always be worn: that is how its character is opened', () => {
+  it('a garb is worn only by its own class, and says whose it is', () => {
     const p = mk()
     const coat = give(p, makeGarbContents('ranger'))
+    assert.deepEqual(placesFor(p, coat), [])
+    assert.equal(refusal(p, coat), "That's for the Archer.")
+    p.attackMode = 'ranged'
     assert.deepEqual(placesFor(p, coat).map(x => [x.slot, x.fn]), [['garb', 'onEquip']])
+    assert.equal(refusal(p, coat), null)
   })
   it('a quest thing and plain lumber go nowhere', () => {
     const p = mk()
@@ -84,7 +84,7 @@ describe('placesFor: where Equip puts a thing', () => {
 
 describe('buttonsFor', () => {
   it('a longsword in the bag: red equips, green is off, blue drops on a hold, yellow needs another character', () => {
-    const p = mk({ gear: gearWearing('plate') })
+    const p = mk({ talents: ['heavy_steel'] })
     give(p, blade('longsword'))
     const b = buttonsFor(p, sack(0))
     assert.deepEqual([b.red.label, b.red.fn, b.red.places.length], ['Equip', 'onEquip', 1])
@@ -133,12 +133,12 @@ describe('buttonsFor', () => {
     assert.deepEqual([u.label, u.fn, u.slot], ['Unequip', 'onUnequip', 'head'])
     for (const slot of ['armor', 'boots', 'ring']) assert.equal(buttonsFor(p, gear(slot)).red.fn, null)
   })
-  it('a cuirass without the tabard has no place, and says why', () => {
+  it('a cuirass without Heavy steel has no place, and says why', () => {
     const p = mk()
     const plate = give(p, makeWornContents('plate'))
     assert.deepEqual(placesFor(p, plate), [])
-    assert.equal(refusal(p, plate), "Needs the Knight's Tabard.")
-    const knight = mk({ gear: gearWearing('plate') })
+    assert.equal(refusal(p, plate), 'Needs Heavy steel.')
+    const knight = mk({ talents: ['heavy_steel'] })
     assert.deepEqual(placesFor(knight, plate).map(x => x.slot), ['armor'])
     assert.equal(refusal(knight, plate), null)
   })
@@ -158,7 +158,7 @@ describe('describe', () => {
     assert.ok(sword.lines.some(l => /damage/.test(l)))
     assert.equal(tell(p, sack(1)).title, 'Meat ×4')
     assert.deepEqual(tell(p, sack(1)).lines, ['Heals 1.'])
-    assert.equal(tell(p, sack(2)).warn, "I don't know how to use this.")
+    assert.equal(tell(p, sack(2)).warn, "That's for the Archer.")
   })
   it('an empty slot on the character says so', () => {
     assert.deepEqual(tell(mk(), gear('main')), { title: 'Main', lines: ['Nothing here.'] })
@@ -182,12 +182,12 @@ describe('describe', () => {
     for (const key of Object.keys(WORN_TYPES)) assert.ok(lines(key).length >= 1, key)
     assert.equal(tell(p, sack(0)).title, Object.values(WORN_TYPES).at(-1).name)
   })
-  it('a piece on the character names whose it is; a cuirass he cannot lift warns', () => {
-    const p = mk({ gear: gearWearing('ranger'), attackMode: 'ranged' })
+  it("a piece on the character names whose it is; a cuirass that is the Warrior's warns", () => {
+    const p = mk({ attackMode: 'ranged', talents: ['heavy_steel'] })
     p.gear.ranged.head = worn('cap')
     assert.deepEqual(tell(p, gear('head')), { title: 'Leather Cap', lines: ['1 armor.', 'Head of the Archer.'], warn: null })
     give(p, makeWornContents('plate'))
-    assert.equal(tell(p, sack(0)).warn, "Needs the Knight's Tabard.")
+    assert.equal(tell(p, sack(0)).warn, "That's for the Warrior.")
   })
 })
 

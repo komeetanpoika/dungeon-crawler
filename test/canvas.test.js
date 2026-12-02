@@ -402,9 +402,10 @@ describe('drawRiteCeremony', () => {
 describe('player stance sprites', () => {
   const SPR2 = { player_base: 'BASE', player_melee_heavy: 'HEAVY', player_ranged: 'RANGED', player_magic: 'MAGIC' }
 
-  it('picks the sprite for the stance; the plate makes the Warrior a knight', () => {
+  it('picks the sprite for the stance; the tabard, not Heavy steel, makes the Warrior a knight', () => {
     assert.equal(playerSpriteKey({ attackMode: 'melee' }, 'melee'), 'player_base')
     assert.equal(playerSpriteKey({ attackMode: 'melee', gear: gearWearing('plate') }, 'melee'), 'player_melee_heavy')
+    assert.equal(playerSpriteKey({ attackMode: 'melee', talents: ['heavy_steel'] }, 'melee'), 'player_base')
     assert.equal(playerSpriteKey({ attackMode: 'ranged', gear: gearWearing('ranger') }, 'ranged'), 'player_ranged')
     assert.equal(playerSpriteKey({ attackMode: 'magic', gear: gearWearing('robe') }, 'magic'), 'player_magic')
   })

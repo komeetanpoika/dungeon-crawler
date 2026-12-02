@@ -92,7 +92,7 @@ describe('the step that turns old power into pieces (v9)', () => {
     const b = body(); b.gear.melee.garb = { garbType: 'plate', name: 'Plated Armor', cls: 'melee', protect: 2, heavy: true, sprintDrain: 2 }
     const s = normalizeAdventureSave(save(b))
     assert.equal(s.body.gear.melee.garb.name, "Knight's Tabard")
-    assert.equal(s.body.gear.melee.garb.heavy, true)
+    assert.equal(s.body.gear.melee.garb.teaches, 'heavy_steel')
     assert.deepEqual(s.body.gear.melee.armor, worn('plate'))
     assert.deepEqual(s.body.gear.melee.head, worn('helm'))
   })

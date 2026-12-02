@@ -12,6 +12,12 @@ export function gearWearing(...garbTypes) {
   return gear
 }
 
+// A garb as it sits in a slot: the table row's payload, without `type`.
+export function garbPayload(garbType) {
+  const { type, ...payload } = makeGarbContents(garbType)
+  return payload
+}
+
 // A garb bound to no loadout, for the generic swap rules. No such garb
 // is in the table any more (the Leather Coat became armor), so it is built
 // by hand: equipGarb and wearGarb judge a garb by its payload alone.

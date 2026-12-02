@@ -35,14 +35,14 @@ const BOW_FOR = { arrow: 'shortbow', bolt: 'crossbow', stone: 'sling' }
 // A depth whose loot tier is `tier` (the Wilds' own ladder: wilds/layout.js).
 export const depthOfTier = tier => lootDepthFor(tier)
 
-// A hero as the chest roll sees one: the garb he wears, the bows he carries.
+// A hero as the chest roll sees one: who is in the party, what it knows, the
+// bows it carries. A stopgap that still reads the old garb toggles: the coat
+// stands for the Archer having joined, the robe for the Mage, the tabard for
+// Heavy steel (the toggles become the party in a later step).
 export function heroWith({ garb = [], ammo = [] } = {}) {
-  const gear = defaultGear()
-  for (const ot of garb) {
-    const { type, ...payload } = makeGarbContents(ot)
-    gear[GARB_TYPES[ot].cls ?? 'melee'].garb = payload
-  }
-  return { gear, weapon: null, ranged: null, wand: null, ammo: emptyAmmo(),
+  const joinedClasses = ['melee', ...(garb.includes('ranger') ? ['ranged'] : []), ...(garb.includes('robe') ? ['magic'] : [])]
+  return { gear: defaultGear(), weapon: null, ranged: null, wand: null, ammo: emptyAmmo(),
+    attackMode: 'melee', joinedClasses, talents: garb.includes('plate') ? ['heavy_steel'] : [],
     inventory: ammo.map(kind => itemFromContents(makeRangedContents(BOW_FOR[kind]))) }
 }
 
@@ -59,7 +59,7 @@ const numbersOf = (kind, d) => [
   kind === 'ranged' ? (d.ammoKind ? AMMO_LABEL[d.ammoKind].toLowerCase() : 'no ammunition') : null,
   d.armor > 0 ? `${d.armor} armor` : null,
   d.sprintMul > 1 ? (d.sprintMul >= 2 ? 'sprint costs double' : 'sprint costs half again') : d.sprintMul < 1 && !d.power ? 'sprint costs far less' : d.sprintMul < 1 ? 'sprint costs less' : null,
-  d.heavy ? "needs the Knight's Tabard" : null,
+  d.heavy ? 'needs Heavy steel' : null,
   d.long ? 'two hands' : null,
 ].filter(Boolean)
 const lineOf = (kind, key, d) =>

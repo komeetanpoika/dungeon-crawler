@@ -12,7 +12,7 @@
 import { WAND_TYPES, isWalkable, DIRS } from './entities.js'
 import { castCone, GUST, GUST_TIERS } from './magic.js'
 import { FIREBALL_RANGE_TILES } from './fire.js'
-import { loadoutAvailable, offhand } from './inventory.js'
+import { classOf, offhand } from './inventory.js'
 import { affordableTier, GUST_COSTS, spendStamina } from './stamina.js'
 import { makeBrambleZone } from './zones.js'
 import { raiseShell } from './shell.js'
@@ -251,7 +251,7 @@ function castSelf(state, t, p = state.player) {
   return result
 }
 
-// Cast `spellId` at `tier`. Gates in order — loadout, cooldown, stamina
+// Cast `spellId` at `tier`. Gates in order — the Mage, cooldown, stamina
 // (degrading the tier before refusing) — then spends, starts the cooldown
 // and dispatches on the primitive. `modules` carries the bespoke spells;
 // game.js injects { lightning }. Offhand wand keeps its own cooldown, shares
@@ -263,7 +263,7 @@ function castSelf(state, t, p = state.player) {
 export function tryCast(state, spellId, tier = 'tap', { modules, hand = 'main', caster = state.player, override = null } = {}) {
   const p = caster
   const spell = withOverride(spellId, override)
-  if (!loadoutAvailable(p, 'magic')) return { ok: false, reason: 'not_learned' }
+  if (classOf(p) !== 'magic') return { ok: false, reason: 'not_learned' }
   const cd = hand === 'off' ? 'offCooldown' : 'magicCooldown'
   if ((p[cd] ?? 0) > 0) return { ok: false, reason: 'cooldown' }
   // An un-wired bespoke spell refuses like an unlearned one — better than

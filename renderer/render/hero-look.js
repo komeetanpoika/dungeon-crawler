@@ -12,15 +12,16 @@
 // An arena hero (one with a class, `cls`) is not dressed: it is the old whole
 // figure of its class, as is any hero until the overlays have loaded.
 import { GARB_HEAD, GARB_BODY, PIECE_HEAD, PIECE_BODY, PIECE_FEET, LONG_BODY, TOE_COLOUR, RING_AT } from '../data/hero-parts.js'
-import { canWieldHeavy } from '../systems/inventory.js'
+import { garbOf } from '../systems/inventory.js'
 
 // The four whole figures the hero was before pieces showed: bare adventurer
-// (or the knight, with the heavy gate open) in melee, the ranger in ranged,
-// the wizard in magic.
+// (or the knight, while the Warrior wears the Knight's Tabard) in melee, the
+// ranger in ranged, the wizard in magic. The knight is drawing, not a rule:
+// what may be held is the class's and Heavy steel's (systems/inventory.js).
 export function playerSpriteKey(player, mode) {
   if (mode === 'ranged') return 'player_ranged'
   if (mode === 'magic') return 'player_magic'
-  return canWieldHeavy(player) ? 'player_melee_heavy' : 'player_base'
+  return garbOf(player, 'melee')?.garbType === 'plate' ? 'player_melee_heavy' : 'player_base'
 }
 
 const active = player => player.attackMode ?? 'melee'

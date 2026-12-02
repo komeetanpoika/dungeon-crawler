@@ -1,7 +1,7 @@
 // Melee/ranged stance and projectile firing. Pure player-state logic —
 // the hero's fight (systems/hero-step.js heroFight) owns projectile spawning
 // and the thoughts, game.js the input.
-import { spendAmmo, loadoutAvailable } from './inventory.js'
+import { spendAmmo, classOf } from './inventory.js'
 import { spendStamina } from './stamina.js'
 import { echoTurn } from './worn.js'
 
@@ -73,7 +73,7 @@ function shotOf(r, tier = 'tap') {
 // apart through fireBurst. The Ring of Echoes makes every fourth shot cost
 // nothing (systems/worn.js).
 export function tryFire(player, tier = 'tap') {
-  if (!loadoutAvailable(player, 'ranged')) return { ok: false, reason: 'not_learned' }
+  if (classOf(player) !== 'ranged') return { ok: false, reason: 'not_learned' }
   const r = player.ranged
   if (!r) return { ok: false, reason: 'no_weapon' }
   const ammoKind = r.ammoKind
@@ -96,7 +96,7 @@ export function tryFire(player, tier = 'tap') {
 // Refused (the burst ends) when the bow has changed hands or the quiver is dry.
 export function fireBurst(player) {
   const r = player.ranged
-  if (!r?.burst || !loadoutAvailable(player, 'ranged')) return { ok: false, reason: 'no_weapon' }
+  if (!r?.burst || classOf(player) !== 'ranged') return { ok: false, reason: 'no_weapon' }
   if (!spendAmmo(player, r.ammoKind, 1)) return { ok: false, reason: 'no_ammo' }
   return shotOf(r)
 }

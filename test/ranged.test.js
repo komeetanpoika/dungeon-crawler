@@ -16,6 +16,7 @@ function fullAmmo() {
 function armedPlayer(weaponType, over = {}) {
   return {
     ...makePlayer(1, 1),
+    attackMode: 'ranged',
     gear: gearWearing('ranger'),
     ranged: makeRangedContents(weaponType),
     ammo: fullAmmo(),
@@ -46,10 +47,18 @@ describe('DRAW_CHARGE / resolveDrawTier / shouldAutoReleaseDraw', () => {
 })
 
 describe('tryFire — gating', () => {
-  it('refuses without the ranger garb and spends nothing', () => {
-    const p = armedPlayer('shortbow', { gear: defaultGear() })
+  it('refuses anyone but the Archer and spends nothing', () => {
+    const p = armedPlayer('shortbow', { attackMode: 'melee' })
     assert.deepEqual(tryFire(p), { ok: false, reason: 'not_learned' })
     assert.equal(p.ammo.arrow, 10)
+  })
+
+  it('the Mage casts and the Archer fires with no garb on', () => {
+    const p = armedPlayer('shortbow', { gear: defaultGear() })
+    const r = tryFire(p)
+    assert.notEqual(r.reason, 'not_learned')
+    assert.equal(r.ok, true)
+    assert.equal(p.ammo.arrow, 9)
   })
 
   it('refuses without a weapon', () => {

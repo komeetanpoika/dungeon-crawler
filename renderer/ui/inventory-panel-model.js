@@ -3,8 +3,8 @@
 // can put a thing, and how the cursor moves. Rendering stays in
 // inventory-panel.js.
 import {
-  LOADOUT_NAMES, MAIN_OF, CONSUMABLE_KINDS, EQUIP_FAIL_MESSAGES,
-  gearOf, loadoutAvailable, makeItem, offhandItem, canEquip, wornItem,
+  LOADOUT_NAMES, MAIN_OF, CONSUMABLE_KINDS,
+  gearOf, makeItem, offhandItem, canEquip, equipFailMessage, wornItem,
 } from '../systems/inventory.js'
 import { WORN_SLOTS } from '../systems/entities.js'
 import { SPELLS } from '../systems/spells.js'
@@ -34,7 +34,6 @@ export const DROP_HOLD = 0.5   // seconds the Drop button is held
 
 const asItem = (kind, payload) => payload ? { kind, name: payload.name, emoji: HAND_EMOJI[kind], payload } : null
 const stanceOf = player => player.attackMode ?? 'melee'
-const STANCE_OF_KIND = Object.fromEntries(Object.entries(MAIN_OF).map(([stance, kind]) => [kind, stance]))
 
 // A pointer tile shows the kind even when the sack holds none of it (count 0),
 // so the player can see what Q is aimed at.
@@ -65,15 +64,14 @@ export function gearPanel(player) {
 export const edible = item => item?.kind === 'potion' || item?.kind === 'mushroom' || Number.isFinite(item?.heal)
 const isHand = item => item?.kind === 'weapon' || item?.kind === 'ranged' || item?.kind === 'wand'
 
-// Where Equip can put a thing from the bag, for the character being played.
-// A garb is the one thing that may dress another character: wearing it is
-// how that character is opened.
+// Where Equip can put a thing from the bag, for the character being played,
+// onto that character only: to arm the Archer, play the Archer.
 export function placesFor(player, item) {
   if (!item || item.quest) return []
-  if (item.kind === 'garb') return [{ slot: 'garb', label: PLACE_NAMES.garb, fn: 'onEquip' }]
+  if (item.kind === 'garb') return canEquip(player, item, 'garb').ok ? [{ slot: 'garb', label: PLACE_NAMES.garb, fn: 'onEquip' }] : []
   if (isWorn(item)) return canEquip(player, item, item.kind).ok ? [{ slot: item.kind, label: PLACE_NAMES[item.kind], fn: 'onEquipWorn' }] : []
   const out = []
-  if (isHand(item) && item.kind === MAIN_OF[stanceOf(player)] && canEquip(player, item, 'main').ok)
+  if (isHand(item) && canEquip(player, item, 'main').ok)
     out.push({ slot: 'main', label: PLACE_NAMES.main, fn: 'onEquip' })
   if ((CONSUMABLE_KINDS.includes(item.kind) || item.kind === 'weapon' || item.kind === 'wand' || item.kind === 'shield')
     && canEquip(player, item, 'off').ok)
@@ -82,19 +80,17 @@ export function placesFor(player, item) {
   return out
 }
 
-// Why a thing that looks wearable cannot be equipped just now, or null.
+// Why a thing that looks wearable cannot be equipped just now, or null. A
+// thing of another class says whose it is (equipFailMessage).
 export function refusal(player, item) {
   if (!item || item.quest || placesFor(player, item).length) return null
-  if (isHand(item)) {
-    const gate = canEquip(player, item, 'main')
-    if (!gate.ok) return EQUIP_FAIL_MESSAGES[gate.reason]
-    const whose = STANCE_OF_KIND[item.kind]
-    if (whose !== stanceOf(player)) return `The ${LOADOUT_NAMES[whose]} carries this.`
-  }
-  if (item.kind === 'shield') return EQUIP_FAIL_MESSAGES[canEquip(player, item, 'off').reason] ?? null
+  const why = gate => gate.ok ? null : equipFailMessage(gate)
+  if (isHand(item)) return why(canEquip(player, item, 'main'))
+  if (item.kind === 'shield') return why(canEquip(player, item, 'off'))
+  if (item.kind === 'garb') return why(canEquip(player, item, 'garb'))
   if (isWorn(item)) {
-    const reason = canEquip(player, item, item.kind).reason
-    return reason === 'heavy' ? "Needs the Knight's Tabard." : EQUIP_FAIL_MESSAGES[reason] ?? null
+    const gate = canEquip(player, item, item.kind)
+    return gate.reason === 'heavy' ? 'Needs Heavy steel.' : why(gate)
   }
   return null
 }

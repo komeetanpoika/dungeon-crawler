@@ -94,10 +94,17 @@ describe('affordableTier', () => {
 })
 
 describe('tryCast gating', () => {
-  it('refuses without the robe, spending nothing', () => {
-    const s = mkState({ gear: defaultGear() })
+  it('refuses anyone but the Mage, spending nothing', () => {
+    const s = mkState({ attackMode: 'melee' })
     assert.deepEqual(tryCast(s, 'spark'), { ok: false, reason: 'not_learned' })
     assert.equal(s.player.stamina, 100)
+  })
+
+  it('the Mage casts and the Archer fires with no garb on', () => {
+    const s = mkState({ gear: defaultGear() })
+    const r = tryCast(s, 'spark')
+    assert.notEqual(r.reason, 'not_learned')
+    assert.equal(r.ok, true)
   })
 
   it('refuses while the cooldown runs', () => {

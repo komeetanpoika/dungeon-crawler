@@ -6,7 +6,7 @@ import {
 } from '../renderer/systems/garb.js'
 import { makeGarbContents, makePlayer, GARB_TYPES, emptyAmmo } from '../renderer/systems/entities.js'
 import { plainGarbPayload } from './helpers/garb.js'
-import { itemFromContents, loadoutAvailable } from '../renderer/systems/inventory.js'
+import { itemFromContents } from '../renderer/systems/inventory.js'
 import { normalizeAdventureSave, freshProgress } from '../renderer/systems/adventure.js'
 import { applyLoadout } from '../renderer/systems/loadout.js'
 import { makeFeedback } from '../renderer/systems/feedback.js'
@@ -29,11 +29,10 @@ describe('sources', () => {
 })
 
 describe('wearGarb / ownsGarb', () => {
-  it('wears into the garb’s own loadout when empty and opens it', () => {
+  it('wears into the slot of the garb’s own class when empty', () => {
     const p = makePlayer(1, 1)
     assert.equal(wearGarb(p, payload('ranger')), true)
     assert.equal(p.gear.ranged.garb.garbType, 'ranger')
-    assert.equal(loadoutAvailable(p, 'ranged'), true)
     assert.equal(wearGarb(p, payload('ranger')), false)   // slot taken
   })
   it('a plain coat goes to the named stance, defaulting to the active one', () => {

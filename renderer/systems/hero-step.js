@@ -30,7 +30,7 @@ import { tickShell } from './shell.js'
 import { tickFlurry } from './arms.js'
 import { spellFor, tryCast } from './spells.js'
 import { castLightning } from './spells/lightning.js'
-import { offhand, loadoutAvailable } from './inventory.js'
+import { offhand } from './inventory.js'
 import { DIRS } from './entities.js'
 import { noteCitySwing } from '../wilds/city/runtime.js'
 import { heroSwing } from './hero-swing.js'
@@ -44,8 +44,8 @@ import { heroSwing } from './hero-swing.js'
 export const handsFree = hero => !playerBound(hero) && hasHands(hero)
 
 // The presses act first, in the order their listeners always did, and a rite
-// or a trip-pull does not stop them: the off hand, each struggle, the change
-// of stance. The off hand and Shift need free hands: each Q press asks for
+// or a trip-pull does not stop them: the off hand, each struggle, Shift's
+// thought. The off hand and Shift need free hands: each Q press asks for
 // them in turn, as each keydown did.
 export function heroPresses(state, hero, input, hooks) {
   for (let n = 0; n < input.offPress; n++) {
@@ -227,7 +227,7 @@ export function heroFight(state, hero, input, dt, hooks, moved) {
           hooks.throttledThink('magic', 'Too winded to shape the wind.')
         }
       }
-    } else if (attacking && (hero.magicCooldown ?? 0) <= 0 && loadoutAvailable(hero, 'magic')) {
+    } else if (attacking && (hero.magicCooldown ?? 0) <= 0) {
       hero.charging = { t: 0, kind: 'spell' }
     }
   }
