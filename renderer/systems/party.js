@@ -130,18 +130,43 @@ export function withHero(state, hero, fn) {
   try { return fn() } finally { state.player = was }
 }
 
+// A member still on its feet: not fainted, and not at 0 hp.
+export const isConscious = m => !m.fainted && m.hp > 0
+
+// The bodies a fight is about: the hero alone without a party, the driven
+// member alone on the coach (the others ride unseen), otherwise every
+// conscious member in the party's order.
+export function partyBodies(state) {
+  if (!state.party) return [state.player]
+  if (state.coachRide) return [leadOf(state)]
+  return PARTY.order.map(k => state.party.members[k]).filter(m => m && isConscious(m))
+}
+
+// `fn(body)` for each of the bodies, with `state.player` pointed at any body
+// that is not it already.
+export function eachBody(state, fn) {
+  for (const b of partyBodies(state)) {
+    if (b === state.player) fn(b)
+    else withHero(state, b, () => fn(b))
+  }
+}
+
 // The followers' flow field: a short search round the driven member's tile
 // (PARTY.fieldReach steps, about 1,200 cells), on the plain nav grid of the
 // map. Cached on `state._partyField` and rebuilt only when the driven member
 // enters another tile or the map's grid changes (a new map, a Wilds re-centre:
 // the underscore keeps the Wilds shift off the cache). This rebuild is all the
-// replanning the followers do. Not act.js's getPlayerField: off the Wilds it
-// searches the whole map each time its target changes tile.
+// replanning the followers do. On the same map it fills the old field's array
+// again (nav.js buildFlowField's `reuse`); on another it takes a fresh one,
+// since the surface stashed under a cave (`state.cave.surface`) still holds
+// the old field and would find it overwritten on the way out. Not act.js's
+// getPlayerField: off the Wilds it searches the whole map each time its
+// target changes tile.
 export function partyField(state) {
   const lead = leadOf(state), nav = buildNavGrid(state.map)
   const c = state._partyField
   if (c && c.nav === nav && c.x === lead.x && c.y === lead.y) return c
-  const field = buildFlowField(nav, lead.x, lead.y, 1, PARTY.fieldReach)
+  const field = buildFlowField(nav, lead.x, lead.y, 1, PARTY.fieldReach, c?.nav === nav ? c.field : null)
   return (state._partyField = { x: lead.x, y: lead.y, nav, field })
 }
 

@@ -1,0 +1,93 @@
+// Whom each enemy goes for in a party (systems/party.js). An enemy's update
+// runs with `state.player` pointed at the member it chose (game.js stepFoe,
+// under the lens), so its brain, its swing and its hooks need no change.
+//
+// It looks round every PARTY.aimEvery seconds: it goes for the nearest member
+// it can see (within PARTY.aimSight tiles, in its line of sight), and keeps
+// that one while it stays in sight; a target out of sight for PARTY.aimLost
+// seconds, farther than PARTY.aimDrop tiles, fainted or riding unseen on the
+// coach is dropped. One that holds a member in its grip keeps it whoever is
+// nearer. With nobody to go for it runs as the driven member, and its brain
+// hunts and patrols as it does for a hero alone.
+//
+// The story's creatures, the city's people and villagers go only for the
+// driven member (`leadOnly`): a tale, the law and a village quarrel are the
+// player's affair. A villager turned hostile counts; a wolf, born hostile,
+// does not.
+//
+// What it keeps on the enemy is plain data: `aimKey` (the member's class key,
+// never the member), `aimT` (seconds to its next look) and `aimLostT`
+// (seconds its target has been out of sight).
+//
+// No top-level calls into imported modules here: factions.js → monsters.js →
+// enemy-attack.js → this file is an import cycle, safe only while bindings
+// are read at call time.
+import { PARTY } from '../data/party.js'
+import { NPC_SPECIES } from '../data/npcs.js'
+import { isEnemy } from './factions.js'
+import { hasLineOfSight } from './entities.js'
+import { TILE_SIZE as S } from './movement.js'
+import { leadOf, partyBodies } from './party.js'
+
+// Whether `e` goes only for the driven member and lands blows only on it.
+export function leadOnly(e) {
+  return e.cityKey !== undefined
+      || e.taleKey !== undefined
+      || PARTY.storyTypes.includes(e.type)
+      || (e.type === 'npc' && !NPC_SPECIES[e.species]?.hostile)
+}
+
+// The party's foe: an enemy that fights the whole party.
+export const foeOfParty = e => isEnemy(e) && !leadOnly(e)
+
+// The members `e`'s blows can land on.
+export const struckBodies = (state, e) => leadOnly(e) ? [leadOf(state)] : partyBodies(state)
+
+// Drops the memories of how fast the hero moves, which a change of target
+// would read as a sprint: the sand worm's (hiekkamato.js) and the rockfall
+// troll's (louhija.js `quarry`).
+export function forgetAim(e) {
+  for (const m of [e.worm, e.quarry]) {
+    if (!m) continue
+    m.last = null; m.vx = 0; m.vy = 0
+  }
+}
+
+const distOf = (e, b) => Math.hypot(b.px - e.px, b.py - e.py)
+const sees = (state, e, b) => !b.riding && distOf(e, b) <= PARTY.aimSight * S && hasLineOfSight(state.map, e.y, e.x, b.y, b.x)
+const keyOf = (state, b) => PARTY.order.find(k => state.party.members[k] === b)
+
+// The body `e`'s update runs as this frame: the member it goes for, or the
+// driven member.
+export function aimFor(state, e, dt) {
+  if (!state.party) return state.player
+  const lead = leadOf(state)
+  if (!isEnemy(e) || leadOnly(e)) return lead
+  const bodies = partyBodies(state)
+  let cur = e.aimKey !== undefined ? state.party.members[e.aimKey] : undefined
+  if (cur && !bodies.includes(cur)) cur = undefined
+  // A holder does not look round: it keeps the body it holds (with no target
+  // it ran as the driven member, so that is the one it caught)
+  if (e.mech?.grip || e.grabState === 'grabbing') return cur ?? lead
+  e.aimT = (e.aimT ?? 0) - dt
+  if (e.aimT > 0) return cur ?? lead
+  e.aimT = PARTY.aimEvery
+  const was = e.aimKey
+  if (cur) {
+    e.aimLostT = sees(state, e, cur) ? 0 : (e.aimLostT ?? 0) + PARTY.aimEvery
+    if (e.aimLostT >= PARTY.aimLost || distOf(e, cur) > PARTY.aimDrop * S) cur = undefined
+  }
+  if (!cur) {
+    let best = Infinity
+    for (const b of bodies) {
+      const d = distOf(e, b)
+      if (d < best && sees(state, e, b)) { best = d; cur = b }
+    }
+    e.aimLostT = 0
+  }
+  e.aimKey = cur ? keyOf(state, cur) : undefined
+  // (no key runs as the driven member, so a change to or from none is a
+  // change of body too)
+  if (e.aimKey !== was) forgetAim(e)
+  return cur ?? lead
+}

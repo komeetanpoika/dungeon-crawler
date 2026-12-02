@@ -324,8 +324,9 @@ describe('game.js wires the kit', () => {
     assert.equal(SRC.split('tickTribes(state, delta)').length, 2)
   })
   it('a peaceful registry monster gets its hook and its pose and nothing else, asleep or frozen like the rest', () => {
-    assert.match(SRC, /if \(e\.peaceful && getMonsterDef\(e\.type\)\) \{ CREATURE_UPDATE\[e\.type\]\?\.\(e, state, delta\); updateMonsterPose\(e, delta\); continue \}\n\s*if \(!isEnemy\(e\)\) continue/)
-    assert.ok(order('asleep(e, player)) continue', 'bench?.isFrozen(e)) continue', 'if (e.peaceful && getMonsterDef(e.type))'))
+    // (game.js stepFoe: the enemy loop's step past the sleep test, which returns where the loop went on)
+    assert.match(SRC, /if \(e\.peaceful && getMonsterDef\(e\.type\)\) \{ CREATURE_UPDATE\[e\.type\]\?\.\(e, state, delta\); updateMonsterPose\(e, delta\); return \}\n\s*if \(!isEnemy\(e\)\) return/)
+    assert.ok(order('asleep(e, player)) continue', 'bench?.isFrozen(e)) return', 'if (e.peaceful && getMonsterDef(e.type))'))
   })
   it('the blade notes its blow before the damage, and so does the player\'s own shot, never a tribe\'s', () => {
     assert.ok(orderIn(SWING, 'if (!bodyHit(e)) return e', '      noteBlow(state, e)', "hurtCreature(state, e, dmg, { source: 'player', via: 'melee'"))

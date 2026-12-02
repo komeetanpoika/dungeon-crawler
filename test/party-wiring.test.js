@@ -107,6 +107,23 @@ test('a ware under a body just taken over is not bought until the driver steps o
   assert.ok(buy > 0 && clear > 0, `the gated purchase at ${buy}, the clear at ${clear}`)
 })
 
+test('each enemy steps as the member it goes for: stepFoe under the lens, the sleep test on the driver', () => {
+  const update = fn('update')
+  const loop = update.slice(update.indexOf('for (const e of [...state.entities]) {'), update.indexOf('// Footfall screenshake'))
+  assert.ok(loop.length > 0, 'the enemy loop is in update')
+  assert.ok(loop.includes('asleep(e, player)'), 'asleep reads the driven member')
+  assert.match(loop, /const aim = aimFor\(state, e, delta\)\n\s*if \(aim === state\.player\) stepFoe\(e, delta\)\n\s*else withHero\(state, aim, \(\) => stepFoe\(e, delta\)\)\n\s*\}\s*$/)
+  assert.ok(loop.indexOf('tickAfflictions(') < loop.indexOf('aimFor('), 'the afflictions tick before the aim')
+  for (const s of ['updateNpc(', 'tryStartEnemyAttack(', 'updateBrain(', 'DRAGON_SHOOT_RANGE'])
+    assert.ok(!loop.includes(s), `${s} moved out of the loop`)
+  const foe = fn('stepFoe')
+  assert.match(foe, /^function stepFoe\(e, delta\) \{\n(\s*\/\/[^\n]*\n)*\s*const \{ player, map \} = state\n/)
+  assert.ok(!/\bcontinue\b/.test(foe), 'stepFoe has no continue')
+  for (const s of ["if (e.type === 'npc') { updateNpc(e, state, delta); return }", 'tryStartEnemyAttack(e, state)', 'act(e, state, delta, updateBrain(e, state, delta))'])
+    assert.ok(foe.includes(s), s)
+  assert.equal(SRC.split('stepFoe(').length - 1, 3)
+})
+
 test('the camera\'s glide advances once a frame, at the top of update, on every frame', () => {
   // past the first adoptLead and above the presses, the rite's and the pull's returns and the coach
   assert.match(fn('update'), /^function update\(delta\) \{\n\s*if \(!state\) return\n(\s*\/\/[^\n]*\n)*\s*adoptLead\(state\)\n(\s*\/\/[^\n]*\n)*\s*tickGlide\(state\.party, delta\)\n/)

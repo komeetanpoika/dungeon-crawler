@@ -208,17 +208,33 @@ export function findPath(nav, sx, sy, tx, ty, clearance = 1) {
 // Dijkstra distances from (tx,ty) over tiles passable at `clearance`.
 // Chasers walk downhill on this field; fleeing enemies walk uphill.
 // `limit` stops the search that many path-tiles out (cells beyond stay
-// Infinity): on a big map nothing that far away is chasing anyway.
-export function buildFlowField(nav, tx, ty, clearance = 1, limit = Infinity) {
+// Infinity): on a big map nothing that far away is chasing anyway. A limited
+// field notes the cells it set in `touched`; handed back as `reuse` (a field
+// of the same size), only those cells are put back to Infinity and its array
+// is filled again in place, which on a 240x240 Wilds window saves a fresh
+// half-megabyte array on every rebuild. The distances are the same either way.
+export function buildFlowField(nav, tx, ty, clearance = 1, limit = Infinity, reuse = null) {
   const { w, h } = nav
-  const dist = new Float64Array(w * h).fill(Infinity)
+  let dist, touched = null
+  if (reuse?.touched && reuse.w === w && reuse.h === h) {
+    dist = reuse.dist; touched = reuse.touched
+    for (let k = 0; k < touched.length; k++) dist[touched[k]] = Infinity
+    touched.length = 0
+  } else {
+    dist = new Float64Array(w * h).fill(Infinity)
+    if (limit !== Infinity) touched = []
+  }
+  const field = { dist, w, h, x: tx, y: ty, clearance }
+  if (touched) field.touched = touched
   if (!passable(nav, tx, ty, clearance)) {
     const alt = nearestPassable(nav, tx, ty, clearance)
-    if (!alt) return { dist, w, h, x: tx, y: ty, clearance }
+    if (!alt) return field
     tx = alt.x; ty = alt.y
+    field.x = tx; field.y = ty
   }
   const heap = new MinHeap()
   dist[ty * w + tx] = 0
+  touched?.push(ty * w + tx)
   heap.push(0, ty * w + tx)
   while (heap.size) {
     const i = heap.pop()
@@ -230,10 +246,13 @@ export function buildFlowField(nav, tx, ty, clearance = 1, limit = Infinity) {
       const nd = d + (dx && dy ? SQRT2 : 1)
       if (nd > limit) continue
       const ni = ny * w + nx
-      if (nd < dist[ni] - 1e-9) { dist[ni] = nd; heap.push(nd, ni) }
+      if (nd < dist[ni] - 1e-9) {
+        if (touched && dist[ni] === Infinity) touched.push(ni)
+        dist[ni] = nd; heap.push(nd, ni)
+      }
     }
   }
-  return { dist, w, h, x: tx, y: ty, clearance }
+  return field
 }
 
 // Best neighbouring tile strictly downhill/uphill on the field, or null when

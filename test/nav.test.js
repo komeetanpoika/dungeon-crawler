@@ -148,6 +148,26 @@ describe('buildFlowField', () => {
     const small = buildFlowField(nav, 3, 5, 1)
     assert.ok(isFinite(small.dist[5 * 16 + 13]))
   })
+
+  it('a reused field gives the distances a fresh one does, and forgets cells it no longer reaches', () => {
+    const map = createMap(20, 20)
+    for (let y = 1; y < 19; y++) for (let x = 1; x < 19; x++) map[y][x].tile = TILE.FLOOR
+    for (let y = 3; y < 15; y++) map[y][9].tile = TILE.WALL
+    const nav = buildNavGrid(map)
+    const first = buildFlowField(nav, 5, 5, 1, 6)
+    assert.ok(Array.isArray(first.touched) && first.touched.length > 0, 'a limited field notes the cells it set')
+    assert.ok(isFinite(first.dist[5 * 20 + 5]) && isFinite(first.dist[5 * 20 + 8]))
+    const firstDist = first.dist
+    const second = buildFlowField(nav, 12, 12, 1, 6, first)
+    const fresh = buildFlowField(nav, 12, 12, 1, 6)
+    assert.ok(second.dist === firstDist, 'filled in place')
+    const differ = []
+    for (let i = 0; i < 400; i++) if (!Object.is(second.dist[i], fresh.dist[i])) differ.push(i)
+    assert.deepEqual(differ, [])
+    assert.equal(second.dist[5 * 20 + 5], Infinity, 'the old target is forgotten')
+    assert.equal(second.touched.length, fresh.touched.length)
+    assert.equal(buildFlowField(nav, 12, 12, 1).touched, undefined, 'an unlimited field notes nothing')
+  })
 })
 
 describe('fieldStep', () => {

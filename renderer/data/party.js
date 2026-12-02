@@ -19,4 +19,10 @@ export const PARTY = {
   fieldReach: 20,    // path steps: how far from the driven member the followers' flow field reaches
   cheatArrows: 20,   // arrows the `party` cheat puts in an empty quiver
   puff: { dur: 0.25, radius: 10, color: '#e5e7eb' },  // the puff where a follower is set down: seconds, px it grows to, colour
+  aimSight: 9,       // an enemy picks among the members this near and in its line of sight
+  aimDrop: 14,       // an enemy drops a target farther than this
+  aimLost: 3,        // seconds a target may be out of an enemy's sight before it is dropped
+  aimEvery: 0.25,    // seconds between an enemy's looks for whom to go for
+  // monster types that go only for the driven member: the tales', the Sampo's and the tribes' story creatures (the desert's are ordinary foes)
+  storyTypes: ['kivihiisi', 'hirvi', 'nakki', 'maahinen', 'sammunut', 'mursu', 'kumistin', 'louhi', 'hauki', 'ikuturso', 'pohjanvahti', 'para', 'norppakauppias', 'norppalaulaja', 'norppavahti'],
 }

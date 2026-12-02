@@ -132,7 +132,8 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, tickGlide, parsePartyCheat } from './systems/party.js'
+import { ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, tickGlide, parsePartyCheat, withHero } from './systems/party.js'
+import { aimFor } from './systems/party-aim.js'
 import { stepFollowers } from './systems/party-step.js'
 import { PARTY } from './data/party.js'
 
@@ -2603,130 +2604,11 @@ function update(delta) {
     // Venom, fire and sleep that gear left on it (systems/afflict.js): a
     // stroke is the hero's damage, by no blade (`via: 'dot'`).
     if (e.dots || e.asleep) tickAfflictions(e, delta, { hurt: (x, dmg) => hurtEntity(x, dmg, { via: 'dot', hitCue: null }) })
-    // updateNpc drives peaceful AND hostile NPCs (the hostile ones run the
-    // enemy brain inside their attack_hostile goal) — never both paths.
-    if (e.type === 'npc') { updateNpc(e, state, delta); continue }
-    if (bench?.isFrozen(e)) continue
-    if (e.dying > 0) { if (getMonsterDef(e.type)) updateMonsterPose(e, delta); continue }
-    // (its hook never reads a stun, but one a gust or a quake left on it must still run down, or its stars stay for good)
-    if (isStoryCreature(e)) { if (e.stunTimer > 0) e.stunTimer -= delta; CREATURE_UPDATE[e.type]?.(e, state, delta); updateMonsterPose(e, delta); continue }
-    // One of a tribe at peace (systems/tribes.js): its hook and its pose,
-    // and no brain, no swing, whatever drives it when it is wronged.
-    if (e.peaceful && getMonsterDef(e.type)) { CREATURE_UPDATE[e.type]?.(e, state, delta); updateMonsterPose(e, delta); continue }
-    if (!isEnemy(e)) continue
-
-    if (e.stunTimer > 0) { e.stunTimer -= delta; continue }
-    if (e.type === 'cyclops')    { updateCyclops(e, state, delta);    continue }
-    if (e.type === 'wizard')     { updateWizard(e, state, delta);     continue }
-    if (e.type === 'crab')       { updateCrab(e, state, delta);       continue }
-    if (e.type === 'dragon_boss') { updateDragonBoss(e, state, delta); continue }
-
-    e.damageCooldown = Math.max(0, e.damageCooldown - delta)
-    const dist = Math.hypot(e.px - player.px, e.py - player.py)
-    const canMove = e.type !== 'dragon' || e.breathState === 'idle'
-    const prevPx = e.px
-    if (canMove) act(e, state, delta, updateBrain(e, state, delta))
-    if (getMonsterDef(e.type)) { updateMonsterPose(e, delta); CREATURE_UPDATE[e.type]?.(e, state, delta) }
-    const movedX = e.px - prevPx
-    if (Math.abs(movedX) > 0.1) e.facing = movedX > 0 ? 'east' : 'west'
-
-    // Dragon fire breath state machine
-    if (e.type === 'dragon') {
-      e.breathTimer = Math.max(0, e.breathTimer - delta)
-
-      if (e.breathState === 'idle') {
-        if (e.breathTimer <= 0 && dist < DRAGON_SHOOT_RANGE &&
-            hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
-          e.breathState = 'charge'
-          e.breathTimer = DRAGON_CHARGE_DUR
-          e.breathProgress = 0
-        }
-
-      } else if (e.breathState === 'charge') {
-        e.breathProgress = 1 - e.breathTimer / DRAGON_CHARGE_DUR
-        if (e.breathTimer <= 0) {
-          e.breathState = 'exhale'
-          e.breathTimer = DRAGON_EXHALE_DUR
-          e.breathProgress = 0
-          e.breathAngle = Math.atan2(player.py - e.py, player.px - e.px)
-          e.breathParticles = []
-          e.breathDamageAcc = 0
-        }
-
-      } else if (e.breathState === 'exhale') {
-        e.breathProgress = 1 - e.breathTimer / DRAGON_EXHALE_DUR
-
-        // Damage: 3 HP/sec while player is inside cone
-        const dx = player.px - e.px, dy = player.py - e.py
-        const playerDist = Math.hypot(dx, dy)
-        if (playerDist < DRAGON_SHOOT_RANGE && playerDist > 0) {
-          let angleDiff = Math.atan2(dy, dx) - e.breathAngle
-          while (angleDiff >  Math.PI) angleDiff -= 2 * Math.PI
-          while (angleDiff < -Math.PI) angleDiff += 2 * Math.PI
-          if (Math.abs(angleDiff) < DRAGON_CONE_HALF) {
-            e.breathDamageAcc += 3 * delta
-            while (e.breathDamageAcc >= 1) {
-              damagePlayer(state, 1, 'dot')
-              e.breathDamageAcc -= 1
-            }
-          }
-        }
-
-        // Spawn 5 particles per frame
-        for (let i = 0; i < 5; i++) {
-          const a = e.breathAngle + (Math.random() - 0.5) * DRAGON_CONE_HALF * 2
-          const spd = 1.5 + Math.random() * 2
-          const d = 8 + Math.random() * 50
-          e.breathParticles.push({
-            x: e.px + Math.cos(a) * d, y: e.py + Math.sin(a) * d,
-            vx: Math.cos(a + (Math.random() - 0.5) * 0.6) * spd,
-            vy: Math.sin(a + (Math.random() - 0.5) * 0.6) * spd,
-            heat: 5 + Math.random() * 3, life: 1,
-            decay: 0.04 + Math.random() * 0.06,
-          })
-        }
-
-        // Advance and cull particles
-        e.breathParticles = e.breathParticles
-          .map(p => ({ ...p,
-            x: p.x + p.vx, y: p.y + p.vy,
-            vx: p.vx + (Math.random() - 0.5) * 0.2,
-            vy: p.vy + (Math.random() - 0.5) * 0.2,
-            life: p.life - p.decay,
-            heat: Math.max(1, p.heat - 0.06),
-          }))
-          .filter(p => p.life > 0)
-
-        if (e.breathTimer <= 0) {
-          e.breathState = 'idle'
-          e.breathTimer = DRAGON_BREATH_COOLDOWN
-          e.breathParticles = []
-        }
-      }
-    }
-
-    // Ranged attack — spider (medium) only; dragon uses breath
-    const isShooter = e.type === 'monster' && e.variant === 'medium'
-    if (isShooter && e.shootCooldown !== undefined) {
-      e.shootCooldown = Math.max(0, e.shootCooldown - delta)
-      if (e.shootCooldown <= 0 && dist < SPIDER_SHOOT_RANGE && dist > CONTACT_RANGE && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
-        e.shootCooldown = SPIDER_SHOOT_COOLDOWN
-        const len = dist || 1
-        const speed = 150
-        const dmg = 1
-        const color = '#a855f7'
-        state.projectiles.push({
-          px: e.px, py: e.py,
-          dx: ((player.px - e.px) / len) * speed,
-          dy: ((player.py - e.py) / len) * speed,
-          damage: dmg, friendly: false,
-          maxDist: SPIDER_SHOOT_RANGE, distTraveled: 0, color,
-        })
-      }
-    }
-
-    // Contact melee — weapon framework (damage/range/cooldown from the enemy's weapon)
-    if (!(e.stunTimer > 0)) tryStartEnemyAttack(e, state)
+    // The rest of its step runs as the member of the party it goes for
+    // (systems/party-aim.js); alone, or going for the driven member, as ever.
+    const aim = aimFor(state, e, delta)
+    if (aim === state.player) stepFoe(e, delta)
+    else withHero(state, aim, () => stepFoe(e, delta))
   }
 
   // Footfall screenshake — dragon boss stomps
@@ -2905,6 +2787,139 @@ function update(delta) {
   // Tier-A toasts: open one pausing panel per frame; the rest stay queued.
   const pending = drainToasts(state)
   if (pending.length) { openToast(pending[0]); state.feedback.toasts.push(...pending.slice(1)) }
+}
+
+// One enemy's step in a frame, past its status, its sleep in the Wilds, the
+// hammer's shock and its afflictions (update()'s enemy loop). In a party it
+// runs under the lens, `state.player` being the member the enemy goes for
+// (systems/party-aim.js aimFor), so `player` is read from `state` here and
+// is not update()'s driven member.
+function stepFoe(e, delta) {
+  const { player, map } = state
+  // updateNpc drives peaceful AND hostile NPCs (the hostile ones run the
+  // enemy brain inside their attack_hostile goal) — never both paths.
+  if (e.type === 'npc') { updateNpc(e, state, delta); return }
+  if (bench?.isFrozen(e)) return
+  if (e.dying > 0) { if (getMonsterDef(e.type)) updateMonsterPose(e, delta); return }
+  // (its hook never reads a stun, but one a gust or a quake left on it must still run down, or its stars stay for good)
+  if (isStoryCreature(e)) { if (e.stunTimer > 0) e.stunTimer -= delta; CREATURE_UPDATE[e.type]?.(e, state, delta); updateMonsterPose(e, delta); return }
+  // One of a tribe at peace (systems/tribes.js): its hook and its pose,
+  // and no brain, no swing, whatever drives it when it is wronged.
+  if (e.peaceful && getMonsterDef(e.type)) { CREATURE_UPDATE[e.type]?.(e, state, delta); updateMonsterPose(e, delta); return }
+  if (!isEnemy(e)) return
+
+  if (e.stunTimer > 0) { e.stunTimer -= delta; return }
+  if (e.type === 'cyclops')    { updateCyclops(e, state, delta);    return }
+  if (e.type === 'wizard')     { updateWizard(e, state, delta);     return }
+  if (e.type === 'crab')       { updateCrab(e, state, delta);       return }
+  if (e.type === 'dragon_boss') { updateDragonBoss(e, state, delta); return }
+
+  e.damageCooldown = Math.max(0, e.damageCooldown - delta)
+  const dist = Math.hypot(e.px - player.px, e.py - player.py)
+  const canMove = e.type !== 'dragon' || e.breathState === 'idle'
+  const prevPx = e.px
+  if (canMove) act(e, state, delta, updateBrain(e, state, delta))
+  if (getMonsterDef(e.type)) { updateMonsterPose(e, delta); CREATURE_UPDATE[e.type]?.(e, state, delta) }
+  const movedX = e.px - prevPx
+  if (Math.abs(movedX) > 0.1) e.facing = movedX > 0 ? 'east' : 'west'
+
+  // Dragon fire breath state machine
+  if (e.type === 'dragon') {
+    e.breathTimer = Math.max(0, e.breathTimer - delta)
+
+    if (e.breathState === 'idle') {
+      if (e.breathTimer <= 0 && dist < DRAGON_SHOOT_RANGE &&
+          hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
+        e.breathState = 'charge'
+        e.breathTimer = DRAGON_CHARGE_DUR
+        e.breathProgress = 0
+      }
+
+    } else if (e.breathState === 'charge') {
+      e.breathProgress = 1 - e.breathTimer / DRAGON_CHARGE_DUR
+      if (e.breathTimer <= 0) {
+        e.breathState = 'exhale'
+        e.breathTimer = DRAGON_EXHALE_DUR
+        e.breathProgress = 0
+        e.breathAngle = Math.atan2(player.py - e.py, player.px - e.px)
+        e.breathParticles = []
+        e.breathDamageAcc = 0
+      }
+
+    } else if (e.breathState === 'exhale') {
+      e.breathProgress = 1 - e.breathTimer / DRAGON_EXHALE_DUR
+
+      // Damage: 3 HP/sec while player is inside cone
+      const dx = player.px - e.px, dy = player.py - e.py
+      const playerDist = Math.hypot(dx, dy)
+      if (playerDist < DRAGON_SHOOT_RANGE && playerDist > 0) {
+        let angleDiff = Math.atan2(dy, dx) - e.breathAngle
+        while (angleDiff >  Math.PI) angleDiff -= 2 * Math.PI
+        while (angleDiff < -Math.PI) angleDiff += 2 * Math.PI
+        if (Math.abs(angleDiff) < DRAGON_CONE_HALF) {
+          e.breathDamageAcc += 3 * delta
+          while (e.breathDamageAcc >= 1) {
+            damagePlayer(state, 1, 'dot')
+            e.breathDamageAcc -= 1
+          }
+        }
+      }
+
+      // Spawn 5 particles per frame
+      for (let i = 0; i < 5; i++) {
+        const a = e.breathAngle + (Math.random() - 0.5) * DRAGON_CONE_HALF * 2
+        const spd = 1.5 + Math.random() * 2
+        const d = 8 + Math.random() * 50
+        e.breathParticles.push({
+          x: e.px + Math.cos(a) * d, y: e.py + Math.sin(a) * d,
+          vx: Math.cos(a + (Math.random() - 0.5) * 0.6) * spd,
+          vy: Math.sin(a + (Math.random() - 0.5) * 0.6) * spd,
+          heat: 5 + Math.random() * 3, life: 1,
+          decay: 0.04 + Math.random() * 0.06,
+        })
+      }
+
+      // Advance and cull particles
+      e.breathParticles = e.breathParticles
+        .map(p => ({ ...p,
+          x: p.x + p.vx, y: p.y + p.vy,
+          vx: p.vx + (Math.random() - 0.5) * 0.2,
+          vy: p.vy + (Math.random() - 0.5) * 0.2,
+          life: p.life - p.decay,
+          heat: Math.max(1, p.heat - 0.06),
+        }))
+        .filter(p => p.life > 0)
+
+      if (e.breathTimer <= 0) {
+        e.breathState = 'idle'
+        e.breathTimer = DRAGON_BREATH_COOLDOWN
+        e.breathParticles = []
+      }
+    }
+  }
+
+  // Ranged attack — spider (medium) only; dragon uses breath
+  const isShooter = e.type === 'monster' && e.variant === 'medium'
+  if (isShooter && e.shootCooldown !== undefined) {
+    e.shootCooldown = Math.max(0, e.shootCooldown - delta)
+    if (e.shootCooldown <= 0 && dist < SPIDER_SHOOT_RANGE && dist > CONTACT_RANGE && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
+      e.shootCooldown = SPIDER_SHOOT_COOLDOWN
+      const len = dist || 1
+      const speed = 150
+      const dmg = 1
+      const color = '#a855f7'
+      state.projectiles.push({
+        px: e.px, py: e.py,
+        dx: ((player.px - e.px) / len) * speed,
+        dy: ((player.py - e.py) / len) * speed,
+        damage: dmg, friendly: false,
+        maxDist: SPIDER_SHOOT_RANGE, distTraveled: 0, color,
+      })
+    }
+  }
+
+  // Contact melee — weapon framework (damage/range/cooldown from the enemy's weapon)
+  if (!(e.stunTimer > 0)) tryStartEnemyAttack(e, state)
 }
 
 // The land the hero stands on in the Wilds (session.js landOf: desert, the

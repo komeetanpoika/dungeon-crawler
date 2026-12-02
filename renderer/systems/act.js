@@ -16,16 +16,22 @@ const WILDS_FIELD = 48       // path-tiles from the player the flow field reache
 
 // Player flow field, cached on state and rebuilt only when the player's tile
 // (or the map) changes — the maybeComputeFOV trick applied to navigation.
+// In a party each member an enemy goes for (systems/party-aim.js, under the
+// lens) keeps a field of its own, so foes chasing two members do not rebuild
+// one field back and forth every frame.
 export function getPlayerField(state, clearance = 1, ward = false) {
   const nav = buildNavGrid(state.map, { ward })
   const p = state.player
   const cache = state._flowFields ?? (state._flowFields = {})
-  const key = ward ? `${clearance}w` : clearance   // the two grids never share a field
+  // the two grids never share a field
+  const key = (ward ? `${clearance}w` : clearance) + (state.party ? ':' + p.attackMode : '')
   const c = cache[key]
   if (!c || c.x !== p.x || c.y !== p.y || c.nav !== nav) {
-    // In the Wilds (a 240x240 window) the field covers the neighbourhood only.
+    // In the Wilds (a 240x240 window) the field covers the neighbourhood
+    // only, and is filled again in its old array (nav.js buildFlowField).
     const limit = state.wilds ? WILDS_FIELD : Infinity
-    cache[key] = { x: p.x, y: p.y, nav, field: buildFlowField(nav, p.x, p.y, clearance, limit) }
+    const reuse = limit !== Infinity ? c?.field : null
+    cache[key] = { x: p.x, y: p.y, nav, field: buildFlowField(nav, p.x, p.y, clearance, limit, reuse) }
   }
   return cache[key].field
 }
