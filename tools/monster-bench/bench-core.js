@@ -8,7 +8,7 @@ import { liveBehavior } from './bench-state.js'
 
 // No plate: a hit lands at face value, so the damage numbers read true.
 export const BENCH_KIT = { weaponType: 'sword', rangedType: 'shortbow', wandType: 'sparkwand',
-                           ammo: { arrow: 999 }, outfits: ['ranger', 'robe'] }
+                           ammo: { arrow: 999 }, garb: ['ranger', 'robe'] }
 
 const SPOT_XS = [13, 10, 16, 7, 19, 4, 22]
 const SPOT_Y = 7

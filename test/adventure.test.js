@@ -8,8 +8,8 @@ import {
 import { OPEN_MAPS } from '../renderer/data/open-maps.js'
 import { ADVENTURE_DEPTH } from '../renderer/data/levels.js'
 import { DAY_START } from '../renderer/data/weather.js'
-import { makeRangedContents, emptyAmmo, defaultGear, makeOutfitContents, weaponContents } from '../renderer/systems/entities.js'
-import { migrateTalentsToOutfits } from '../renderer/systems/outfits.js'
+import { makeRangedContents, emptyAmmo, defaultGear, makeGarbContents, weaponContents } from '../renderer/systems/entities.js'
+import { migrateTalentsToGarb } from '../renderer/systems/garb.js'
 
 describe('the adventure map chain', () => {
   it('exports the adventure chain at depths 7..18 (leap maps at 8-10)', () => {
@@ -120,11 +120,11 @@ describe('v3 save shape', () => {
   it('v3 saves pass through untouched, gaining only the empty gates, npcs and felled maps', () => {
     const v3 = { caves: {}, progress: { mapDepth: 7, cleared: {} },
       talents: ['magic_stance'], body: { weapon: null, ranged: null, inventory: [] } }
-    // magic_stance is a retired talent (systems/outfits.js): the v8 migration
+    // magic_stance is a retired talent (systems/garb.js): the v8 migration
     // wakes the body up wearing the robe and drops the talent.
     const g = defaultGear()
-    const { type: _t, ...robe } = makeOutfitContents('robe')
-    g.magic.outfit = robe
+    const { type: _t, ...robe } = makeGarbContents('robe')
+    g.magic.garb = robe
     assert.deepEqual(normalizeAdventureSave(v3), {
       ...v3, talents: [], body: { ...v3.body, wand: null, ammo: { arrow: 0, bolt: 0, stone: 0 }, gear: g, belt: null },
       gates: {}, npcs: {}, felled: {}, leaps: {}, quests: {}, clock: DAY_START, v6: true, v7: true, v8: true, v9: true,
@@ -363,7 +363,7 @@ describe('normalizeBody', () => {
   })
 })
 
-describe('v8 save shape — gear and outfits', () => {
+describe('v8 save shape — gear and garb', () => {
   const emptyBody = () => ({ weapon: null, ranged: null, wand: null, ammo: { arrow: 0, bolt: 0, stone: 0 }, inventory: [], gear: defaultGear(), belt: null })
 
   it('a body without gear gains the default gear and no belt', () => {
@@ -371,13 +371,13 @@ describe('v8 save shape — gear and outfits', () => {
     assert.deepEqual(b.gear, defaultGear())
     assert.equal(b.belt, null)
   })
-  it('worn outfits are rebuilt from the table; unknown ones are dropped', () => {
-    const stale = { ...emptyBody(), gear: { ...defaultGear(), melee: { off: null, outfit: { outfitType: 'plate', name: 'Old Plate' } },
-      magic: { off: { kind: 'consumable', item: 'mushroom' }, outfit: { outfitType: 'tuxedo' } } } }
+  it('worn garb are rebuilt from the table; unknown ones are dropped', () => {
+    const stale = { ...emptyBody(), gear: { ...defaultGear(), melee: { off: null, garb: { garbType: 'plate', name: 'Old Plate' } },
+      magic: { off: { kind: 'consumable', item: 'mushroom' }, garb: { garbType: 'tuxedo' } } } }
     const b = normalizeBody(stale)
-    assert.equal(b.gear.melee.outfit.name, "Knight's Tabard")
-    assert.equal(b.gear.melee.outfit.heavy, true)
-    assert.equal(b.gear.magic.outfit, null)
+    assert.equal(b.gear.melee.garb.name, "Knight's Tabard")
+    assert.equal(b.gear.melee.garb.heavy, true)
+    assert.equal(b.gear.magic.garb, null)
     assert.deepEqual(b.gear.magic.off, { kind: 'consumable', item: 'mushroom' })
     assert.equal(b.gear.melee.off, null)
   })
@@ -394,9 +394,9 @@ describe('v8 save shape — gear and outfits', () => {
   })
   it('item offhands are rebuilt from their tables; unknown ones are dropped', () => {
     const stale = { ...emptyBody(), gear: { ...defaultGear(),
-      melee: { off: { kind: 'shield', weaponType: 'buckler', name: 'Old Buckler', blockCost: 99 }, outfit: null },
-      magic: { off: { kind: 'wand', weaponType: 'frostwand' }, outfit: null },
-      ranged: { off: { kind: 'weapon', weaponType: 'spork' }, outfit: null } } }
+      melee: { off: { kind: 'shield', weaponType: 'buckler', name: 'Old Buckler', blockCost: 99 }, garb: null },
+      magic: { off: { kind: 'wand', weaponType: 'frostwand' }, garb: null },
+      ranged: { off: { kind: 'weapon', weaponType: 'spork' }, garb: null } } }
     const b = normalizeBody(stale)
     assert.deepEqual(b.gear.melee.off, { kind: 'shield', weaponType: 'buckler', name: 'Buckler', blockCost: 8 })
     assert.equal(b.gear.magic.off.spell, 'rime')
@@ -405,8 +405,8 @@ describe('v8 save shape — gear and outfits', () => {
   })
   it('illegal offhands for a loadout are moved to inventory on load', () => {
     const stale = { ...emptyBody(), gear: { ...defaultGear(),
-      melee: { off: { kind: 'shield', weaponType: 'buckler' }, outfit: null },
-      magic: { off: { kind: 'weapon', weaponType: 'dagger' }, outfit: null } } }
+      melee: { off: { kind: 'shield', weaponType: 'buckler' }, garb: null },
+      magic: { off: { kind: 'weapon', weaponType: 'dagger' }, garb: null } } }
     const b = normalizeBody(stale)
     assert.deepEqual(b.gear.melee.off, { kind: 'shield', weaponType: 'buckler', name: 'Buckler', blockCost: 8 })
     assert.equal(b.gear.magic.off, null, 'the Mage offhand dagger is removed')
@@ -415,26 +415,26 @@ describe('v8 save shape — gear and outfits', () => {
     assert.equal(b.inventory[0].payload.weaponType, 'dagger')
     assert.deepEqual(normalizeBody(b), b)
   })
-  it('a v7 save with stance talents wakes up wearing the outfits', () => {
+  it('a v7 save with stance talents wakes up wearing the garb', () => {
     const v7 = { caves: {}, progress: { mapDepth: 12, cleared: {}, visited: [] }, talents: ['ranged_stance', 'magic_stance', 'heavy_weapons', 'lake_breath'],
       body: { weapon: null, ranged: null, wand: null, ammo: { arrow: 0, bolt: 0, stone: 0 }, inventory: [] },
       gates: {}, npcs: {}, felled: {}, leaps: {}, quests: {}, clock: 0, v6: true, v7: true }
     const s = normalizeAdventureSave(v7)
     assert.deepEqual(s.talents, ['lake_breath'])
-    assert.equal(s.body.gear.ranged.outfit.outfitType, 'ranger')
-    assert.equal(s.body.gear.magic.outfit.outfitType, 'robe')
-    assert.equal(s.body.gear.melee.outfit.outfitType, 'plate')
+    assert.equal(s.body.gear.ranged.garb.garbType, 'ranger')
+    assert.equal(s.body.gear.magic.garb.garbType, 'robe')
+    assert.equal(s.body.gear.melee.garb.garbType, 'plate')
     assert.equal(s.v8, true)
   })
   it('talents with no body still produce a dressed body', () => {
     const s = normalizeAdventureSave({ caves: {}, progress: { mapDepth: 7, cleared: {} }, talents: ['magic_stance'], body: null })
-    assert.equal(s.body.gear.magic.outfit.outfitType, 'robe')
+    assert.equal(s.body.gear.magic.garb.garbType, 'robe')
     assert.deepEqual(s.talents, [])
   })
   it('normalizing a v8 body twice changes nothing', () => {
     const once = normalizeBody({ ...emptyBody(), belt: weaponContents('pick'),
-      gear: { ...defaultGear(), melee: { off: null, outfit: { outfitType: 'plate' } },
-        magic: { off: { kind: 'consumable', item: 'mushroom' }, outfit: null } } })
+      gear: { ...defaultGear(), melee: { off: null, garb: { garbType: 'plate' } },
+        magic: { off: { kind: 'consumable', item: 'mushroom' }, garb: null } } })
     assert.deepEqual(normalizeBody(once), once)
   })
   it('a saved belt is rebuilt from the table; an unknown tool is dropped', () => {

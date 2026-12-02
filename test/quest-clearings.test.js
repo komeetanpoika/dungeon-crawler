@@ -266,14 +266,14 @@ describe('the kill and the hide', () => {
   }
   const bootsOnFloor = state => state.entities.filter(e => e.type === 'floating_item' && e.contents?.gearType === 'elk')
   it('with boots already on, the elk-hide pair goes into the bag', () => {
-    const { ctx, state } = delivered({ gear: { melee: { off: null, outfit: null, boots: { gearType: 'ironshod', name: 'Iron-shod Boots', armor: 1 } } } })
+    const { ctx, state } = delivered({ gear: { melee: { off: null, garb: null, boots: { gearType: 'ironshod', name: 'Iron-shod Boots', armor: 1 } } } })
     tick(ctx, 0.1)
     assert.equal(state.player.gear.melee.boots.gearType, 'ironshod')
     assert.deepEqual(state.player.inventory.map(i => i.payload?.gearType), ['elk'])
     assert.equal(bootsOnFloor(state).length, 0)
   })
   it('with boots on and no room in the bag, they are left at the hero\'s feet', () => {
-    const { ctx, state } = delivered({ maxInventory: 0, gear: { melee: { off: null, outfit: null, boots: { gearType: 'ironshod', name: 'Iron-shod Boots', armor: 1 } } } })
+    const { ctx, state } = delivered({ maxInventory: 0, gear: { melee: { off: null, garb: null, boots: { gearType: 'ironshod', name: 'Iron-shod Boots', armor: 1 } } } })
     tick(ctx, 0.1)
     const [drop] = bootsOnFloor(state)
     assert.ok(drop, 'the boots are not lost')

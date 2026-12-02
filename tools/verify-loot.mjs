@@ -38,18 +38,18 @@ for (let run = 0; run < runs; run++) {
       const bows = [p.ranged, ...p.inventory.filter(i => i.kind === 'ranged').map(i => i.payload)]
       return {
         level: s.level,
-        outfits: ['melee', 'ranged', 'magic'].map(s => p.gear?.[s]?.outfit?.outfitType).filter(Boolean),
+        garb: ['melee', 'ranged', 'magic'].map(s => p.gear?.[s]?.garb?.garbType).filter(Boolean),
         ammoKinds: bows.filter(Boolean).map(b => b.ammoKind),
         chests: s.entities.filter(e => e.type === 'chest').map(e => e.contents),
       }
     })
     if (!snap) throw new Error('no game state — did the run start?')
-    if (run === 0) console.log(`depth ${snap.level}  outfits [${snap.outfits.join(', ') || 'none'}]  bows for [${snap.ammoKinds.join(', ') || 'none'}]\n`)
+    if (run === 0) console.log(`depth ${snap.level}  garb [${snap.garb.join(', ') || 'none'}]  bows for [${snap.ammoKinds.join(', ') || 'none'}]\n`)
 
-    const has = ot => snap.outfits.includes(ot)
+    const has = ot => snap.garb.includes(ot)
     for (const c of snap.chests) {
       chests++
-      const name = c.weaponType ?? c.ammoKind ?? c.gearType ?? c.outfitType ?? c.type
+      const name = c.weaponType ?? c.ammoKind ?? c.gearType ?? c.garbType ?? c.type
       // Same gates as canEquip, restated here so the tool stays standalone.
       const dead =
         (c.type === 'ranged' && !has('ranger')) ||

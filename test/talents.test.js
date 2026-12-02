@@ -8,13 +8,13 @@ import { makeSfx } from '../renderer/systems/sfx.js'
 const mkState = () => ({ player: { talents: [] }, feedback: makeFeedback() })
 
 describe('talent registry', () => {
-  it('defines no stance talents, and no Ski-legs: those are an outfit and a pair of boots now', () => {
+  it('defines no stance talents, and no Ski-legs: those are a garb and a pair of boots now', () => {
     assert.ok(!('ski_legs' in TALENTS))
     for (const stance of ['marksmanship', 'gust', 'might']) assert.ok(!(stance in TALENTS), `${stance} is a talent again`)
   })
 
   it('a rush run starts with no talent', () => {
-    // Ski-legs was its one; it starts in Elk-hide Boots instead (systems/outfits.js RUSH_START_WORN)
+    // Ski-legs was its one; it starts in Elk-hide Boots instead (systems/garb.js RUSH_START_WORN)
     assert.deepEqual([...RUSH_START_TALENTS], [])
     for (const id of ['lake_breath', 'tapio_peace', 'sinituli']) assert.ok(TALENTS[id]?.name && TALENTS[id]?.desc, `no talent ${id}`)
   })

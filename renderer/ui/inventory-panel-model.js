@@ -12,14 +12,14 @@ import { SPELLS } from '../systems/spells.js'
 import { offer, worth, hasPurse } from '../systems/coin.js'
 import { POWER_LINES, ARMS_LINES, SPELL_LINES } from '../data/gear-lines.js'
 
-const HAND_EMOJI = { weapon: '⚔', ranged: '🏹', wand: '🪄', outfit: '🧥' }
-// The gear grid: two rows of four. The first row is the hands, the outfit
+const HAND_EMOJI = { weapon: '⚔', ranged: '🏹', wand: '🪄', garb: '🧥' }
+// The gear grid: two rows of four. The first row is the hands, the garb
 // and the belt; the second what the character wears (entities.js WORN_SLOTS).
-export const GEAR_SLOTS = ['main', 'off', 'outfit', 'belt', ...WORN_SLOTS]
+export const GEAR_SLOTS = ['main', 'off', 'garb', 'belt', ...WORN_SLOTS]
 export const GEAR_ROOM = 8
 export const GEAR_COLS = 4
-export const SLOT_NAMES = { main: 'Main', off: 'Off', outfit: 'Outfit', belt: 'Belt', head: 'Head', armor: 'Armor', boots: 'Boots', ring: 'Ring' }
-const PLACE_NAMES = { main: 'Main hand', off: 'Offhand', outfit: 'Outfit', belt: 'Belt', head: 'Head', armor: 'Armor', boots: 'Boots', ring: 'Ring' }
+export const SLOT_NAMES = { main: 'Main', off: 'Off', garb: 'Garb', belt: 'Belt', head: 'Head', armor: 'Armor', boots: 'Boots', ring: 'Ring' }
+const PLACE_NAMES = { main: 'Main hand', off: 'Offhand', garb: 'Garb', belt: 'Belt', head: 'Head', armor: 'Armor', boots: 'Boots', ring: 'Ring' }
 const isWorn = item => WORN_SLOTS.includes(item?.kind)
 
 function pieceLines(p) {
@@ -56,7 +56,7 @@ export function gearPanel(player) {
     tiles: [
       { slot: 'main', item: asItem(MAIN_OF[stance], player[MAIN_OF[stance]]) },
       { slot: 'off', item: offTile(player, g.off) },
-      { slot: 'outfit', item: asItem('outfit', g.outfit) },
+      { slot: 'garb', item: asItem('garb', g.garb) },
       { slot: 'belt', item: asItem('weapon', player.belt) },
       ...WORN_SLOTS.map(slot => ({ slot, item: g[slot] ? wornItem(slot, g[slot]) : null })),
     ],
@@ -67,11 +67,11 @@ export const edible = item => item?.kind === 'potion' || item?.kind === 'mushroo
 const isHand = item => item?.kind === 'weapon' || item?.kind === 'ranged' || item?.kind === 'wand'
 
 // Where Equip can put a thing from the bag, for the character being played.
-// An outfit is the one thing that may dress another character: wearing it is
+// A garb is the one thing that may dress another character: wearing it is
 // how that character is opened.
 export function placesFor(player, item) {
   if (!item || item.quest) return []
-  if (item.kind === 'outfit') return [{ slot: 'outfit', label: PLACE_NAMES.outfit, fn: 'onEquip' }]
+  if (item.kind === 'garb') return [{ slot: 'garb', label: PLACE_NAMES.garb, fn: 'onEquip' }]
   if (isWorn(item)) return canEquip(player, item, item.kind).ok ? [{ slot: item.kind, label: PLACE_NAMES[item.kind], fn: 'onEquipWorn' }] : []
   const out = []
   if (isHand(item) && item.kind === MAIN_OF[stanceOf(player)] && canEquip(player, item, 'main').ok)
@@ -104,7 +104,7 @@ function unequipLabel(player, slot) {
   const stance = stanceOf(player), g = gearOf(player, stance)
   if (slot === 'belt') return player.belt ? 'Unequip' : null
   if (slot === 'main') return player[MAIN_OF[stance]] ? 'Unequip' : null
-  if (slot === 'outfit') return g.outfit ? 'Unequip' : null
+  if (slot === 'garb') return g.garb ? 'Unequip' : null
   if (slot === 'off') return g.off ? (g.off.kind === 'consumable' ? 'Clear' : 'Unequip') : null
   if (WORN_SLOTS.includes(slot)) return g[slot] ? 'Unequip' : null
   return null
@@ -137,7 +137,7 @@ export function buttonsFor(player, sel, { buyer = null } = {}) {
   }
   const item = player.inventory[sel.index] ?? null
   const places = placesFor(player, item)
-  const equipLabel = item?.kind === 'outfit' || isWorn(item) ? 'Wear' : 'Equip'
+  const equipLabel = item?.kind === 'garb' || isWorn(item) ? 'Wear' : 'Equip'
   return {
     red: places.length ? { label: equipLabel, fn: places[0].fn, places } : off(equipLabel),
     green: useOf(item) ?? off('Use'),

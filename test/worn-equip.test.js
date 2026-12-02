@@ -1,14 +1,14 @@
 // The four worn slots (head, armor, boots, ring): one table, per-character
-// slots beside the offhand and the outfit, and the rules for putting a piece
+// slots beside the offhand and the garb, and the rules for putting a piece
 // on and taking it off.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   itemFromContents, contentsFromItem, addItem, canEquip, equipWorn, unequipWorn, wornOf,
-  equipOutfit, unequipOutfit, autoEquipOnPickup,
+  equipGarb, unequipGarb, autoEquipOnPickup,
 } from '../renderer/systems/inventory.js'
-import { makePlayer, makeWornContents, makeOutfitContents, WORN_TYPES, WORN_SLOTS, OUTFIT_TYPES, defaultGear } from '../renderer/systems/entities.js'
-import { gearWearing } from './helpers/outfits.js'
+import { makePlayer, makeWornContents, makeGarbContents, WORN_TYPES, WORN_SLOTS, GARB_TYPES, defaultGear } from '../renderer/systems/entities.js'
+import { gearWearing } from './helpers/garb.js'
 
 const mk = (over = {}) => ({ ...makePlayer(1, 1), ...over })
 const piece = key => itemFromContents(makeWornContents(key))
@@ -34,10 +34,10 @@ describe('the table of worn pieces', () => {
     for (const stance of ['melee', 'ranged', 'magic'])
       for (const slot of WORN_SLOTS) assert.equal(g[stance][slot], null)
   })
-  it('the cyclops outfit is the tabard: it opens heavy steel and protects nothing', () => {
-    assert.deepEqual(makeOutfitContents('plate'), { type: 'outfit', outfitType: 'plate', name: "Knight's Tabard", loadout: 'melee', heavy: true })
-    assert.equal(OUTFIT_TYPES.leather, undefined)
-    assert.equal(makeOutfitContents('leather'), null)
+  it('the cyclops garb is the tabard: it opens heavy steel and protects nothing', () => {
+    assert.deepEqual(makeGarbContents('plate'), { type: 'garb', garbType: 'plate', name: "Knight's Tabard", cls: 'melee', heavy: true })
+    assert.equal(GARB_TYPES.leather, undefined)
+    assert.equal(makeGarbContents('leather'), null)
   })
 })
 
@@ -59,7 +59,7 @@ describe('pieces as bag items', () => {
     assert.equal(itemFromContents({ type: 'boots', gearType: 'cap' }), null)
   })
   it('an old Leather Coat lying about is a Leather Jerkin when picked up', () => {
-    const it = itemFromContents({ type: 'outfit', outfitType: 'leather', name: 'Leather Coat', loadout: null, protect: 1 })
+    const it = itemFromContents({ type: 'garb', garbType: 'leather', name: 'Leather Coat', cls: null, protect: 1 })
     assert.equal(it.kind, 'armor')
     assert.equal(it.payload.gearType, 'leather')
   })
@@ -146,26 +146,26 @@ describe('plate is heavy', () => {
   }
   it('the tabard coming off sends every worn cuirass to the bag', () => {
     const p = twoPlates()
-    assert.equal(unequipOutfit(p, 'melee').ok, true)
+    assert.equal(unequipGarb(p, 'melee').ok, true)
     assert.equal(wornOf(p, 'armor', 'melee'), null)
     assert.equal(wornOf(p, 'armor', 'magic'), null)
-    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['armor', 'armor', 'outfit'])
+    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['armor', 'armor', 'garb'])
   })
   it('without room for all of it the tabard stays on and nothing moves', () => {
     const p = twoPlates()
     fill(p)
     p.inventory.length = p.maxInventory - 2          // room for the tabard and one cuirass only
     const before = p.inventory.length
-    assert.deepEqual(unequipOutfit(p, 'melee'), { ok: false, reason: 'full' })
+    assert.deepEqual(unequipGarb(p, 'melee'), { ok: false, reason: 'full' })
     assert.equal(p.inventory.length, before)
     assert.equal(wornOf(p, 'armor', 'melee').gearType, 'plate')
     assert.equal(wornOf(p, 'armor', 'magic').gearType, 'plate')
-    assert.equal(p.gear.melee.outfit.outfitType, 'plate')
+    assert.equal(p.gear.melee.garb.garbType, 'plate')
   })
   it('a lighter piece stays on when the tabard goes', () => {
     const p = mk({ gear: gearWearing('plate') })
     equipWorn(p, give(p, 'chain'))
-    unequipOutfit(p, 'melee')
+    unequipGarb(p, 'melee')
     assert.equal(wornOf(p, 'armor').gearType, 'chain')
   })
 })

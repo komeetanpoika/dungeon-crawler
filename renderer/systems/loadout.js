@@ -1,15 +1,15 @@
 // Apply a loadout override — an arena config's `player`, a timewarp
 // episode's kit, or a PvP class kit (renderer/data/pvp.js), all the same
 // shape. Lifted out of game.js so the PvP simulation can import it.
-import { WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, OUTFIT_TYPES, WORN_TYPES,
-  weaponContents, makeRangedContents, makeWandContents, makeShieldContents, makeOutfitContents, makeWornContents,
+import { WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, GARB_TYPES, WORN_TYPES,
+  weaponContents, makeRangedContents, makeWandContents, makeShieldContents, makeGarbContents, makeWornContents,
   emptyAmmo } from './entities.js'
 import { gearOf } from './inventory.js'
-import { wearOutfit, RETIRED_TALENT_OUTFITS } from './outfits.js'
+import { wearGarb, RETIRED_TALENT_GARB } from './garb.js'
 import { TALENTS } from './talents.js'
 
 // Apply a loadout override (arena config's `player`, or a timewarp episode's
-// kit — same shape): weaponType/rangedType/wandType/ammo/hp/talents/outfits/
+// kit — same shape): weaponType/rangedType/wandType/ammo/hp/talents/garb/
 // offhand/worn, each optional.
 export function applyLoadout(player, po, warn = console.warn) {
   if (!po) return
@@ -29,22 +29,24 @@ export function applyLoadout(player, po, warn = console.warn) {
     player.hp = Math.round(po.hp)
   }
   // A kit's `talents` may still name a retired stance talent — it means the
-  // outfit now. `outfits` names outfits directly.
-  // (the Leather Coat was an outfit once: an old kit that names it means the armor piece)
+  // garb now. `garb` names garb directly.
+  // (the Leather Coat was a garb once: an old kit that names it means the armor piece)
   const wear = ot => {
     if (ot === 'leather') { const { type, ...jerkin } = makeWornContents('leather'); gearOf(player, 'melee').armor ??= jerkin; return }
-    if (!OUTFIT_TYPES[ot]) { warn(`loadout: unknown outfit "${ot}" — skipped`); return }
-    const { type, ...payload } = makeOutfitContents(ot)
-    wearOutfit(player, payload)
+    if (!GARB_TYPES[ot]) { warn(`loadout: unknown garb "${ot}" — skipped`); return }
+    const { type, ...payload } = makeGarbContents(ot)
+    wearGarb(player, payload)
   }
   if (Array.isArray(po.talents)) {
     for (const t of po.talents) {
-      if (RETIRED_TALENT_OUTFITS[t]) wear(RETIRED_TALENT_OUTFITS[t])
+      if (RETIRED_TALENT_GARB[t]) wear(RETIRED_TALENT_GARB[t])
       else if (TALENTS[t]) player.talents.push(t)
       else warn(`loadout: unknown talent "${t}" — skipped`)
     }
   }
-  if (Array.isArray(po.outfits)) po.outfits.forEach(wear)
+  // (`outfits`: a kit or arena config written before the rename)
+  const garbKit = po.garb ?? po.outfits
+  if (Array.isArray(garbKit)) garbKit.forEach(wear)
   // A kit's `offhand` ({ type, weaponType }) goes straight into the loadout
   // that takes it: blades and shields to the Warrior, wands to the Mage.
   if (po.offhand) {

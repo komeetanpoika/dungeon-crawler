@@ -4,16 +4,16 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizeBody, normalizeAdventureSave } from '../renderer/systems/adventure.js'
-import { migrateToWorn, RUSH_START_WORN, BOSS_DROP_WORN } from '../renderer/systems/outfits.js'
+import { migrateToWorn, RUSH_START_WORN, BOSS_DROP_WORN } from '../renderer/systems/garb.js'
 import { applyLoadout } from '../renderer/systems/loadout.js'
 import { TALENTS, RUSH_START_TALENTS } from '../renderer/systems/talents.js'
-import { defaultGear, makePlayer, makeWornContents, makeOutfitContents, WORN_TYPES, WORN_SLOTS } from '../renderer/systems/entities.js'
+import { defaultGear, makePlayer, makeWornContents, makeGarbContents, WORN_TYPES, WORN_SLOTS } from '../renderer/systems/entities.js'
 import { itemFromContents } from '../renderer/systems/inventory.js'
 import { armorMax } from '../renderer/systems/worn.js'
 
 const body = (over = {}) => ({ weapon: null, ranged: null, wand: null, ammo: { arrow: 0, bolt: 0, stone: 0 }, inventory: [], gear: defaultGear(), belt: null, ...over })
 const worn = key => { const { type, ...p } = makeWornContents(key); return p }
-const outfit = key => { const { type, ...p } = makeOutfitContents(key); return p }
+const garb = key => { const { type, ...p } = makeGarbContents(key); return p }
 const save = (b, talents = [], flags = { v6: true, v7: true, v8: true }) =>
   ({ caves: {}, progress: { mapDepth: 12, cleared: {}, visited: [] }, talents, body: b, gates: {}, npcs: {}, felled: {}, leaps: {}, quests: {}, clock: 0, ...flags })
 
@@ -36,7 +36,7 @@ describe('worn slots on load', () => {
     assert.equal(n.gear.melee.boots, null)
   })
   it('a body from before the slots has them, empty', () => {
-    const old = body({ gear: { melee: { off: null, outfit: null }, ranged: { off: null, outfit: null }, magic: { off: null, outfit: null } } })
+    const old = body({ gear: { melee: { off: null, garb: null }, ranged: { off: null, garb: null }, magic: { off: null, garb: null } } })
     const n = normalizeBody(old)
     for (const stance of ['melee', 'ranged', 'magic']) for (const slot of WORN_SLOTS) assert.equal(n.gear[stance][slot], null)
   })
@@ -51,8 +51,8 @@ describe('worn slots on load', () => {
   })
   it('a save wearing every slot comes back as it went', () => {
     const b = body()
-    b.gear.melee = { ...b.gear.melee, outfit: outfit('plate'), head: worn('helm'), armor: worn('plate'), boots: worn('ironshod'), ring: worn('smith') }
-    b.gear.ranged = { ...b.gear.ranged, outfit: outfit('ranger'), head: worn('cloth'), armor: worn('leather'), boots: worn('elk'), ring: worn('miser') }
+    b.gear.melee = { ...b.gear.melee, garb: garb('plate'), head: worn('helm'), armor: worn('plate'), boots: worn('ironshod'), ring: worn('smith') }
+    b.gear.ranged = { ...b.gear.ranged, garb: garb('ranger'), head: worn('cloth'), armor: worn('leather'), boots: worn('elk'), ring: worn('miser') }
     const once = normalizeAdventureSave(save(b, [], { v6: true, v7: true, v8: true, v9: true }))
     assert.deepEqual(once.body.gear, b.gear)
     assert.deepEqual(normalizeAdventureSave(structuredClone(once)), once)
@@ -60,21 +60,21 @@ describe('worn slots on load', () => {
 })
 
 describe('the Leather Coat in an old save', () => {
-  const coat = { outfitType: 'leather', name: 'Leather Coat', loadout: null, protect: 1 }
+  const coat = { garbType: 'leather', name: 'Leather Coat', cls: null, protect: 1 }
   it('worn by the Warrior, is the Leather Jerkin on him', () => {
-    const b = body(); b.gear.melee.outfit = { ...coat }
+    const b = body(); b.gear.melee.garb = { ...coat }
     const n = normalizeBody(b)
-    assert.equal(n.gear.melee.outfit, null)
+    assert.equal(n.gear.melee.garb, null)
     assert.deepEqual(n.gear.melee.armor, worn('leather'))
     assert.equal(armorMax({ gear: n.gear }), 2)
     assert.deepEqual(normalizeBody(n), n)
   })
   it('in the bag, is a Leather Jerkin there', () => {
-    const n = normalizeBody(body({ inventory: [{ kind: 'outfit', name: 'Leather Coat', stackable: false, payload: { ...coat } }] }))
+    const n = normalizeBody(body({ inventory: [{ kind: 'garb', name: 'Leather Coat', stackable: false, payload: { ...coat } }] }))
     assert.deepEqual(n.inventory.map(i => [i.kind, i.payload.gearType]), [['armor', 'leather']])
   })
-  it('a story outfit in the bag is left as it is', () => {
-    const robe = itemFromContents(makeOutfitContents('robe'))
+  it('a story garb in the bag is left as it is', () => {
+    const robe = itemFromContents(makeGarbContents('robe'))
     assert.deepEqual(normalizeBody(body({ inventory: [robe] })).inventory, [robe])
   })
 })
@@ -89,15 +89,15 @@ describe('the step that turns old power into pieces (v9)', () => {
     assert.equal(s.v9, true)
   })
   it('plate on the Warrior stays, as the tabard, with a Plate Cuirass and an Iron Helm: he still looks the knight', () => {
-    const b = body(); b.gear.melee.outfit = { outfitType: 'plate', name: 'Plated Armor', loadout: 'melee', protect: 2, heavy: true, sprintDrain: 2 }
+    const b = body(); b.gear.melee.garb = { garbType: 'plate', name: 'Plated Armor', cls: 'melee', protect: 2, heavy: true, sprintDrain: 2 }
     const s = normalizeAdventureSave(save(b))
-    assert.equal(s.body.gear.melee.outfit.name, "Knight's Tabard")
-    assert.equal(s.body.gear.melee.outfit.heavy, true)
+    assert.equal(s.body.gear.melee.garb.name, "Knight's Tabard")
+    assert.equal(s.body.gear.melee.garb.heavy, true)
     assert.deepEqual(s.body.gear.melee.armor, worn('plate'))
     assert.deepEqual(s.body.gear.melee.head, worn('helm'))
   })
   it('happens once: a second load mints nothing', () => {
-    const b = body(); b.gear.melee.outfit = outfit('plate')
+    const b = body(); b.gear.melee.garb = garb('plate')
     const once = normalizeAdventureSave(save(b, ['ski_legs']))
     const twice = normalizeAdventureSave(structuredClone(once))
     assert.deepEqual(twice, once)
@@ -105,12 +105,12 @@ describe('the step that turns old power into pieces (v9)', () => {
     once.body.gear.melee.armor = null
     assert.equal(normalizeAdventureSave(structuredClone(once)).body.gear.melee.armor, null)
   })
-  it('a v7 save goes all the way: talents to outfits, then to pieces', () => {
+  it('a v7 save goes all the way: talents to garb, then to pieces', () => {
     const v7 = save({ weapon: null, ranged: null, wand: null, ammo: { arrow: 0, bolt: 0, stone: 0 }, inventory: [] },
       ['heavy_weapons', 'ski_legs'], { v6: true, v7: true })
     const s = normalizeAdventureSave(v7)
     assert.deepEqual(s.talents, [])
-    assert.equal(s.body.gear.melee.outfit.outfitType, 'plate')
+    assert.equal(s.body.gear.melee.garb.garbType, 'plate')
     assert.equal(s.body.gear.melee.armor.gearType, 'plate')
     assert.equal(s.body.gear.melee.head.gearType, 'helm')
     assert.equal(s.body.gear.melee.boots.gearType, 'elk')
@@ -163,19 +163,19 @@ describe('a kit may dress its characters (applyLoadout `worn`)', () => {
     applyLoadout(p, { worn: { magic: { head: 'cap', ring: 'breath' } } })
     assert.deepEqual([p.gear.magic.head.gearType, p.gear.magic.ring.gearType, p.gear.magic.boots.gearType], ['cap', 'breath', 'elk'])
   })
-  it('an outfit the table does not know is skipped with a warning, not thrown on', () => {
+  it('a garb the table does not know is skipped with a warning, not thrown on', () => {
     const p = makePlayer(1, 1), warnings = []
-    applyLoadout(p, { outfits: ['tuxedo', 'ranger'] }, w => warnings.push(w))
+    applyLoadout(p, { garb: ['tuxedo', 'ranger'] }, w => warnings.push(w))
     assert.equal(warnings.length, 1)
     assert.match(warnings[0], /tuxedo/)
-    assert.equal(p.gear.ranged.outfit.outfitType, 'ranger')
+    assert.equal(p.gear.ranged.garb.garbType, 'ranger')
   })
   it('an old kit\'s Leather Coat is the Leather Jerkin on the Warrior', () => {
     const p = makePlayer(1, 1), warnings = []
-    applyLoadout(p, { outfits: ['leather'] }, w => warnings.push(w))
+    applyLoadout(p, { garb: ['leather'] }, w => warnings.push(w))
     assert.deepEqual(warnings, [])
     assert.deepEqual(p.gear.melee.armor, worn('leather'))
-    assert.equal(p.gear.melee.outfit, null)
+    assert.equal(p.gear.melee.garb, null)
   })
   it('skips, with a warning, a key it does not know or one named for the wrong slot', () => {
     const p = makePlayer(1, 1), warnings = []

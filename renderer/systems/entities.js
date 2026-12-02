@@ -188,23 +188,23 @@ export const isSmallBlade = weaponType => {
   return !!d && !d.heavy && !d.tune && !d.long && d.damage <= 2
 }
 
-// Outfits — one per loadout slot (systems/inventory.js gearOf). An outfit
+// Garb — one per loadout slot (systems/inventory.js gearOf). A garb
 // says which ways are open to the hero and nothing else: the coat is the
 // Archer, the robe is the Mage, and `heavy` on the Warrior's (the tabard the
 // cyclops drops, key `plate` since it was the Plated Armor) is the gate for
 // every heavy thing. What protects is worn in the armor slot (WORN_TYPES).
-export const OUTFIT_TYPES = {
-  ranger:  { name: "Ranger's Coat",   loadout: 'ranged' },
-  robe:    { name: "Mage's Robe",     loadout: 'magic' },
-  plate:   { name: "Knight's Tabard", loadout: 'melee', heavy: true },
+export const GARB_TYPES = {
+  ranger:  { name: "Ranger's Coat",   cls: 'ranged' },
+  robe:    { name: "Mage's Robe",     cls: 'magic' },
+  plate:   { name: "Knight's Tabard", cls: 'melee', heavy: true },
 }
 
-// Null for a key the table does not know (the Leather Coat was an outfit
+// Null for a key the table does not know (the Leather Coat was a garb
 // once: systems/inventory.js itemFromContents turns an old one into armor).
-export function makeOutfitContents(outfitType) {
-  const def = OUTFIT_TYPES[outfitType]
+export function makeGarbContents(garbType) {
+  const def = GARB_TYPES[garbType]
   if (!def) return null
-  return { type: 'outfit', outfitType, name: def.name, loadout: def.loadout, ...(def.heavy && { heavy: true }) }
+  return { type: 'garb', garbType, name: def.name, cls: def.cls, ...(def.heavy && { heavy: true }) }
 }
 
 // Worn pieces: headwear, armor, boots and a ring, one of each per character
@@ -271,7 +271,7 @@ export function makeWornContents(gearType) {
 // offhand starts pointed at the potion stack so Q heals from the first step,
 // exactly as quick-use did before the offhand existed.
 export function defaultGear() {
-  const slot = () => ({ off: { kind: 'consumable', item: 'potion' }, outfit: null, head: null, armor: null, boots: null, ring: null })
+  const slot = () => ({ off: { kind: 'consumable', item: 'potion' }, garb: null, head: null, armor: null, boots: null, ring: null })
   return { melee: slot(), ranged: slot(), magic: slot() }
 }
 
@@ -551,9 +551,9 @@ export function makePlayer(x, y, bonuses = []) {
     noiseFootprint: Math.max(0, 2 - quietSteps),
     // Three loadouts of one body: the main hands live here (melee / bow /
     // wand — combat code reads them directly), each loadout's offhand and
-    // outfit live one level down in `gear`, and `belt` is the one shared tool
+    // garb live one level down in `gear`, and `belt` is the one shared tool
     // slot. The Warrior is always open; the Archer and the Mage open when
-    // their outfit is worn (inventory.js loadoutAvailable).
+    // their garb is worn (inventory.js loadoutAvailable).
     bonuses, weapon: null, ranged: null, wand: null, ammo: emptyAmmo(),
     gear: defaultGear(), belt: null,
     attackMode: 'melee', talents: [],

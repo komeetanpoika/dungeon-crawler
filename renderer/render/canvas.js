@@ -263,10 +263,11 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
     if (c.type === 'weapon' || c.type === 'ranged' || c.type === 'wand' || c.type === 'shield') {
       const s = sprites[`weapon_${c.weaponType}`]
       if (s) ctx.drawImage(s, px, py, S, S)  // no background fill — item is airborne
-    } else if (c.type === 'outfit') {
+    } else if (c.type === 'garb' || c.type === 'outfit') {   // 'outfit': a cave saved before the rename
       // (a Leather Coat from before armor had a slot, still lying in a saved
       // cave or chest, is the Leather Jerkin it becomes when picked up)
-      const s = c.outfitType === 'leather' ? sprites.gear_leather : sprites[`outfit_${c.outfitType}`]
+      const type = c.garbType ?? c.outfitType
+      const s = type === 'leather' ? sprites.gear_leather : sprites[`garb_${type}`]
       if (s) ctx.drawImage(s, px, py, S, S)  // no background fill — item is airborne
     } else if (c.gearType) {
       // a worn piece: headwear, armor, boots or a ring

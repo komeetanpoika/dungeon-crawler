@@ -15,7 +15,7 @@ import { buildAll } from './build.mjs'
 import { buildArms } from './arms.mjs'
 import { writePng } from '../png-write.mjs'
 import { lookParts } from '../../renderer/render/hero-look.js'
-import { makePlayer, makeWornContents, makeOutfitContents, WORN_TYPES } from '../../renderer/systems/entities.js'
+import { makePlayer, makeWornContents, makeGarbContents, WORN_TYPES } from '../../renderer/systems/entities.js'
 
 const S = 16
 const [out, scaleArg, who = 'warrior'] = process.argv.slice(2)
@@ -38,12 +38,12 @@ function compose(look) {
   return px
 }
 
-const [stance, outfit] = CHARS[who]
+const [stance, garb] = CHARS[who]
 const worn = slot => Object.keys(WORN_TYPES).filter(key => WORN_TYPES[key].slot === slot)
 const HEADS = [null, ...worn('head')], ARMORS = [null, ...worn('armor')], BOOTS = [null, ...worn('boots')]
 function dressed({ head = null, armor = null, boots = null, ring = null } = {}) {
   const p = makePlayer(1, 1)
-  p.gear[stance].outfit = payload(makeOutfitContents(outfit))
+  p.gear[stance].garb = payload(makeGarbContents(garb))
   for (const key of [head, armor, boots, ring]) if (key) p.gear[stance][WORN_TYPES[key].slot] = payload(makeWornContents(key))
   return compose(lookParts(p, stance))
 }

@@ -1,7 +1,7 @@
 import { generateLevel } from './systems/map.js'
 import { ROAD_TILES } from './systems/overworld.js'
 import { OPEN_MAPS, OPEN_MAP_SPRITES } from './data/open-maps.js'
-import { maybeComputeFOV, hasLineOfSight, makePlayer, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, OUTFIT_TYPES, makeOutfitContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
+import { maybeComputeFOV, hasLineOfSight, makePlayer, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, GARB_TYPES, makeGarbContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
 import { makeCyclops, updateCyclops } from './systems/cyclops.js'
 import { makeWizard, updateWizard } from './systems/wizard.js'
 import { makeCrab, updateCrab } from './systems/crab.js'
@@ -41,7 +41,7 @@ import { makeNetPanels } from './ui/net-panels.js'
 import { PVP_ARENAS, nextArenaIndex } from './data/pvp-arenas.js'
 import { comboShake } from './render/pvp-fx.js'
 import { openGate, updateGates } from './systems/gates.js'
-import { itemFromContents, contentsFromItem, autoEquipOnPickup, addAmmo, removeItem, equipItem, equipOutfit, unequipOutfit, unequipMain, equipOffhand, unequipOffhand, equipBelt, unequipBelt, equipWorn, unequipWorn, resolveOffhand, offhand, outfitOf, gearOf, EQUIP_FAIL_MESSAGES } from './systems/inventory.js'
+import { itemFromContents, contentsFromItem, autoEquipOnPickup, addAmmo, removeItem, equipItem, equipGarb, unequipGarb, unequipMain, equipOffhand, unequipOffhand, equipBelt, unequipBelt, equipWorn, unequipWorn, resolveOffhand, offhand, garbOf, gearOf, EQUIP_FAIL_MESSAGES } from './systems/inventory.js'
 import { showInventory, hideInventory, refreshInventory } from './ui/inventory-panel.js'
 import { showMap, hideMap } from './ui/map-panel.js'
 import { watchViewSize } from './ui/view-fit.js'
@@ -113,7 +113,7 @@ import { tryBuy } from './systems/trade.js'
 import { coinsOf, addCoins, sell, stock, buy, offer, vendorOf, vendorName, vendorNear, greeting, purseOf } from './systems/coin.js'
 import { VENDORS, SAID } from './data/coin.js'
 import { order, fareCost, sleepItOff, sway } from './systems/tavern.js'
-import { RETIRED_TALENT_OUTFITS, MAP_CLEAR_OUTFITS, BOSS_DROP_OUTFITS, BOSS_DROP_WORN, RUSH_START_OUTFITS, RUSH_START_WORN, wearOutfit, ownsOutfit, outfitToast } from './systems/outfits.js'
+import { RETIRED_TALENT_GARB, MAP_CLEAR_GARB, BOSS_DROP_GARB, BOSS_DROP_WORN, RUSH_START_GARB, RUSH_START_WORN, wearGarb, ownsGarb, garbToast } from './systems/garb.js'
 import { startTrance, tickTrance, riteConditionMet, RITE_DURATION, riteVisuals,
   TRANCE_FADE, PULL_DURATION, PULL_TELEPORT_AT, pullTarget } from './systems/rites.js'
 import { signNearby } from './systems/signs.js'
@@ -361,13 +361,13 @@ window.addEventListener('keydown', e => {
     state.player.weapon = weaponContents(wt)
     announce(state, `The ${def.name} answers your call! (${def.damage} dmg)`)
   }
-  // "gear": the whole wardrobe. The three outfits go on (so every character
+  // "gear": the whole wardrobe. The three garb go on (so every character
   // is open and the cuirass can be lifted) and one of every worn piece lands
   // in the bag, as far as it has room.
   if (parseGearCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
     const { player } = state
-    for (const ot of RUSH_START_OUTFITS) if (!ownsOutfit(player, ot)) { const { type, ...payload } = makeOutfitContents(ot); wearOutfit(player, payload) }
+    for (const ot of RUSH_START_GARB) if (!ownsGarb(player, ot)) { const { type, ...payload } = makeGarbContents(ot); wearGarb(player, payload) }
     const n = rainGear(gearCheatContents())
     announce(state, `A wardrobe falls out of the sky: ${n} pieces in the bag.`)
     updateHUD(state)
@@ -377,7 +377,7 @@ window.addEventListener('keydown', e => {
   if (rack) {
     gameCheatBuffer = ''
     const { player } = state
-    for (const ot of RUSH_START_OUTFITS) if (!ownsOutfit(player, ot)) { const { type, ...payload } = makeOutfitContents(ot); wearOutfit(player, payload) }
+    for (const ot of RUSH_START_GARB) if (!ownsGarb(player, ot)) { const { type, ...payload } = makeGarbContents(ot); wearGarb(player, payload) }
     if (rack === 'bows') for (const kind of Object.keys(player.ammo)) addAmmo(player, kind, 99)
     const n = rainGear(armsCheatContents(rack))
     announce(state, `An armoury falls out of the sky: ${n} ${rack} in the bag.`)
@@ -923,7 +923,7 @@ function grantContents(contents) {
   // An ammo bundle (or the quiver top-up a bow pickup brings) never reaches a
   // sack slot, so the count is all the feedback there is — float it.
   if (r.ammo > 0) addFloat(state.feedback, { px: state.player.px, py: state.player.py - 10, text: `+${r.ammo}`, kind: 'heal' })
-  if (r.outfit) outfitToast(state, item.payload)
+  if (r.garb) garbToast(state, item.payload)
   sfx(state, 'pickup')
   return true
 }
@@ -975,7 +975,7 @@ function buildEntities(spawns, map, depth, player = state?.player ?? null) {
         isFountainWall: true, flowing: false, fountainTime: 0, pairX: s.pairX, pairY: s.pairY, gateId: s.gateId }]
       case 'fountain_basin': return [{ type: 'prop', propType: s.propType, x: s.x, y: s.y,
         isFountainBasin: true, flowing: false, fountainTime: 0, pairX: s.pairX, pairY: s.pairY, gateId: s.gateId }]
-      case 'talent_trigger': return [{ type: 'talent_trigger', x: s.x, y: s.y, outfit: s.outfit, rite: s.rite }]
+      case 'talent_trigger': return [{ type: 'talent_trigger', x: s.x, y: s.y, garb: s.garb, rite: s.rite }]
       case 'wild_mushroom':  return [{ type: 'wild_mushroom', x: s.x, y: s.y, hueT: (s.x * 7 + s.y * 13) % 10 }]
       // Something lying on a floor (a house's potions, a tale's things in a
       // story house) — lands already-arrived (progress: 1) rather than arcing in.
@@ -1129,7 +1129,7 @@ function startNewRun(depth = 1, arenaCfg = null) {
   if (runMode !== 'timewarp') player.inventory.push(...getStartingItems(meta))
   if (runMode === 'rush') {
     player.talents = [...RUSH_START_TALENTS]
-    for (const ot of RUSH_START_OUTFITS) { const { type, ...payload } = makeOutfitContents(ot); wearOutfit(player, payload) }
+    for (const ot of RUSH_START_GARB) { const { type, ...payload } = makeGarbContents(ot); wearGarb(player, payload) }
     applyLoadout(player, { worn: RUSH_START_WORN })
   }
   if (openMap) {
@@ -1147,7 +1147,7 @@ function startNewRun(depth = 1, arenaCfg = null) {
       player.ranged = activeSave.body.ranged ? handPayload(makeRangedContents(activeSave.body.ranged.weaponType)) : null
       player.wand = activeSave.body.wand ? handPayload(makeWandContents(activeSave.body.wand.weaponType)) : null
       player.ammo = { ...emptyAmmo(), ...(activeSave.body.ammo ?? {}) }
-      // Gear was normalised (outfits rebuilt from the table) by normalizeBody on load.
+      // Gear was normalised (garb rebuilt from the table) by normalizeBody on load.
       player.gear = structuredClone(activeSave.body.gear ?? defaultGear())
       player.belt = activeSave.body.belt ? { ...activeSave.body.belt } : null
       if (Number.isFinite(activeSave.body.coins)) player.coins = Math.max(0, Math.floor(activeSave.body.coins))
@@ -1656,13 +1656,13 @@ function openInventory(beside = null) {
   sfx(state, 'ui-open')
   const report = r => { if (!r.ok) think(state, EQUIP_FAIL_MESSAGES[r.reason] ?? "Can't equip that."); else sfx(state, 'equip'); afterInventoryChange() }
   showInventory(state, {
-    onEquip: i => report(state.player.inventory[i]?.kind === 'outfit' ? equipOutfit(state.player, i) : equipItem(state.player, i)),
+    onEquip: i => report(state.player.inventory[i]?.kind === 'garb' ? equipGarb(state.player, i) : equipItem(state.player, i)),
     onEquipOff: i => report(equipOffhand(state.player, i)),
     onEquipBelt: i => report(equipBelt(state.player, i)),
     onEquipWorn: i => report(equipWorn(state.player, i)),
     onUnequip: (stance, slot) => report(
       slot === 'main' ? unequipMain(state.player, stance)
-      : slot === 'outfit' ? unequipOutfit(state.player, stance)
+      : slot === 'garb' ? unequipGarb(state.player, stance)
       : slot === 'belt' ? unequipBelt(state.player)
       : WORN_SLOTS.includes(slot) ? unequipWorn(state.player, slot, stance)
       : unequipOffhand(state.player, stance)),
@@ -1909,10 +1909,10 @@ function freeAdjacentTile(x, y) {
     .find(t => isWalkable(map[t.y]?.[t.x]?.tile, map[t.y]?.[t.x]) && !map[t.y][t.x].over && !state.entities.some(e => e.x===t.x && e.y===t.y)) ?? null
 }
 
-// An outfit landing next to a fallen boss (or on the tile itself when nothing
+// A garb landing next to a fallen boss (or on the tile itself when nothing
 // is free): a floating item like any drop, so walking onto it self-equips.
-// `contents` (optional): something other than an outfit to throw the same way.
-function spawnOutfitDrop(tile, outfitType, contents = makeOutfitContents(outfitType)) {
+// `contents` (optional): something other than a garb to throw the same way.
+function spawnGarbDrop(tile, garbType, contents = makeGarbContents(garbType)) {
   const at = freeAdjacentTile(tile.x, tile.y) ?? tile
   const px = tile.x * TILE_SIZE + TILE_SIZE / 2, py = tile.y * TILE_SIZE + TILE_SIZE / 2
   state.entities.push({
@@ -1976,9 +1976,9 @@ function gameLoop(timestamp) {
 // Both ways into the ceremony — walking onto the ring mid-trance, and the call
 // that carries you there. Either way the trip drains away over the ceremony's
 // first seconds as the wizards take over.
-function beginRite(outfit) {
+function beginRite(garb) {
   const { player } = state
-  state.rite = { t: 0, dur: RITE_DURATION, outfit, cx: player.px, cy: player.py }
+  state.rite = { t: 0, dur: RITE_DURATION, garb, cx: player.px, cy: player.py }
   player.trance = 0
   player.tranceFade = TRANCE_FADE
   sfx(state, 'rite', { px: player.px, py: player.py })
@@ -1994,14 +1994,14 @@ function placePlayerAt(x, y) {
 
 // The minute is up and the rite reaches for the player. A ring on this map
 // answers by pulling them into it; underground or on a map without one, or
-// once the outfit is already owned, the call simply fades unanswered.
+// once the garb is already owned, the call simply fades unanswered.
 function answerTheCall() {
   const target = pullTarget(state)
   if (!target) {
     think(state, state.cave ? 'Something called. You were too deep.' : 'Something called. Nothing here answers.')
     return
   }
-  state.tripPull = { t: 0, dur: PULL_DURATION, x: target.x, y: target.y, outfit: target.outfit }
+  state.tripPull = { t: 0, dur: PULL_DURATION, x: target.x, y: target.y, garb: target.garb }
   sfx(state, 'rite', { px: state.player.px, py: state.player.py })
 }
 
@@ -2089,16 +2089,16 @@ function update(delta) {
     state.rite.t += delta
     tickTrance(state.player, delta)   // the trip drains away under the ceremony
     if (state.rite.t >= state.rite.dur) {
-      const outfit = state.rite.outfit
+      const garb = state.rite.garb
       state.rite = null
       state.player.trance = 0
       state.player.tranceFade = 0
-      // Outfit-less anchors (the marsh's ring) play the ceremony and give
+      // Garb-less anchors (the marsh's ring) play the ceremony and give
       // nothing. Otherwise the robe is simply there, under the player's feet:
       // grantContents self-equips it (or sacks it); a full sack leaves it
       // floating on the ring for the next step.
-      if (outfit) {
-        if (!grantContents(makeOutfitContents(outfit))) spawnOutfitDrop({ x: state.player.x, y: state.player.y }, outfit)
+      if (garb) {
+        if (!grantContents(makeGarbContents(garb))) spawnGarbDrop({ x: state.player.x, y: state.player.y }, garb)
         persistIfSurface()
       }
     }
@@ -2119,7 +2119,7 @@ function update(delta) {
     }
     if (pull.t >= pull.dur) {
       state.tripPull = null
-      beginRite(pull.outfit)
+      beginRite(pull.garb)
     }
     tickFeedback(state.feedback, delta)
     return
@@ -2397,8 +2397,8 @@ function update(delta) {
   // and then. Otherwise the call comes on its own once the minute is up.
   if (tickTrance(player, delta) === 'call') answerTheCall()
   const trigger = onFoot && state.entities.find(e => e.type === 'talent_trigger' && e.x === player.x && e.y === player.y)
-  if (trigger && (!trigger.outfit || !ownsOutfit(player, trigger.outfit)) && riteConditionMet(trigger.rite, state)) {
-    beginRite(trigger.outfit)
+  if (trigger && (!trigger.garb || !ownsGarb(player, trigger.garb)) && riteConditionMet(trigger.rite, state)) {
+    beginRite(trigger.garb)
   }
 
   // Exit door — open and descend with the key, otherwise it stays locked
@@ -2773,16 +2773,16 @@ function update(delta) {
     } else {
       announce(state, isFinal ? 'The dragon falls — treasure gleams!' : 'The boss drops a key!')
     }
-    // Outfits fall where bosses fall: the cyclops always carries the plate,
-    // and the first dungeon cleared on a map with a MAP_CLEAR_OUTFITS entry
-    // leaves that outfit. Neither drops for a body that already owns it.
-    const drops = [BOSS_DROP_OUTFITS[bossType]]
-    if (state.cave) drops.push(MAP_CLEAR_OUTFITS[mapDataFor(state.cave.surface.level).name])
+    // Garb fall where bosses fall: the cyclops always carries the plate,
+    // and the first dungeon cleared on a map with a MAP_CLEAR_GARB entry
+    // leaves that garb. Neither drops for a body that already owns it.
+    const drops = [BOSS_DROP_GARB[bossType]]
+    if (state.cave) drops.push(MAP_CLEAR_GARB[mapDataFor(state.cave.surface.level).name])
     // (the cyclops's helm and cuirass fall with its tabard, and only then)
-    const pieces = !ownsOutfit(state.player, BOSS_DROP_OUTFITS[bossType]) ? BOSS_DROP_WORN[bossType] ?? [] : []
+    const pieces = !ownsGarb(state.player, BOSS_DROP_GARB[bossType]) ? BOSS_DROP_WORN[bossType] ?? [] : []
     for (const ot of new Set(drops.filter(Boolean)))
-      if (!ownsOutfit(state.player, ot)) spawnOutfitDrop(state.lastBossTile, ot)
-    for (const key of pieces) spawnOutfitDrop(state.lastBossTile, null, makeWornContents(key))
+      if (!ownsGarb(state.player, ot)) spawnGarbDrop(state.lastBossTile, ot)
+    for (const key of pieces) spawnGarbDrop(state.lastBossTile, null, makeWornContents(key))
     if (state.cave) {
       const mapData = mapDataFor(state.cave.surface.level)
       const before = isMapComplete(activeSave.progress, mapData)

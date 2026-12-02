@@ -60,7 +60,7 @@ test('the home trio', () => {
     const ring = generatePiece(seed, 1, 0)
     assert.equal(ring.main.kind, 'ring')
     const trig = ring.spawns.find(s => s.kind === 'talent_trigger')
-    assert.deepEqual({ outfit: trig.outfit, rite: trig.rite }, { outfit: 'robe', rite: 'mushroom_circle' })
+    assert.deepEqual({ garb: trig.garb, rite: trig.rite }, { garb: 'robe', rite: 'mushroom_circle' })
     assert.deepEqual({ x: trig.x, y: trig.y }, { x: ring.main.x, y: ring.main.y })
     assert.ok(ring.spawns.filter(s => s.kind === 'wild_mushroom').length >= 3)
 

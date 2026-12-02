@@ -7,7 +7,7 @@
 
 // What a piece of gear fetches from a smith, by its table key. A thing not
 // listed is not bought by anyone: a tale's flute and axe, a quest's reward
-// (the elder's Elk-hide Boots among them), the three story outfits,
+// (the elder's Elk-hide Boots among them), the three story garb,
 // whatever a cheat made.
 export const VALUES = {
   weapon: { hatchet: 4, dagger: 4, pick: 6, sword: 8, longsword: 16, axe: 26,

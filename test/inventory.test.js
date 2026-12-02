@@ -5,7 +5,7 @@ import {
   canEquip, equipItem, autoEquipOnPickup, addAmmo, spendAmmo, EQUIP_FAIL_MESSAGES,
 } from '../renderer/systems/inventory.js'
 import { makeRangedContents, makeWandContents, emptyAmmo, defaultGear } from '../renderer/systems/entities.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 
 const mkPlayer = (over = {}) => ({
   inventory: [], maxInventory: 10, weapon: null, ranged: null, wand: null, talents: [], gear: defaultGear(), ...over,

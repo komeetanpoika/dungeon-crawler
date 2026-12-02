@@ -20,11 +20,11 @@ export const SPRITES = {
   player_melee_heavy: 'tile_0097',     // plumed knight — melee in the Plated Armor
   player_ranged:      'tile_0112',     // hooded ranger
   player_magic:       'tile_0084',     // the purple wizard
-  // Outfit icons: the Archer's and the Mage's own figures stand in for the
+  // Garb icons: the Archer's and the Mage's own figures stand in for the
   // coat and the robe; the Knight's Tabard has an icon of its own.
-  outfit_ranger:  'tile_0112',
-  outfit_robe:    'tile_0084',
-  outfit_plate:   'outfit_tabard',
+  garb_ranger:  'tile_0112',
+  garb_robe:    'tile_0084',
+  garb_plate:   'outfit_tabard',
   // Worn pieces (entities.js WORN_TYPES): an icon each, and the head, body
   // and feet overlays the hero is dressed in (render/hero-look.js). All of
   // them are built by tools/gear-art/build.mjs.

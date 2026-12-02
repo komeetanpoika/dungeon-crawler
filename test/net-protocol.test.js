@@ -102,7 +102,7 @@ describe('snapshots', () => {
     assert.deepEqual(h.charging, { t: 0.4 })
     assert.equal(h.weapon.weaponType, 'ukonvasara')
     assert.equal(h.gear.melee.off, null)
-    assert.equal(h.gear.melee.outfit.outfitType, 'plate')
+    assert.equal(h.gear.melee.garb.garbType, 'plate')
     assert.deepEqual(h.rune, { t: w.rune.t })
   })
   it('hydrating an existing hero applies a class change first', () => {
@@ -113,7 +113,7 @@ describe('snapshots', () => {
     hydrateHero(h, s)
     assert.equal(h.cls, 'archer')
     assert.equal(h.ranged.weaponType, 'shortbow')
-    assert.equal(h.gear.melee.outfit, null)
+    assert.equal(h.gear.melee.garb, null)
   })
   it('hydrating leaves walk-sway anchors (_wpx/_wpy) at the hero\'s own value', () => {
     const m = match()

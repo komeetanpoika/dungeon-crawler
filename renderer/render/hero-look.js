@@ -1,8 +1,8 @@
 // The hero's picture. Each character is drawn from what it wears: a feet, a
 // body and a head overlay laid on each other (data/hero-parts.js says which
-// overlay each outfit and each worn piece shows; the overlays are 16x16
+// overlay each garb and each worn piece shows; the overlays are 16x16
 // tiles cut from the pack's own figures by tools/gear-art/build.mjs).
-// Headwear takes the place of the outfit's hood or hat, armor of its coat or
+// Headwear takes the place of the garb's hood or hat, armor of its coat or
 // robe, boots of the feet; a ring is one pixel on the hand.
 //
 // The composed picture is made once per look and cached, so the hero stays
@@ -11,7 +11,7 @@
 //
 // An arena hero (one with a class, `cls`) is not dressed: it is the old whole
 // figure of its class, as is any hero until the overlays have loaded.
-import { OUTFIT_HEAD, OUTFIT_BODY, PIECE_HEAD, PIECE_BODY, PIECE_FEET, LONG_BODY, TOE_COLOUR, RING_AT } from '../data/hero-parts.js'
+import { GARB_HEAD, GARB_BODY, PIECE_HEAD, PIECE_BODY, PIECE_FEET, LONG_BODY, TOE_COLOUR, RING_AT } from '../data/hero-parts.js'
 import { canWieldHeavy } from '../systems/inventory.js'
 
 // The four whole figures the hero was before pieces showed: bare adventurer
@@ -31,9 +31,9 @@ const active = player => player.attackMode ?? 'melee'
 // ({ colour, at: [x, y] }).
 export function lookParts(player, stance = active(player)) {
   const g = player.gear?.[stance] ?? {}
-  const outfit = g.outfit?.outfitType
-  const head = PIECE_HEAD[g.head?.gearType] ?? OUTFIT_HEAD[outfit] ?? 'bare'
-  const body = PIECE_BODY[g.armor?.gearType] ?? OUTFIT_BODY[outfit] ?? 'bare'
+  const garb = g.garb?.garbType
+  const head = PIECE_HEAD[g.head?.gearType] ?? GARB_HEAD[garb] ?? 'bare'
+  const body = PIECE_BODY[g.armor?.gearType] ?? GARB_BODY[garb] ?? 'bare'
   const long = LONG_BODY[body] ?? null
   const boots = g.boots?.gearType
   return {

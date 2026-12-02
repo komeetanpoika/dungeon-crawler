@@ -2,7 +2,7 @@
 // (`lootTier`, data/levels.js) picks the pool, and what the player is wearing
 // decides whether a category is worth offering at all.
 //
-// The outfit rule exists because the three weapon categories are gated —
+// The garb rule exists because the three weapon categories are gated —
 // bows on the Ranger's Coat, wands on the Mage's Robe, heavy blades on the
 // Plated Armor (see canEquip) — and an Adventure run starts in none of them. A chest that
 // rolls a Storm Wand on the first map is not a reward, it is a slot in the
@@ -16,9 +16,9 @@
 // worn piece (armor, headwear, boots, rings: entities.js WORN_TYPES) have a
 // small band each, on the same tiered-pool ladder as the weapons. A tier
 // with no pool for a band gives it no weight: the first maps roll no armor,
-// boots or rings. The three story outfits (ranger, robe, the tabard) and
+// boots or rings. The three story garb (ranger, robe, the tabard) and
 // the elder's Elk-hide Boots are never rolled — they come from the world
-// (systems/outfits.js, systems/quests/clearings.js).
+// (systems/garb.js, systems/quests/clearings.js).
 import { weaponContents, makeRangedContents, makeWandContents, makeShieldContents, makeWornContents, AMMO_KINDS } from './entities.js'
 import { canEquip, itemFromContents, canWieldHeavy } from './inventory.js'
 import { WORN_SLOTS } from './entities.js'
@@ -26,7 +26,7 @@ import { LEVEL_CONFIG } from '../data/levels.js'
 
 // Four rungs, one per pool. Every tier's melee and ranged row holds
 // something a player without the tabard can lift; a row he can lift nothing
-// of falls to the teaser rule below (wands and bows without their outfit
+// of falls to the teaser rule below (wands and bows without their garb
 // still do). A rung is a spread of ways to fight, not a ladder of damage:
 // the plain blade of a tier sits beside the odd ones.
 export const MELEE_POOLS = {

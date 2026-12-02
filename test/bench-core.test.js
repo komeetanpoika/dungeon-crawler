@@ -107,7 +107,7 @@ describe('arena config', () => {
     assert.deepEqual(c.enemies, [{ kind: 'glorp', x: 13, y: 7 }])
     assert.equal(c.player.y - c.enemies[0].y, 8)
     assert.equal(c.player.weaponType, 'sword')
-    assert.deepEqual(BENCH_KIT.outfits, ['ranger', 'robe'])
+    assert.deepEqual(BENCH_KIT.garb, ['ranger', 'robe'])
   })
   it('respawnSpots clamps count to 1..7', () => {
     assert.equal(respawnSpots(0).length, 1)

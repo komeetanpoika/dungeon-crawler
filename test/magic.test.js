@@ -5,7 +5,7 @@ import { nextStance } from '../renderer/systems/ranged.js'
 import { makeFeedback } from '../renderer/systems/feedback.js'
 import { registerMonsters, clearMonsters } from '../renderer/systems/monsters.js'
 import { defaultGear } from '../renderer/systems/entities.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 
 const FAKE_RIG = {
   PARAM_SCHEMA: [{ key: 'size', label: 'Size', group: 'body', type: 'range', min: 0, max: 2, step: 0.1, default: 1 }],

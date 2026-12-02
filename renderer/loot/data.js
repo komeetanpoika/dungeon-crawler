@@ -5,13 +5,13 @@
 // against rollChestLoot itself.
 //
 // A chest's odds depend on three things only: the loot tier of where it
-// stands (1-4), which of the three outfits are worn (a category the hero
+// stands (1-4), which of the three garb are worn (a category the hero
 // cannot use shrinks to a teaser: systems/loot.js), and which kinds of
 // ammunition he carries a bow for. That is 4 x 8 x 8 cases, all of them in
 // the snapshot, so the page looks an answer up and never rolls.
 import {
-  WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, WORN_TYPES, OUTFIT_TYPES, AMMO_KINDS,
-  defaultGear, emptyAmmo, makeOutfitContents, makeRangedContents, makeWornContents, makeShieldContents, makeWandContents, weaponContents,
+  WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, WORN_TYPES, GARB_TYPES, AMMO_KINDS,
+  defaultGear, emptyAmmo, makeGarbContents, makeRangedContents, makeWornContents, makeShieldContents, makeWandContents, weaponContents,
 } from '../systems/entities.js'
 import { lootBands, lootTierFor, BASE_WEIGHTS } from '../systems/loot.js'
 import { itemFromContents } from '../systems/inventory.js'
@@ -28,19 +28,19 @@ import { TALENTS } from '../systems/talents.js'
 import { WORLD_SOURCES, NOT_IN_WORLD, CREATURE_NAMES, LEAVINGS, TIER_PLACES, TALENT_FROM, COIN_NOTES, ANIMAL_NOTES } from '../data/loot-sources.js'
 
 export const TIERS = [1, 2, 3, 4]
-export const OUTFIT_KEYS = ['ranger', 'robe', 'plate']
+export const GARB_KEYS = ['ranger', 'robe', 'plate']
 // a bow that fires each kind of ammunition, to stand for "carries one"
 const BOW_FOR = { arrow: 'shortbow', bolt: 'crossbow', stone: 'sling' }
 
 // A depth whose loot tier is `tier` (the Wilds' own ladder: wilds/layout.js).
 export const depthOfTier = tier => lootDepthFor(tier)
 
-// A hero as the chest roll sees one: the outfits he wears, the bows he carries.
-export function heroWith({ outfits = [], ammo = [] } = {}) {
+// A hero as the chest roll sees one: the garb he wears, the bows he carries.
+export function heroWith({ garb = [], ammo = [] } = {}) {
   const gear = defaultGear()
-  for (const ot of outfits) {
-    const { type, ...payload } = makeOutfitContents(ot)
-    gear[OUTFIT_TYPES[ot].loadout ?? 'melee'].outfit = payload
+  for (const ot of garb) {
+    const { type, ...payload } = makeGarbContents(ot)
+    gear[GARB_TYPES[ot].cls ?? 'melee'].garb = payload
   }
   return { gear, weapon: null, ranged: null, wand: null, ammo: emptyAmmo(),
     inventory: ammo.map(kind => itemFromContents(makeRangedContents(BOW_FOR[kind]))) }
@@ -51,7 +51,7 @@ const AMMO_LABEL = { arrow: 'Arrows', bolt: 'Bolts', stone: 'Sling stones' }
 const idOf = c => c.type === 'potion' ? 'potion' : c.type === 'ammo' ? `ammo:${c.ammoKind}` : `${c.type}:${c.gearType ?? c.weaponType}`
 const iconOf = item => { const key = iconSpriteFor(item); return key ? (SPRITES[key] ?? key) : null }
 
-const SLOT_LABEL = { weapon: 'Blade', shield: 'Shield', ranged: 'Bow', wand: 'Wand', head: 'Headwear', armor: 'Armor', boots: 'Boots', ring: 'Ring', outfit: 'Outfit' }
+const SLOT_LABEL = { weapon: 'Blade', shield: 'Shield', ranged: 'Bow', wand: 'Wand', head: 'Headwear', armor: 'Armor', boots: 'Boots', ring: 'Ring', garb: 'Garb' }
 const numbersOf = (kind, d) => [
   kind === 'weapon' || kind === 'ranged' ? `${d.damage} damage` : null,
   kind === 'shield' ? `block for ${d.blockCost} breath` : null,
@@ -73,7 +73,7 @@ const TABLES = [
   ['ranged', RANGED_WEAPON_TYPES, makeRangedContents],
   ['wand', WAND_TYPES, makeWandContents],
   ...['head', 'armor', 'boots', 'ring'].map(slot => [slot, Object.fromEntries(Object.entries(WORN_TYPES).filter(([, d]) => d.slot === slot)), makeWornContents]),
-  ['outfit', OUTFIT_TYPES, makeOutfitContents],
+  ['garb', GARB_TYPES, makeGarbContents],
 ]
 
 // Every piece of gear a player can come by (a cheat's sword is left out:
@@ -111,16 +111,16 @@ export function chestOdds(depth, hero = null) {
   })
 }
 
-// Every case a chest can be rolled in, keyed `tier|outfit bits|ammo bits`
-// (bits in OUTFIT_KEYS and AMMO_KINDS order): the bands with their shares,
+// Every case a chest can be rolled in, keyed `tier|garb bits|ammo bits`
+// (bits in GARB_KEYS and AMMO_KINDS order): the bands with their shares,
 // teasers marked, and [thing id, chance] pairs.
-export const caseKey = (tier, outfits, ammo) =>
-  `${tier}|${OUTFIT_KEYS.map(k => (outfits.includes(k) ? 1 : 0)).join('')}|${AMMO_KINDS.map(k => (ammo.includes(k) ? 1 : 0)).join('')}`
+export const caseKey = (tier, garb, ammo) =>
+  `${tier}|${GARB_KEYS.map(k => (garb.includes(k) ? 1 : 0)).join('')}|${AMMO_KINDS.map(k => (ammo.includes(k) ? 1 : 0)).join('')}`
 const subsets = keys => keys.reduce((all, k) => all.flatMap(s => [s, [...s, k]]), [[]])
 export function allCases() {
   const out = {}
-  for (const tier of TIERS) for (const outfits of subsets(OUTFIT_KEYS)) for (const ammo of subsets(AMMO_KINDS)) {
-    out[caseKey(tier, outfits, ammo)] = chestOdds(depthOfTier(tier), heroWith({ outfits, ammo }))
+  for (const tier of TIERS) for (const garb of subsets(GARB_KEYS)) for (const ammo of subsets(AMMO_KINDS)) {
+    out[caseKey(tier, garb, ammo)] = chestOdds(depthOfTier(tier), heroWith({ garb, ammo }))
       .map(b => ({ n: b.name, s: b.share, t: b.tease ? 1 : 0, i: b.things.map(t => [t.id, t.chance]) }))
   }
   return out
@@ -148,7 +148,7 @@ const wareLabel = c => {
 
 // ---- the whole page's data ------------------------------------------------------------
 export function buildSnapshot() {
-  const veteran = heroWith({ outfits: OUTFIT_KEYS, ammo: AMMO_KINDS })
+  const veteran = heroWith({ garb: GARB_KEYS, ammo: AMMO_KINDS })
   const perTier = Object.fromEntries(TIERS.map(tier => [tier,
     Object.fromEntries(chestOdds(depthOfTier(tier), veteran).flatMap(b => b.things.map(t => [t.id, t.chance])))]))
   const sold = {}
@@ -169,7 +169,7 @@ export function buildSnapshot() {
   return {
     tiers: TIERS.map(tier => ({ tier, depth: depthOfTier(tier), ...TIER_PLACES[tier] })),
     rushTiers: [1, 2, 3, 4, 5].map(depth => ({ floor: depth, tier: lootTierFor(depth) })),
-    outfits: OUTFIT_KEYS.map(k => ({ key: k, name: OUTFIT_TYPES[k].name })),
+    garb: GARB_KEYS.map(k => ({ key: k, name: GARB_TYPES[k].name })),
     ammo: AMMO_KINDS.map(k => ({ key: k, name: AMMO_LABEL[k], carry: { arrow: 'bow', bolt: 'crossbow', stone: 'sling' }[k] })),
     weights: BASE_WEIGHTS,
     cases: allCases(),

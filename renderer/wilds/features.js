@@ -764,7 +764,7 @@ export function placeFeatures(t, piece) {
     for (const species of VILLAGERS) place({ npc: species }, mx, my, 2, 6)
   } else if (kind === 'ring') {
     ring(mx, my, 4, 8, () => 'ow_mushroom')
-    spawn({ kind: 'talent_trigger', x: mx, y: my, outfit: 'robe', rite: 'mushroom_circle' })
+    spawn({ kind: 'talent_trigger', x: mx, y: my, garb: 'robe', rite: 'mushroom_circle' })
     for (let i = 0; i < 3; i++) place({ kind: 'wild_mushroom' }, mx, my, 1, 3)
     sites.flowers(mx, my, 5, 7, 7)
     spawnPoint = { x: mx, y: my + 2 }

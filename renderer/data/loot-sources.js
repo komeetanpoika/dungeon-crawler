@@ -23,12 +23,12 @@ export const TIER_PLACES = {
 // Gear no chest rolls and no shelf holds (and a few a shelf does hold, whose
 // better source is the world), by `kind:key`.
 export const WORLD_SOURCES = {
-  // systems/outfits.js MAP_CLEAR_OUTFITS / BOSS_DROP_OUTFITS / RUSH_START_OUTFITS; game.js boss death
-  'outfit:ranger': "The boss of the first cave you clear in the Wilds drops it. It opens the Archer. Dungeon Rush starts in it.",
+  // systems/garb.js MAP_CLEAR_GARB / BOSS_DROP_GARB / RUSH_START_GARB; game.js boss death
+  'garb:ranger': "The boss of the first cave you clear in the Wilds drops it. It opens the Archer. Dungeon Rush starts in it.",
   // wilds/features.js the ring's trigger; systems/rites.js; game.js the trance
-  'outfit:robe': "Eat a Mushroom within reach of the mushroom ring east of the first village, above ground: a minute later the trance carries you there and the seven give it. It opens the Mage. Dungeon Rush starts in it.",
-  // BOSS_DROP_OUTFITS.cyclops; data/levels.js: the cyclops is the depth-3 cave's boss
-  'outfit:plate': "The cyclops drops it: the boss of a depth-3 cave, found under the middle and far country. It lets the Warrior lift heavy things. Dungeon Rush starts in it.",
+  'garb:robe': "Eat a Mushroom within reach of the mushroom ring east of the first village, above ground: a minute later the trance carries you there and the seven give it. It opens the Mage. Dungeon Rush starts in it.",
+  // BOSS_DROP_GARB.cyclops; data/levels.js: the cyclops is the depth-3 cave's boss
+  'garb:plate': "The cyclops drops it: the boss of a depth-3 cave, found under the middle and far country. It lets the Warrior lift heavy things. Dungeon Rush starts in it.",
   // systems/quests/clearings.js giveBoots; wilds/tale-run.js once a world
   'boots:elk': "The elder's thanks for the Elk of Hiisi's hide: the first village's tale. Once in a world. Dungeon Rush starts in them.",
   // BOSS_DROP_WORN.cyclops

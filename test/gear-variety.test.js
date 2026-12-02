@@ -43,7 +43,7 @@ const st = (player, entities = [], over = {}) => ({ player, entities, feedback: 
 const foe = (tx, ty, over = {}) => ({ type: 'monster', hp: 5, maxHp: 5, x: tx, y: ty, px: tx * S + 16, py: ty * S + 16, inCombat: true, ...over })
 const room = (w = 12, h = 8) => Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) =>
   ({ tile: x === 0 || y === 0 || x === w - 1 || y === h - 1 ? TILE.WALL : TILE.FLOOR })))
-const open = p => { p.gear.ranged.outfit = { outfitType: 'ranger', loadout: 'ranged' }; p.gear.magic.outfit = { outfitType: 'robe', loadout: 'magic' }; return p }
+const open = p => { p.gear.ranged.garb = { garbType: 'ranger', cls: 'ranged' }; p.gear.magic.garb = { garbType: 'robe', cls: 'magic' }; return p }
 
 // ---------------------------------------------------------------------------------
 describe('worn pieces: breath', () => {

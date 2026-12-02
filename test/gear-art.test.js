@@ -9,11 +9,11 @@ import { fileURLToPath } from 'node:url'
 import { readPng } from '../tools/png-read.mjs'
 import { SPRITES } from '../renderer/render/sprites.js'
 import { iconSpriteFor } from '../renderer/render/icons.js'
-import { WORN_TYPES, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, makeWornContents, makeOutfitContents } from '../renderer/systems/entities.js'
+import { WORN_TYPES, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, makeWornContents, makeGarbContents } from '../renderer/systems/entities.js'
 import { buildAll } from '../tools/gear-art/build.mjs'
 import { buildArms } from '../tools/gear-art/arms.mjs'
 import { itemFromContents } from '../renderer/systems/inventory.js'
-import { HERO_PART_TILES, PIECE_HEAD, PIECE_BODY, PIECE_FEET, OUTFIT_BODY, OUTFIT_HEAD, TOE_COLOUR } from '../renderer/data/hero-parts.js'
+import { HERO_PART_TILES, PIECE_HEAD, PIECE_BODY, PIECE_FEET, GARB_BODY, GARB_HEAD, TOE_COLOUR } from '../renderer/data/hero-parts.js'
 
 const TILES = join(dirname(fileURLToPath(import.meta.url)), '../renderer/assets/tiles')
 const file = name => join(TILES, `${name}.png`)
@@ -49,10 +49,10 @@ describe('icons', () => {
     }
   })
   it('the tabard has one too, and the Leather Coat\'s is gone', () => {
-    assert.equal(SPRITES.outfit_plate, 'outfit_tabard')
+    assert.equal(SPRITES.garb_plate, 'outfit_tabard')
     assert.ok(existsSync(file('outfit_tabard')))
-    assert.equal(iconSpriteFor(itemFromContents(makeOutfitContents('plate'))), 'outfit_plate')
-    assert.equal(SPRITES.outfit_leather, undefined)
+    assert.equal(iconSpriteFor(itemFromContents(makeGarbContents('plate'))), 'garb_plate')
+    assert.equal(SPRITES.garb_leather, undefined)
   })
 })
 
@@ -70,8 +70,8 @@ describe('the overlays the hero is dressed in', () => {
       if (def.slot === 'boots') { assert.ok(PIECE_FEET[key], key); assert.match(TOE_COLOUR[key], /^#[0-9a-f]{6}$/) }
       if (def.slot === 'ring') assert.match(def.tint, /^#[0-9a-f]{6}$/)
     }
-    assert.deepEqual(Object.keys(OUTFIT_BODY).sort(), ['plate', 'ranger', 'robe'])
-    assert.deepEqual(Object.keys(OUTFIT_HEAD).sort(), ['ranger', 'robe'])
+    assert.deepEqual(Object.keys(GARB_BODY).sort(), ['plate', 'ranger', 'robe'])
+    assert.deepEqual(Object.keys(GARB_HEAD).sort(), ['ranger', 'robe'])
   })
   it('a head keeps to rows 0-9, a body to 10-13 (the robe to 15), feet to 14-15', () => {
     for (const name of HERO_PART_TILES) {

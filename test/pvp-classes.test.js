@@ -1,7 +1,7 @@
 // Sub-project 2a: the numbers, the kits and the time-to-kill.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { PVP, KITS, RUNE_POWER, OUTFIT_OVERRIDES, PICKUPS, WARRIOR_COMBOS, DOUBLE_SHOT, SPELL_OVERRIDES,
+import { PVP, KITS, RUNE_POWER, GARB_OVERRIDES, PICKUPS, WARRIOR_COMBOS, DOUBLE_SHOT, SPELL_OVERRIDES,
   CLASS_HINTS, drawFrac, doubleShotBand } from '../renderer/data/pvp.js'
 import { makeHero, placeHero } from '../renderer/pvp/hero.js'
 import { hurtHero } from '../renderer/pvp/combat.js'
@@ -9,9 +9,9 @@ import { STAMINA_MAX } from '../renderer/systems/stamina.js'
 import { testMatch } from './pvp-helpers.js'
 
 describe('2a numbers', () => {
-  it('time-to-kill: hp 8, an outfit that protects nothing but still weighs, flasks heal half', () => {
+  it('time-to-kill: hp 8, a garb that protects nothing but still weighs, flasks heal half', () => {
     assert.equal(PVP.hp, 8)
-    assert.deepEqual(OUTFIT_OVERRIDES.plate, { sprintDrain: 2 })
+    assert.deepEqual(GARB_OVERRIDES.plate, { sprintDrain: 2 })
     assert.equal(PICKUPS.flask.heal, 4)
   })
   it('kits and rune: the mage mains the Storm Wand, the rune is the Fireball Wand', () => {

@@ -5,16 +5,16 @@ import { rollChestLoot, lootTierFor, lootBands, BASE_WEIGHTS, ARMOR_POOLS, HEAD_
 import { WEAPON_TYPES, SHIELD_TYPES } from '../renderer/systems/entities.js'
 import { emptyAmmo, makeRangedContents, makeWornContents, WORN_TYPES } from '../renderer/systems/entities.js'
 import { itemFromContents } from '../renderer/systems/inventory.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 
 // rng stub that returns the given values in order.
 function seq(...vals) { let i = 0; return () => vals[i++] ?? 0 }
 
-const ALL_OUTFITS = ['ranger', 'robe', 'plate']
+const ALL_GARB = ['ranger', 'robe', 'plate']
 
-function mkPlayer({ outfits = [], ranged = null, sack = [] } = {}) {
+function mkPlayer({ garb = [], ranged = null, sack = [] } = {}) {
   return {
-    gear: gearWearing(...outfits),
+    gear: gearWearing(...garb),
     weapon: null,
     ranged: ranged ? makeRangedContents(ranged) : null,
     wand: null,
@@ -23,9 +23,9 @@ function mkPlayer({ outfits = [], ranged = null, sack = [] } = {}) {
   }
 }
 
-// A veteran: every outfit worn and a bow of each ammo kind carried, so no
+// A veteran: every garb worn and a bow of each ammo kind carried, so no
 // category is ever suppressed and the base weights show through unchanged.
-const veteran = () => mkPlayer({ outfits: ALL_OUTFITS, ranged: 'shortbow', sack: ['crossbow', 'sling'] })
+const veteran = () => mkPlayer({ garb: ALL_GARB, ranged: 'shortbow', sack: ['crossbow', 'sling'] })
 
 // The first rng value that lands `f` of the way into the band `name` of this
 // chest, read off the bands the roll itself uses, so the tests name a band
@@ -204,7 +204,7 @@ describe('worn pieces in chests', () => {
     }
   })
   it('the cuirass is for a hero who can lift it: without the tabard the band gives the rest of the rung, at full weight', () => {
-    const p = mkPlayer({ outfits: ['ranger', 'robe'], ranged: 'shortbow' })
+    const p = mkPlayer({ garb: ['ranger', 'robe'], ranged: 'shortbow' })
     assert.equal(weights(18, p).armor, BASE_WEIGHTS.armor)
     const light = ARMOR_POOLS[4].filter(key => key !== 'plate')
     light.forEach((key, i) => assert.equal(roll(18, p, 'armor', (i + 0.5) / light.length).gearType, key))
@@ -212,11 +212,11 @@ describe('worn pieces in chests', () => {
     assert.equal(roll(18, null, 'armor', (at + 0.5) / ARMOR_POOLS[4].length).gearType, 'plate')
     assert.equal(roll(18, veteran(), 'armor', (at + 0.5) / ARMOR_POOLS[4].length).gearType, 'plate')
   })
-  it('no armor, boots or ring at tier 1, and the elder\'s boots and the story outfits never', () => {
+  it('no armor, boots or ring at tier 1, and the elder\'s boots and the story garb never', () => {
     for (let i = 0; i < 300; i++) assert.ok(!['armor', 'boots', 'ring'].includes(rollChestLoot(1, Math.random, veteran()).type))
     for (let i = 0; i < 600; i++) {
       const c = rollChestLoot(18, Math.random, veteran())
-      assert.notEqual(c.type, 'outfit')
+      assert.notEqual(c.type, 'garb')
       assert.notEqual(c.gearType, 'elk')
     }
   })
@@ -243,7 +243,7 @@ describe('a locked category shrinks to a teaser', () => {
   })
 
   it('draws a locked bow teaser from tier 1 even on a tier-4 map', () => {
-    const p = mkPlayer({ outfits: ['robe', 'plate'] })
+    const p = mkPlayer({ garb: ['robe', 'plate'] })
     assert.ok(Math.abs(weights(18, p).ranged - BASE_WEIGHTS.ranged * 0.2) < 1e-9)
     const c = roll(18, p, 'ranged', 0.99)
     assert.equal(c.type, 'ranged')
@@ -251,7 +251,7 @@ describe('a locked category shrinks to a teaser', () => {
   })
 
   it('draws a locked wand teaser from tier 1 even on a tier-4 map', () => {
-    const p = mkPlayer({ outfits: ['ranger', 'plate'], ranged: 'shortbow' })
+    const p = mkPlayer({ garb: ['ranger', 'plate'], ranged: 'shortbow' })
     const c = roll(18, p, 'wand', 0.99)
     assert.equal(c.type, 'wand')
     assert.equal(c.weaponType, 'sparkwand', 'tier-1 pool, not the tier-4 Storm Wand')
@@ -259,7 +259,7 @@ describe('a locked category shrinks to a teaser', () => {
 
   it('tier-4 blades without the tabard are no teaser: the rung\'s light ones, at full weight', () => {
     // Tier 4 once held only the axe and the longsword, and fell back to a tier-1 dagger.
-    const p = mkPlayer({ outfits: ['ranger', 'robe'], ranged: 'shortbow' })
+    const p = mkPlayer({ garb: ['ranger', 'robe'], ranged: 'shortbow' })
     assert.equal(weights(18, p).melee, BASE_WEIGHTS.melee)
     const light = MELEE_POOLS[4].filter(k => !WEAPON_TYPES[k].heavy)
     assert.ok(light.length >= 2)
@@ -267,7 +267,7 @@ describe('a locked category shrinks to a teaser', () => {
   })
 
   it('nor are tier-4 shields: the mirror and the spikes, never the kite or the tower', () => {
-    const p = mkPlayer({ outfits: ['ranger', 'robe'], ranged: 'shortbow' })
+    const p = mkPlayer({ garb: ['ranger', 'robe'], ranged: 'shortbow' })
     assert.equal(weights(18, p).shield, BASE_WEIGHTS.shield)
     const light = SHIELD_POOLS[4].filter(k => !SHIELD_TYPES[k].heavy)
     assert.deepEqual(light, ['mirror', 'spiked'])
@@ -281,7 +281,7 @@ describe('a locked category shrinks to a teaser', () => {
 describe('a partly usable tier keeps its full weight', () => {
   it('never yields the longsword from a tier-2 melee roll without the tabard', () => {
     // Tier 2 holds one heavy blade, the longsword: everything else is liftable.
-    const p = mkPlayer({ outfits: ['ranger', 'robe'], ranged: 'shortbow' })
+    const p = mkPlayer({ garb: ['ranger', 'robe'], ranged: 'shortbow' })
     assert.equal(weights(12, p).melee, BASE_WEIGHTS.melee)
     const light = MELEE_POOLS[2].filter(k => k !== 'longsword')
     assert.equal(light.length, MELEE_POOLS[2].length - 1)
@@ -291,7 +291,7 @@ describe('a partly usable tier keeps its full weight', () => {
 
 describe('ammo follows the bows the player carries', () => {
   it('never drops a bundle for a player with no bow at all', () => {
-    const p = mkPlayer({ outfits: ALL_OUTFITS })
+    const p = mkPlayer({ garb: ALL_GARB })
     assert.equal(weights(18, p).ammo, 0)
     for (let i = 0; i < 400; i++) {
       assert.notEqual(rollChestLoot(18, Math.random, p).type, 'ammo')
@@ -299,19 +299,19 @@ describe('ammo follows the bows the player carries', () => {
   })
 
   it('yields stones for a held sling', () => {
-    const p = mkPlayer({ outfits: ALL_OUTFITS, ranged: 'sling' })
+    const p = mkPlayer({ garb: ALL_GARB, ranged: 'sling' })
     for (const pick of [0.0, 0.99]) {
       assert.deepEqual(roll(18, p, 'ammo', pick), { type: 'ammo', ammoKind: 'stone', count: 15 })
     }
   })
 
   it('yields bolts for a crossbow left in the sack', () => {
-    const p = mkPlayer({ outfits: ALL_OUTFITS, sack: ['crossbow'] })
+    const p = mkPlayer({ garb: ALL_GARB, sack: ['crossbow'] })
     assert.deepEqual(roll(18, p, 'ammo', 0.0), { type: 'ammo', ammoKind: 'bolt', count: 6 })
   })
 
   it('splits the band between the kinds a player has bows for', () => {
-    const p = mkPlayer({ outfits: ALL_OUTFITS, ranged: 'shortbow', sack: ['sling'] })
+    const p = mkPlayer({ garb: ALL_GARB, ranged: 'shortbow', sack: ['sling'] })
     assert.equal(roll(18, p, 'ammo', 0.0).ammoKind, 'arrow')
     assert.equal(roll(18, p, 'ammo', 0.99).ammoKind, 'stone')
   })

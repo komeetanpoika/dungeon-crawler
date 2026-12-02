@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { updateHUD, armorPips } from '../renderer/render/hud.js'
 import { makeWornContents } from '../renderer/systems/entities.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 
 function fakeDom() {
   const nodes = {}

@@ -78,9 +78,9 @@ export function refreshInventory(state) {
   root.className = opts.touch ? 'touch' : ''
 
   const gear = gearPanel(player)
-  const worn = gearOf(player, gear.stance).outfit
-  // the character as he stands in the world (game.js hands a portrait), or his outfit's icon
-  const who = opts.portrait?.() ?? iconSrcFor(worn ? { kind: 'outfit', payload: worn } : null) ?? './assets/tiles/tile_0088.png'
+  const worn = gearOf(player, gear.stance).garb
+  // the character as he stands in the world (game.js hands a portrait), or his garb's icon
+  const who = opts.portrait?.() ?? iconSrcFor(worn ? { kind: 'garb', payload: worn } : null) ?? './assets/tiles/tile_0088.png'
   const tile = (t, i) => `<div class="inv-slot-wrap"><div class="inv-tile${sel.area === 'gear' && sel.index === i ? ' selected' : ''}" data-gear="${i}">${iconHtml(t.item)}${t.item?.kind === 'consumable' ? `<span class="inv-count">×${t.item.count}</span>` : ''}</div><small>${SLOT_NAMES[t.slot]}</small></div>`
 
   const slots = []

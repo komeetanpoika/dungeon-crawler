@@ -84,9 +84,9 @@ describe('a blow on an armored hero', () => {
     assert.equal(armorNow(s.player), 8)
     assert.equal(s.player.hp, 10)
   })
-  it('an outfit protects nothing any more', () => {
+  it('a garb protects nothing any more', () => {
     const s = st(hero())
-    s.player.gear.melee.outfit = { outfitType: 'plate', name: "Knight's Tabard", loadout: 'melee', heavy: true, protect: 2 }
+    s.player.gear.melee.garb = { garbType: 'plate', name: "Knight's Tabard", cls: 'melee', heavy: true, protect: 2 }
     damagePlayer(s, 3, 'hit')
     assert.equal(s.player.hp, 7)
   })
@@ -232,9 +232,9 @@ describe('an arena hero', () => {
       assert.equal(wornSprintMul(h), 1)
     }
   })
-  it('the warrior still pays double for a sprint, through the kit\'s outfit', () => {
+  it('the warrior still pays double for a sprint, through the kit\'s garb', () => {
     const w = makeHero({ id: 'w', name: 'W', cls: 'warrior' })
-    assert.equal(w.gear.melee.outfit.sprintDrain, 2)
-    assert.equal(makeHero({ id: 'a', name: 'A', cls: 'archer' }).gear.ranged.outfit.sprintDrain, undefined)
+    assert.equal(w.gear.melee.garb.sprintDrain, 2)
+    assert.equal(makeHero({ id: 'a', name: 'A', cls: 'archer' }).gear.ranged.garb.sprintDrain, undefined)
   })
 })

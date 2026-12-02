@@ -12,7 +12,7 @@ import { grabPlayer } from '../renderer/systems/player-bind.js'
 import { getAttack, resolveCharge, shouldAutoRelease, CHARGE } from '../renderer/systems/melee.js'
 import { noAmmoMessage, DRAW_CHARGE, BURST_GAP } from '../renderer/systems/ranged.js'
 import { GUST_CHARGE } from '../renderer/systems/magic.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 // a 5×5 room of floor; the hero stands in the middle of its middle cell;
 // game.js's heroHooks as spies, each call noted by name
 import { mkHero, mkState, heroHookSpies as spies, mkDecoyState, heroFields, changedFields } from './helpers/hero-state.js'

@@ -6,10 +6,10 @@ import { OPEN_MAPS } from '../data/open-maps.js'
 import { ADVENTURE_DEPTH } from '../data/levels.js'
 import { DAY_START } from '../data/weather.js'
 import { WAND_TYPES, RANGED_WEAPON_TYPES, makeWandContents, makeRangedContents, emptyAmmo,
-  OUTFIT_TYPES, makeOutfitContents, defaultGear, WEAPON_TYPES, weaponContents, SHIELD_TYPES, makeShieldContents, SACK_BASE,
+  GARB_TYPES, makeGarbContents, defaultGear, WEAPON_TYPES, weaponContents, SHIELD_TYPES, makeShieldContents, SACK_BASE,
   WORN_SLOTS, WORN_TYPES, makeWornContents } from './entities.js'
 import { itemFromContents, OFFHAND_KINDS, offhandItem, wornItem } from './inventory.js'
-import { migrateTalentsToOutfits, migrateToWorn } from './outfits.js'
+import { migrateTalentsToGarb, migrateToWorn } from './garb.js'
 
 // Item offhands are table data like the hands: rebuilt by kind, dropped when
 // the table has never heard of them. A consumable pointer is copied as-is.
@@ -63,7 +63,9 @@ export function normalizeBody(body) {
     // Leather Coat from before armor had a slot is a Leather Jerkin
     // (itemFromContents knows both).
     if (WORN_SLOTS.includes(item.kind)) return itemFromContents({ type: item.kind, gearType: item.payload?.gearType })
-    if (item.kind === 'outfit' && item.payload?.outfitType === 'leather') return itemFromContents({ type: 'outfit', outfitType: 'leather' })
+    // A garb is table data as well: rebuilt by key, an unknown key dropped.
+    // `outfit` / `outfitType` are what saves from before the rename call it.
+    if (item.kind === 'garb' || item.kind === 'outfit') return itemFromContents({ type: 'garb', garbType: item.payload?.garbType ?? item.payload?.outfitType })
     // Sack wands are rebuilt from the table too, and an unrecognised one is
     // dropped rather than handed to makeWandContents — its `weaponType ?
     // weaponType : 'sparkwand'` fallback would silently mint a Spark Wand the
@@ -86,23 +88,25 @@ export function normalizeBody(body) {
     if (RANGED_WEAPON_TYPES[wt].ammoKind) out.ammo[RANGED_WEAPON_TYPES[wt].ammoKind] += item.payload.ammo ?? 0
     return itemFromContents(makeRangedContents(wt))
   }).filter(Boolean)
-  // Per-loadout gear (2026-09-17): outfits are table data and are rebuilt
-  // like the hands; an unknown outfitType is dropped. Item offhands are also
+  // Per-loadout gear (2026-09-17): garb are table data and are rebuilt
+  // like the hands; an unknown garbType is dropped. Item offhands are also
   // rebuilt from their tables; consumable pointers are copied as-is.
   const gear = defaultGear()
   for (const stance of Object.keys(gear)) {
     const g = out.gear?.[stance]
     if (!g) continue
-    const ot = g.outfit?.outfitType
-    if (OUTFIT_TYPES[ot]) { const { type, ...payload } = makeOutfitContents(ot); gear[stance].outfit = payload }
-    else gear[stance].outfit = null
+    // (`outfit` / `outfitType`: a save from before the rename)
+    const worn = g.garb ?? g.outfit
+    const ot = worn?.garbType ?? worn?.outfitType
+    if (GARB_TYPES[ot]) { const { type, ...payload } = makeGarbContents(ot); gear[stance].garb = payload }
+    else gear[stance].garb = null
     // The four worn slots: rebuilt by key; a key the table does not know, or
     // one that belongs to another slot, leaves the slot bare.
     for (const slot of WORN_SLOTS) {
       const key = g[slot]?.gearType
       if (WORN_TYPES[key]?.slot === slot) { const { type, ...payload } = makeWornContents(key); gear[stance][slot] = payload }
     }
-    // A Leather Coat worn as an outfit (before armor had a slot) is this
+    // A Leather Coat worn as a garb (before armor had a slot) is this
     // character's Leather Jerkin, or goes to the bag if he has armor on.
     if (ot === 'leather') {
       const { type, ...jerkin } = makeWornContents('leather')
@@ -165,10 +169,10 @@ export function nextMapDepth(depth) {
 // `quests` ({ [mapName]: { flags } }) is additive with a default, like the
 // weather clock — permanent, and untouched by the death wipe (resetNpcs).
 // v8 moves per-loadout gear (`gear`, `belt`) onto the body and migrates the
-// retired stance talents to their worn outfits (systems/outfits.js).
+// retired stance talents to their worn garb (systems/garb.js).
 // v9 turns what became worn pieces into them, once: Ski-legs into Elk-hide
 // Boots and the Warrior's plate into the tabard with a Plate Cuirass
-// (outfits.js migrateToWorn). The four worn slots themselves need no step:
+// (garb.js migrateToWorn). The four worn slots themselves need no step:
 // normalizeBody gives every body them, and rebuilds them, on each load.
 // Migration is additive — missing fields default.
 export function normalizeAdventureSave(raw) {
@@ -195,10 +199,10 @@ export function normalizeAdventureSave(raw) {
     .filter(d => !OPEN_MAPS[d].leap && d <= base.progress.mapDepth)
     .sort((a, b) => a - b)
     .map(d => OPEN_MAPS[d].name)
-  // v8: the stance talents became outfits (systems/outfits.js). A body is
+  // v8: the stance talents became garb (systems/garb.js). A body is
   // conjured if the save had talents but no body yet.
   if (!base.v8) {
-    const m = migrateTalentsToOutfits(base.body, base.talents)
+    const m = migrateTalentsToGarb(base.body, base.talents)
     base.body = m.body
     base.talents = m.talents
     base.v8 = true

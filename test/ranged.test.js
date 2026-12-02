@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeRangedContents, makePlayer, defaultGear } from '../renderer/systems/entities.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 import {
   nextStance, startStanceSwitch, tickStanceSwitch, STANCE_SWITCH_DURATION,
   tryFire, FIRE_FAIL_MESSAGES, noAmmoMessage,
@@ -132,7 +132,7 @@ describe('DRAW_CHARGE / resolveDrawTier / shouldAutoReleaseDraw', () => {
 })
 
 describe('tryFire — gating', () => {
-  it('refuses without the ranger outfit and spends nothing', () => {
+  it('refuses without the ranger garb and spends nothing', () => {
     const p = armedPlayer('shortbow', { gear: defaultGear() })
     assert.deepEqual(tryFire(p), { ok: false, reason: 'not_learned' })
     assert.equal(p.ammo.arrow, 10)

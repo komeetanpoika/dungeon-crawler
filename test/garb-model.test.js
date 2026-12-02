@@ -1,49 +1,49 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { OUTFIT_TYPES, makeOutfitContents, defaultGear, makePlayer } from '../renderer/systems/entities.js'
+import { GARB_TYPES, makeGarbContents, defaultGear, makePlayer } from '../renderer/systems/entities.js'
 import {
   itemFromContents, contentsFromItem, makeItem, addItem,
-  loadout, offhand, outfitOf, loadoutAvailable, canWieldHeavy, resolveOffhand, MAIN_OF, STANCES,
+  loadout, offhand, garbOf, loadoutAvailable, canWieldHeavy, resolveOffhand, MAIN_OF, STANCES,
 } from '../renderer/systems/inventory.js'
-import { gearWearing, plainOutfitPayload } from './helpers/outfits.js'
+import { gearWearing, plainGarbPayload } from './helpers/garb.js'
 
-describe('outfit table', () => {
-  it('names the three story outfits, and no other', () => {
-    assert.deepEqual(Object.keys(OUTFIT_TYPES).sort(), ['plate', 'ranger', 'robe'])
-    assert.equal(OUTFIT_TYPES.ranger.loadout, 'ranged')
-    assert.equal(OUTFIT_TYPES.robe.loadout, 'magic')
-    assert.equal(OUTFIT_TYPES.plate.loadout, 'melee')
-    assert.equal(OUTFIT_TYPES.plate.heavy, true)
+describe('garb table', () => {
+  it('names the three story garb, and no other', () => {
+    assert.deepEqual(Object.keys(GARB_TYPES).sort(), ['plate', 'ranger', 'robe'])
+    assert.equal(GARB_TYPES.ranger.cls, 'ranged')
+    assert.equal(GARB_TYPES.robe.cls, 'magic')
+    assert.equal(GARB_TYPES.plate.cls, 'melee')
+    assert.equal(GARB_TYPES.plate.heavy, true)
   })
-  it('makeOutfitContents copies only the flags a row sets', () => {
-    assert.deepEqual(makeOutfitContents('robe'), { type: 'outfit', outfitType: 'robe', name: "Mage's Robe", loadout: 'magic' })
-    assert.deepEqual(makeOutfitContents('plate'), { type: 'outfit', outfitType: 'plate', name: "Knight's Tabard", loadout: 'melee', heavy: true })
+  it('makeGarbContents copies only the flags a row sets', () => {
+    assert.deepEqual(makeGarbContents('robe'), { type: 'garb', garbType: 'robe', name: "Mage's Robe", cls: 'magic' })
+    assert.deepEqual(makeGarbContents('plate'), { type: 'garb', garbType: 'plate', name: "Knight's Tabard", cls: 'melee', heavy: true })
   })
-  it('an outfit round-trips through the sack', () => {
-    const item = itemFromContents(makeOutfitContents('ranger'))
-    assert.equal(item.kind, 'outfit')
+  it('a garb round-trips through the sack', () => {
+    const item = itemFromContents(makeGarbContents('ranger'))
+    assert.equal(item.kind, 'garb')
     assert.equal(item.stackable, false)
-    assert.equal(item.payload.outfitType, 'ranger')
-    assert.deepEqual(contentsFromItem(item), makeOutfitContents('ranger'))
+    assert.equal(item.payload.garbType, 'ranger')
+    assert.deepEqual(contentsFromItem(item), makeGarbContents('ranger'))
   })
-  it('an unknown outfit type is dropped, not minted', () => {
-    assert.equal(itemFromContents({ type: 'outfit', outfitType: 'tuxedo' }), null)
+  it('an unknown garb type is dropped, not minted', () => {
+    assert.equal(itemFromContents({ type: 'garb', garbType: 'tuxedo' }), null)
   })
 })
 
 describe('gear shape', () => {
-  it('makePlayer starts every loadout empty of outfits with the offhand pointed at potions', () => {
+  it('makePlayer starts every loadout empty of garb with the offhand pointed at potions', () => {
     const p = makePlayer(1, 1)
     assert.deepEqual(p.gear, defaultGear())
     for (const s of STANCES) {
-      assert.equal(p.gear[s].outfit, null)
+      assert.equal(p.gear[s].garb, null)
       assert.deepEqual(p.gear[s].off, { kind: 'consumable', item: 'potion' })
     }
     assert.equal(p.belt, null)
   })
   it('accessors lazily create gear on a bare player', () => {
     const p = {}
-    assert.equal(outfitOf(p, 'magic'), null)
+    assert.equal(garbOf(p, 'magic'), null)
     assert.ok(p.gear.magic)
   })
   it('loadout() pairs the main hand with its gear', () => {
@@ -62,9 +62,9 @@ describe('loadout availability', () => {
     const dressed = { ...makePlayer(1, 1), gear: gearWearing('ranger', 'robe') }
     assert.deepEqual(STANCES.map(s => loadoutAvailable(dressed, s)), [true, true, true])
   })
-  it('an outfit bound to no loadout, in the Archer slot, does not open the Archer', () => {
+  it('a garb bound to no loadout, in the Archer slot, does not open the Archer', () => {
     const p = makePlayer(1, 1)
-    p.gear.ranged.outfit = plainOutfitPayload()
+    p.gear.ranged.garb = plainGarbPayload()
     assert.equal(loadoutAvailable(p, 'ranged'), false)
   })
   it('plate on the Warrior is what lets heavy weapons be wielded', () => {

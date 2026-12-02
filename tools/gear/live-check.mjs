@@ -41,7 +41,7 @@ const check = (ok, what, detail = '') => { if (ok) passed++; else fails++; conso
 const hadConfig = fs.existsSync(CONFIG) ? fs.readFileSync(CONFIG, 'utf8') : null
 fs.writeFileSync(CONFIG, JSON.stringify({
   size: { w: 26, h: 18 }, enemies: [], chests: [],
-  player: { x: 8, y: 9, hp: 200, weaponType: 'sword', outfits: ['ranger', 'robe', 'plate'], ammo: { arrow: 30, bolt: 12, stone: 30 } },
+  player: { x: 8, y: 9, hp: 200, weaponType: 'sword', garb: ['ranger', 'robe', 'plate'], ammo: { arrow: 30, bolt: 12, stone: 30 } },
 }))
 
 const app = await electron.launch({

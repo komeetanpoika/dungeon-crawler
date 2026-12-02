@@ -6,12 +6,12 @@ import { lookParts, lookKey, heroPicture, heroPortrait, playerSpriteKey, SPRITE_
 import { makePlayer, makeWornContents } from '../renderer/systems/entities.js'
 import { makeHero } from '../renderer/pvp/hero.js'
 import { HERO_PART_TILES } from '../renderer/data/hero-parts.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 
 const worn = key => { const { type, ...p } = makeWornContents(key); return p }
-// a hero in `outfits`, with `sets`: { melee: ['helm', 'plate'], magic: ['elk'] }
-function hero(outfits = [], sets = {}, over = {}) {
-  const p = { ...makePlayer(1, 1), gear: gearWearing(...outfits), ...over }
+// a hero in `garb`, with `sets`: { melee: ['helm', 'plate'], magic: ['elk'] }
+function hero(garb = [], sets = {}, over = {}) {
+  const p = { ...makePlayer(1, 1), gear: gearWearing(...garb), ...over }
   for (const [stance, keys] of Object.entries(sets)) for (const key of keys) p.gear[stance][makeWornContents(key).type] = worn(key)
   return p
 }
@@ -21,7 +21,7 @@ describe('lookParts: what a character shows', () => {
   it('the Warrior with nothing on is the bare adventurer', () => {
     assert.deepEqual(lookParts(hero()), { head: 'hero_head_bare', body: 'hero_body_bare', feet: 'hero_feet_bare', toes: null, ring: null })
   })
-  it('an outfit dresses its character: the tabard, the hood and coat, the hat and robe', () => {
+  it('a garb dresses its character: the tabard, the hood and coat, the hat and robe', () => {
     const p = hero(['plate', 'ranger', 'robe'])
     assert.deepEqual(shows(p, 'melee'), ['hero_head_bare', 'hero_body_tabard', 'hero_feet_bare'])
     assert.deepEqual(shows(p, 'ranged'), ['hero_head_hood', 'hero_body_coat', 'hero_feet_bare'])
@@ -33,7 +33,7 @@ describe('lookParts: what a character shows', () => {
     assert.deepEqual(shows(p, 'ranged'), ['hero_head_cap', 'hero_body_chain', 'hero_feet_elk'])
     assert.deepEqual(shows(p, 'magic'), ['hero_head_horned', 'hero_body_leather', 'hero_feet_wayfarer'])
   })
-  it('one piece changes one zone and leaves the outfit showing in the others', () => {
+  it('one piece changes one zone and leaves the garb showing in the others', () => {
     assert.deepEqual(shows(hero(['ranger'], { ranged: ['chain'] }), 'ranged'), ['hero_head_hood', 'hero_body_chain', 'hero_feet_bare'])
     assert.deepEqual(shows(hero(['robe'], { magic: ['plate'] }), 'magic'), ['hero_head_hat', 'hero_body_plate', 'hero_feet_bare'])
     assert.deepEqual(shows(hero(['robe'], { magic: ['cloth'] }), 'magic'), ['hero_head_cloth', 'hero_body_robe', null])

@@ -3,9 +3,9 @@
 // the whole snapshot is plain data a page can be handed.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { chestOdds, heroWith, allCases, caseKey, buildSnapshot, gearList, shops, depthOfTier, TIERS, OUTFIT_KEYS } from '../renderer/loot/data.js'
+import { chestOdds, heroWith, allCases, caseKey, buildSnapshot, gearList, shops, depthOfTier, TIERS, GARB_KEYS } from '../renderer/loot/data.js'
 import { rollChestLoot, lootTierFor, BASE_WEIGHTS } from '../renderer/systems/loot.js'
-import { WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, WORN_TYPES, OUTFIT_TYPES, AMMO_KINDS } from '../renderer/systems/entities.js'
+import { WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, WORN_TYPES, GARB_TYPES, AMMO_KINDS } from '../renderer/systems/entities.js'
 import { VENDORS, VALUES, MARKUP, PURSES } from '../renderer/data/coin.js'
 import { TALENTS } from '../renderer/systems/talents.js'
 import { tierAt, lootDepthFor } from '../renderer/wilds/layout.js'
@@ -28,10 +28,10 @@ describe('the odds of a chest', () => {
     }
   })
   it('are what the roll itself does: 200 000 chests land within sampling error of every figure', () => {
-    for (const [tier, outfits, ammo] of [[1, [], []], [3, ['ranger'], ['arrow']], [4, OUTFIT_KEYS, AMMO_KINDS], [4, ['robe'], ['stone', 'bolt']]]) {
-      const hero = heroWith({ outfits, ammo }), depth = depthOfTier(tier)
+    for (const [tier, garb, ammo] of [[1, [], []], [3, ['ranger'], ['arrow']], [4, GARB_KEYS, AMMO_KINDS], [4, ['robe'], ['stone', 'bolt']]]) {
+      const hero = heroWith({ garb, ammo }), depth = depthOfTier(tier)
       const want = Object.fromEntries(flat(chestOdds(depth, hero)).map(t => [t.id, t.chance]))
-      const rng = seeded(tier * 1000 + outfits.length * 10 + ammo.length), N = 200_000, got = {}
+      const rng = seeded(tier * 1000 + garb.length * 10 + ammo.length), N = 200_000, got = {}
       for (let i = 0; i < N; i++) { const id = idOf(rollChestLoot(depth, rng, hero)); got[id] = (got[id] ?? 0) + 1 }
       assert.deepEqual(Object.keys(got).sort(), Object.keys(want).sort(), `tier ${tier}: the same things, no more and no fewer`)
       for (const [id, p] of Object.entries(want)) {
@@ -41,7 +41,7 @@ describe('the odds of a chest', () => {
     }
   })
   it('a category the hero cannot use is marked a teaser, and offers the plainest of its kind', () => {
-    const bands = chestOdds(depthOfTier(4), heroWith({ outfits: ['plate'], ammo: [] }))
+    const bands = chestOdds(depthOfTier(4), heroWith({ garb: ['plate'], ammo: [] }))
     const wand = bands.find(b => b.name === 'wand'), melee = bands.find(b => b.name === 'melee')
     assert.equal(wand.tease, true)
     assert.deepEqual(wand.things.map(t => t.id), ['wand:sparkwand'])
@@ -49,7 +49,7 @@ describe('the odds of a chest', () => {
     assert.equal(bands.find(b => b.name === 'ammo'), undefined, 'no bow carried, no ammunition offered')
   })
   it('a veteran sees the base weights as they are', () => {
-    const bands = chestOdds(depthOfTier(4), heroWith({ outfits: OUTFIT_KEYS, ammo: AMMO_KINDS }))
+    const bands = chestOdds(depthOfTier(4), heroWith({ garb: GARB_KEYS, ammo: AMMO_KINDS }))
     for (const b of bands) assert.ok(Math.abs(b.share - BASE_WEIGHTS[b.name] / 100) < 1e-9, b.name)
   })
   it('the four tiers are the four rungs of the roll, the Wilds\' own rings and the Rush\'s floors', () => {
@@ -69,7 +69,7 @@ describe('the snapshot', () => {
     assert.deepEqual(JSON.parse(JSON.stringify(snap)), snap)
   })
   it('lists every piece of gear the game has, each with a name and a picture', () => {
-    const keys = [WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, WORN_TYPES, OUTFIT_TYPES].flatMap(t => Object.keys(t))
+    const keys = [WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, WORN_TYPES, GARB_TYPES].flatMap(t => Object.keys(t))
     // (all but the cheat's sword, which is in no world)
     assert.equal(snap.gear.length, keys.length - 1)
     assert.equal(gearList().length, keys.length - 1)

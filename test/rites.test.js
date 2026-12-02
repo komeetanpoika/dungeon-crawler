@@ -5,7 +5,7 @@ import { TRANCE_DURATION, TRANCE_FADE, RITE_DURATION, RITE_APPEAR_END, RITE_ASCE
   startTrance, tickTrance, tranceLevel, tranceColour, riteConditionMet, riteVisuals,
   spriteHue, pullTarget, pullWash }
   from '../renderer/systems/rites.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 
 describe('trance', () => {
   it('lasts TRANCE_DURATION seconds and then fades', () => {
@@ -376,7 +376,7 @@ describe('spriteHue', () => {
 })
 
 describe('the pull', () => {
-  const ring = { type: 'talent_trigger', x: 66, y: 62, outfit: 'robe', rite: 'mushroom_circle' }
+  const ring = { type: 'talent_trigger', x: 66, y: 62, garb: 'robe', rite: 'mushroom_circle' }
   const player = {}
 
   it('finds the ring anywhere on the map, not just underfoot', () => {
@@ -393,7 +393,7 @@ describe('the pull', () => {
   })
 
   it('still pulls to a ring that grants nothing — the marsh ring replays', () => {
-    const marsh = { ...ring, outfit: null }
+    const marsh = { ...ring, garb: null }
     assert.ok(pullTarget({ player: { gear: gearWearing('robe') }, entities: [marsh] }))
   })
 

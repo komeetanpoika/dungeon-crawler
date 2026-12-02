@@ -26,7 +26,7 @@ test('the flute is a weapon that deals nothing; Lalli\'s axe is a one-handed fel
   assert.ok(!WEAPON_TYPES.lalli_axe.heavy)
 })
 
-test('the flute goes in the main hand without any outfit, never in the off hand', () => {
+test('the flute goes in the main hand without any garb, never in the off hand', () => {
   const item = itemFromContents({ type: 'weapon', ...weaponContents('flute') })
   const player = { attackMode: 'melee', inventory: [], gear: {} }
   assert.deepEqual(canEquip(player, item), { ok: true })

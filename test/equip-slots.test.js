@@ -1,17 +1,17 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  itemFromContents, makeItem, addItem, canEquip, equipItem, equipOutfit, unequipOutfit, unequipMain,
+  itemFromContents, makeItem, addItem, canEquip, equipItem, equipGarb, unequipGarb, unequipMain,
   equipOffhand, unequipOffhand, autoEquipOnPickup, EQUIP_FAIL_MESSAGES, loadoutAvailable, resolveOffhand,
 } from '../renderer/systems/inventory.js'
-import { makePlayer, makeOutfitContents, makeRangedContents, makeWandContents, weaponContents } from '../renderer/systems/entities.js'
-import { gearWearing, plainOutfitItem } from './helpers/outfits.js'
+import { makePlayer, makeGarbContents, makeRangedContents, makeWandContents, weaponContents } from '../renderer/systems/entities.js'
+import { gearWearing, plainGarbItem } from './helpers/garb.js'
 
 const mk = (over = {}) => ({ ...makePlayer(1, 1), ...over })
-const outfit = ot => ot === 'plain' ? plainOutfitItem() : itemFromContents(makeOutfitContents(ot))
+const garb = ot => ot === 'plain' ? plainGarbItem() : itemFromContents(makeGarbContents(ot))
 const weapon = wt => itemFromContents({ type: 'weapon', ...weaponContents(wt) })
 
-describe('main-hand gates read the outfits', () => {
+describe('main-hand gates read the garb', () => {
   it('a bow needs the coat, a wand the robe, an axe the plate', () => {
     const bare = mk()
     assert.deepEqual(canEquip(bare, itemFromContents(makeRangedContents('shortbow'))), { ok: false, reason: 'not_learned' })
@@ -25,97 +25,97 @@ describe('main-hand gates read the outfits', () => {
   it('the crossbow is no longer heavy: the coat alone suffices', () => {
     assert.equal(canEquip(mk({ gear: gearWearing('ranger') }), itemFromContents(makeRangedContents('crossbow'))).ok, true)
   })
-  it('an outfit is not a main-hand item, and a weapon is not an outfit', () => {
-    assert.deepEqual(canEquip(mk(), outfit('robe')), { ok: false, reason: 'not_equippable' })
-    assert.deepEqual(canEquip(mk(), weapon('sword'), 'outfit'), { ok: false, reason: 'not_equippable' })
-    assert.equal(canEquip(mk(), outfit('robe'), 'outfit').ok, true)
+  it('a garb is not a main-hand item, and a weapon is not a garb', () => {
+    assert.deepEqual(canEquip(mk(), garb('robe')), { ok: false, reason: 'not_equippable' })
+    assert.deepEqual(canEquip(mk(), weapon('sword'), 'garb'), { ok: false, reason: 'not_equippable' })
+    assert.equal(canEquip(mk(), garb('robe'), 'garb').ok, true)
   })
 })
 
-describe('equipOutfit / unequipOutfit', () => {
-  it('wears an outfit from the sack into its own loadout and opens it', () => {
+describe('equipGarb / unequipGarb', () => {
+  it('wears a garb from the sack into its own loadout and opens it', () => {
     const p = mk()
-    addItem(p, outfit('ranger'))
-    assert.equal(equipOutfit(p, 0).ok, true)
+    addItem(p, garb('ranger'))
+    assert.equal(equipGarb(p, 0).ok, true)
     assert.equal(p.inventory.length, 0)
-    assert.equal(p.gear.ranged.outfit.outfitType, 'ranger')
+    assert.equal(p.gear.ranged.garb.garbType, 'ranger')
     assert.equal(loadoutAvailable(p, 'ranged'), true)
   })
-  it('refuses a loadout-bound outfit into another loadout', () => {
+  it('refuses a loadout-bound garb into another loadout', () => {
     const p = mk()
-    addItem(p, outfit('robe'))
-    assert.deepEqual(equipOutfit(p, 0, 'melee'), { ok: false, reason: 'wrong_loadout' })
+    addItem(p, garb('robe'))
+    assert.deepEqual(equipGarb(p, 0, 'melee'), { ok: false, reason: 'wrong_loadout' })
     assert.ok(EQUIP_FAIL_MESSAGES.wrong_loadout)
   })
   it('a plain coat lands on the active loadout by default', () => {
     const p = mk({ attackMode: 'melee' })
-    addItem(p, outfit('plain'))
-    equipOutfit(p, 0)
-    assert.equal(p.gear.melee.outfit.outfitType, 'plain')
+    addItem(p, garb('plain'))
+    equipGarb(p, 0)
+    assert.equal(p.gear.melee.garb.garbType, 'plain')
   })
-  it('swaps a worn outfit back into the sack', () => {
+  it('swaps a worn garb back into the sack', () => {
     const p = mk({ gear: gearWearing('plate') })
-    addItem(p, outfit('plain'))
-    assert.equal(equipOutfit(p, 0).ok, true)
-    assert.equal(p.gear.melee.outfit.outfitType, 'plain')
-    assert.deepEqual(p.inventory.map(i => i.payload.outfitType), ['plate'])
+    addItem(p, garb('plain'))
+    assert.equal(equipGarb(p, 0).ok, true)
+    assert.equal(p.gear.melee.garb.garbType, 'plain')
+    assert.deepEqual(p.inventory.map(i => i.payload.garbType), ['plate'])
   })
   it('taking the plate off a Warrior holding an axe sends the axe to the sack too', () => {
     const p = mk({ gear: gearWearing('plate'), weapon: weaponContents('axe') })
-    assert.equal(unequipOutfit(p, 'melee').ok, true)
+    assert.equal(unequipGarb(p, 'melee').ok, true)
     assert.equal(p.weapon, null)
-    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['outfit', 'weapon'])
+    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['garb', 'weapon'])
   })
-  it('refuses to take the plate off when the sack cannot hold outfit and axe', () => {
+  it('refuses to take the plate off when the sack cannot hold garb and axe', () => {
     const p = mk({ gear: gearWearing('plate'), weapon: weaponContents('axe'), maxInventory: 1 })
-    assert.deepEqual(unequipOutfit(p, 'melee'), { ok: false, reason: 'full' })
+    assert.deepEqual(unequipGarb(p, 'melee'), { ok: false, reason: 'full' })
     assert.equal(p.weapon.weaponType, 'axe')
-    assert.equal(p.gear.melee.outfit.outfitType, 'plate')
+    assert.equal(p.gear.melee.garb.garbType, 'plate')
     assert.ok(EQUIP_FAIL_MESSAGES.full)
   })
   it('swapping plate for a plain coat with a heavy weapon held needs one extra slot', () => {
     const p = mk({ gear: gearWearing('plate'), weapon: weaponContents('axe'), maxInventory: 1 })
-    addItem(p, outfit('plain'))                       // sack: 1/1
-    assert.deepEqual(equipOutfit(p, 0), { ok: false, reason: 'full' })
+    addItem(p, garb('plain'))                       // sack: 1/1
+    assert.deepEqual(equipGarb(p, 0), { ok: false, reason: 'full' })
     p.maxInventory = 2
-    assert.equal(equipOutfit(p, 0).ok, true)            // plain coat out, plate + axe in
+    assert.equal(equipGarb(p, 0).ok, true)            // plain coat out, plate + axe in
     assert.equal(p.inventory.length, 2)
   })
   it('abandons an in-flight switch into a loadout that just closed', () => {
     const p = mk({ gear: gearWearing('ranger'), attackMode: 'melee',
       stanceSwitch: { from: 'melee', to: 'ranged', t: 0.2, dur: 0.7 } })
-    assert.equal(unequipOutfit(p, 'ranged').ok, true)
+    assert.equal(unequipGarb(p, 'ranged').ok, true)
     assert.equal(p.stanceSwitch, null, 'the switch is abandoned, not left to land in a locked loadout')
     assert.equal(p.attackMode, 'melee', 'the player stays where they are')
   })
   it('taking the coat off sends the held bow to the sack with it', () => {
     const p = mk({ gear: gearWearing('ranger'), ranged: makeRangedContents('shortbow') })
-    assert.equal(unequipOutfit(p, 'ranged').ok, true)
+    assert.equal(unequipGarb(p, 'ranged').ok, true)
     assert.equal(p.ranged, null)
-    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['outfit', 'ranged'])
+    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['garb', 'ranged'])
   })
   it('refuses to take the coat off when the sack cannot hold coat and bow', () => {
     const p = mk({ gear: gearWearing('ranger'), ranged: makeRangedContents('shortbow'), maxInventory: 1 })
-    assert.deepEqual(unequipOutfit(p, 'ranged'), { ok: false, reason: 'full' })
+    assert.deepEqual(unequipGarb(p, 'ranged'), { ok: false, reason: 'full' })
     assert.equal(p.ranged.weaponType, 'shortbow')
-    assert.equal(p.gear.ranged.outfit.outfitType, 'ranger')
+    assert.equal(p.gear.ranged.garb.garbType, 'ranger')
   })
   it('swapping the robe for a plain coat evicts the held wand too', () => {
     const p = mk({ gear: gearWearing('robe'), wand: makeWandContents('sparkwand') })
-    addItem(p, outfit('plain'))
-    assert.equal(equipOutfit(p, 0, 'magic').ok, true)
+    addItem(p, garb('plain'))
+    assert.equal(equipGarb(p, 0, 'magic').ok, true)
     assert.equal(p.wand, null)
-    assert.equal(p.gear.magic.outfit.outfitType, 'plain')
-    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['outfit', 'wand'])
+    assert.equal(p.gear.magic.garb.garbType, 'plain')
+    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['garb', 'wand'])
   })
   it('closing the active loadout drops the stance back to melee', () => {
     const p = mk({ gear: gearWearing('ranger'), attackMode: 'ranged', charging: { kind: 'draw' } })
-    assert.equal(unequipOutfit(p, 'ranged').ok, true)
+    assert.equal(unequipGarb(p, 'ranged').ok, true)
     assert.equal(p.attackMode, 'melee')
     assert.equal(p.charging, null)
   })
   it('unequipping an empty slot is not_equippable', () => {
-    assert.deepEqual(unequipOutfit(mk(), 'magic'), { ok: false, reason: 'not_equippable' })
+    assert.deepEqual(unequipGarb(mk(), 'magic'), { ok: false, reason: 'not_equippable' })
   })
 })
 
@@ -164,25 +164,25 @@ describe('offhand consumable pointer', () => {
   })
 })
 
-describe('outfit pickups', () => {
-  it('a found outfit wears itself into its empty slot', () => {
+describe('garb pickups', () => {
+  it('a found garb wears itself into its empty slot', () => {
     const p = mk()
-    assert.deepEqual(autoEquipOnPickup(p, outfit('ranger')), { ok: true, equipped: true, outfit: true })
-    assert.equal(p.gear.ranged.outfit.outfitType, 'ranger')
+    assert.deepEqual(autoEquipOnPickup(p, garb('ranger')), { ok: true, equipped: true, garb: true })
+    assert.equal(p.gear.ranged.garb.garbType, 'ranger')
     assert.equal(p.inventory.length, 0)
   })
-  it('a second copy of an owned outfit is discarded, not sacked', () => {
+  it('a second copy of an owned garb is discarded, not sacked', () => {
     const p = mk({ gear: gearWearing('plate') })
-    assert.deepEqual(autoEquipOnPickup(p, outfit('plate')), { ok: true, equipped: false, merged: 'outfit' })
+    assert.deepEqual(autoEquipOnPickup(p, garb('plate')), { ok: true, equipped: false, merged: 'garb' })
     assert.equal(p.inventory.length, 0)
   })
-  it('a different outfit for an occupied slot goes to the sack', () => {
+  it('a different garb for an occupied slot goes to the sack', () => {
     const p = mk({ gear: gearWearing('plate') })
-    assert.deepEqual(autoEquipOnPickup(p, outfit('plain')), { ok: true, equipped: false })
-    assert.equal(p.inventory[0].kind, 'outfit')
+    assert.deepEqual(autoEquipOnPickup(p, garb('plain')), { ok: true, equipped: false })
+    assert.equal(p.inventory[0].kind, 'garb')
   })
   it('reports full when the slot is taken and the sack is full', () => {
     const p = mk({ gear: gearWearing('plate'), maxInventory: 0 })
-    assert.deepEqual(autoEquipOnPickup(p, outfit('plain')), { ok: false, reason: 'full' })
+    assert.deepEqual(autoEquipOnPickup(p, garb('plain')), { ok: false, reason: 'full' })
   })
 })

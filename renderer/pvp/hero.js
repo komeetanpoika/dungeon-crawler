@@ -4,7 +4,7 @@
 // charge/tap logic of each loadout), ported so it runs headless.
 import { makePlayer, defaultGear, emptyAmmo, DIRS } from '../systems/entities.js'
 import { applyLoadout } from '../systems/loadout.js'
-import { gearOf, outfitOf, STANCES, offhand } from '../systems/inventory.js'
+import { gearOf, garbOf, STANCES, offhand } from '../systems/inventory.js'
 import { moveEntity, PLAYER_HALF, PLAYER_SPEED, TILE_SIZE } from '../systems/movement.js'
 import { tickShield, BLOCK_SPEED_MUL } from '../systems/shield.js'
 import { tickStamina, spendStamina, sprintProfile, STAMINA_MAX } from '../systems/stamina.js'
@@ -16,7 +16,7 @@ import { GUST_CHARGE, resolveGustTier, shouldAutoReleaseGust } from '../systems/
 import { spellFor } from '../systems/spells.js'
 import { swing, castSpell, loose, startCombo, stepCombo, canDrawDouble, looseDouble } from './attacks.js'
 import { isComboWeapon, beginHold, holdGesture, classify, unitMove, isDashing, SECTOR_FACING } from './combos.js'
-import { KITS, OUTFIT_OVERRIDES, PVP, WARRIOR_COMBOS, DOUBLE_SHOT, drawFrac } from '../data/pvp.js'
+import { KITS, GARB_OVERRIDES, PVP, WARRIOR_COMBOS, DOUBLE_SHOT, drawFrac } from '../data/pvp.js'
 import { clearBuffs, tickBuffs, hasteMul } from './buffs.js'
 
 export const NEUTRAL_INPUT = Object.freeze({ move: Object.freeze({ x: 0, y: 0 }), facing: null, attack: false, alt: false, sprint: false })
@@ -44,8 +44,8 @@ export function applyKit(hero, cls) {
   applyLoadout(hero, kit.loadout)
   hero.attackMode = kit.stance
   for (const stance of STANCES) {
-    const o = gearOf(hero, stance).outfit
-    if (o && OUTFIT_OVERRIDES[o.outfitType]) Object.assign(o, OUTFIT_OVERRIDES[o.outfitType])
+    const o = gearOf(hero, stance).garb
+    if (o && GARB_OVERRIDES[o.garbType]) Object.assign(o, GARB_OVERRIDES[o.garbType])
   }
   hero.maxHp = PVP.hp; hero.hp = PVP.hp
   hero.stamina = STAMINA_MAX; hero.maxStamina = STAMINA_MAX; hero.staminaRegenT = 0; hero.staminaRefusedT = 0
@@ -114,7 +114,7 @@ export function moveHero(match, hero, input = NEUTRAL_INPUT, dt) {
   // the lunge's dash the dash alone moves the hero.
   const { x: vx, y: vy } = hero.combo ? hero.combo.lockDir : dashing ? { x: 0, y: 0 } : unitMove(input.move)
   const moving = vx !== 0 || vy !== 0
-  const profile = sprintProfile(hero.attackMode, { drainMul: outfitOf(hero, hero.attackMode)?.sprintDrain ?? 1 })
+  const profile = sprintProfile(hero.attackMode, { drainMul: garbOf(hero, hero.attackMode)?.sprintDrain ?? 1 })
   const sprinting = moving && !!input.sprint && !hero.charging && !hero.combo && !blocking && hero.stamina > 0
   const chargeFactor = hero.combo ? WARRIOR_COMBOS.holdMoveMul
     : hero.charging

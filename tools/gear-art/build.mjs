@@ -2,8 +2,8 @@
 // renderer/assets/tiles/:
 //
 //   hero_head_<key>.png   rows 0-9 of a 16x16 figure: the bare head, the
-//                         outfits' hood and hat, and each headwear
-//   hero_body_<key>.png   rows 10-13 (the robe: 10-15): bare, the outfits'
+//                         garb' hood and hat, and each headwear
+//   hero_body_<key>.png   rows 10-13 (the robe: 10-15): bare, the garb'
 //                         coat, robe and tabard, and each armor
 //   hero_feet_<key>.png   rows 14-15: bare feet and each pair of boots
 //   gear_<gearType>.png   a 16x16 icon for the bag, the floor and the shops

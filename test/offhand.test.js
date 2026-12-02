@@ -1,14 +1,14 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { SHIELD_TYPES, makeShieldContents, isSmallBlade, WEAPON_TYPES, weaponContents, makeWandContents, makePlayer, makeOutfitContents } from '../renderer/systems/entities.js'
+import { SHIELD_TYPES, makeShieldContents, isSmallBlade, WEAPON_TYPES, weaponContents, makeWandContents, makePlayer, makeGarbContents } from '../renderer/systems/entities.js'
 import {
   itemFromContents, contentsFromItem, offhandItem,
-  addItem, canEquip, canEquipOffhand, equipItem, equipOffhand, unequipOffhand, equipOutfit, unequipOutfit,
+  addItem, canEquip, canEquipOffhand, equipItem, equipOffhand, unequipOffhand, equipGarb, unequipGarb,
   autoEquipOnPickup,
   makeItem, OFFHAND_KINDS, resolveOffhand,
 } from '../renderer/systems/inventory.js'
 import { iconSpriteFor } from '../renderer/render/icons.js'
-import { gearWearing, plainOutfitItem } from './helpers/outfits.js'
+import { gearWearing, plainGarbItem } from './helpers/garb.js'
 
 describe('shield table', () => {
   it('has the buckler and the heavy kite shield', () => {
@@ -193,19 +193,19 @@ describe('the two-handed rule on the main hand', () => {
   it('taking the plate off evicts the kite shield with the axe', () => {
     const p = mk({ gear: gearWearing('plate'), weapon: weaponContents('axe') })
     p.gear.melee.off = kite()
-    assert.equal(unequipOutfit(p, 'melee').ok, true)
+    assert.equal(unequipGarb(p, 'melee').ok, true)
     assert.equal(p.gear.melee.off, null)
-    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['outfit', 'shield', 'weapon'])
+    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['garb', 'shield', 'weapon'])
     const q = mk({ gear: gearWearing('plate'), maxInventory: 1 })
     q.gear.melee.off = kite()
-    assert.deepEqual(unequipOutfit(q, 'melee'), { ok: false, reason: 'full' })
+    assert.deepEqual(unequipGarb(q, 'melee'), { ok: false, reason: 'full' })
   })
   it('the plate carries the Mage offhand kite shield too', () => {
     const p = mk({ gear: gearWearing('plate', 'robe') })
     p.gear.magic.off = kite()
-    assert.equal(unequipOutfit(p, 'melee').ok, true)
+    assert.equal(unequipGarb(p, 'melee').ok, true)
     assert.equal(p.gear.magic.off, null)
-    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['outfit', 'shield'])
+    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['garb', 'shield'])
   })
   it('both kite shields are counted when the sack is nearly full', () => {
     const wearing = () => {
@@ -215,20 +215,20 @@ describe('the two-handed rule on the main hand', () => {
     }
     // plate + two kites need three slots; two is a refusal that moves nothing.
     const tight = wearing()
-    assert.deepEqual(unequipOutfit(tight, 'melee'), { ok: false, reason: 'full' })
+    assert.deepEqual(unequipGarb(tight, 'melee'), { ok: false, reason: 'full' })
     assert.equal(tight.gear.melee.off.weaponType, 'kite')
     assert.equal(tight.gear.magic.off.weaponType, 'kite')
     const roomy = wearing(); roomy.maxInventory = 3
-    assert.equal(unequipOutfit(roomy, 'melee').ok, true)
-    assert.deepEqual(roomy.inventory.map(i => i.kind).sort(), ['outfit', 'shield', 'shield'])
+    assert.equal(unequipGarb(roomy, 'melee').ok, true)
+    assert.deepEqual(roomy.inventory.map(i => i.kind).sort(), ['garb', 'shield', 'shield'])
   })
-  it('swapping the plate for a lighter outfit evicts every kite shield', () => {
+  it('swapping the plate for a lighter garb evicts every kite shield', () => {
     const p = mk({ gear: gearWearing('plate', 'robe') })
     p.gear.melee.off = kite(); p.gear.magic.off = kite()
-    addItem(p, plainOutfitItem())
-    assert.equal(equipOutfit(p, 0, 'melee').ok, true)
+    addItem(p, plainGarbItem())
+    assert.equal(equipGarb(p, 0, 'melee').ok, true)
     assert.equal(p.gear.melee.off, null)
     assert.equal(p.gear.magic.off, null)
-    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['outfit', 'shield', 'shield'])
+    assert.deepEqual(p.inventory.map(i => i.kind).sort(), ['garb', 'shield', 'shield'])
   })
 })

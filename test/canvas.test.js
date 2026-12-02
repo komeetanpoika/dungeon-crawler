@@ -8,7 +8,7 @@ import { createMap } from '../renderer/systems/map.js'
 import { SPRITES } from '../renderer/render/sprites.js'
 import { readPng } from '../tools/png-read.mjs'
 import { readFileSync } from 'node:fs'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 import { HERO_PART_TILES } from '../renderer/data/hero-parts.js'
 import { makeWornContents } from '../renderer/systems/entities.js'
 import { hazeClearRect } from '../renderer/render/weather.js'
@@ -439,7 +439,7 @@ describe('player stance sprites', () => {
     assert.ok(Math.abs(to.alpha - 0.5) < 1e-9)
   })
 
-  it('the target sprite honors outfit gating during the fade', () => {
+  it('the target sprite honors garb gating during the fade', () => {
     const ctx = playerCtx()
     drawEntity(ctx, player({ gear: gearWearing('plate'), attackMode: 'ranged',
       stanceSwitch: { from: 'ranged', to: 'melee', t: 0.7 * 0.75, dur: 0.7 } }), 0, 0, 32, SPR2)
@@ -450,7 +450,7 @@ describe('player stance sprites', () => {
 
   it('an old Leather Coat still lying on a saved floor is drawn as the jerkin it will be', () => {
     const ctx = playerCtx()
-    drawEntity(ctx, { type: 'floating_item', contents: { type: 'outfit', outfitType: 'leather', name: 'Leather Coat' } }, 0, 0, 32, { gear_leather: 'JERKIN' })
+    drawEntity(ctx, { type: 'floating_item', contents: { type: 'garb', garbType: 'leather', name: 'Leather Coat' } }, 0, 0, 32, { gear_leather: 'JERKIN' })
     assert.deepEqual(ctx.images.map(i => i.img), ['JERKIN'])
     const piece = playerCtx()
     drawEntity(piece, { type: 'floating_item', contents: { type: 'boots', gearType: 'elk' } }, 0, 0, 32, { gear_elk: 'BOOTS' })
@@ -503,11 +503,11 @@ describe('player stance sprites', () => {
     drawEntity(base, player({ weapon: { weaponType: 'sword' } }), 0, 0, 32, SPR3)
     const withOff = playerCtx()
     drawEntity(withOff, player({ weapon: { weaponType: 'sword' },
-      gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, outfit: null } } }), 0, 0, 32, SPR3)
+      gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, garb: null } } }), 0, 0, 32, SPR3)
     assert.equal(withOff.images.length, base.images.length + 1)
     const raised = playerCtx()
     drawEntity(raised, player({ weapon: { weaponType: 'sword' }, blocking: true,
-      gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, outfit: null } } }), 0, 0, 32, SPR3)
+      gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, garb: null } } }), 0, 0, 32, SPR3)
     const maxDw = imgs => Math.max(...imgs.map(i => i.dw))
     assert.ok(maxDw(raised.images) > maxDw(withOff.images))
   })
@@ -515,7 +515,7 @@ describe('player stance sprites', () => {
   it('the swing draws the hand that swung', () => {
     const p = { px: 50, py: 50, attackTimer: 0.1, attackDuration: 0.2, attackFacing: 'east', attackStyle: 'snap',
       weapon: { weaponType: 'sword' }, attackMode: 'melee', swingHand: 'off',
-      gear: { melee: { off: { kind: 'weapon', weaponType: 'dagger' }, outfit: null } } }
+      gear: { melee: { off: { kind: 'weapon', weaponType: 'dagger' }, garb: null } } }
     const c = playerCtx()
     drawMeleeSwing(c, p, { weapon_sword: 'SWORD', weapon_dagger: 'DAGGER' }, 0, 0, 32)
     assert.ok(c.images.some(i => i.img === 'DAGGER'))
@@ -566,13 +566,19 @@ describe('floating consumables use atlas sprites', () => {
       assert.deepEqual(ctx.calls, [key.toUpperCase()])
     })
 
-  it('a shield and an outfit on the ground draw their sprites, not the ? glyph', () => {
+  it('a shield and a garb on the ground draw their sprites, not the ? glyph', () => {
     const ctx = recordingCtx()
-    const sprites = { weapon_buckler: 'BUCKLER', outfit_ranger: 'COAT' }
+    const sprites = { weapon_buckler: 'BUCKLER', garb_ranger: 'COAT' }
     drawEntity(ctx, { type: 'floating_item', contents: { type: 'shield', weaponType: 'buckler' } }, 0, 0, 32, sprites)
-    drawEntity(ctx, { type: 'floating_item', contents: { type: 'outfit', outfitType: 'ranger' } }, 0, 0, 32, sprites)
+    drawEntity(ctx, { type: 'floating_item', contents: { type: 'garb', garbType: 'ranger' } }, 0, 0, 32, sprites)
     assert.deepEqual(ctx.calls, ['BUCKLER', 'COAT'])
     assert.deepEqual(ctx.ops.filter(o => o.name === 'fillText'), [])
+  })
+
+  it('an old outfit pickup still draws', () => {
+    const ctx = recordingCtx()
+    drawEntity(ctx, { type: 'floating_item', contents: { type: 'outfit', outfitType: 'ranger' } }, 0, 0, 32, { garb_ranger: 'COAT' })
+    assert.deepEqual(ctx.calls, ['COAT'])
   })
 })
 
@@ -1292,7 +1298,7 @@ describe('the hexed hero', () => {
   const SPR = { player_base: 'PLAYER', weapon_sword: 'SWORD', weapon_buckler: 'SHIELD' }
   const hero = (over = {}) => ({ type: 'player', x: 1, y: 1, px: 48, py: 48, facing: 'east', invulnTimer: 0, hp: 5, maxHp: 5,
     attackMode: 'melee', walkPhase: 0, swayAmp: 0, weapon: { weaponType: 'sword' },
-    gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, outfit: null } }, ...over })
+    gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, garb: null } }, ...over })
   const images = ctx => ctx.ops.filter(o => o.name === 'drawImage').map(o => o.img)
   const greens = ctx => ctx.ops.filter(o => o.name === 'fillRect' && o.fs === '#63c048')
 

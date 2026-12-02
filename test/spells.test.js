@@ -5,7 +5,7 @@ import { GUST_COSTS } from '../renderer/systems/stamina.js'
 import { GUST_TIERS } from '../renderer/systems/magic.js'
 import { FIREBALL_RANGE_TILES } from '../renderer/systems/fire.js'
 import { TILE, defaultGear } from '../renderer/systems/entities.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 
 const T = 32
 const SPELL_IDS = ['gust', 'spark', 'rime', 'fireball', 'bramble', 'blink', 'lightning', 'siphon', 'swap', 'undertow', 'ward', 'slumber']

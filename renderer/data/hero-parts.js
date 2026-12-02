@@ -4,10 +4,10 @@
 // 0-9). The overlays are tiles `hero_<zone>_<name>.png`, built by
 // tools/gear-art/build.mjs. Plain data.
 
-// What an outfit shows where nothing is worn over it. The Knight's Tabard
-// (outfit key `plate`) has no headgear of its own.
-export const OUTFIT_HEAD = { ranger: 'hood', robe: 'hat' }
-export const OUTFIT_BODY = { ranger: 'coat', robe: 'robe', plate: 'tabard' }
+// What a garb shows where nothing is worn over it. The Knight's Tabard
+// (garb key `plate`) has no headgear of its own.
+export const GARB_HEAD = { ranger: 'hood', robe: 'hat' }
+export const GARB_BODY = { ranger: 'coat', robe: 'robe', plate: 'tabard' }
 
 // What a worn piece shows, by its key in entities.js WORN_TYPES.
 export const PIECE_HEAD = {
@@ -36,7 +36,7 @@ export const RING_AT = [13, 13]
 const names = (zone, ...tables) => [...new Set(tables.flatMap(t => Object.values(t)))].map(n => `hero_${zone}_${n}`)
 // Every overlay tile the hero can be drawn from (render/sprites.js loads them).
 export const HERO_PART_TILES = [
-  'hero_head_bare', ...names('head', OUTFIT_HEAD, PIECE_HEAD),
-  'hero_body_bare', ...names('body', OUTFIT_BODY, PIECE_BODY),
+  'hero_head_bare', ...names('head', GARB_HEAD, PIECE_HEAD),
+  'hero_body_bare', ...names('body', GARB_BODY, PIECE_BODY),
   'hero_feet_bare', ...names('feet', PIECE_FEET),
 ]

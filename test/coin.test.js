@@ -2,8 +2,8 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { coinsOf, hasPurse, addCoins, spend, worth, offer, sell, stock, buy, cityVendor, vendorOf, vendorName, vendorNear, greeting, purseOf } from '../renderer/systems/coin.js'
 import { VALUES, MARKUP, VENDORS, HOME_VENDORS, CITY_VENDORS, CITY_STALLS, FARE, PURSES, SAID, SELL_REACH } from '../renderer/data/coin.js'
-import { makePlayer, weaponContents, makeRangedContents, makeWandContents, makeShieldContents, makeOutfitContents,
-  WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, OUTFIT_TYPES, WORN_TYPES, makeWornContents, AMMO_CAPS } from '../renderer/systems/entities.js'
+import { makePlayer, weaponContents, makeRangedContents, makeWandContents, makeShieldContents, makeGarbContents,
+  WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, GARB_TYPES, WORN_TYPES, makeWornContents, AMMO_CAPS } from '../renderer/systems/entities.js'
 import { makeItem, addItem, itemFromContents, autoEquipOnPickup } from '../renderer/systems/inventory.js'
 import { TRADE_LIST, houseSpec, houseVendors, markVendors } from '../renderer/interior/versions.js'
 import { generateInterior } from '../renderer/interior/index.js'
@@ -61,10 +61,10 @@ describe('what a thing is worth', () => {
     assert.equal(worth(itemFromContents(makeWornContents('leather'))), VALUES.armor.leather)
   })
 
-  it('nobody buys a tale\'s things, a quest\'s reward, a story outfit, food or wood', () => {
+  it('nobody buys a tale\'s things, a quest\'s reward, a story garb, food or wood', () => {
     for (const key of ['flute', 'lalli_axe', 'ukonvasara', 'maunonmiekka']) assert.equal(worth(blade(key)), 0, key)
     assert.equal(worth(itemFromContents(makeRangedContents('tervajousi'))), 0)
-    for (const key of ['ranger', 'robe', 'plate']) assert.equal(worth(itemFromContents(makeOutfitContents(key))), 0, key)
+    for (const key of ['ranger', 'robe', 'plate']) assert.equal(worth(itemFromContents(makeGarbContents(key))), 0, key)
     for (const kind of ['potion', 'cooked_meat', 'lumber', 'herring', 'pike_jaw', 'bread', 'turnip']) assert.equal(worth(makeItem(kind, 3)), 0, kind)
     assert.equal(worth(null), 0)
   })
@@ -87,7 +87,7 @@ describe('worn pieces and coin', () => {
     assert.deepEqual(VALUES.armor, { leather: 14, chain: 26, plate: 44, gambeson: 16, silks: 22, bearskin: 24, shadow: 28, trophy: 32, runecloak: 36 })
     assert.deepEqual(VALUES.boots, { ironshod: 16, wayfarer: 12, bog: 10, softsole: 18, hare: 22, clogs: 24, ember: 26 })
     assert.deepEqual(VALUES.ring, { breath: 30, miser: 28, mending: 34, smith: 36, jackdaw: 24, moon: 26, rime: 28, glass: 30, embers: 32, blood: 34, echo: 38, dawn: 44 })
-    assert.equal(VALUES.outfit, undefined)
+    assert.equal(VALUES.garb, undefined)
     assert.equal(worth(piece('plate')), 44)
     assert.equal(worth(piece('smith')), 36)
   })

@@ -4,8 +4,8 @@
 // logic — game.js owns pickups, drops, and messages.
 
 import {
-  AMMO_CAPS, emptyAmmo, RANGED_WEAPON_TYPES, WAND_TYPES, OUTFIT_TYPES, SHIELD_TYPES, WORN_TYPES, WORN_SLOTS,
-  makeRangedContents, makeWandContents, makeOutfitContents, makeShieldContents, makeWornContents, defaultGear, isSmallBlade,
+  AMMO_CAPS, emptyAmmo, RANGED_WEAPON_TYPES, WAND_TYPES, GARB_TYPES, SHIELD_TYPES, WORN_TYPES, WORN_SLOTS,
+  makeRangedContents, makeWandContents, makeGarbContents, makeShieldContents, makeWornContents, defaultGear, isSmallBlade,
 } from './entities.js'
 
 const STACKABLE_KINDS = {
@@ -44,7 +44,7 @@ export function makeItem(kind, count = 1) {
   return { kind, name: def.name, emoji: def.emoji, stackable: true, count, ...def.extra }
 }
 
-const HAND_EMOJI = { weapon: '⚔', ranged: '🏹', wand: '🪄', outfit: '🧥', shield: '🛡', head: '⛑', armor: '🥋', boots: '🥾', ring: '💍' }
+const HAND_EMOJI = { weapon: '⚔', ranged: '🏹', wand: '🪄', garb: '🧥', shield: '🛡', head: '⛑', armor: '🥋', boots: '🥾', ring: '💍' }
 
 // Chest/floating `contents` -> sack item. Ammo is never a sack item — it
 // goes straight into the pool (see autoEquipOnPickup) — so this returns the
@@ -72,14 +72,16 @@ const HAND_EMOJI = { weapon: '⚔', ranged: '🏹', wand: '🪄', outfit: '🧥'
 const REBUILD = {
   ranged: [RANGED_WEAPON_TYPES, makeRangedContents],
   wand:   [WAND_TYPES, makeWandContents],
-  outfit: [OUTFIT_TYPES, makeOutfitContents],
+  garb: [GARB_TYPES, makeGarbContents],
   shield: [SHIELD_TYPES, makeShieldContents],
 }
 
 export function itemFromContents(contents) {
-  // The Leather Coat was an outfit before armor had a slot of its own: one
+  // A coat lying in a cave saved before the rename says `outfit` / `outfitType`.
+  if (contents.type === 'outfit') contents = { ...contents, type: 'garb', garbType: contents.garbType ?? contents.outfitType }
+  // The Leather Coat was a garb before armor had a slot of its own: one
   // still lying in a saved cave is a Leather Jerkin when it is picked up.
-  if (contents.type === 'outfit' && contents.outfitType === 'leather') return wornItem('armor', pieceOf('leather'))
+  if (contents.type === 'garb' && contents.garbType === 'leather') return wornItem('armor', pieceOf('leather'))
   // A worn piece is table data: rebuilt by key, and nothing when the key is
   // unknown or belongs to another slot.
   if (WORN_SLOTS.includes(contents.type)) {
@@ -88,7 +90,7 @@ export function itemFromContents(contents) {
   const rebuild = REBUILD[contents.type]
   if (rebuild) {
     const [table, make] = rebuild
-    const key = contents.type === 'outfit' ? contents.outfitType : contents.weaponType
+    const key = contents.type === 'garb' ? contents.garbType : contents.weaponType
     if (!table[key]) return null
     const { type, ...payload } = make(key)
     if (type === 'ranged' && Number.isFinite(contents.bundle)) payload.bundle = contents.bundle
@@ -108,7 +110,7 @@ export function contentsFromItem(item) {
   // is an empty weapon: bundle 0 travels with the contents and survives the
   // rebuild in itemFromContents.
   if (item.kind === 'ranged') return { ...item.payload, type: 'ranged', bundle: 0 }
-  if (item.kind === 'weapon' || item.kind === 'wand' || item.kind === 'outfit' || item.kind === 'shield' || WORN_SLOTS.includes(item.kind))
+  if (item.kind === 'weapon' || item.kind === 'wand' || item.kind === 'garb' || item.kind === 'shield' || WORN_SLOTS.includes(item.kind))
     return { ...item.payload, type: item.kind }
   if (item.kind === 'potion') return { type: 'potion', amount: item.amount }
   return { type: item.kind, count: item.count ?? 1 }
@@ -116,7 +118,7 @@ export function contentsFromItem(item) {
 
 // ── Loadouts ────────────────────────────────────────────────────────────────
 // The stance name is the loadout key. Main hands stay on the player object;
-// gear[stance] holds the offhand and the outfit (entities.js defaultGear).
+// gear[stance] holds the offhand and the garb (entities.js defaultGear).
 export const STANCES = ['melee', 'ranged', 'magic']
 export const MAIN_OF = { melee: 'weapon', ranged: 'ranged', magic: 'wand' }
 export const LOADOUT_NAMES = { melee: 'Warrior', ranged: 'Archer', magic: 'Mage' }
@@ -129,18 +131,18 @@ export function gearOf(player, stance) {
 }
 export function loadout(player, stance = player.attackMode ?? 'melee') {
   const g = gearOf(player, stance)
-  return { main: player[MAIN_OF[stance]] ?? null, off: g.off, outfit: g.outfit }
+  return { main: player[MAIN_OF[stance]] ?? null, off: g.off, garb: g.garb }
 }
 export const offhand = player => gearOf(player, player.attackMode ?? 'melee').off
-export const outfitOf = (player, stance) => gearOf(player, stance).outfit
+export const garbOf = (player, stance) => gearOf(player, stance).garb
 
-// Warrior is innate; Archer and Mage exist while their own outfit is worn.
+// Warrior is innate; Archer and Mage exist while their own garb is worn.
 export function loadoutAvailable(player, stance) {
   if (stance === 'melee') return true
-  return outfitOf(player, stance)?.loadout === stance
+  return garbOf(player, stance)?.cls === stance
 }
 // Heavy weapons (and, in plan 2, the heavy shield) need the plate on the Warrior.
-export const canWieldHeavy = player => outfitOf(player, 'melee')?.heavy === true
+export const canWieldHeavy = player => garbOf(player, 'melee')?.heavy === true
 
 // The active offhand with a consumable pointer resolved against the sack:
 // { kind:'consumable', item, count, index, slot }. Non-pointer contents
@@ -156,7 +158,7 @@ export function resolveOffhand(player) {
 
 // ── Worn pieces ─────────────────────────────────────────────────────────────
 // Headwear, armor, boots and a ring: one of each per character, in
-// gear[stance] beside the offhand and the outfit. A piece's item kind is its
+// gear[stance] beside the offhand and the garb. A piece's item kind is its
 // slot's name and its payload the table row (entities.js WORN_TYPES).
 const pieceOf = gearType => { const { type, ...payload } = makeWornContents(gearType); return payload }
 
@@ -166,8 +168,8 @@ export function wornItem(slot, payload) {
   return { kind: slot, name: payload.name, emoji: HAND_EMOJI[slot], stackable: false, payload: { ...payload } }
 }
 
-export function outfitItem(payload) {
-  return { kind: 'outfit', name: payload.name, emoji: HAND_EMOJI.outfit, stackable: false, payload: { ...payload } }
+export function garbItem(payload) {
+  return { kind: 'garb', name: payload.name, emoji: HAND_EMOJI.garb, stackable: false, payload: { ...payload } }
 }
 
 // An item offhand ({ kind:'weapon'|'wand'|'shield', ...payload }) back into a
@@ -199,11 +201,11 @@ export function removeItem(player, index) {
 
 // ── Equip rules ─────────────────────────────────────────────────────────────
 // `slot` is where the item is going: 'main' (the loadout's hand), 'off',
-// 'outfit' or 'belt' (plan 3). Talents no longer gate anything here — the
-// worn outfits do (loadoutAvailable / canWieldHeavy).
+// 'garb' or 'belt' (plan 3). Talents no longer gate anything here — the
+// worn garb do (loadoutAvailable / canWieldHeavy).
 export function canEquip(player, item, slot = 'main') {
   if (!item) return { ok: false, reason: 'not_equippable' }
-  if (slot === 'outfit') return item.kind === 'outfit' ? { ok: true } : { ok: false, reason: 'not_equippable' }
+  if (slot === 'garb') return item.kind === 'garb' ? { ok: true } : { ok: false, reason: 'not_equippable' }
   if (slot === 'off') return canEquipOffhand(player, item)
   if (slot === 'belt') return canEquipBelt(player, item)
   if (WORN_SLOTS.includes(slot)) return item.kind === slot ? canEquipWorn(player, item) : { ok: false, reason: 'not_equippable' }
@@ -343,26 +345,26 @@ export function unequipMain(player, stance) {
   return { ok: true }
 }
 
-// Which main hands an outfit change leaves nowhere to live, so that whatever
-// removes the outfit (swap or unequip) finds them a sack slot first. Two
+// Which main hands a garb change leaves nowhere to live, so that whatever
+// removes the garb (swap or unequip) finds them a sack slot first. Two
 // cases: the Warrior's heavy weapon rides on the plate, and the Archer's and
 // Mage's hands ride on the loadout itself — take the coat off and the bow has
 // no open loadout to be held in, and the panel offers no way to reach it.
 // Returns hand names (MAIN_OF values), in eviction order.
-function handsToEvict(player, stance, nextOutfit) {
+function handsToEvict(player, stance, nextGarb) {
   const hand = MAIN_OF[stance]
   if (!player[hand]) return []
-  if (stance === 'melee') return player[hand].heavy && !nextOutfit?.heavy ? [hand] : []
-  return nextOutfit?.loadout === stance ? [] : [hand]
+  if (stance === 'melee') return player[hand].heavy && !nextGarb?.heavy ? [hand] : []
+  return nextGarb?.cls === stance ? [] : [hand]
 }
 
-// The heavy shield rides on the plate too: an outfit change that drops the
+// The heavy shield rides on the plate too: a garb change that drops the
 // heavy grant sends it to the sack with the heavy blade. canWieldHeavy reads
-// only the Warrior's outfit, so the grant it loses is every loadout's — a kite
+// only the Warrior's garb, so the grant it loses is every loadout's — a kite
 // shield in the Mage's offhand is evicted alongside the Warrior's own.
 // Returns [{ stance, item }], in eviction order.
-function offsToEvict(player, stance, nextOutfit) {
-  if (stance !== 'melee' || nextOutfit?.heavy) return []
+function offsToEvict(player, stance, nextGarb) {
+  if (stance !== 'melee' || nextGarb?.heavy) return []
   return STANCES
     .map(s => ({ stance: s, item: offhandItem(gearOf(player, s).off) }))
     .filter(e => e.item?.payload.heavy)
@@ -370,15 +372,15 @@ function offsToEvict(player, stance, nextOutfit) {
 
 // The axe on the belt rides on the plate like the heavy hand and the kite
 // shields: losing the heavy grant sends it to the sack.
-function beltToEvict(player, stance, nextOutfit) {
-  if (stance !== 'melee' || !player.belt?.heavy || nextOutfit?.heavy) return null
+function beltToEvict(player, stance, nextGarb) {
+  if (stance !== 'melee' || !player.belt?.heavy || nextGarb?.heavy) return null
   return beltItem(player.belt)
 }
 
 // A heavy worn piece (the Plate Cuirass) rides on the tabard too, on whichever
 // character wears it. Returns [{ stance, slot, item }], in eviction order.
-function wornToEvict(player, stance, nextOutfit) {
-  if (stance !== 'melee' || nextOutfit?.heavy) return []
+function wornToEvict(player, stance, nextGarb) {
+  if (stance !== 'melee' || nextGarb?.heavy) return []
   return STANCES.flatMap(s => WORN_SLOTS
     .filter(slot => gearOf(player, s)[slot]?.heavy)
     .map(slot => ({ stance: s, slot, item: wornItem(slot, gearOf(player, s)[slot]) })))
@@ -422,47 +424,47 @@ function closeIfLocked(player, stance) {
   player.stanceSwitch = null
 }
 
-// Wear the sack outfit at `index` in `stance` (default: the outfit's own
-// loadout, else the active one). A worn outfit swaps back into the sack.
-export function equipOutfit(player, index, stance) {
+// Wear the sack garb at `index` in `stance` (default: the garb's own
+// loadout, else the active one). A worn garb swaps back into the sack.
+export function equipGarb(player, index, stance) {
   const item = player.inventory[index]
-  if (!item || item.kind !== 'outfit') return { ok: false, reason: 'not_equippable' }
-  stance ??= item.payload.loadout ?? player.attackMode ?? 'melee'
-  if (item.payload.loadout && item.payload.loadout !== stance) return { ok: false, reason: 'wrong_loadout' }
+  if (!item || item.kind !== 'garb') return { ok: false, reason: 'not_equippable' }
+  stance ??= item.payload.cls ?? player.attackMode ?? 'melee'
+  if (item.payload.cls && item.payload.cls !== stance) return { ok: false, reason: 'wrong_loadout' }
   const g = gearOf(player, stance)
   const evict = handsToEvict(player, stance, item.payload)
   const offEvict = offsToEvict(player, stance, item.payload)
   const beltEvict = beltToEvict(player, stance, item.payload)
   const wornEvict = wornToEvict(player, stance, item.payload)
-  // The new outfit frees one slot; the old outfit, each evicted hand, each
+  // The new garb frees one slot; the old garb, each evicted hand, each
   // evicted offhand, an evicted belt tool and each evicted cuirass take one.
-  if (!roomFor(player, (g.outfit ? 1 : 0) + evict.length + offEvict.length + (beltEvict ? 1 : 0) + wornEvict.length - 1))
+  if (!roomFor(player, (g.garb ? 1 : 0) + evict.length + offEvict.length + (beltEvict ? 1 : 0) + wornEvict.length - 1))
     return { ok: false, reason: 'full' }
   player.inventory.splice(index, 1)
-  if (g.outfit) player.inventory.push(outfitItem(g.outfit))
+  if (g.garb) player.inventory.push(garbItem(g.garb))
   evictHands(player, evict)
   evictOffs(player, offEvict)
   if (beltEvict) { player.inventory.push(beltEvict); player.belt = null }
   evictWorn(player, wornEvict)
-  g.outfit = { ...item.payload }
+  g.garb = { ...item.payload }
   closeIfLocked(player, stance)
   return { ok: true, equipped: item }
 }
 
-export function unequipOutfit(player, stance) {
+export function unequipGarb(player, stance) {
   const g = gearOf(player, stance)
-  if (!g.outfit) return { ok: false, reason: 'not_equippable' }
+  if (!g.garb) return { ok: false, reason: 'not_equippable' }
   const evict = handsToEvict(player, stance, null)
   const offEvict = offsToEvict(player, stance, null)
   const beltEvict = beltToEvict(player, stance, null)
   const wornEvict = wornToEvict(player, stance, null)
   if (!roomFor(player, 1 + evict.length + offEvict.length + (beltEvict ? 1 : 0) + wornEvict.length)) return { ok: false, reason: 'full' }
-  player.inventory.push(outfitItem(g.outfit))
+  player.inventory.push(garbItem(g.garb))
   evictHands(player, evict)
   evictOffs(player, offEvict)
   if (beltEvict) { player.inventory.push(beltEvict); player.belt = null }
   evictWorn(player, wornEvict)
-  g.outfit = null
+  g.garb = null
   closeIfLocked(player, stance)
   return { ok: true }
 }
@@ -579,15 +581,15 @@ export function autoEquipOnPickup(player, item) {
     const r = addItem(player, item)
     return r.ok ? { ok: true, equipped: false, ammo: added, ammoKind } : r
   }
-  if (item.kind === 'outfit') {
-    const ot = item.payload.outfitType
-    const owned = STANCES.some(s => gearOf(player, s).outfit?.outfitType === ot)
-      || player.inventory.some(i => i.kind === 'outfit' && i.payload.outfitType === ot)
-    if (owned) return { ok: true, equipped: false, merged: 'outfit' }
-    const stance = item.payload.loadout ?? player.attackMode ?? 'melee'
-    if (!gearOf(player, stance).outfit) {
-      gearOf(player, stance).outfit = { ...item.payload }
-      return { ok: true, equipped: true, outfit: true }
+  if (item.kind === 'garb') {
+    const ot = item.payload.garbType
+    const owned = STANCES.some(s => gearOf(player, s).garb?.garbType === ot)
+      || player.inventory.some(i => i.kind === 'garb' && i.payload.garbType === ot)
+    if (owned) return { ok: true, equipped: false, merged: 'garb' }
+    const stance = item.payload.cls ?? player.attackMode ?? 'melee'
+    if (!gearOf(player, stance).garb) {
+      gearOf(player, stance).garb = { ...item.payload }
+      return { ok: true, equipped: true, garb: true }
     }
     const r = addItem(player, item)
     return r.ok ? { ok: true, equipped: false } : r
