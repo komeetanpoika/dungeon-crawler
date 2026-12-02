@@ -10,6 +10,9 @@
 // save as it found it (it only reads), but it does start a run, so point it at
 // a save you don't mind touching.
 import { _electron as electron } from 'playwright-core'
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
 
 // The tier-1 pools (systems/loot.js) — everything a first-map chest may hold.
 // The hatchet joins them because the chest beside the spawn carries fixed
@@ -21,7 +24,12 @@ const runs = Number(process.argv[2] ?? 1)
 let chests = 0, unusable = 0, offTier = 0
 
 for (let run = 0; run < runs; run++) {
-  const app = await electron.launch({ args: ['.', '--dcdebug'], env: { ...process.env, DISPLAY: ':0' } })
+  // a throwaway profile, so a run never touches the real saves
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-verify-loot-'))
+  const app = await electron.launch({
+    args: ['--no-sandbox', `--user-data-dir=${profile}`, '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '.', '--dcdebug'],
+    env: { ...process.env, DISPLAY: ':0' }, timeout: 45_000 })
   try {
     const page = await app.firstWindow()
     page.on('pageerror', e => console.log('PAGEERROR', e.message))
@@ -29,7 +37,8 @@ for (let run = 0; run < runs; run++) {
     // Adventure is the first title-menu item; Enter selects and confirms it.
     await page.waitForTimeout(500)
     await page.keyboard.press('Enter')
-    await page.waitForTimeout(3000)   // the first map takes a moment to build
+    // the Wilds takes about 8 s to start: wait for the state, up to 20 s
+    await page.waitForFunction(() => window.__dc?.state?.player, null, { timeout: 20_000 }).catch(() => {})
 
     const snap = await page.evaluate(() => {
       const s = window.__dc?.state
@@ -38,23 +47,24 @@ for (let run = 0; run < runs; run++) {
       const bows = [p.ranged, ...p.inventory.filter(i => i.kind === 'ranged').map(i => i.payload)]
       return {
         level: s.level,
-        garb: ['melee', 'ranged', 'magic'].map(s => p.gear?.[s]?.garb?.garbType).filter(Boolean),
+        joined: p.joinedClasses ?? ['melee'],
+        talents: p.talents ?? [],
         ammoKinds: bows.filter(Boolean).map(b => b.ammoKind),
         chests: s.entities.filter(e => e.type === 'chest').map(e => e.contents),
       }
     })
     if (!snap) throw new Error('no game state — did the run start?')
-    if (run === 0) console.log(`depth ${snap.level}  garb [${snap.garb.join(', ') || 'none'}]  bows for [${snap.ammoKinds.join(', ') || 'none'}]\n`)
+    if (run === 0) console.log(`depth ${snap.level}  party [${snap.joined.join(', ')}]  talents [${snap.talents.join(', ') || 'none'}]  bows for [${snap.ammoKinds.join(', ') || 'none'}]\n`)
 
-    const has = ot => snap.garb.includes(ot)
+    const has = k => k === 'heavy_steel' ? snap.talents.includes(k) : snap.joined.includes(k)
     for (const c of snap.chests) {
       chests++
       const name = c.weaponType ?? c.ammoKind ?? c.gearType ?? c.garbType ?? c.type
       // Same gates as canEquip, restated here so the tool stays standalone.
       const dead =
-        (c.type === 'ranged' && !has('ranger')) ||
-        (c.type === 'wand' && !has('robe')) ||
-        (c.heavy && !has('plate')) ||
+        (c.type === 'ranged' && !has('ranged')) ||
+        (c.type === 'wand' && !has('magic')) ||
+        (c.heavy && !has('heavy_steel')) ||
         (c.type === 'ammo' && !snap.ammoKinds.includes(c.ammoKind))
       const stray = ((c.weaponType ?? c.gearType) && !TIER_1.has(c.weaponType ?? c.gearType))
       if (dead) unusable++

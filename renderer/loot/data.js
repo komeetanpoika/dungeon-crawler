@@ -5,8 +5,8 @@
 // against rollChestLoot itself.
 //
 // A chest's odds depend on three things only: the loot tier of where it
-// stands (1-4), which of the three garb are worn (a category the hero
-// cannot use shrinks to a teaser: systems/loot.js), and which kinds of
+// stands (1-4), who is in the party and whether Heavy steel is known (a
+// category the hero cannot use shrinks to a teaser: systems/loot.js), and which kinds of
 // ammunition he carries a bow for. That is 4 x 8 x 8 cases, all of them in
 // the snapshot, so the page looks an answer up and never rolls.
 import {
@@ -28,7 +28,9 @@ import { TALENTS } from '../systems/talents.js'
 import { WORLD_SOURCES, NOT_IN_WORLD, CREATURE_NAMES, LEAVINGS, TIER_PLACES, TALENT_FROM, COIN_NOTES, ANIMAL_NOTES } from '../data/loot-sources.js'
 
 export const TIERS = [1, 2, 3, 4]
-export const GARB_KEYS = ['ranger', 'robe', 'plate']
+import { STANCES } from '../systems/inventory.js'
+// who may be in the party besides the Warrior, then the talent (the bit order of every case key)
+export const PARTY_KEYS = ['ranged', 'magic', 'heavy_steel']
 // a bow that fires each kind of ammunition, to stand for "carries one"
 const BOW_FOR = { arrow: 'shortbow', bolt: 'crossbow', stone: 'sling' }
 
@@ -36,13 +38,12 @@ const BOW_FOR = { arrow: 'shortbow', bolt: 'crossbow', stone: 'sling' }
 export const depthOfTier = tier => lootDepthFor(tier)
 
 // A hero as the chest roll sees one: who is in the party, what it knows, the
-// bows it carries. A stopgap that still reads the old garb toggles: the coat
-// stands for the Archer having joined, the robe for the Mage, the tabard for
-// Heavy steel (the toggles become the party in a later step).
-export function heroWith({ garb = [], ammo = [] } = {}) {
-  const joinedClasses = ['melee', ...(garb.includes('ranger') ? ['ranged'] : []), ...(garb.includes('robe') ? ['magic'] : [])]
+// bows it carries. The Warrior is always in; `party` names who else has joined
+// and whether Heavy steel is known.
+export function heroWith({ party = [], ammo = [] } = {}) {
+  const joinedClasses = ['melee', ...party.filter(k => STANCES.includes(k))]
   return { gear: defaultGear(), weapon: null, ranged: null, wand: null, ammo: emptyAmmo(),
-    attackMode: 'melee', joinedClasses, talents: garb.includes('plate') ? ['heavy_steel'] : [],
+    attackMode: 'melee', joinedClasses, talents: party.includes('heavy_steel') ? ['heavy_steel'] : [],
     inventory: ammo.map(kind => itemFromContents(makeRangedContents(BOW_FOR[kind]))) }
 }
 
@@ -111,16 +112,16 @@ export function chestOdds(depth, hero = null) {
   })
 }
 
-// Every case a chest can be rolled in, keyed `tier|garb bits|ammo bits`
-// (bits in GARB_KEYS and AMMO_KINDS order): the bands with their shares,
+// Every case a chest can be rolled in, keyed `tier|party bits|ammo bits`
+// (bits in PARTY_KEYS and AMMO_KINDS order): the bands with their shares,
 // teasers marked, and [thing id, chance] pairs.
-export const caseKey = (tier, garb, ammo) =>
-  `${tier}|${GARB_KEYS.map(k => (garb.includes(k) ? 1 : 0)).join('')}|${AMMO_KINDS.map(k => (ammo.includes(k) ? 1 : 0)).join('')}`
+export const caseKey = (tier, party, ammo) =>
+  `${tier}|${PARTY_KEYS.map(k => (party.includes(k) ? 1 : 0)).join('')}|${AMMO_KINDS.map(k => (ammo.includes(k) ? 1 : 0)).join('')}`
 const subsets = keys => keys.reduce((all, k) => all.flatMap(s => [s, [...s, k]]), [[]])
 export function allCases() {
   const out = {}
-  for (const tier of TIERS) for (const garb of subsets(GARB_KEYS)) for (const ammo of subsets(AMMO_KINDS)) {
-    out[caseKey(tier, garb, ammo)] = chestOdds(depthOfTier(tier), heroWith({ garb, ammo }))
+  for (const tier of TIERS) for (const party of subsets(PARTY_KEYS)) for (const ammo of subsets(AMMO_KINDS)) {
+    out[caseKey(tier, party, ammo)] = chestOdds(depthOfTier(tier), heroWith({ party, ammo }))
       .map(b => ({ n: b.name, s: b.share, t: b.tease ? 1 : 0, i: b.things.map(t => [t.id, t.chance]) }))
   }
   return out
@@ -148,7 +149,7 @@ const wareLabel = c => {
 
 // ---- the whole page's data ------------------------------------------------------------
 export function buildSnapshot() {
-  const veteran = heroWith({ garb: GARB_KEYS, ammo: AMMO_KINDS })
+  const veteran = heroWith({ party: PARTY_KEYS, ammo: AMMO_KINDS })
   const perTier = Object.fromEntries(TIERS.map(tier => [tier,
     Object.fromEntries(chestOdds(depthOfTier(tier), veteran).flatMap(b => b.things.map(t => [t.id, t.chance])))]))
   const sold = {}
@@ -169,7 +170,7 @@ export function buildSnapshot() {
   return {
     tiers: TIERS.map(tier => ({ tier, depth: depthOfTier(tier), ...TIER_PLACES[tier] })),
     rushTiers: [1, 2, 3, 4, 5].map(depth => ({ floor: depth, tier: lootTierFor(depth) })),
-    garb: GARB_KEYS.map(k => ({ key: k, name: GARB_TYPES[k].name })),
+    party: PARTY_KEYS.map(k => ({ key: k, name: k === 'heavy_steel' ? TALENTS.heavy_steel.name : { ranged: 'Archer', magic: 'Mage' }[k] })),
     ammo: AMMO_KINDS.map(k => ({ key: k, name: AMMO_LABEL[k], carry: { arrow: 'bow', bolt: 'crossbow', stone: 'sling' }[k] })),
     weights: BASE_WEIGHTS,
     cases: allCases(),

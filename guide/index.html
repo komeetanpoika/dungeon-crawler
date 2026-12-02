@@ -377,19 +377,19 @@ td.wrap code { white-space: normal; }
 <!-- ───────────────────────────── loot ───────────────────────────── -->
 <section id="loot">
   <h2>Chest loot</h2>
-  <p>Two things shape a chest. The level's loot tier picks the pool, on one ladder laid over every depth scale. What the player wears decides whether a category is worth offering: bows need the Ranger's Coat, wands the Mage's Robe, heavy blades the Knight's Tabard. A category the player cannot use keeps a fifth of its weight and offers the humblest item of its kind, enough to hint that it exists. Worn pieces (armor, headwear, boots, rings) have a small band each, and a tier with no pool for a band gives it no weight. A rung is a spread of ways to fight, not a ladder of damage: the plain blade of a tier sits beside the odd ones (a spear, a whip, a blade that poisons), and each tier holds something a hero without the tabard can lift.</p>
+  <p>Two things shape a chest. The level's loot tier picks the pool, on one ladder laid over every depth scale. Who is in the party decides whether a category is worth offering: bows need the Archer, wands the Mage, heavy blades the Heavy steel talent (taught by holding the Knight's Tabard). Each class holds its own kind of weapon, and the Warrior is always in. A category the player cannot use keeps a fifth of its weight and offers the humblest item of its kind, enough to hint that it exists. Worn pieces (armor, headwear, boots, rings) have a small band each, and a tier with no pool for a band gives it no weight. A rung is a spread of ways to fight, not a ladder of damage: the plain blade of a tier sits beside the odd ones (a spear, a whip, a blade that poisons), and each tier holds something a hero without Heavy steel can lift.</p>
   <figure class="demo">
     <div class="demo-head"><span class="tag">Live</span><strong>rollChestLoot weights</strong></div>
     <div class="controls" style="border-top: 0">
       <div class="seg" id="lt-tier" role="group" aria-label="Loot tier"><button type="button" data-v="1">Tier 1</button><button type="button" data-v="2">Tier 2</button><button type="button" data-v="3">Tier 3</button><button type="button" data-v="4">Tier 4</button></div>
-      <label for="lt-ranger"><input type="checkbox" id="lt-ranger"> Ranger's Coat</label>
-      <label for="lt-robe"><input type="checkbox" id="lt-robe"> Mage's Robe</label>
-      <label for="lt-plate"><input type="checkbox" id="lt-plate"> Knight's Tabard</label>
+      <label for="lt-ranger"><input type="checkbox" id="lt-ranger"> Archer in the party</label>
+      <label for="lt-robe"><input type="checkbox" id="lt-robe"> Mage in the party</label>
+      <label for="lt-plate"><input type="checkbox" id="lt-plate"> Heavy steel known</label>
       <label for="lt-bow"><input type="checkbox" id="lt-bow"> Carries a bow</label>
     </div>
     <div class="lootbar" id="lt-bar" role="img" aria-label="Share of each loot category"></div>
     <table class="loot-table" id="lt-table"></table>
-    <figcaption>Weights and pools are the game's. Ammo is offered only for bows actually carried. The three story garb and the elder's Elk-hide Boots never roll; they come from the world.</figcaption>
+    <figcaption>Weights and pools are the game's. Ammo is offered only for bows actually carried. The three story garb pieces and the elder's Elk-hide Boots never roll; they come from the world.</figcaption>
   </figure>
   <p class="where">Lives in <code>renderer/systems/loot.js</code> · tiers in <code>renderer/data/levels.js</code> · check real chests with <code>node tools/verify-loot.mjs</code></p>
 </section>

@@ -36,11 +36,11 @@ export function mount(root, snap, { icon }) {
   const img = (name, size = 32) => name
     ? h('img', { class: 'px', src: icon(name), alt: '', width: size, height: size, loading: 'lazy' })
     : h('span', { class: 'px none', style: `width:${size}px;height:${size}px` })
-  const caseKey = (tier, garb, ammo) =>
-    `${tier}|${snap.garb.map(o => (garb.has(o.key) ? 1 : 0)).join('')}|${snap.ammo.map(a => (ammo.has(a.key) ? 1 : 0)).join('')}`
+  const caseKey = (tier, party, ammo) =>
+    `${tier}|${snap.party.map(o => (party.has(o.key) ? 1 : 0)).join('')}|${snap.ammo.map(a => (ammo.has(a.key) ? 1 : 0)).join('')}`
 
   // ---- what is in a chest --------------------------------------------------------
-  const state = { tier: 1, garb: new Set(), ammo: new Set() }
+  const state = { tier: 1, party: new Set(), ammo: new Set() }
   const bar = h('div', { class: 'bar', role: 'img' })
   const table = h('div', { class: 'bands' })
   const tierNote = h('p', { class: 'note' })
@@ -54,7 +54,7 @@ export function mount(root, snap, { icon }) {
     tierBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(snap.tiers[i].tier === state.tier)))
     const t = snap.tiers.find(x => x.tier === state.tier)
     tierNote.textContent = `${t.where} ${t.rush}`
-    const bands = snap.cases[caseKey(state.tier, state.garb, state.ammo)]
+    const bands = snap.cases[caseKey(state.tier, state.party, state.ammo)]
     bar.replaceChildren(...bands.map(b => h('div', { style: `flex:${b.s};background:${BAND[b.n][1]}`, title: `${BAND[b.n][0]} ${pct(b.s)}` })))
     bar.setAttribute('aria-label', bands.map(b => `${BAND[b.n][0]} ${pct(b.s)}`).join(', '))
     table.replaceChildren(...bands.map(b => h('div', { class: 'band' },
@@ -69,13 +69,13 @@ export function mount(root, snap, { icon }) {
   }
   const chest = h('section', { id: 'chest' },
     h('h2', { text: 'What is in a chest' }),
-    h('p', { class: 'lede', text: 'A chest rolls once. Where it stands picks the tier; what you wear decides which kinds it bothers to offer. Set both and read the exact odds.' }),
+    h('p', { class: 'lede', text: 'A chest rolls once. Where it stands picks the tier; who is in your party decides which kinds it bothers to offer. Set both and read the exact odds.' }),
     h('div', { class: 'controls' },
       h('div', { class: 'segs', role: 'group', 'aria-label': 'Where the chest stands' }, tierBtns),
-      h('fieldset', {}, h('legend', { text: 'You wear' }), snap.garb.map(o => tick(state.garb, o.key, o.name, `lt-o-${o.key}`))),
+      h('fieldset', {}, h('legend', { text: 'Your party' }), snap.party.map(o => tick(state.party, o.key, o.name, `lt-o-${o.key}`))),
       h('fieldset', {}, h('legend', { text: 'You carry' }), snap.ammo.map(a => tick(state.ammo, a.key, `a ${a.carry} (${a.name.toLowerCase()})`, `lt-a-${a.key}`)))),
     tierNote, bar, table,
-    h('p', { class: 'note', text: 'Ammunition is only offered for bows you carry, in the hand or in the bag. The three garb, the Elk-hide Boots and the quest weapons never roll: they come from the world (below).' }))
+    h('p', { class: 'note', text: 'Ammunition is only offered for bows you carry, in the hand or in the bag. The three garb pieces, the Elk-hide Boots and the quest weapons never roll: they come from the world (below).' }))
 
   // ---- where to find a piece ---------------------------------------------------------
   const find = { slot: 'all', q: '' }
