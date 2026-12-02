@@ -162,6 +162,22 @@ test('a crab whose target faints mid-grab lets go, pins nobody, and does not pin
   assert.equal(m.e.aimKey, undefined)
 })
 
+test('a crab whose target faints mid-grab does not grab the driven member beside it in the same frame', () => {
+  const { state, lead, archer } = scene()
+  const crab = place(makeCrab(4, 10), 4, 10)
+  state.entities.push(crab)
+  place(lead, 4, 10); lead.px = crab.px + 20                 // 20 px off: inside the crab's grab range
+  lead.grabbed = false
+  Object.assign(crab, { aimKey: 'ranged', grabState: 'grabbing', grabTimer: 1.5, grabDamageTimer: 0.3, grabCooldown: 0 })
+  archer.hp = 0; archer.fainted = true
+  const aim = aimFor(state, crab, 0.016)
+  assert.ok(aim === lead)
+  updateCrab(crab, state, 0.016)                            // the step stepFoe makes right after the aim
+  assert.notEqual(crab.grabState, 'grabbing', 'no fresh grab on the Warrior')
+  assert.equal(lead.grabbed, false)
+  assert.ok(crab.grabCooldown > 0, 'it waits out its cooldown, as after a grab of its own')
+})
+
 test('a target that drops out between looks is forgotten at once', () => {
   const { state, lead, archer, e } = scene()
   assert.ok(aimFor(state, e, 0.016) === archer)

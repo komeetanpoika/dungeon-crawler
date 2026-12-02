@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeCrab, updateCrab } from '../renderer/systems/crab.js'
+import { makeCrab, updateCrab, letGo } from '../renderer/systems/crab.js'
 import { createMap } from '../renderer/systems/map.js'
 import { TILE } from '../renderer/systems/entities.js'
 
@@ -54,6 +54,19 @@ describe('updateCrab — grab', () => {
     updateCrab(c, state, 0.02)
     assert.equal(c.grabState, null)
     assert.ok(c.grabCooldown > 0)
+  })
+
+  it('letGo ends a grab as the grab running out does: no hold, no time left, the cooldown to wait out', () => {
+    const ran = makeCrab(5, 5)
+    ran.px = 5 * S + 16; ran.py = 5 * S + 16
+    Object.assign(ran, { grabState: 'grabbing', grabTimer: 0.01, grabDamageTimer: 99 })
+    updateCrab(ran, makeState(ran, { x: 5, y: 5, px: 5 * S + 20, py: 5 * S + 16, hp: 10, grabbed: false }), 0.02)
+    const cut = makeCrab(5, 5)
+    Object.assign(cut, { grabState: 'grabbing', grabTimer: 1.5, grabDamageTimer: 0.3 })
+    letGo(cut)
+    assert.deepEqual([cut.grabState, cut.grabTimer, cut.grabCooldown], [ran.grabState, ran.grabTimer, ran.grabCooldown])
+    assert.equal(cut.grabState, null)
+    assert.ok(cut.grabCooldown > 0)
   })
 
   it('does not grab again while grabCooldown > 0', () => {

@@ -21,6 +21,16 @@ export function makeCrab(x, y) {
   }
 }
 
+// The grab ends: nothing held, no time left on it, and a cooldown before the
+// next. The crab's own grab running out ends this way, and so does a grab
+// whose member fainted or rode off in the party (systems/party-aim.js aimFor),
+// so the pinch passes to nobody standing beside it.
+export function letGo(e) {
+  e.grabState = null
+  e.grabTimer = 0
+  e.grabCooldown = GRAB_COOLDOWN
+}
+
 export function updateCrab(e, state, delta) {
   const { player } = state
   const dist = Math.hypot(e.px - player.px, e.py - player.py)
@@ -43,10 +53,7 @@ export function updateCrab(e, state, delta) {
       e.inCombat = true
     }
 
-    if (e.grabTimer <= 0) {
-      e.grabState = null
-      e.grabCooldown = GRAB_COOLDOWN
-    }
+    if (e.grabTimer <= 0) letGo(e)
     return  // crab stands still while grabbing
   }
 

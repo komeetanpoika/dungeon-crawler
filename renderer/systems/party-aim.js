@@ -22,14 +22,16 @@
 // (seconds its target has been out of sight).
 //
 // No top-level calls into imported modules here: factions.js → monsters.js →
-// enemy-attack.js → this file is an import cycle, safe only while bindings
-// are read at call time.
+// enemy-attack.js → this file is an import cycle, and so is this file →
+// crab.js → enemy-attack.js; both are safe only while bindings are read at
+// call time.
 import { PARTY } from '../data/party.js'
 import { NPC_SPECIES } from '../data/npcs.js'
 import { isEnemy } from './factions.js'
 import { hasLineOfSight } from './entities.js'
 import { TILE_SIZE as S } from './movement.js'
 import { leadOf, partyBodies } from './party.js'
+import { letGo } from './crab.js'
 
 // Whether `e` goes only for the driven member and lands blows only on it.
 export function leadOnly(e) {
@@ -74,11 +76,13 @@ export function aimFor(state, e, dt) {
     cur = undefined
     e.aimKey = undefined
     forgetAim(e)
-    // and a holder lets go of it: the crab's pinch ends (Monsteri's grip
-    // record went with the faint, player-bind.js releaseHolds), and it runs
-    // as the driven member without naming them, so its hold does not pass on
+    // and a holder lets go of it: the crab's pinch ends as its own does, with
+    // the cooldown, so it does not catch the driven member beside it at once
+    // (crab.js letGo; Monsteri's grip record went with the faint,
+    // player-bind.js releaseHolds), and it runs as the driven member without
+    // naming them, so its hold does not pass on
     if (holding) {
-      if (e.grabState === 'grabbing') { e.grabState = null; e.grabTimer = 0 }
+      if (e.grabState === 'grabbing') letGo(e)
       return lead
     }
   }
