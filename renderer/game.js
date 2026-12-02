@@ -132,7 +132,7 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { partyBodies, ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, tickGlide, parsePartyCheat, withHero } from './systems/party.js'
+import { partyBodies, ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom } from './systems/party.js'
 import { aimFor } from './systems/party-aim.js'
 import { stepFollowers } from './systems/party-step.js'
 import { PARTY } from './data/party.js'
@@ -330,12 +330,18 @@ function useOffhand() {
 }
 
 // The offhand wand: a tap cast on its own cooldown, from the shared tank.
+// What it makes is the caster's (systems/party.js stampFrom): the bolt, the
+// thorns, the marks, from the lengths before the cast.
 function castOffhand() {
   const player = state.player
   if (player.attackMode !== 'magic') return
+  const from = [state.projectiles?.length ?? 0, state.zones?.length ?? 0, state.lightning?.length ?? 0]
   const cast = tryCast(state, spellFor(player, 'off').id, 'tap', { modules: { lightning: castLightning }, hand: 'off' })
-  if (cast.ok) showCast(cast)
-  else if (cast.reason === 'stamina') {
+  if (cast.ok) {
+    showCast(cast)
+    const by = keyOf(state, player)
+    stampFrom(state.projectiles, from[0], by); stampFrom(state.zones, from[1], by); stampFrom(state.lightning, from[2], by)
+  } else if (cast.reason === 'stamina') {
     player.staminaRefusedT = 0.4
     throttledThink('magic', 'Too winded to shape the wind.')
   }
@@ -619,10 +625,12 @@ const darkNow = () => !!state.cave || !mapDataFor(state.level)
 // (systems/worn.js onKill: the Blood Ring, the Trophy Harness, the Wolf's-head
 // Hood). Whatever fell to the watch or to a tribe's own shot (`notHero`,
 // hurtEntity) is nobody's trophy, and neither is a beast or a villager that
-// was no enemy.
+// was no enemy. In a party the kill is the member's who struck it last
+// (`struckBy`: hurtEntity, the swing); with none named, whoever state.player
+// is (the lens this runs under: a swing's, a shot's maker's).
 function noteHeroKill(e) {
   if (e.notHero || (e.type === 'npc' && !e.hostile)) return
-  const { player } = state
+  const player = memberOf(state, e.struckBy)
   const k = onKill(player)
   if (k.healed) addFloat(state.feedback, { px: player.px, py: player.py - 10, text: `+${k.healed}`, kind: 'heal' })
   if (k.mended) addFloat(state.feedback, { px: player.px, py: player.py - 18, text: '+1', kind: 'armor' })
@@ -635,18 +643,20 @@ function noteHeroKill(e) {
 const plainFoes = () => state.entities.filter(e => e.hp > 0 && e.maxHp !== undefined && !getMonsterDef(e.type) && (e.type !== 'npc' || e.hostile)).length
 function creditBurned(before) { for (let n = plainFoes(); n < before; n++) noteHeroKill({}) }
 
+// What the dead drop is the driven member's (leadOf): the cull runs inside a
+// swing's or a shot's lens too, where state.player is the member who struck.
 function cullEntities() {
   for (const e of state.entities) {
     if (!(e.hp <= 0) || e.maxHp === undefined) continue
     if (!e.killNoted) { e.killNoted = true; noteHeroKill(e) }
     const def = getMonsterDef(e.type)
     const drops = [
-      e.dropped ? null : deathDrop(e, def, depth => rollChestLoot(depth, Math.random, state.player)),
+      e.dropped ? null : deathDrop(e, def, depth => rollChestLoot(depth, Math.random, leadOf(state))),
       def ? carriedDrop(e) : null,
     ].filter(Boolean)
     // and in the Wilds, whoever carried a purse drops it (systems/coin.js purseOf)
-    // (the Miser's Ring on the character being played makes it heavier: systems/worn.js)
-    const coins = runMode === 'wilds' ? Math.ceil(purseOf(e) * purseMul(state.player)) : 0
+    // (the Miser's Ring on the driven member makes it heavier: systems/worn.js)
+    const coins = runMode === 'wilds' ? Math.ceil(purseOf(e) * purseMul(leadOf(state))) : 0
     if (coins > 0) drops.push({ kind: 'floating_pickup', contents: { type: 'coins', count: coins }, x: e.x, y: e.y })
     if (drops.length) state.entities.push(...buildEntities(drops, state.map, e.lootDepth ?? 1))
   }
@@ -732,14 +742,17 @@ function npcsStruckSince(snap) {
 // Fireball detonation: flood-fill the blast, burst everyone standing in it
 // (player included — full friendly fire), light the tiles, flash a ring.
 // `fireOnly` (a tarred arrow) skips the burst and shockwave and only lays
-// the burning patch.
+// the burning patch. It runs as the shot's maker (projectileHooks.as), so in
+// a party the burst burns its maker alone of the party, and the patch is
+// stamped with their key: it burns them and nobody else (the fire-zone tick).
 function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   const tx = Math.floor(px / TILE_SIZE), ty = Math.floor(py / TILE_SIZE)
   const tiles = computeBlastTiles(state.map, tx, ty, blastTiles)
   if (!tiles.length) return
   sfx(state, 'fire-burst', { px, py })
+  const by = keyOf(state, state.player)
   // A tarred arrow only burns: the patch, no burst damage, no shockwave.
-  if (fireOnly) { state.fireZones.push(makeFireZone(tiles)); return }
+  if (fireOnly) { state.fireZones.push(makeFireZone(tiles, by)); return }
   const before = state.entities
   const npcSnap = npcSnapshot()
   const foesBefore = plainFoes()
@@ -761,7 +774,7 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   creditBurned(foesBefore)
   npcsStruckSince(npcSnap)
   if (burst.playerBurned && !wornPower(state.player, 'ember')) damagePlayer(state, BURST_DAMAGE, 'hit')   // (the Ember Boots: fire does not burn the wearer)
-  state.fireZones.push(makeFireZone(tiles))
+  state.fireZones.push(makeFireZone(tiles, by))
   state.shockwaves.push({ px: tx * TILE_SIZE + TILE_SIZE / 2, py: ty * TILE_SIZE + TILE_SIZE / 2,
     t: 0, dur: 0.35, maxRadius: TILE_SIZE * 2.5, color: '#f97316' })
 }
@@ -783,12 +796,17 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
 // What the played character wears adds to his own shot or bolt as it adds to
 // his blade (systems/worn.js dealtBonus), and whoever fell to somebody
 // else's blow is marked `notHero` for the kill's reckoning (noteHeroKill).
+// A party member's own blow names them on what it struck (`struckBy`, their
+// key: systems/party.js keyOf), for the kill and for the shock and venom it
+// leaves (the enemy loop). A shot's hit runs as its maker (projectileHooks.as).
 function hurtEntity(e, damage, meta) {
   const source = meta?.source ?? 'player'
   if (meta?.friendly && !meta.tribe) noteBlow(state, e)
   if (meta?.friendly && !meta.tribe && meta.owner === undefined && (meta.via === 'shot' || meta.via === 'spell'))
     damage += dealtBonus(state.player, e, damage)
   e.notHero = source === 'watch' || !!meta?.tribe
+  const by = source === 'player' && !e.notHero ? keyOf(state, state.player) : undefined
+  if (by !== undefined) e.struckBy = by
   if (CREATURE_HIT[e.type] && getMonsterDef(e.type)) {
     const r = hurtCreature(state, e, damage, { source, ...(meta?.via && { via: meta.via }) })
     e.absorbedHit = !!r.absorbed
@@ -823,7 +841,13 @@ const projectileHooks = {
     const landed = damagePlayer(state, damage, 'hit', from, hero)
     return !landed && hero.lastBlock?.mirror ? 'reflect' : landed
   },
+  // the member of the party whose Mirror Shield turned it: the shot is theirs now
+  reflected: (p, hero) => { const by = keyOf(state, hero); if (by !== undefined) p.by = by },
   landed: shotLanded,
+  // A friendly shot's hit and every burst run as the member who made it
+  // (`p.by`; none: whoever state.player is), so their gear's bonus, their
+  // siphon, their burns and their kills are theirs (systems/party.js withMaker)
+  as: (p, fn) => withMaker(state, p.by, fn),
   // A corpse sits at 0 hp until it is culled, and would otherwise soak a
   // second projectile arriving the same frame. The frame's own cull, so
   // what a shot kills leaves what a blade's kill leaves (its drop, its purse)
@@ -2548,16 +2572,19 @@ function update(delta) {
   // resolve in systems/projectiles.js — game.js only lends it the hooks.
   stepProjectiles(state, delta, projectileHooks)
 
-  // Lingering fireball flames — tick everyone standing in them
+  // Lingering fireball flames — tick everyone standing in them. A zone a
+  // member of the party lit burns that member and nobody else of the party;
+  // one nobody's key is on burns the driven member, as ever (memberOf).
   if (state.fireZones?.length) {
     const snap = npcSnapshot()
     const foesBefore = plainFoes()
-    const fz = updateFireZones(state.fireZones, state.entities, player, delta, { hurt: hurtEntity })
+    const fz = updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity })
     state.fireZones = fz.zones
     state.entities = fz.entities
     creditBurned(foesBefore)
     npcsStruckSince(snap)
-    if (fz.playerDamage > 0 && !wornPower(player, 'ember')) damagePlayer(state, fz.playerDamage, 'dot')
+    // (the Ember Boots: fire does not burn the wearer)
+    for (const { hero, damage } of fz.burns) if (!wornPower(hero, 'ember')) damagePlayer(state, damage, 'dot', null, hero)
   }
 
   // Bramble patches: root what walks in, bleed what stays. Same hit path as
@@ -2594,9 +2621,10 @@ function update(delta) {
     // monsters and villagers thinking at once is more than the frame affords.
     if (wildsWorld && !state.cave && e.maxHp !== undefined && asleep(e, player)) continue
     // Ukonvasara's shock: a stroke a second, drawn as a short bolt onto the
-    // enemy. Kills are culled with the rest of the frame's dead below.
+    // enemy. Kills are culled with the rest of the frame's dead below. It and
+    // the afflictions tick as the member who struck the foe last (`struckBy`).
     if (e.shock) {
-      const { strokes } = tickShock(e, delta, { hurt: hurtEntity })
+      const { strokes } = withMaker(state, e.struckBy, () => tickShock(e, delta, { hurt: hurtEntity }))
       if (strokes) {
         state.arcs.push({ x0: e.px, y0: e.py - 28, x1: e.px, y1: e.py, t: 0, dur: HAMMER.arcLife })
         sfx(state, 'crackle', { px: e.px, py: e.py })
@@ -2604,7 +2632,7 @@ function update(delta) {
     }
     // Venom, fire and sleep that gear left on it (systems/afflict.js): a
     // stroke is the hero's damage, by no blade (`via: 'dot'`).
-    if (e.dots || e.asleep) tickAfflictions(e, delta, { hurt: (x, dmg) => hurtEntity(x, dmg, { via: 'dot', hitCue: null }) })
+    if (e.dots || e.asleep) withMaker(state, e.struckBy, () => tickAfflictions(e, delta, { hurt: (x, dmg) => hurtEntity(x, dmg, { via: 'dot', hitCue: null }) }))
     // The rest of its step runs as the member of the party it goes for
     // (systems/party-aim.js); alone, or going for the driven member, as ever.
     const aim = aimFor(state, e, delta)

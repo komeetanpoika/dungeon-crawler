@@ -138,10 +138,14 @@ export function bounceOff(p, map, delta, candidates = []) {
 // isHittable(e), cull(entities) -> entities (optional, defaults to identity
 // — game.js passes its real cullDead with the keep predicate it uses
 // elsewhere, since a corpse can sit at 0 hp without isHittable/dying saying
-// so, and would otherwise soak a second projectile arriving the same frame) }.
+// so, and would otherwise soak a second projectile arriving the same frame),
+// as(p, fn) (optional) runs fn as the shot's maker: a friendly shot's hit
+// (hurt, landed, its burst, the cull) and every burst are resolved inside it
+// (game.js: the member of the party whose key the shot carries) }.
 export function stepProjectiles(state, delta, hooks) {
   const { player, map } = state
   const cull = hooks.cull ?? (entities => entities)
+  const as = hooks.as ?? ((shot, fn) => fn())
   let hits = 0
   const live = []
 
@@ -155,7 +159,7 @@ export function stepProjectiles(state, delta, hooks) {
     p.distTraveled = (p.distTraveled ?? 0) + speed * delta
 
     if (p.maxDist !== undefined && p.distTraveled >= p.maxDist) {
-      if (p.explodes) hooks.detonate(p.lastPx ?? p.px, p.lastPy ?? p.py, p.blastTiles, { fireOnly: !!p.fireOnly }, { owner: p.owner, struck: null })
+      if (p.explodes) as(p, () => hooks.detonate(p.lastPx ?? p.px, p.lastPy ?? p.py, p.blastTiles, { fireOnly: !!p.fireOnly }, { owner: p.owner, struck: null }))
       continue // culled: ran out of range
     }
 
@@ -165,7 +169,7 @@ export function stepProjectiles(state, delta, hooks) {
         const seen = state.entities.filter(e => isSpellTarget(e) && e.type !== 'dragon_boss' && hooks.isHittable(e))
         if (bounceOff(p, map, delta, seen)) { live.push(p); continue }
       }
-      if (p.explodes) hooks.detonate(p.lastPx ?? p.px, p.lastPy ?? p.py, p.blastTiles, { fireOnly: !!p.fireOnly }, { owner: p.owner, struck: null })
+      if (p.explodes) as(p, () => hooks.detonate(p.lastPx ?? p.px, p.lastPy ?? p.py, p.blastTiles, { fireOnly: !!p.fireOnly }, { owner: p.owner, struck: null }))
       continue // culled: hit a wall
     }
     if (p.explodes) { p.lastPx = p.px; p.lastPy = p.py }
@@ -192,7 +196,8 @@ export function stepProjectiles(state, delta, hooks) {
         if (p.hitIds.has(idOf(e))) continue
         if (pointHits(e, p.px, p.py, PROJECTILE_PAD)) { target = e; break }
       }
-      if (target) {
+      // the hit is resolved as whoever made the shot (hooks.as), the burst and the cull with it
+      if (target) as(p, () => {
         if (target.type === 'wizard' && target.shieldTimer > 0 && !p.piercesShield) {
           consumed = true // shield absorbs the hit outright: no damage, no onHit, no pierce/chain
         } else {
@@ -233,7 +238,7 @@ export function stepProjectiles(state, delta, hooks) {
         // above has landed in state.entities, or a second projectile later
         // in this same frame could still find the corpse as a target.
         state.entities = cull(state.entities)
-      }
+      })
     } else {
       // the first body the shot meets (a party's: hooks.heroes; else the hero)
       const hero = (hooks.heroes?.() ?? [player]).find(h => pointHits(h, p.px, p.py, PROJECTILE_PAD, PLAYER_SHAPE))

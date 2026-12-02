@@ -124,6 +124,52 @@ test('each enemy steps as the member it goes for: stepFoe under the lens, the sl
   assert.equal(SRC.split('stepFoe(').length - 1, 3)
 })
 
+test('a kill is the striker\'s, and what it drops is the driven member\'s', () => {
+  const cull = fn('cullEntities')
+  assert.ok(cull.includes('rollChestLoot(depth, Math.random, leadOf(state))'), 'the loot is rolled for the driven member')
+  assert.ok(cull.includes('purseMul(leadOf(state))'), 'the purse is the driven member\'s Miser\'s Ring')
+  // it runs inside a swing's or a shot's lens, where state.player is the maker
+  assert.ok(!cull.includes('state.player'), 'the cull reads no state.player')
+  assert.match(fn('noteHeroKill'), /const player = memberOf\(state, e\.struckBy\)/)
+  const hurt = fn('hurtEntity')
+  assert.match(hurt, /const by = source === 'player' && !e\.notHero \? keyOf\(state, state\.player\) : undefined\n\s*if \(by !== undefined\) e\.struckBy = by\n/)
+  assert.ok(hurt.indexOf('e.notHero = ') < hurt.indexOf('e.struckBy = by'), 'a watchman\'s or a tribe\'s blow names no member')
+})
+
+test('a shot lands as its maker, and a reflected one is the reflecting member\'s', () => {
+  const at = SRC.indexOf('const projectileHooks = {')
+  const hooks = SRC.slice(at, SRC.indexOf('\n}', at))
+  assert.match(hooks, /\n\s*as: \(p, fn\) => withMaker\(state, p\.by, fn\),/)
+  assert.match(hooks, /\n\s*reflected: \(p, hero\) => \{ const by = keyOf\(state, hero\); if \(by !== undefined\) p\.by = by \},/)
+})
+
+test('the offhand cast stamps what it made with the caster\'s key', () => {
+  const cast = fn('castOffhand')
+  assert.ok(cast.includes('stampFrom('))
+  for (const list of ['state.projectiles', 'state.zones', 'state.lightning'])
+    assert.ok(cast.includes(`stampFrom(${list}, `), list)
+  // the lengths are taken before the cast
+  assert.ok(cast.indexOf('state.lightning?.length') < cast.indexOf('tryCast('))
+  assert.ok(cast.indexOf('showCast(cast)') < cast.indexOf('stampFrom('))
+})
+
+test('fire burns its maker: the fireball\'s own zone and its burst, and the lingering flames', () => {
+  const det = fn('detonateFireball')
+  assert.ok(det.includes('const by = keyOf(state, state.player)'))
+  assert.equal(det.split('makeFireZone(tiles, by)').length - 1, 2, 'a tarred arrow\'s patch and a fireball\'s')
+  const update = fn('update')
+  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity })'))
+  assert.match(update, /for \(const \{ hero, damage \} of fz\.burns\) if \(!wornPower\(hero, 'ember'\)\) damagePlayer\(state, damage, 'dot', null, hero\)/)
+  assert.ok(!update.includes('fz.playerDamage'), 'every burn is its own body\'s')
+})
+
+test('the shock and the afflictions tick as whoever struck the foe', () => {
+  const update = fn('update')
+  const loop = update.slice(update.indexOf('for (const e of [...state.entities]) {'), update.indexOf('// Footfall screenshake'))
+  assert.ok(loop.includes('withMaker(state, e.struckBy, () => tickShock(e, delta, { hurt: hurtEntity }))'))
+  assert.ok(loop.includes('withMaker(state, e.struckBy, () => tickAfflictions(e, delta, '))
+})
+
 test('the camera\'s glide advances once a frame, at the top of update, on every frame', () => {
   // past the first adoptLead and above the presses, the rite's and the pull's returns and the coach
   assert.match(fn('update'), /^function update\(delta\) \{\n\s*if \(!state\) return\n(\s*\/\/[^\n]*\n)*\s*adoptLead\(state\)\n(\s*\/\/[^\n]*\n)*\s*tickGlide\(state\.party, delta\)\n/)

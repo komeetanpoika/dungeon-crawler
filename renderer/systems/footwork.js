@@ -18,6 +18,7 @@ import { isEnemy } from './factions.js'
 import { startKnockback } from './knockback.js'
 import { makeFireZone } from './fire.js'
 import { hopTiles } from './spells.js'
+import { keyOf } from './party.js'
 
 const S = 32
 export const LEAP = { tiles: 3, cost: 14, invuln: 0.35, every: 1.2 }
@@ -52,7 +53,8 @@ export function tickFootwork(state, player, { sprinting = false, dt = 0 } = {}) 
     if (at && (at.x !== player.x || at.y !== player.y)
       && foes(state).some(e => Math.hypot(e.px - player.px, e.py - player.py) <= EMBER.near)) {
       state.fireZones ??= []
-      state.fireZones.push(makeFireZone([{ x: at.x, y: at.y }]))
+      // the wearer's own fire (systems/party.js keyOf): it burns nobody else of the party
+      state.fireZones.push(makeFireZone([{ x: at.x, y: at.y }], keyOf(state, player)))
       out.lit.push({ x: at.x, y: at.y })
     }
     player.emberAt = { x: player.x, y: player.y }

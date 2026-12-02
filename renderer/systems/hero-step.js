@@ -28,7 +28,7 @@ import { tickRam } from './ram.js'
 import { tickFootwork, STOMP } from './footwork.js'
 import { tickShell } from './shell.js'
 import { tickFlurry } from './arms.js'
-import { switchLead, isDriven } from './party.js'
+import { switchLead, isDriven, keyOf, stampFrom } from './party.js'
 import { spellFor, tryCast } from './spells.js'
 import { castLightning } from './spells/lightning.js'
 import { offhand } from './inventory.js'
@@ -227,9 +227,15 @@ export function heroFight(state, hero, input, dt, hooks, moved) {
         const reached = resolveGustTier(hero.charging.t)
         hero.charging = null
         hero.needRelease = true
+        // what the cast makes is the caster's (systems/party.js stampFrom):
+        // the bolt, the thorns, the marks, from the lengths before it
+        const from = [state.projectiles?.length ?? 0, state.zones?.length ?? 0, state.lightning?.length ?? 0]
         const cast = tryCast(state, spellFor(hero).id, reached, { modules: { lightning: castLightning } })
-        if (cast.ok) hooks.showCast(cast)
-        else if (cast.reason === 'stamina') {
+        if (cast.ok) {
+          hooks.showCast(cast)
+          const by = keyOf(state, hero)
+          stampFrom(state.projectiles, from[0], by); stampFrom(state.zones, from[1], by); stampFrom(state.lightning, from[2], by)
+        } else if (cast.reason === 'stamina') {
           hero.staminaRefusedT = 0.4
           hooks.throttledThink('magic', 'Too winded to shape the wind.')
         }
@@ -272,6 +278,9 @@ export function heroFight(state, hero, input, dt, hooks, moved) {
     if (shot.explodes) { proj.explodes = true; proj.blastTiles = shot.blastTiles; if (shot.fireOnly) proj.fireOnly = true }
     if (shot.bounce) proj.bounce = shot.bounce
     if (shot.chain) proj.chain = { ...shot.chain }
+    // the shooter's key, in a party (systems/party.js keyOf): the shot lands as them
+    const by = keyOf(state, hero)
+    if (by !== undefined) proj.by = by
     state.projectiles.push(proj)
     sfx(state, 'ranged-shot', { px: hero.px, py: hero.py })
     noteCitySwing(state, hooks.wildsWorld())

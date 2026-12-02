@@ -41,6 +41,7 @@ import { damagePlayer } from './player-damage.js'
 import { findHarvestHit, harvest, resolveTool, STONES_PER_ROCK } from './lumber.js'
 import { addAmmo } from './inventory.js'
 import { TILE_SIZE } from './movement.js'
+import { keyOf } from './party.js'
 
 export function heroSwing(state, hero, mods, offBlade, hooks) {
   const hand = swingHand(hero, offBlade)
@@ -94,6 +95,11 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
   const blow = e => base + dealtBonus(hero, e, base)
   const landed = []   // everything this swing took hp from, as it stands after the blow
   let met = false     // the swing met a body at all, whether or not it took hp (a shield, a hide that absorbs)
+  // the striker's key, in a party (systems/party.js keyOf): a foe the blade
+  // lands on names them last, for its kill (game.js noteHeroKill) and for the
+  // shock or venom the blow leaves on it (game.js's enemy loop)
+  const by = keyOf(state, hero)
+  const mark = by !== undefined ? { struckBy: by } : null
   const miekka = wt === 'maunonmiekka'
   const hammer = !!wpn.lightning                     // Ukonvasara (systems/hammer.js)
   // An overcharged hammer lands no blow of its own: the wedge only decides
@@ -116,7 +122,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
         if (raw <= 0) return e
         met = true
         const bossDmg = Math.max(1, Math.round(raw * mods.dmgMul)) + extra + dealtBonus(hero, e, 0)
-        const bossHit = { ...e, hp: e.hp - bossDmg, inCombat: true, notHero: false }
+        const bossHit = { ...e, hp: e.hp - bossDmg, inCombat: true, notHero: false, ...mark }
         landed.push(bossHit)
         addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${bossDmg}`, kind: 'dealt' })
         sfx(state, 'melee-hit', { px: e.px, py: e.py })
@@ -137,7 +143,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
         slash(e)
         if (r.cue) sfx(state, r.cue, { px: e.px, py: e.py })
         if (r.think) think(state, r.think)
-        if (!r.absorbed) { addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${dmg}`, kind: 'dealt' }); e.notHero = false; landed.push(e) }
+        if (!r.absorbed) { addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${dmg}`, kind: 'dealt' }); e.notHero = false; Object.assign(e, mark); landed.push(e) }
         // Only the hammer collects registry creatures: the Maunonmiekka's
         // shockwave never bursts from these (hirvi, boarhound, kivihiisi,
         // etc.) — miekka and hammer never coexist on one weapon, so this
@@ -148,7 +154,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
       // Shatter: a rimed-over enemy takes +2 and thaws on the blow. Read
       // before the copy is taken, so the cleared `frozen` rides along.
       const total = blow(e) + shatterBonus(e)
-      const hitEnemy = { ...e, hp: e.hp - total, inCombat: true, notHero: false }
+      const hitEnemy = { ...e, hp: e.hp - total, inCombat: true, notHero: false, ...mark }
       landed.push(hitEnemy)
       slash(e)
       hooks.npcStruck(hitEnemy)

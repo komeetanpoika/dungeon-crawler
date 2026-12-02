@@ -130,6 +130,35 @@ export function withHero(state, hero, fn) {
   try { return fn() } finally { state.player = was }
 }
 
+// The key a member goes by: its stance (adoptLead keeps it so), only while
+// it is the party's member of that key. A body in no party has none, so it
+// stamps nothing. What a member makes carries this key (`by` on a shot, a
+// cast's thorns and marks, a fire zone), and so does a foe it strikes
+// (`struckBy`): a key, never the body, which is found again when read.
+export const keyOf = (state, hero) => hero && state.party?.members[hero.attackMode] === hero ? hero.attackMode : undefined
+
+// The member a key names; for no key, a key nobody holds, or no party,
+// whoever state.player is (the one the code runs as).
+export const memberOf = (state, key) => state.party?.members[key] ?? state.player
+
+// `fn` as the member `key` names (the lens), when that is someone other than
+// state.player; otherwise just `fn`. Where what a member made lands (a shot,
+// a burst, a shock or venom left on a foe), it lands as its maker: their
+// gear's bonus, their siphon, their kill.
+export function withMaker(state, key, fn) {
+  const maker = key !== undefined ? state.party?.members[key] : undefined
+  return maker && maker !== state.player ? withHero(state, maker, fn) : fn()
+}
+
+// Stamps `by` on whatever `list` holds from index `from` on that carries no
+// maker yet: what a cast added to the projectiles, the thorns or the marks
+// (the lengths taken before it). No key (a body in no party) or no list yet
+// stamps nothing.
+export function stampFrom(list, from, by) {
+  if (by === undefined || !list) return
+  for (let i = from; i < list.length; i++) if (list[i].by === undefined) list[i].by = by
+}
+
 // A member still on its feet: not fainted, and not at 0 hp.
 export const isConscious = m => !m.fainted && m.hp > 0
 
