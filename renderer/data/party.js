@@ -26,6 +26,17 @@ export const PARTY = {
   wakeAfter: 2,      // seconds out of a fight before the fainted wake
   fightReach: 12,    // tiles: a foe that noticed the party this near a conscious member keeps it in a fight
   blowMemory: 3,     // seconds a blow dealt or taken keeps the party in a fight
+  // the helpers' brain (systems/party-brain.js)
+  leash: 8,          // tiles: a foe farther than this from the driven member is not taken on, and a helper farther than this comes back
+  swingReach: 1.1,   // tiles: a Warrior this near a foe swings
+  keepMin: 4,        // tiles: the nearest an Archer (and a bolt Mage) stands to a foe
+  keepMax: 6,        // tiles: the farthest an Archer (and a bolt Mage) stands from a foe
+  align: 8,          // px: how far off a foe's row or column still counts as lined up
+  reserve: 0.25,     // share of the stamina tank a helper keeps back
+  repath: 0.25,      // seconds between a helper's path searches
+  shieldRange: 2,    // tiles: a winding-up foe this near and in front makes a helper raise its shield
+  struggleEvery: 0.15, // seconds between a held helper's struggles
+  freeShot: { damage: 1, cooldown: 1.2, speed: 200, color: '#a8a29e', shape: 'stone' },  // the helpers' shot that needs no ammo: damage, seconds between shots, px per second, colour, shape
   // monster types that go only for the driven member: the tales', the Sampo's and the tribes' story creatures (the desert's are ordinary foes)
   storyTypes: ['kivihiisi', 'hirvi', 'nakki', 'maahinen', 'sammunut', 'mursu', 'kumistin', 'louhi', 'hauki', 'ikuturso', 'pohjanvahti', 'para', 'norppakauppias', 'norppalaulaja', 'norppavahti'],
 }

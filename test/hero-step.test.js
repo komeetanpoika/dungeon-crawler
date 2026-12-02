@@ -4,8 +4,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { heroMove, heroPresses, heroFight, PROJECTILE_SPEED } from '../renderer/systems/hero-step.js'
-import { makeParty, joinMember, switchLead } from '../renderer/systems/party.js'
-import { neutralInput, keyboardRelease } from '../renderer/systems/hero-input.js'
+import { makeParty, joinMember, switchLead, handTo, withHero } from '../renderer/systems/party.js'
+import { neutralInput, keyboardRelease, brainRelease } from '../renderer/systems/hero-input.js'
+import { PARTY } from '../renderer/data/party.js'
 import { makeShieldContents, weaponContents, makeRangedContents, makeWornContents, makeMonster } from '../renderer/systems/entities.js'
 import { PLAYER_SPEED } from '../renderer/systems/movement.js'
 import { sprintProfile, GUST_COSTS } from '../renderer/systems/stamina.js'
@@ -521,4 +522,57 @@ test('a sprint cut short by the switch does not stomp from the one left behind',
   }
   assert.equal(stomps(false), 1, 'the driven member\'s sprint ends in a stomp')
   assert.equal(stomps(true), 0, 'switched away mid-sprint, he stomps nothing as a follower')
+})
+
+// ---- the party: the helpers' free shot, and their release ----
+test('a helper with an empty quiver looses the free shot; the driven member is told he is out', () => {
+  const { archer, state } = pair()                      // the Warrior driven, the Archer a helper
+  archer.ranged = makeRangedContents('shortbow')
+  archer.ammo = { arrow: 0, bolt: 0, stone: 0 }
+  Object.assign(archer, { rangedCooldown: 0, meleeCooldown: 0, attackTimer: 0, facing: 'east' })
+  const helper = spies()
+  withHero(state, archer, () => heroFight(state, archer, HOLD, DT, helper.hooks, still()))
+  assert.equal(state.projectiles.length, 1)
+  const p = state.projectiles[0]
+  assert.equal(p.damage, PARTY.freeShot.damage); assert.equal(p.damage, 1)
+  assert.equal(p.dx, 200); assert.equal(p.dy, 0)
+  assert.equal(PARTY.freeShot.speed, 200)
+  assert.equal(p.shape, 'stone'); assert.equal(p.color, PARTY.freeShot.color)
+  assert.equal(p.friendly, true); assert.equal(p.by, 'ranged')
+  assert.equal(archer.rangedCooldown, PARTY.freeShot.cooldown, 'the free shot\'s own cooldown')
+  assert.deepEqual(helper.thoughts, [], 'a helper is not told he is out')
+  // held on, the next free shot waits for its cooldown
+  withHero(state, archer, () => heroFight(state, archer, HOLD, DT, helper.hooks, still()))
+  assert.equal(state.projectiles.length, 1)
+  // no bow at all: the same free shot
+  state.projectiles.length = 0
+  archer.ranged = null; archer.rangedCooldown = 0
+  withHero(state, archer, () => heroFight(state, archer, HOLD, DT, helper.hooks, still()))
+  assert.equal(state.projectiles.length, 1)
+  assert.equal(state.projectiles[0].damage, 1)
+  // the Archer driven: no shot, and the thought that the quiver is empty
+  state.projectiles.length = 0
+  archer.ranged = makeRangedContents('shortbow'); archer.rangedCooldown = 0
+  handTo(state, 'ranged')
+  const driven = spies()
+  heroFight(state, archer, HOLD, DT, driven.hooks, still())
+  assert.equal(state.projectiles.length, 0)
+  assert.deepEqual(driven.thoughts, [['fire', noAmmoMessage('arrow'), 1.5]])
+  // and an arrow still flies at PROJECTILE_SPEED
+  archer.ammo.arrow = 1
+  heroFight(state, archer, HOLD, DT, driven.hooks, still())
+  assert.equal(state.projectiles[0].dx, PROJECTILE_SPEED)
+})
+
+test('brainRelease lets a helper attack again', () => {
+  const hero = armed('longsword', { needRelease: true })
+  const state = mkState(hero)
+  brainRelease(hero, HOLD)
+  assert.equal(hero.needRelease, true, 'the attack still held: still asked to let go')
+  heroFight(state, hero, HOLD, DT, spies().hooks, still())
+  assert.ok(!hero.charging, 'no wind-up while it is asked to let go')
+  brainRelease(hero, LET_GO)
+  assert.equal(hero.needRelease, false)
+  heroFight(state, hero, HOLD, DT, spies().hooks, still())
+  assert.equal(hero.charging?.t, 0, 'pressed again, it winds up')
 })

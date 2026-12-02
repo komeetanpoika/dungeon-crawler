@@ -87,14 +87,26 @@ export function followInput(member, lead, { nav, field, slot }, dt) {
     const next = fieldStep(field, nav, member.x, member.y, 1, 'down')
     if (next) { tx = next.x * S + S / 2; ty = next.y * S + S / 2 }
   }
-  // 5. a push of -1, 0 or 1 on each axis, none inside the dead zone
-  const dx = tx - member.px, dy = ty - member.py
+  // 5. the push toward that point
   const input = neutralInput()
-  input.move = {
-    x: Math.abs(dx) > PARTY.deadZone ? Math.sign(dx) : 0,
-    y: Math.abs(dy) > PARTY.deadZone ? Math.sign(dy) : 0,
-  }
-  input.facing = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north')
+  const { move, facing } = pushToward(member, tx, ty)
+  input.move = move
+  input.facing = facing
   input.sprint = fromLead > PARTY.sprintPast
   return { input, seat: false }
+}
+
+// The push that walks `member` toward the point (tx, ty) in px: -1, 0 or 1 on
+// each axis, none on an axis inside the dead zone, and the facing of the
+// larger axis. The follow walk steers with it, and so does a helper in a
+// fight (systems/party-brain.js).
+export function pushToward(member, tx, ty) {
+  const dx = tx - member.px, dy = ty - member.py
+  return {
+    move: {
+      x: Math.abs(dx) > PARTY.deadZone ? Math.sign(dx) : 0,
+      y: Math.abs(dy) > PARTY.deadZone ? Math.sign(dy) : 0,
+    },
+    facing: Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north'),
+  }
 }

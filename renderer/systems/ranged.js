@@ -4,6 +4,7 @@
 import { spendAmmo, classOf } from './inventory.js'
 import { spendStamina } from './stamina.js'
 import { echoTurn } from './worn.js'
+import { PARTY } from '../data/party.js'
 
 // Longbow hold-to-draw tiers, mirroring magic.js's GUST_CHARGE/resolveGustTier.
 // tap = plain shot; full/over add damage and pierce (see tryFire). Only the
@@ -90,6 +91,17 @@ export function tryFire(player, tier = 'tap') {
   const result = shotOf(r, tier)
   if (r.burst > 1) result.burst = r.burst - 1
   return result
+}
+
+// A helper's shot when its quiver or its bow hand is empty (heroFight in
+// systems/hero-step.js): a stone that needs no ammo, of 1 damage and slower
+// than any bow's shot, on its own cooldown (data/party.js PARTY.freeShot).
+// The tier is never read: it is a tap. Null while the cooldown runs.
+export function freeShot(hero) {
+  if (hero.rangedCooldown > 0) return null
+  const { damage, cooldown, speed, color, shape } = PARTY.freeShot
+  hero.rangedCooldown = cooldown
+  return { ok: true, damage, color, shape, speed }
 }
 
 // One more bolt of a burst already begun: no cooldown asked, a bolt spent.

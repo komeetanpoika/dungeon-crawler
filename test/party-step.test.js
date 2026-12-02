@@ -54,7 +54,7 @@ test('a follower\'s stamina comes back after a sprint', () => {
   assert.ok(archer.stamina > 10, `stamina ${archer.stamina}`)
 })
 
-test('a follower never attacks, even with a weapon and an enemy beside it', () => {
+test('a follower does not start a fight: a foe beside it that has not noticed the party is left alone', () => {
   const { lead, state } = threeOn(6, 10, 'ranged')
   const warrior = state.party.members.melee
   assert.ok(warrior !== lead)
@@ -66,6 +66,24 @@ test('a follower never attacks, even with a weapon and an enemy beside it', () =
   assert.equal(foe.hp, hp)
   assert.equal(warrior.attackTimer, 0)
   assert.equal(state.projectiles.length, 0)
+})
+
+test('a follower with a sword beside an engaged wolf strikes it within a second', () => {
+  const { lead, state } = threeOn(6, 10, 'ranged')
+  const warrior = state.party.members.melee
+  assert.ok(warrior !== lead)
+  warrior.weapon = weaponContents('sword')
+  const wolf = { type: 'npc', species: 'wolf', hostile: true, hp: 30, maxHp: 30, inCombat: true,
+    x: warrior.x + 1, y: warrior.y, px: warrior.px + S, py: warrior.py }
+  state.entities.push(wolf)
+  const { calls, hooks } = heroHookSpies()
+  for (let f = 0; f < 60; f++) {
+    stepFollowers(state, 1 / 60, hooks)
+    assert.ok(state.player === lead, `state.player is the lead after frame ${f}`)
+  }
+  const now = state.entities.find(e => e.species === 'wolf')
+  assert.ok(calls.includes('hurtEntity') || now.hp < 30, `the wolf has ${now.hp} hp`)
+  assert.equal(now.struckBy, 'melee', 'struck by the Warrior')
 })
 
 test('a follower too far behind is set down beside the driven member; the glide is the frame\'s, not theirs', () => {

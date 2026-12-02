@@ -23,6 +23,7 @@ import { applyTalents } from './talents.js'
 import { sfx } from './sfx.js'
 import { think } from './feedback.js'
 import { releaseHolds } from './player-bind.js'
+import { letGo } from './crab.js'
 
 // What the members share. `weapon`, `ranged`, `wand` and `gear` are keyed by
 // class (a member holds only its own class's hand and `gear[its class]`);
@@ -204,13 +205,16 @@ export function partyField(state) {
 // Sets follower `key` (index `i` of `n` followers) down in the middle of its
 // slot beside the driven member, facing as they face, with a small puff. Its
 // knockback, wind-up, run and walk state are dropped, and whatever held it
-// lets go (player-bind.js releaseHolds). The walk's memory of where it stood
-// (walk.js `_wpx`, `_wpy`) moves with it, so the jump is no step to sway on.
+// lets go (player-bind.js releaseHolds), a crab's pincers too: its grab ends
+// with its cooldown (crab.js letGo), so it pinches nobody from afar. The
+// walk's memory of where it stood (walk.js `_wpx`, `_wpy`) moves with it, so
+// the jump is no step to sway on.
 export function seatFollower(state, key, i, n) {
   const m = state.party.members[key], lead = leadOf(state)
   const { nav, field } = partyField(state)
   const t = slotTile(nav, field, lead, i, n)
   releaseHolds(m)
+  for (const e of state.entities ?? []) if (e.aimKey === key && e.grabState === 'grabbing') letGo(e)
   m.x = t.x; m.y = t.y
   m.px = t.x * TILE_SIZE + TILE_SIZE / 2; m.py = t.y * TILE_SIZE + TILE_SIZE / 2
   m._wpx = m.px; m._wpy = m.py

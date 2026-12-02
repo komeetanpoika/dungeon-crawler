@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, handTo, holdUnderfoot, tickGlide, cameraPoint, visibleFollowers, partyRecord, normalizeParty } from '../renderer/systems/party.js'
 import { grabPlayer } from '../renderer/systems/player-bind.js'
+import { makeCrab } from '../renderer/systems/crab.js'
 import { tickWalk } from '../renderer/systems/walk.js'
 import { followInput, slotTile } from '../renderer/systems/party-follow.js'
 import { PARTY } from '../renderer/data/party.js'
@@ -456,6 +457,20 @@ test('a follower set down is let go by whatever held it, and its walk does not r
   assert.deepEqual([archer._wpx, archer._wpy], [archer.px, archer.py])
   tickWalk(archer, 1 / 60)
   assert.equal(archer.swayAmp, 0, 'no sway from the jump')
+})
+
+test('a follower set down is let go by a crab that had it in its pincers, and nobody else is', () => {
+  const { lead, archer, state } = threeOf()
+  state.map = roomOf(20)
+  lead.x = 10; lead.y = 10; lead.px = centre(10); lead.py = centre(10)
+  const pinching = { ...makeCrab(3, 3), px: archer.px + 10, py: archer.py, aimKey: 'ranged', grabState: 'grabbing', grabTimer: 1.5 }
+  const onLead = { ...makeCrab(10, 11), px: lead.px, py: lead.py + 20, aimKey: 'melee', grabState: 'grabbing', grabTimer: 1.5 }
+  state.entities.push(pinching, onLead)
+  seatFollowers(state)
+  assert.equal(pinching.grabState, null, 'the crab lets the Archer go')
+  assert.equal(pinching.grabTimer, 0)
+  assert.ok(pinching.grabCooldown > 0, 'and does not catch the next one at once')
+  assert.equal(onLead.grabState, 'grabbing', 'the crab on the driven member keeps its grip')
 })
 
 test('Shift and the hand-over share the hand-over itself: handTo drives the member named', () => {

@@ -14,7 +14,7 @@ import { addFloat } from './feedback.js'
 import { sfx } from './sfx.js'
 import { tickBinds, playerBound, struggle } from './player-bind.js'
 import { tickHex, hasHands, frogSpeedMul } from './hex.js'
-import { DRAW_CHARGE, tryFire, fireBurst, BURST_GAP, resolveDrawTier, shouldAutoReleaseDraw, FIRE_FAIL_MESSAGES, noAmmoMessage } from './ranged.js'
+import { DRAW_CHARGE, tryFire, fireBurst, freeShot, BURST_GAP, resolveDrawTier, shouldAutoReleaseDraw, FIRE_FAIL_MESSAGES, noAmmoMessage } from './ranged.js'
 import { GUST_CHARGE, resolveGustTier, shouldAutoReleaseGust } from './magic.js'
 import { chargeMoveFactor, isChargeWeapon, resolveCharge, shouldAutoRelease } from './melee.js'
 import { tickTavern, tavernSpeedMul, stagger } from './tavern.js'
@@ -245,9 +245,15 @@ export function heroFight(state, hero, input, dt, hooks, moved) {
 
   // Ranged (Space in the ranged stance). tryFire gates on the weapon, the
   // shared quiver and the per-weapon cooldown; failures (except cooldown)
-  // get a throttled thought.
+  // get a throttled thought. A helper (a member the player does not drive)
+  // with an empty quiver or no bow looses the free shot instead, a stone on
+  // its own cooldown (ranged.js freeShot); the driven member is told he is out.
   const loose = (tier = 'tap') => {
-    const shot = tryFire(hero, tier)
+    let shot = tryFire(hero, tier)
+    if (!shot.ok && (shot.reason === 'no_ammo' || shot.reason === 'no_weapon') && !isDriven(state, hero)) {
+      shot = freeShot(hero)
+      if (!shot) return
+    }
     if (!shot.ok) {
       // A no_ammo failure never carries an ammoKind of its own (tryFire only
       // sets one on a successful shot), so the held weapon's kind names the
@@ -264,8 +270,9 @@ export function heroFight(state, hero, input, dt, hooks, moved) {
   }
   function spawnShot(shot) {
     const dir = DIRS[hero.facing] ?? DIRS.east
+    const speed = shot.speed ?? PROJECTILE_SPEED   // the free shot flies slower
     const proj = { px: hero.px, py: hero.py,
-      dx: dir[0]*PROJECTILE_SPEED, dy: dir[1]*PROJECTILE_SPEED,
+      dx: dir[0]*speed, dy: dir[1]*speed,
       damage: shot.damage, color: shot.color, shape: shot.shape, friendly: true, via: 'shot' }
     // Only the flags the shot actually carries — projectiles.js reads their
     // presence, not their value, for pierce/fork/chain decisions.

@@ -67,3 +67,12 @@ export function keyboardRelease(keys, hero) {
   keys[' '] = false
   hero.needRelease = false
 }
+
+// A helper's release (systems/party-step.js, before its fight): a record
+// that does not hold the attack lets go of what the fight code asked to be
+// let go, so the next press winds up again. PvP's rule (pvp/hero.js). The
+// brain (systems/party-brain.js) holds nothing while asked, or the ask would
+// never end.
+export function brainRelease(hero, input) {
+  if (!input.attack) hero.needRelease = false
+}
