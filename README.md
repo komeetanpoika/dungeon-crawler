@@ -1,7 +1,8 @@
 # Dungeon Crawler
 
-A tile-based action RPG built with Electron and vanilla JavaScript: no framework,
-and no build step while you work on it (only the web image bundles its JS). It has three modes, picked on the title screen:
+A tile-based action RPG built with Electron and vanilla JavaScript: no
+framework, and no build step while you work on it (only the web image bundles
+its JS). It has three modes, picked on the title screen:
 
 - **Adventure**: a chain of open forest, mountain, desert and sea maps with
   villages, caves, house interiors, quests and a day/night cycle.

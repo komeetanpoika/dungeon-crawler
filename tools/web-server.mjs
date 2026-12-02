@@ -9,13 +9,13 @@
 // for running behind a proxy that appends it (Cloud Run, nginx, Caddy; the
 // Dockerfile sets it). Leave it unset when clients connect directly: the header
 // is theirs to fake then, and the per-IP limits would be theirs to dodge.
-import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { attachPvp } from '../server/pvp-server.js'
 import { makeStaticHandler } from '../server/static.js'
 import { watchTileSheet, readTileSheet } from '../server/tile-sheet.js'
+import { checkedBundle, readBundleDir } from '../server/bundle-files.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../renderer')
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8080
@@ -39,21 +39,20 @@ try {
 // The Docker image carries it built (BUNDLE_DIR); `--bundled` builds it in
 // memory at start, to try the deployed build here. Without either, or when it
 // fails, the page loads every module as its own file (an edit shows on a reload).
+// A bundle is taken whole or not at all (server/bundle-files.js).
 try {
   const t0 = Date.now()
-  let built = null
-  if (process.env.BUNDLE_DIR) {
-    built = Object.fromEntries(fs.readdirSync(process.env.BUNDLE_DIR).map(name => [name, fs.readFileSync(path.join(process.env.BUNDLE_DIR, name))]))
-  } else if (process.argv.includes('--bundled')) {
+  let bundle = null
+  if (process.env.BUNDLE_DIR) bundle = readBundleDir(process.env.BUNDLE_DIR)
+  else if (process.argv.includes('--bundled')) {
     const { bundleWeb } = await import('./web-bundle.mjs')
     const { files: made, warnings } = await bundleWeb(ROOT)
     for (const w of warnings) console.warn(`web bundle: ${w}`)
-    built = made
+    bundle = checkedBundle(made)
   }
-  if (built) {
-    for (const [name, body] of Object.entries(built)) files[name] = () => body
-    const js = Object.keys(built).find(n => n.endsWith('.js'))
-    console.log(`web bundle: ${js}, ${Math.round(built[js].length / 1024)} KiB, ready in ${Date.now() - t0} ms`)
+  if (bundle) {
+    for (const [name, body] of Object.entries(bundle.files)) files[name] = () => body
+    console.log(`web bundle: ${bundle.name}, ${Math.round(bundle.files[bundle.name].length / 1024)} KiB, ready in ${Date.now() - t0} ms`)
   }
 } catch (e) { console.warn(`web bundle: not used (${e.message}); every module loads as its own file`) }
 

@@ -10,6 +10,7 @@ import { gunzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 import { bundleWeb } from '../tools/web-bundle.mjs'
 import { makeStaticHandler } from '../server/static.js'
+import { checkedBundle } from '../server/bundle-files.js'
 
 const fixture = files => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'web-bundle-'))
@@ -41,9 +42,13 @@ describe('bundleWeb on a small page', () => {
       assert.ok(gunzipSync(files[`${name}.gz`]).equals(files[name]), 'the .gz is the bundle')
       const page = String(files['index.html'])
       assert.equal(page.match(/<script type="module"/g).length, 1)
-      assert.ok(page.includes(`<script type="module" src="${name}"></script>`))
+      const tag = page.match(/<script type="module" .*?<\/script>/)[0]
+      assert.ok(tag.startsWith(`<script type="module" src="${name}" onerror="`), tag)
+      // the bundle not found (a deploy between the page and it): the page's own scripts, in order, which every image still has
+      const fallback = tag.match(/onerror="([^"]*)"/)[1].replace(/&quot;/g, '"')
+      assert.ok(fallback.indexOf('./first.js') < fallback.indexOf('./sub/second.js') && fallback.includes('await import('), fallback)
       assert.ok(page.includes('<p>kept</p>'))
-      assert.ok(!page.includes('first.js') && !page.includes('second.js'))
+      assert.ok(!/src="(sub\/)?(first|second)\.js"/.test(page), 'no tag loads the scripts themselves')
       fs.mkdirSync(out)
       fs.writeFileSync(path.join(out, name), files[name])
       globalThis.__order = []
@@ -71,6 +76,7 @@ describe('bundleWeb on the game', () => {
     assert.deepEqual(missing, [], 'loaded by name at run time, so bundled from the folder')
     const urls = [...js.matchAll(/new URL\(\s*(["'])([^"']*)\1,\s*import\.meta\.url\s*\)/g)].map(m => m[2])
     assert.ok(urls.length >= 11, `found ${urls.length}`)
+    assert.equal(js.split('import.meta').length - 1, urls.length, 'every import.meta in the game is a literal URL the bundle step rewrote')
     for (const u of urls) {
       assert.match(u, /^\.\/(?!\.)/, `${u} is relative to the bundle`)
       assert.ok(fs.existsSync(path.join(RENDERER, u)), `${u} exists`)
@@ -112,11 +118,44 @@ describe('the static handler sends the bundle gzipped and keepable', () => {
     assert.ok(res.body === js)
   })
 
-  it('lets nothing else be kept', () => {
+  it('says its length, and tells the browser to ask again for the page that names the bundle', () => {
     const res = fakeRes()
     handler({ url: '/', headers: { 'accept-encoding': 'gzip' } }, res)
     assert.equal(String(res.body), '<!doctype html>')
-    assert.equal(res.headers['cache-control'], undefined)
+    assert.equal(res.headers['cache-control'], 'no-cache')
     assert.equal(res.headers['content-encoding'], undefined)
+    assert.equal(res.headers['content-length'], 15)
+    const js = fakeRes()
+    handler({ url: '/bundle-AB12CD34.js', headers: { 'accept-encoding': 'gzip' } }, js)
+    assert.equal(js.headers['content-length'], gz.length)
+  })
+})
+
+describe('checkedBundle: a bundle folder is used whole or not at all', () => {
+  const page = name => Buffer.from(`<p>x</p>\n<script type="module" src="${name}" onerror="..."></script>\n`)
+  it('takes the page, the bundle it names and that bundle\'s .gz, and nothing else', () => {
+    const { files, name } = checkedBundle({
+      'index.html': page('bundle-abcdef1234.js'), 'bundle-abcdef1234.js': Buffer.from('a'), 'bundle-abcdef1234.js.gz': Buffer.from('b'),
+      'bundle-0000000000.js': Buffer.from('an old one'),
+    })
+    assert.equal(name, 'bundle-abcdef1234.js')
+    assert.deepEqual(Object.keys(files).sort(), ['bundle-abcdef1234.js', 'bundle-abcdef1234.js.gz', 'index.html'])
+  })
+  it('refuses a page without its bundle, or a folder without a page that names one', () => {
+    assert.throws(() => checkedBundle({ 'index.html': page('bundle-abcdef1234.js') }), /bundle-abcdef1234\.js/)
+    assert.throws(() => checkedBundle({ 'bundle-abcdef1234.js': Buffer.from('a') }), /index\.html/)
+    assert.throws(() => checkedBundle({ 'index.html': Buffer.from('<p>no bundle</p>') }), /names no bundle/)
+  })
+})
+
+describe('the deploy uploads what the Dockerfile copies', () => {
+  it('every file or folder a COPY takes from the build context is allowed by .gcloudignore', () => {
+    const allowed = new Set(fs.readFileSync('.gcloudignore', 'utf8').split('\n').filter(l => l.startsWith('!/')).map(l => l.slice(2).replace(/\/$/, '')))
+    const sources = fs.readFileSync('Dockerfile', 'utf8').split('\n')
+      .filter(l => /^COPY\s/.test(l) && !l.includes('--from'))
+      .flatMap(l => l.trim().split(/\s+/).slice(1, -1))
+      .map(src => src.replace(/\/$/, ''))
+    assert.ok(sources.includes('tools/web-bundle.mjs'))
+    for (const src of sources) assert.ok(allowed.has(src), `${src} is uploaded (.gcloudignore)`)
   })
 })

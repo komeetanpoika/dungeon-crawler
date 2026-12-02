@@ -39,14 +39,18 @@ export function makeStaticHandler(root, { files = {} } = {}) {
     const rel = urlPath === '/' ? 'index.html' : urlPath.slice(1)
     if (Object.hasOwn(files, rel)) {
       const headers = { 'content-type': MIME[path.extname(rel)] ?? 'application/octet-stream' }
+      // the bundle may be kept; the page that names it must be asked for again
       if (KEEPABLE.test(rel)) headers['cache-control'] = 'public, max-age=31536000, immutable'
+      else if (rel === 'index.html') headers['cache-control'] = 'no-cache'
       let body = files[rel]
       if (Object.hasOwn(files, `${rel}.gz`)) {
         headers.vary = 'Accept-Encoding'
         if (/\bgzip\b/.test(req.headers?.['accept-encoding'] ?? '')) { body = files[`${rel}.gz`]; headers['content-encoding'] = 'gzip' }
       }
+      const buf = body()
+      headers['content-length'] = buf.length
       res.writeHead(200, headers)
-      res.end(body()); return
+      res.end(buf); return
     }
     const file = path.normalize(path.join(root, rel))
     if (!file.startsWith(root + path.sep) && file !== path.join(root, 'index.html')) {

@@ -61,11 +61,15 @@ export async function bundleWeb(rendererDir) {
   })
   const js = Buffer.from(result.outputFiles[0].contents)
   const name = `bundle-${createHash('sha256').update(js).digest('hex').slice(0, 10)}.js`
+  // Should the bundle not load (the page came from one deploy and the bundle
+  // was asked of the next), the page's own scripts, which every image still
+  // carries, are imported in their order instead.
+  const fallback = `(async()=>{for(const s of ${JSON.stringify(entries.map(e => `./${e}`))})await import(s)})()`.replace(/"/g, '&quot;')
   let first = true
   const index = page.replace(MODULE_TAG, tag => {
     if (!first) return ''
     first = false
-    return tag.replace(/src="[^"]+"/, `src="${name}"`)
+    return tag.replace(/src="[^"]+"/, `src="${name}" onerror="${fallback}"`)
   })
   const warnings = result.warnings.map(w => `${w.text}${w.location ? ` (${w.location.file}:${w.location.line})` : ''}`)
   return { files: { 'index.html': Buffer.from(index), [name]: js, [`${name}.gz`]: gzipSync(js, { level: 9 }) }, warnings }
