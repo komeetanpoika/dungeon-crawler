@@ -60,3 +60,20 @@ export function watchTileSheet(dir, { build = () => buildTileSheet(dir) } = {}) 
     close: () => watcher?.close(),
   }
 }
+
+// Pack the sheet ahead into `outDir` (the Dockerfile does, on the build
+// machine): packing at every start took 18 s on a Cloud Run cold start, and
+// the server does not listen until it has a sheet.
+export function writeTileSheet(dir, outDir) {
+  const { png, json } = buildTileSheet(dir)
+  fs.mkdirSync(outDir, { recursive: true })
+  fs.writeFileSync(path.join(outDir, 'tile-sheet.png'), png)
+  fs.writeFileSync(path.join(outDir, 'tile-sheet.json'), json)
+}
+
+// A sheet packed ahead by writeTileSheet, in the shape watchTileSheet gives.
+export function readTileSheet(outDir) {
+  const png = fs.readFileSync(path.join(outDir, 'tile-sheet.png'))
+  const json = fs.readFileSync(path.join(outDir, 'tile-sheet.json'))
+  return { png: () => png, json: () => json, close: () => {} }
+}

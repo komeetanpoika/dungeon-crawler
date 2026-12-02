@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { encodePng } from '../tools/png-write.mjs'
 import { decodePng } from '../tools/png-read.mjs'
-import { buildTileSheet, watchTileSheet } from '../server/tile-sheet.js'
+import { buildTileSheet, watchTileSheet, writeTileSheet, readTileSheet } from '../server/tile-sheet.js'
 import { makeStaticHandler } from '../server/static.js'
 import { loadAll, loadMoreSprites } from '../renderer/render/sprites.js'
 
@@ -99,6 +99,20 @@ describe('watchTileSheet', () => {
       assert.equal(String(sheet.json()), 'j')
       assert.equal(String(sheet.png()), 'p')
     } finally { console.warn = warn; sheet.close(); fs.rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+describe('a sheet packed ahead (the Docker build)', () => {
+  it('is written to a folder and read back unchanged', () => {
+    const dir = tileDir({ 'a.png': tile(16, 16, [1, 2, 3]), 'b.png': tile(16, 16, [4, 5, 6]) })
+    const out = path.join(dir, 'packed')
+    try {
+      writeTileSheet(dir, out)
+      const built = buildTileSheet(dir)
+      const read = readTileSheet(out)
+      assert.ok(read.png().equals(built.png))
+      assert.ok(read.json().equals(built.json))
+    } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   })
 })
 
