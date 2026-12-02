@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { gearPanel, placesFor, refusal, buttonsFor, describe as tell, moveSelection, settle, edible, GEAR_SLOTS, GEAR_ROOM } from '../renderer/ui/inventory-panel-model.js'
+import { bagTiles, gearPanel, placesFor, refusal, buttonsFor, describe as tell, moveSelection, settle, edible, GEAR_SLOTS, GEAR_ROOM } from '../renderer/ui/inventory-panel-model.js'
 import { makePlayer, weaponContents, makeRangedContents, makeGarbContents, makeWornContents, WORN_TYPES, SACK_BASE } from '../renderer/systems/entities.js'
 import { makeItem, addItem, itemFromContents } from '../renderer/systems/inventory.js'
 import { gearWearing } from './helpers/garb.js'
@@ -248,6 +248,15 @@ describe('the bag holds 24', () => {
     assert.equal(SACK_BASE, 24)
     assert.equal(makePlayer(1, 1).maxInventory, 24)
     assert.equal(makePlayer(1, 1, ['extra_slot', 'extra_slot']).maxInventory, 26)
+  })
+})
+
+describe('a bag left over its size', () => {
+  it('draws a tile for every item it holds', () => {
+    const p = makePlayer(1, 1)
+    assert.equal(bagTiles(p), p.maxInventory)
+    for (let i = 0; i < p.maxInventory + 2; i++) p.inventory.push(makeItem('cooked_meat'))
+    assert.equal(bagTiles(p), p.maxInventory + 2)
   })
 })
 

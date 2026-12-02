@@ -115,7 +115,7 @@ describe('offhand consumable pointer', () => {
   it('two loadouts may point at the same stack', () => {
     const p = mk({ gear: gearWearing('robe') })
     addItem(p, makeItem('cooked_meat'))
-    equipOffhand(p, 0, 'melee'); equipOffhand(p, 0, 'magic')
+    equipOffhand(p, 0); p.attackMode = 'magic'; equipOffhand(p, 0)
     assert.equal(p.gear.melee.off.item, 'cooked_meat')
     assert.equal(p.gear.magic.off.item, 'cooked_meat')
   })
@@ -136,7 +136,7 @@ describe('garb pickups', () => {
   })
   it("another class's garb goes to the sack, not onto that character", () => {
     const p = mk()
-    assert.deepEqual(autoEquipOnPickup(p, garb('ranger')), { ok: true, equipped: false })
+    assert.deepEqual(autoEquipOnPickup(p, garb('ranger')), { ok: true, equipped: false, garb: true })
     assert.equal(p.gear.ranged.garb, null)
     assert.equal(p.inventory[0].payload.garbType, 'ranger')
   })
@@ -147,11 +147,19 @@ describe('garb pickups', () => {
   })
   it('a different garb for an occupied slot goes to the sack', () => {
     const p = mk({ gear: gearWearing('plate') })
-    assert.deepEqual(autoEquipOnPickup(p, garb('plain')), { ok: true, equipped: false })
+    assert.deepEqual(autoEquipOnPickup(p, garb('plain')), { ok: true, equipped: false, garb: true })
     assert.equal(p.inventory[0].kind, 'garb')
   })
   it('reports full when the slot is taken and the sack is full', () => {
     const p = mk({ gear: gearWearing('plate'), maxInventory: 0 })
     assert.deepEqual(autoEquipOnPickup(p, garb('plain')), { ok: false, reason: 'full' })
+  })
+})
+
+describe('a garb pickup announces itself', () => {
+  it('the Warrior bags the coat and still gets garb: true; a duplicate does not', () => {
+    const p = mk()
+    assert.deepEqual(autoEquipOnPickup(p, garb('ranger')), { ok: true, equipped: false, garb: true })
+    assert.deepEqual(autoEquipOnPickup(p, garb('ranger')), { ok: true, equipped: false, merged: 'garb' })
   })
 })

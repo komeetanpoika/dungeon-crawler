@@ -4,7 +4,7 @@
 // inventory-panel.js.
 import {
   LOADOUT_NAMES, MAIN_OF, CONSUMABLE_KINDS,
-  gearOf, makeItem, offhandItem, canEquip, equipFailMessage, wornItem,
+  gearOf, classOf, makeItem, offhandItem, canEquip, equipFailMessage, wornItem,
 } from '../systems/inventory.js'
 import { WORN_SLOTS } from '../systems/entities.js'
 import { SPELLS } from '../systems/spells.js'
@@ -33,7 +33,10 @@ export const SACK_COLS = 8
 export const DROP_HOLD = 0.5   // seconds the Drop button is held
 
 const asItem = (kind, payload) => payload ? { kind, name: payload.name, emoji: HAND_EMOJI[kind], payload } : null
-const stanceOf = player => player.attackMode ?? 'melee'
+const stanceOf = classOf
+// Tiles the bag grid draws: its size, or more when the tidy left it over
+// (nothing is ever lost, so every item needs a tile to be reached).
+export const bagTiles = player => Math.max(player.maxInventory, player.inventory.length)
 
 // A pointer tile shows the kind even when the sack holds none of it (count 0),
 // so the player can see what Q is aimed at.

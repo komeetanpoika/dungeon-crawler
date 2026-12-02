@@ -132,11 +132,11 @@ export function gearOf(player, stance) {
   player.gear ??= defaultGear()
   return player.gear[stance]
 }
-export function loadout(player, stance = player.attackMode ?? 'melee') {
+export function loadout(player, stance = classOf(player)) {
   const g = gearOf(player, stance)
   return { main: player[MAIN_OF[stance]] ?? null, off: g.off, garb: g.garb }
 }
-export const offhand = player => gearOf(player, player.attackMode ?? 'melee').off
+export const offhand = player => gearOf(player, classOf(player)).off
 export const garbOf = (player, stance) => gearOf(player, stance).garb
 
 // What a character may hold follows its class: the Warrior blades, the
@@ -180,7 +180,7 @@ export function resolveOffhand(player) {
 // slot's name and its payload the table row (entities.js WORN_TYPES).
 const pieceOf = gearType => { const { type, ...payload } = makeWornContents(gearType); return payload }
 
-export const wornOf = (player, slot, stance = player.attackMode ?? 'melee') => gearOf(player, stance)[slot] ?? null
+export const wornOf = (player, slot, stance = classOf(player)) => gearOf(player, stance)[slot] ?? null
 
 export function wornItem(slot, payload) {
   return { kind: slot, name: payload.name, emoji: HAND_EMOJI[slot], stackable: false, payload: { ...payload } }
@@ -415,13 +415,13 @@ export function unequipGarb(player, stance = classOf(player)) {
   return { ok: true }
 }
 
-// Wear the bag's piece at `index` on `stance` (the character being played);
-// what was in that slot swaps back into the bag (net 0).
-export function equipWorn(player, index, stance = player.attackMode ?? 'melee') {
+// Wear the bag's piece at `index` on the character being played; what was in
+// that slot swaps back into the bag (net 0).
+export function equipWorn(player, index) {
   const item = player.inventory[index]
   const gate = canEquipWorn(player, item)
   if (!gate.ok) return gate
-  const g = gearOf(player, stance)
+  const g = gearOf(player, classOf(player))
   const held = g[item.kind] ?? null
   g[item.kind] = { ...item.payload }
   player.inventory.splice(index, 1)
@@ -429,7 +429,7 @@ export function equipWorn(player, index, stance = player.attackMode ?? 'melee') 
   return { ok: true, equipped: item }
 }
 
-export function unequipWorn(player, slot, stance = player.attackMode ?? 'melee') {
+export function unequipWorn(player, slot, stance = classOf(player)) {
   const g = gearOf(player, stance)
   if (!WORN_SLOTS.includes(slot) || !g[slot]) return { ok: false, reason: 'not_equippable' }
   if (!roomFor(player, 1)) return { ok: false, reason: 'full' }
@@ -438,14 +438,14 @@ export function unequipWorn(player, slot, stance = player.attackMode ?? 'melee')
   return { ok: true }
 }
 
-// Put the sack item at `index` in `stance`'s offhand. A consumable becomes a
+// Put the sack item at `index` in the played character's offhand. A consumable becomes a
 // pointer (the stack stays in the sack; every loadout may point at the same
 // one). Anything else moves out of the sack, and a held item swaps back in.
-export function equipOffhand(player, index, stance = player.attackMode ?? 'melee') {
+export function equipOffhand(player, index) {
   const item = player.inventory[index]
-  const gate = canEquipOffhand(player, item, stance)
+  const gate = canEquipOffhand(player, item)
   if (!gate.ok) return gate
-  const g = gearOf(player, stance)
+  const g = gearOf(player, classOf(player))
   const held = offhandItem(g.off)
   if (CONSUMABLE_KINDS.includes(item.kind)) {
     // Pointing at a consumable while holding an item: the sack already holds
@@ -461,7 +461,7 @@ export function equipOffhand(player, index, stance = player.attackMode ?? 'melee
   return { ok: true, equipped: item }
 }
 
-export function unequipOffhand(player, stance = player.attackMode ?? 'melee') {
+export function unequipOffhand(player, stance = classOf(player)) {
   const g = gearOf(player, stance)
   const held = offhandItem(g.off)
   if (held) {
@@ -540,12 +540,12 @@ export function autoEquipOnPickup(player, item) {
       return { ok: true, equipped: true, garb: true }
     }
     const r = addItem(player, item)
-    return r.ok ? { ok: true, equipped: false } : r
+    return r.ok ? { ok: true, equipped: false, garb: true } : r
   }
   // A worn piece goes straight on the character being played when that slot
   // of theirs is bare (and they can lift it); otherwise into the bag.
   if (WORN_SLOTS.includes(item.kind)) {
-    const g = gearOf(player, player.attackMode ?? 'melee')
+    const g = gearOf(player, classOf(player))
     if (!g[item.kind] && canEquipWorn(player, item).ok) {
       g[item.kind] = { ...item.payload }
       return { ok: true, equipped: true, worn: true }

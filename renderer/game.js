@@ -2770,7 +2770,7 @@ function update(delta) {
     } else {
       announce(state, isFinal ? 'The dragon falls — treasure gleams!' : 'The boss drops a key!')
     }
-    // Garb fall where bosses fall: the cyclops always carries the plate,
+    // Garb falls where bosses fall: the cyclops always carries the plate,
     // and the first dungeon cleared on a map with a MAP_CLEAR_GARB entry
     // leaves that garb. Neither drops for a body that already owns it.
     const drops = [BOSS_DROP_GARB[bossType]]

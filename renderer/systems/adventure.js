@@ -89,7 +89,7 @@ export function normalizeBody(body) {
     if (RANGED_WEAPON_TYPES[wt].ammoKind) out.ammo[RANGED_WEAPON_TYPES[wt].ammoKind] += item.payload.ammo ?? 0
     return itemFromContents(makeRangedContents(wt))
   }).filter(Boolean)
-  // Per-loadout gear (2026-09-17): garb are table data and are rebuilt
+  // Per-loadout gear (2026-09-17): garb pieces are table data and are rebuilt
   // like the hands; an unknown garbType is dropped. Item offhands are also
   // rebuilt from their tables; consumable pointers are copied as-is.
   const gear = defaultGear()
@@ -126,10 +126,6 @@ export function normalizeBody(body) {
   }
   out.gear = gear
   out.belt = WEAPON_TYPES[out.belt?.weaponType] ? weaponContents(out.belt.weaponType) : null
-  // Fixed classes (2026-12-02): what a character may no longer hold goes to
-  // the bag, even past its size: a Mage's Kite Shield, the Plate Cuirass on
-  // the Archer or the Mage, as the tabard once allowed. Idempotent.
-  misfitsToBag(out)
   return out
 }
 
@@ -221,6 +217,11 @@ export function normalizeAdventureSave(raw) {
     base.talents = m.talents
     base.v9 = true
   }
+  // Fixed classes (2026-12-02): what a character may no longer hold goes to
+  // the bag, even past its size: a Mage's Kite Shield, the Plate Cuirass on
+  // the Archer or the Mage, as the tabard once allowed. After v9, before the
+  // teaching. Idempotent.
+  if (base.body) misfitsToBag(base.body)
   // What the body holds teaches (systems/teach.js): a save that owns the
   // Knight's Tabard knows Heavy steel. Every load, no flag: a talent known is
   // not taught again.

@@ -1,14 +1,13 @@
 // Boots the game, starts Adventure, and reports what the surface chests hold
 // against what the player can actually use.
-// Usage: DISPLAY=:0 node tools/verify-loot.mjs [runs]   (≈12 s per run)
+// Usage: DISPLAY=:0 node tools/verify-loot.mjs [runs]   (≈19 s per run)
 //
 // Requires --dcdebug so game.js wires up window.__dc = { get state() {...} }
 // (see renderer/game.js, main.cjs) — inert in a normal `npm start` launch.
 //
 // The surface rebuilds on every launch, so its chests re-roll each time; a few
-// runs is enough to see the shape of the table. Each run leaves the adventure
-// save as it found it (it only reads), but it does start a run, so point it at
-// a save you don't mind touching.
+// runs is enough to see the shape of the table. Each launch uses a throwaway
+// profile, removed afterwards, so no real save is touched.
 import { _electron as electron } from 'playwright-core'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -73,6 +72,7 @@ for (let run = 0; run < runs; run++) {
     }
   } finally {
     await app.close()
+    fs.rmSync(profile, { recursive: true, force: true })
   }
 }
 

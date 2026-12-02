@@ -26,7 +26,7 @@ export const WORLD_SOURCES = {
   // systems/garb.js MAP_CLEAR_GARB / BOSS_DROP_GARB / RUSH_START_GARB; game.js boss death
   'garb:ranger': "The boss of the first cave you clear in the Wilds drops it: the Archer's garb. Dungeon Rush starts in it.",
   // wilds/features.js the ring's trigger; systems/rites.js; game.js the trance
-  'garb:robe': "Eat a Mushroom within reach of the mushroom ring east of the first village, above ground: a minute later the trance carries you there and the seven give it: the Mage's garb.",
+  'garb:robe': "Eat a Mushroom within reach of the mushroom ring east of the first village, above ground: a minute later the trance carries you there and the seven give it: the Mage's garb. Dungeon Rush starts in it.",
   // BOSS_DROP_GARB.cyclops; data/levels.js: the cyclops is the depth-3 cave's boss
   'garb:plate': "The cyclops drops it: the boss of a depth-3 cave, found under the middle and far country. Holding it teaches Heavy steel: the Warrior can take up heavy blades, heavy shields and plate. Dungeon Rush starts in it.",
   // systems/quests/clearings.js giveBoots; wilds/tale-run.js once a world

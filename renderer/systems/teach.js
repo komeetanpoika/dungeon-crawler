@@ -2,9 +2,11 @@
 // `teaches: '<talent id>'` (the Knight's Tabard teaches Heavy steel, entities.js
 // GARB_TYPES). The party learns it the first time it holds the item, in a
 // hand, a slot or the bag, however it got there, and keeps it when the item
-// goes (talents are learned for good). Pure — game.js calls learnHeld once a
-// frame and learnQuietly where it builds a run; adventure.js reads taughtBy
-// on every load.
+// goes (talents are learned for good). DOM-free: taughtBy only reads;
+// learnHeld changes the player and queues a toast and a sound; learnQuietly
+// changes the player and nothing else. game.js calls learnHeld once a frame
+// and learnQuietly where it builds a run; adventure.js reads taughtBy on
+// every load.
 import { WORN_SLOTS } from './entities.js'
 import { STANCES } from './inventory.js'
 import { TALENTS, grantTalent, applyTalents } from './talents.js'
