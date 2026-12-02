@@ -22,6 +22,7 @@ import { isVillageStreet } from './sites.js'
 import { TILE } from '../systems/entities.js'
 import { playerBound } from '../systems/player-bind.js'
 import { isEnemy } from '../systems/factions.js'
+import { noticed } from '../systems/brain.js'
 
 // tiles from the player within which a hostile that has noticed them stops the coach
 export const HOSTILE_REACH = 12
@@ -45,7 +46,8 @@ export function destinations(world, townKey) {
 export const coachLabel = d => `${d.town.name}, ${SIDE_WORDS[d.side].toLowerCase()}, ${d.leagues} league${d.leagues === 1 ? '' : 's'}`
 
 // Why the coachman will not drive now, or null: the watch is after the player
-// in Kalevanlinna; a living hostile that has noticed them is within
+// in Kalevanlinna; a living hostile that has noticed them (systems/brain.js
+// noticed) is within
 // HOSTILE_REACH tiles; or they are frozen, held, in the stocks, or on a
 // mushroom trip (its climb, its fade, the rite and the pull to the ring).
 export function refusal(state) {
@@ -58,13 +60,6 @@ export function refusal(state) {
   if (playerBound(p) || p.trance > 0 || p.tranceFade > 0 || state.rite || state.tripPull) return 'bound'
   return null
 }
-// A foe after the player: where the enemy brain keeps watch (systems/brain.js
-// ai.mode), chasing them or hunting where it saw them last; a foe with no
-// brain, in a fight with them. (inCombat is set by a blow and never cleared:
-// a brain that has since lost the player knows better.)
-const noticed = e => (typeof e.ai?.mode === 'string'
-  ? e.ai.mode === 'chase' || (e.ai.mode === 'hunt' && !!e.ai.lastSeen)
-  : e.inCombat === true)
 
 // Once a frame on the surface: the stop the player has just stepped onto, or
 // null. A stop is latched in state.coachHold until the player stands on no

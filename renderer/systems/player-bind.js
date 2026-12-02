@@ -38,6 +38,19 @@ export function releasePlayer(player) {
   return by
 }
 
+// Lets the hero go from both ends: the hero's grip record, and the holder's
+// copy of it (Monsteri keeps the very record as `mech.grip`, whose `by` is
+// the holder itself: a loop that neither a stored cave nor a save can
+// write). For a hero who faints, is set down elsewhere or is left behind in
+// a cave, where the holder's own update would never let go. Returns the
+// holder, or null.
+export function releaseHolds(hero) {
+  const held = hero.held
+  const by = releasePlayer(hero)
+  if (by?.mech?.grip && by.mech.grip === held) by.mech.grip = null
+  return by
+}
+
 // One key press against the grip. False when nothing holds the hero.
 export function struggle(player) {
   const h = player.held

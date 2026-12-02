@@ -132,9 +132,11 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { partyBodies, ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom } from './systems/party.js'
+import { partyBodies, ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
 import { aimFor } from './systems/party-aim.js'
 import { stepFollowers } from './systems/party-step.js'
+import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
+import { releaseHolds } from './systems/player-bind.js'
 import { PARTY } from './data/party.js'
 
 // Fresh weather state for a depth's map — rebuilt on every surface-map
@@ -807,6 +809,8 @@ function hurtEntity(e, damage, meta) {
   e.notHero = source === 'watch' || !!meta?.tribe
   const by = source === 'player' && !e.notHero ? keyOf(state, state.player) : undefined
   if (by !== undefined) e.struckBy = by
+  // a blow the party dealt keeps it in a fight a while: its fainted do not wake (systems/party-faint.js)
+  if (state.party && source === 'player' && !e.notHero) state.party.blowT = PARTY.blowMemory
   if (CREATURE_HIT[e.type] && getMonsterDef(e.type)) {
     const r = hurtCreature(state, e, damage, { source, ...(meta?.via && { via: meta.via }) })
     e.absorbedHit = !!r.absorbed
@@ -2690,9 +2694,15 @@ function update(delta) {
     if (e.type === 'guard' || e.type === 'wizard' || (e.type === 'npc' && NPC_SPECIES[e.species]?.walker)) tickWalk(e, delta)
   }
 
-  // Player death: in Adventure it is a setback — wake at the village spawn;
-  // in the dungeon rush it ends the run as ever.
-  if (player.hp <= 0) {
+  // The party (systems/party-faint.js): a member at 0 health faints, and if
+  // it was the driven one the next one standing takes over (so state.player
+  // may be another member from here on); the fainted wake once the fight is
+  // over. Outside any lens, which would undo a hand-over.
+  if (state.party) { faintFallen(state); tickWake(state, delta) }
+  // Player death (in a party, all three down): in Adventure it is a setback —
+  // wake at the village spawn, everyone on their feet; in the dungeon rush it
+  // ends the run as ever.
+  if (state.party ? allDown(state) : player.hp <= 0) {
     sfx(state, 'player-death')
     // he dies a man, and the tribes he wronged hold it against him no longer
     // (systems/hex.js, systems/tribes.js)
@@ -2706,6 +2716,7 @@ function update(delta) {
       resetNpcs(activeSave)
       npcDirty = false
       state = adventureRespawn(state, { x: state.player.x, y: state.player.y })
+      reviveParty(state)
       const village = wildsRespawn(state, wildsWorld, wildsHooks)
       arriveTales(state, wildsWorld, taleHooks, { fresh: true })
       arriveCity(state, wildsWorld, cityHooks, { fresh: true })
@@ -2719,6 +2730,7 @@ function update(delta) {
       resetNpcs(activeSave)
       npcDirty = false
       state = adventureRespawn(state, mapData.playerSpawn)
+      reviveParty(state)
       respawnNpcs()
       persistRun()
       const wakeTitle = runMode === 'timewarp' ? 'You awaken where you fell asleep…' : 'You awaken back in Aspengrove…'
@@ -2791,7 +2803,8 @@ function update(delta) {
     }
   }
   cullEntities()
-  stepKnockback(player, delta, (px, py) => canMoveTo(map, px, py, PLAYER_HALF))
+  // (whoever is driven now: a faint above may have handed control on)
+  stepKnockback(state.player, delta, (px, py) => canMoveTo(map, px, py, PLAYER_HALF))
 
   // Flush NPC deaths and wrath. It has to sit after the cull above, because
   // recordNpcState reads `dead` as "declared id with no entity left".
@@ -3128,6 +3141,10 @@ function exitCave() {
   // a Kalevanlinna house: whoever was struck down in it is out until tomorrow,
   // and nothing of it is kept (it is built afresh at the next visit)
   if (city) leaveCityHouse(state)
+  // a follower in a grip is let go from both ends (systems/player-bind.js
+  // releaseHolds): the holder stays behind in the stored cave, which the save
+  // must still be able to write
+  for (const k of followerKeys(state)) releaseHolds(state.party.members[k])
   state = restoreSurface(state)
   if (city) delete state.caveInstances[city]
   persistRun()

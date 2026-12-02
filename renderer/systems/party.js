@@ -21,6 +21,7 @@ import { TILE_SIZE } from './movement.js'
 import { slotTile } from './party-follow.js'
 import { applyTalents } from './talents.js'
 import { sfx } from './sfx.js'
+import { releaseHolds } from './player-bind.js'
 
 // What the members share. `weapon`, `ranged`, `wand` and `gear` are keyed by
 // class (a member holds only its own class's hand and `gear[its class]`);
@@ -201,13 +202,17 @@ export function partyField(state) {
 
 // Sets follower `key` (index `i` of `n` followers) down in the middle of its
 // slot beside the driven member, facing as they face, with a small puff. Its
-// knockback, wind-up, run and walk state are dropped.
+// knockback, wind-up, run and walk state are dropped, and whatever held it
+// lets go (player-bind.js releaseHolds). The walk's memory of where it stood
+// (walk.js `_wpx`, `_wpy`) moves with it, so the jump is no step to sway on.
 export function seatFollower(state, key, i, n) {
   const m = state.party.members[key], lead = leadOf(state)
   const { nav, field } = partyField(state)
   const t = slotTile(nav, field, lead, i, n)
+  releaseHolds(m)
   m.x = t.x; m.y = t.y
   m.px = t.x * TILE_SIZE + TILE_SIZE / 2; m.py = t.y * TILE_SIZE + TILE_SIZE / 2
+  m._wpx = m.px; m._wpy = m.py
   m.facing = lead.facing
   m.knockback = null; m.charging = null; m.sprinting = false; m.follow = null
   const { dur, radius, color } = PARTY.puff
@@ -265,19 +270,54 @@ export function holdUnderfoot(state) {
   if (state.cave) { state.cave.offStairs = false; state.cave.stairHold = true }
 }
 
-// Shift: control passes to the next joined member after the lead in
-// PARTY.order, round. Refused (false) with no party, in the stocks, on the
-// coach, during the rite or the pull to it, or with nobody else joined. The
-// camera glides on from where it is (mid-glide too) to the one taken over.
+// The next member standing after the lead in PARTY.order, round, or null
+// with nobody else standing (or nobody else joined).
+function nextStanding(party) {
+  const keys = joinedKeys(party), at = keys.indexOf(party.lead)
+  for (let i = 1; i < keys.length; i++) {
+    const k = keys[(at + i) % keys.length]
+    if (isConscious(party.members[k])) return k
+  }
+  return null
+}
+
+// Shift: control passes to the next member standing after the lead in
+// PARTY.order, round; the fainted are passed over. Refused (false) with no
+// party, in the stocks, on the coach, during the rite or the pull to it, or
+// with nobody else joined and standing. The camera glides on from where it
+// is (mid-glide too) to the one taken over.
 export function switchLead(state) {
   const party = state.party
   if (!party) return false
+  if (leadOf(state).stocks || state.coachRide || state.rite || state.tripPull) return false
+  const next = nextStanding(party)
+  if (!next) return false
+  handTo(state, next)
+  return true
+}
+
+// The driven member has fainted: control passes at once to the next member
+// standing, as Shift would pass it but refused by nothing. A key held for
+// the fainted one (Space mid-swing) does nothing for the new driver until it
+// is let go (`needRelease`), and nothing the new driver stands on fires
+// (holdUnderfoot). Returns the key taken over, or null with nobody standing.
+// Never call it inside `withHero`: the lens's `finally` would put back the
+// `state.player` it found, and undo the hand-over.
+export function passLead(state) {
+  const next = state.party ? nextStanding(state.party) : null
+  if (!next) return null
+  handTo(state, next)
+  state.party.members[next].needRelease = true
+  return next
+}
+
+// The hand-over itself, Shift's and a faint's: the one left behind lets go
+// of what it was doing, member `key` is driven, the camera glides on to it
+// and nothing underfoot fires.
+export function handTo(state, key) {
+  const party = state.party
   const old = leadOf(state)
-  if (old.stocks || state.coachRide || state.rite || state.tripPull) return false
-  const keys = joinedKeys(party)
-  if (keys.length < 2) return false
-  const next = keys[(keys.indexOf(party.lead) + 1) % keys.length]
-  const taken = party.members[next]
+  const taken = party.members[key]
   const from = cameraPoint(state)
   old.charging = null; old.sprinting = false; old.burstShots = null
   old.blocking = false; old.regenScale = 1; old.needRelease = false; old.follow = null
@@ -285,12 +325,11 @@ export function switchLead(state) {
   // (footwork.js would read that end as the Giant's Clogs' stomp)
   old.wasSprinting = false; old.sprintT = 0
   taken.needRelease = false; taken.follow = null
-  party.lead = next
+  party.lead = key
   state.player = taken
   party.glide = { px: from.px, py: from.py, t: 0 }
   holdUnderfoot(state)
   sfx(state, 'stance-switch', { px: taken.px, py: taken.py })
-  return true
 }
 
 // Advances the camera's glide; it ends after PARTY.glide seconds. update()

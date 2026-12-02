@@ -6,8 +6,9 @@
 // it can see (within PARTY.aimSight tiles, in its line of sight), and keeps
 // that one while it stays in sight; a target out of sight for PARTY.aimLost
 // seconds, farther than PARTY.aimDrop tiles, fainted or riding unseen on the
-// coach is dropped. One that holds a member in its grip keeps it whoever is
-// nearer. With nobody to go for it runs as the driven member, and its brain
+// coach is dropped, at once. One that holds a member in its grip keeps it
+// whoever is nearer and whoever the player switches to. With nobody to go
+// for it runs as the driven member, and its brain
 // hunts and patrols as it does for a hero alone.
 //
 // The story's creatures, the city's people and villagers go only for the
@@ -65,10 +66,20 @@ export function aimFor(state, e, dt) {
   if (!isEnemy(e) || leadOnly(e)) return lead
   const bodies = partyBodies(state)
   let cur = e.aimKey !== undefined ? state.party.members[e.aimKey] : undefined
-  if (cur && !bodies.includes(cur)) cur = undefined
-  // A holder does not look round: it keeps the body it holds (with no target
-  // it ran as the driven member, so that is the one it caught)
-  if (e.mech?.grip || e.grabState === 'grabbing') return cur ?? lead
+  // a target that dropped out of the bodies since the last frame (fainted,
+  // at 0 health, riding unseen) is forgotten now, not at the next look
+  if (e.aimKey !== undefined && !(cur && bodies.includes(cur))) {
+    cur = undefined
+    e.aimKey = undefined
+    forgetAim(e)
+  }
+  // A holder does not look round: it keeps the body it holds. With no target
+  // it ran as the driven member, so that is the one it caught, and it names
+  // it now: a switch to another member does not move the grip
+  if (e.mech?.grip || e.grabState === 'grabbing') {
+    if (e.aimKey === undefined) e.aimKey = keyOf(state, lead)
+    return cur ?? lead
+  }
   e.aimT = (e.aimT ?? 0) - dt
   if (e.aimT > 0) return cur ?? lead
   e.aimT = PARTY.aimEvery

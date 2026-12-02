@@ -6,7 +6,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { aimFor, leadOnly, foeOfParty, struckBodies, forgetAim } from '../renderer/systems/party-aim.js'
-import { makeParty, joinMember, leadOf, partyBodies, eachBody, isConscious } from '../renderer/systems/party.js'
+import { readFileSync } from 'node:fs'
+import { makeParty, joinMember, leadOf, partyBodies, eachBody, isConscious, switchLead } from '../renderer/systems/party.js'
 import { PARTY } from '../renderer/data/party.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { mkHero, mkState } from './helpers/hero-state.js'
@@ -121,7 +122,37 @@ test('an enemy holding a member keeps it whoever is nearer', () => {
   const { state, lead, archer, e } = scene({ mech: { grip: {} } })
   place(archer, 5, 10)
   for (let i = 0; i < 4; i++) assert.ok(looks(state, e, 1) === lead)
-  assert.equal(e.aimKey, undefined)
+  assert.equal(e.aimKey, 'melee', 'and names the one it holds')
+})
+
+test('a holder with no target keeps the one it caught when the player switches to another', () => {
+  for (const hold of [{ mech: { grip: {} } }, { grabState: 'grabbing' }]) {
+    const { state, lead, archer, e } = scene(hold)
+    const label = JSON.stringify(hold)
+    assert.ok(aimFor(state, e, 0.016) === lead, label)
+    assert.equal(e.aimKey, 'melee', label)
+    assert.equal(switchLead(state), true, label)
+    assert.ok(state.player === archer, label)
+    for (let i = 0; i < 8; i++) assert.ok(looks(state, e, 1) === lead, `${label}: still the Warrior it holds`)
+  }
+})
+
+test('a target that drops out between looks is forgotten at once', () => {
+  const { state, lead, archer, e } = scene()
+  assert.ok(aimFor(state, e, 0.016) === archer)
+  assert.ok(e.aimT > 0, 'between looks from here')
+  e.worm = { last: { px: 1, py: 1 }, vx: 9, vy: 9 }
+  archer.fainted = true
+  assert.ok(aimFor(state, e, 0.016) === lead)
+  assert.equal(e.aimKey, undefined, 'its key gone before the next look')
+  assert.equal(e.worm.last, null)
+  assert.equal(e.worm.vx, 0)
+})
+
+test('the aim\'s distances are in tiles', () => {
+  const src = readFileSync(new URL('../renderer/data/party.js', import.meta.url), 'utf8')
+  assert.match(src, /aimSight: 9, +\/\/ tiles: /)
+  assert.match(src, /aimDrop: 14, +\/\/ tiles: /)
 })
 
 test('a change of target forgets the sand worm\'s and the troll\'s speed memory', () => {

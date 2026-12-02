@@ -36,6 +36,7 @@ import { absorbHit, dodges, takenBonus, runesPay, invulnMul, thornsFor, THORNS, 
 import { shellTakes } from './shell.js'
 import { strikerOf, reprise } from './reprisal.js'
 import { hasTalent } from './talents.js'
+import { PARTY } from '../data/party.js'
 
 export const INVULN_DURATION = 0.8
 // A blow the Fool's Cap or the shell turned grants this much, enough that the
@@ -66,6 +67,9 @@ export function damagePlayer(state, amount, kind, from = null, hero = state.play
   const player = hero
   // a fainted body takes nothing more
   if (player.fainted) return false
+  // a blow at a member of the party, landed or turned, keeps the party in a
+  // fight a while: its fainted do not wake (systems/party-faint.js)
+  if (state.party) state.party.blowT = PARTY.blowMemory
   // on top of the coach (wilds/coach-ride.js) nothing reaches the hero
   if (player.riding) return false
   // the moment after the Ring of Second Dawn held: nothing reaches him, fire and venom included

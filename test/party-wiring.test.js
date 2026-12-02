@@ -170,6 +170,54 @@ test('the shock and the afflictions tick as whoever struck the foe', () => {
   assert.ok(loop.includes('withMaker(state, e.struckBy, () => tickAfflictions(e, delta, '))
 })
 
+// ---- Task 4: fainting, waking and defeat ----
+// the death block: from its faint pass to the boss gating after it
+const deathBlock = () => {
+  const update = fn('update')
+  const at = update.indexOf('if (state.party) { faintFallen(state); tickWake(state, delta) }')
+  assert.ok(at > 0, 'the faint pass is in update')
+  return update.slice(at, update.indexOf('// Boss gating', at))
+}
+
+test('the death block faints the fallen and wakes the rested first, outside any lens, after the enemy loop', () => {
+  const update = fn('update')
+  const loop = update.indexOf('for (const e of [...state.entities]) {')
+  const pass = update.indexOf('if (state.party) { faintFallen(state); tickWake(state, delta) }')
+  assert.ok(loop > 0 && pass > loop, `the enemy loop at ${loop}, the faint pass at ${pass}`)
+  assert.equal(SRC.split('faintFallen(').length - 1, 1)
+  assert.equal(SRC.split('tickWake(').length - 1, 1)
+})
+
+test('the death block reads allDown(state) behind state.party', () => {
+  const block = deathBlock()
+  assert.match(block, /\n\s*if \(state\.party \? allDown\(state\) : player\.hp <= 0\) \{\n/)
+  assert.ok(block.indexOf('faintFallen(') < block.indexOf('allDown(state)'))
+})
+
+test('reviveParty(state) follows each adventureRespawn( in it', () => {
+  const block = deathBlock()
+  const calls = block.split('adventureRespawn(').length - 1
+  assert.equal(calls, 2, 'the Wilds branch and the map branch')
+  assert.equal(block.match(/state = adventureRespawn\([^\n]*\)\n\s*reviveParty\(state\)\n/g)?.length, calls)
+})
+
+test('exitCave calls releaseHolds( before restoreSurface(', () => {
+  const exit = fn('exitCave')
+  const release = exit.indexOf('releaseHolds(')
+  const restore = exit.indexOf('state = restoreSurface(state)')
+  assert.ok(release > 0 && restore > release, `releaseHolds at ${release}, restoreSurface at ${restore}`)
+  assert.match(exit, /for \(const k of followerKeys\(state\)\) releaseHolds\(state\.party\.members\[k\]\)/)
+})
+
+test('a blow the party deals keeps it in a fight, and the frame\'s last shove moves whoever is driven now', () => {
+  const hurt = fn('hurtEntity')
+  assert.match(hurt, /if \(state\.party && source === 'player'[^\n]*\) state\.party\.blowT = PARTY\.blowMemory\n/)
+  // a hand-over in the faint pass changes state.player, which update()'s `player` does not follow
+  const update = fn('update')
+  assert.ok(update.includes('stepKnockback(state.player, delta, (px, py) => canMoveTo(map, px, py, PLAYER_HALF))'))
+  assert.ok(!update.includes('stepKnockback(player, delta'))
+})
+
 test('the camera\'s glide advances once a frame, at the top of update, on every frame', () => {
   // past the first adoptLead and above the presses, the rite's and the pull's returns and the coach
   assert.match(fn('update'), /^function update\(delta\) \{\n\s*if \(!state\) return\n(\s*\/\/[^\n]*\n)*\s*adoptLead\(state\)\n(\s*\/\/[^\n]*\n)*\s*tickGlide\(state\.party, delta\)\n/)

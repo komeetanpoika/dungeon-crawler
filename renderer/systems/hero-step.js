@@ -28,7 +28,7 @@ import { tickRam } from './ram.js'
 import { tickFootwork, STOMP } from './footwork.js'
 import { tickShell } from './shell.js'
 import { tickFlurry } from './arms.js'
-import { switchLead, isDriven, keyOf, stampFrom } from './party.js'
+import { switchLead, isDriven, keyOf, stampFrom, followerKeys } from './party.js'
 import { spellFor, tryCast } from './spells.js'
 import { castLightning } from './spells/lightning.js'
 import { offhand } from './inventory.js'
@@ -57,7 +57,8 @@ export function heroPresses(state, hero, input, hooks) {
     else struggle(hero)
   }
   if (input.swap && handsFree(hero)) {
-    if (!switchLead(state)) think(state, 'I walk alone.')
+    // refused: nobody else has joined, or nobody else is on their feet
+    if (!switchLead(state)) think(state, followerKeys(state).length ? 'No one else is standing.' : 'I walk alone.')
   }
 }
 

@@ -149,7 +149,7 @@ test("the city's law is wired in: violence from npcStruck, the arrest's fade, a 
   assert.match(SRC, /npcStruck\(e, e\.hp > 0, source\)/)
   assert.match(SRC, /hurt: \(target, amount\) => hurtEntity\(target, amount, \{ source: 'watch', hitCue: null \}\)/)
   // a watchman's blow on a registry creature is not the player's: its reaction line is no thought of theirs
-  const hurt = SRC.slice(SRC.indexOf('function hurtEntity('), SRC.indexOf('function hurtEntity(') + 900)
+  const hurt = SRC.slice(SRC.indexOf('function hurtEntity('), SRC.indexOf('\n}\n', SRC.indexOf('function hurtEntity(')))
   assert.match(hurt, /if \(r\.think && source !== 'watch'\) think\(state, r\.think\)/)
   assert.doesNotMatch(hurt, /if \(r\.think\) think\(/)
   // the arrest follows the town's tick: fade, and the stocks at its darkest

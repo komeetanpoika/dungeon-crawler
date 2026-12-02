@@ -341,7 +341,7 @@ describe('game.js wires the kit', () => {
     assert.match(SRC, /tickZones\(state, delta, \{ hurt: \(e, dmg\) => hurtEntity\(e, dmg, \{ via: 'spell' \}\) \}\)/)
   })
   it('the hero\'s death ends the hex and every grudge before he wakes', () => {
-    assert.ok(order('if (player.hp <= 0) {', 'clearHex(player)', 'clearWrath(state)', 'adventureRespawn(state,'))
+    assert.ok(order('if (state.party ? allDown(state) : player.hp <= 0) {', 'clearHex(player)', 'clearWrath(state)', 'adventureRespawn(state,'))
   })
   it('everything that takes hands is gated on the frog too', () => {
     // the hero's presses, walk and fight are systems/hero-step.js (STEP), and game.js takes its handsFree from there
@@ -351,7 +351,7 @@ describe('game.js wires the kit', () => {
     assert.match(SRC, /handsFree\(state\.player\)\) openMap\(\)/)
     // (each Q press of the frame asks for free hands in turn)
     assert.match(STEP, /for \(let n = 0; n < input\.offPress; n\+\+\) \{\n\s*if \(handsFree\(hero\)\) hooks\.useOffhand\(\)\n\s*\}/)
-    assert.match(STEP, /if \(input\.swap && handsFree\(hero\)\) \{\n\s*if \(!switchLead\(state\)\) think\(state, 'I walk alone\.'\)\n\s*\}/)
+    assert.match(STEP, /if \(input\.swap && handsFree\(hero\)\) \{\n(\s*\/\/[^\n]*\n)*\s*if \(!switchLead\(state\)\) think\(state, followerKeys\(state\)\.length \? 'No one else is standing\.' : 'I walk alone\.'\)\n\s*\}/)
     assert.match(STEP, /tickShield\(hero, !bound && !frog && /)
     assert.match(STEP, /if \(blocking \|\| bound \|\| frog\) hero\.charging = null/)
     assert.match(STEP, /const attacking = input\.attack && !hero\.needRelease && !hero\.blocking && !bound && !frog/)

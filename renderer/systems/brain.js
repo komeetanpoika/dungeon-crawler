@@ -25,6 +25,16 @@ const FLEE_EXIT  = 1.6               // and keep fleeing until they are out to h
 // than his own sight in it (state.sightCap), plus a tile; no limit without one.
 export const stormReach = state => state.sightCap == null ? Infinity : (state.sightCap + 1) * S
 
+// A foe after the player: where the enemy brain keeps watch (ai.mode),
+// chasing them or hunting where it saw them last; a foe with no brain, in a
+// fight with them. (inCombat is set by a blow and never cleared: a brain that
+// has since lost the player knows better.) The coachman asks it before he
+// drives (wilds/coach.js refusal), and the party before its fainted wake
+// (systems/party-faint.js inFight).
+export const noticed = e => (typeof e.ai?.mode === 'string'
+  ? e.ai.mode === 'chase' || (e.ai.mode === 'hunt' && !!e.ai.lastSeen)
+  : e.inCombat === true)
+
 const PATROL_RADIUS = 8
 const FEATURE_TILES = new Set([TILE.DOOR, TILE.TREASURE, TILE.SHRINE, TILE.STAIRS_DOWN, TILE.STAIRS_UP])
 

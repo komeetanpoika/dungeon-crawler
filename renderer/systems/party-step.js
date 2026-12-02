@@ -8,7 +8,10 @@
 // either way. No second walk or fight code: what the record does not press
 // (attack, shield, talk, swap) a follower never does. (The camera's glide is
 // not theirs: update() advances it once a frame, on the coach too.)
-import { followerKeys, leadOf, partyField, seatFollower, withHero } from './party.js'
+// A follower down (fainted, or at 0 health until the faint pass) is not
+// stepped and its walk does not tick: it lies where it fell. It keeps its
+// place in the count, so the others' slots do not jump when it falls or wakes.
+import { followerKeys, leadOf, partyField, seatFollower, withHero, isConscious } from './party.js'
 import { slotTile, followInput } from './party-follow.js'
 import { heroMove, heroFight } from './hero-step.js'
 import { tickWalk } from './walk.js'
@@ -20,6 +23,7 @@ export function stepFollowers(state, dt, hooks) {
   const { nav, field } = partyField(state)
   keys.forEach((k, i) => {
     const m = state.party.members[k]
+    if (!isConscious(m)) return
     const slot = slotTile(nav, field, lead, i, n)
     const { input, seat } = followInput(m, lead, { nav, field, slot }, dt)
     if (seat) seatFollower(state, k, i, n)

@@ -4,7 +4,9 @@
 // points state.player at one of them for a step.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, holdUnderfoot, tickGlide, cameraPoint, visibleFollowers, partyRecord, normalizeParty } from '../renderer/systems/party.js'
+import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, handTo, holdUnderfoot, tickGlide, cameraPoint, visibleFollowers, partyRecord, normalizeParty } from '../renderer/systems/party.js'
+import { grabPlayer } from '../renderer/systems/player-bind.js'
+import { tickWalk } from '../renderer/systems/walk.js'
 import { followInput, slotTile } from '../renderer/systems/party-follow.js'
 import { PARTY } from '../renderer/data/party.js'
 import { HERO_START, TILE } from '../renderer/systems/entities.js'
@@ -437,4 +439,38 @@ test('a rebuilt lead taken in drops the glide; a frame with none keeps it', () =
   state.player = { ...state.player }                             // as cave.js does
   assert.equal(adoptLead(state), true)
   assert.equal(state.party.glide, null)
+})
+
+// ---- stage 3, Task 4: fainting ----
+test('a follower set down is let go by whatever held it, and its walk does not read the jump as a step', () => {
+  const { lead, archer, state } = threeOf()
+  state.map = roomOf(20)
+  lead.x = 10; lead.y = 10; lead.px = centre(10); lead.py = centre(10)
+  const m = { type: 'monster', hp: 5, px: archer.px + 20, py: archer.py }
+  grabPlayer(archer, m)
+  m.mech = { grip: archer.held }
+  archer._wpx = archer.px; archer._wpy = archer.py           // the walk's memory of where he stood
+  seatFollowers(state)
+  assert.equal(archer.held, null)
+  assert.equal(m.mech.grip, null)
+  assert.deepEqual([archer._wpx, archer._wpy], [archer.px, archer.py])
+  tickWalk(archer, 1 / 60)
+  assert.equal(archer.swayAmp, 0, 'no sway from the jump')
+})
+
+test('Shift and the hand-over share the hand-over itself: handTo drives the member named', () => {
+  const { lead, mage, state } = threeOf()
+  lead.charging = { t: 1 }; lead.sprinting = true; lead.wasSprinting = true; lead.sprintT = 0.3
+  mage.needRelease = true; mage.follow = { stuck: 1 }
+  handTo(state, 'magic')
+  assert.ok(state.player === mage && state.party.lead === 'magic')
+  assert.equal(lead.charging, null)
+  assert.equal(lead.sprinting, false)
+  assert.equal(lead.wasSprinting, false)
+  assert.equal(lead.sprintT, 0)
+  assert.equal(mage.needRelease, false)
+  assert.equal(mage.follow, null)
+  assert.equal(state.entranceHold, true)
+  assert.ok(state.party.glide)
+  assert.equal(state.sfx.cues.at(-1).name, 'stance-switch')
 })
