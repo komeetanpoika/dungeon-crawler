@@ -163,22 +163,37 @@ test('set down past 16 tiles, or after 3 s stuck or without a path', () => {
   assert.ok(seats.slice(5).includes(true))
   assert.equal(stuck.follow.lostT, 0)
 
-  // on a tile the field cannot reach (a sealed pocket), moving a little each call
+  // on a tile the field cannot reach (a sealed pocket, floor x 9 to 11), walking slowly
+  // (12 px/s, above PARTY.stuckSpeed) so only the lost timer runs
   const pocket = openRoom(30, 30)
   for (let i = 8; i <= 12; i++) for (const [x, y] of [[i, 8], [i, 12], [8, i], [12, i]]) pocket[y][x].tile = TILE.WALL
   const lead2 = at(20, 10, { facing: 'east' })
   const p = fieldFor(pocket, lead2)
   const ctx2 = { ...p, slot: slotTile(p.nav, p.field, lead2, 0, 1) }
-  const lost = at(10, 10)
-  assert.equal(distAt(p.nav, p.field, lost), Infinity)
-  place(lost, lost.px - 4, lost.py)
+  const lost = at(9, 10)
   const lostSeats = Array.from({ length: 7 }, () => {
-    place(lost, lost.px + 1, lost.py)
+    place(lost, lost.px + 6, lost.py)
+    assert.equal(distAt(p.nav, p.field, lost), Infinity)
     return followInput(lost, lead2, ctx2, 0.5).seat
   })
   assert.deepEqual(lostSeats.slice(0, 5), [false, false, false, false, false])
   assert.ok(lostSeats.slice(5).includes(true))
   assert.equal(lost.follow.stuckT, 0)
+})
+
+test('a slow follower on a fast screen is walking, not stuck', () => {
+  // 240 frames a second, walking at half speed (60 px/s, 0.25 px a frame), for 4 s
+  const map = openRoom(40, 40), lead = at(5, 20, { facing: 'east' })
+  const { nav, field } = fieldFor(map, lead)
+  const ctx = { nav, field, slot: slotTile(nav, field, lead, 0, 1) }
+  const m = at(15, 20)
+  for (let call = 0; call < 4 * 240; call++) {
+    const { input, seat } = followInput(m, lead, ctx, 1 / 240)
+    assert.equal(seat, false, `set down on call ${call}`)
+    assert.equal(input.move.x, -1)
+    place(m, m.px - 0.25, m.py)
+  }
+  assert.equal(m.follow.stuckT, 0)
 })
 
 test('the brain presses nothing but move, facing and sprint', () => {

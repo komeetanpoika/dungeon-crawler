@@ -12,6 +12,7 @@ export const PARTY = {
   sprintPast: 5,     // a follower farther than this from the driven member sprints
   seatPast: 16,      // a follower farther than this from the driven member is set down beside them
   seatLost: 3,       // seconds a follower may go stuck or without a path before it is set down
+  stuckSpeed: 10,    // px per second: a walking follower slower than this counts as stuck (a rate, so the frame rate does not matter)
   deadZone: 4,       // px: no push on an axis while the steering target is this near on it
   glide: 0.2,        // seconds the camera takes to glide onto the member the player switches to
   fieldReach: 20,    // path steps: how far from the driven member the followers' flow field reaches

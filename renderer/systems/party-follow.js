@@ -67,9 +67,10 @@ export function followInput(member, lead, { nav, field, slot }, dt) {
   const fromLead = Math.hypot(member.px - lead.px, member.py - lead.py) / S
   // 1. too far behind
   if (fromLead > PARTY.seatPast) return { input: standing(lead), seat: true }
-  // 2. stuck while walking, or on a tile the field does not reach
+  // 2. stuck while walking (slower than stuckSpeed: a rate, so a fast screen's
+  // short frames do not read a slow walk as stuck), or on a tile the field does not reach
   const moved = Math.hypot(member.px - f.lastPx, member.py - f.lastPy)
-  f.stuckT = f.moving && moved < 0.5 ? f.stuckT + dt : 0
+  f.stuckT = f.moving && moved < PARTY.stuckSpeed * dt ? f.stuckT + dt : 0
   const here = fieldAt(nav, field, member.x, member.y)
   f.lostT = Number.isFinite(here) ? 0 : f.lostT + dt
   f.lastPx = member.px; f.lastPy = member.py
