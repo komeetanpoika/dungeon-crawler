@@ -13,12 +13,26 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { attachPvp } from '../server/pvp-server.js'
 import { makeStaticHandler } from '../server/static.js'
+import { watchTileSheet } from '../server/tile-sheet.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../renderer')
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8080
 const TRUST_PROXY = process.env.TRUST_PROXY === '1'
 
-const server = http.createServer(makeStaticHandler(ROOT))
+// The tiles packed into one picture (server/tile-sheet.js), built before the
+// server listens (about a second), so no request or PvP room waits behind it;
+// rebuilt only when a tile changes, which on Cloud Run never happens. Without
+// it the game still loads every tile as its own file.
+const files = {}
+try {
+  const t0 = Date.now()
+  const sheet = watchTileSheet(path.join(ROOT, 'assets/tiles'))
+  files['assets/tile-sheet.png'] = sheet.png
+  files['assets/tile-sheet.json'] = sheet.json
+  console.log(`tile sheet: ${JSON.parse(sheet.json()).names.length} tiles, ${Math.round(sheet.png().length / 1024)} KiB, built in ${Date.now() - t0} ms`)
+} catch (e) { console.warn(`tile sheet: not built (${e.message}); tiles load one file each`) }
+
+const server = http.createServer(makeStaticHandler(ROOT, { files }))
 attachPvp(server, { trustProxy: TRUST_PROXY })
 server.listen(PORT, () => console.log(`dungeon-crawler web: http://localhost:${PORT}  (pvp on ws://localhost:${PORT}/pvp)`
   + (TRUST_PROXY ? '  client IPs from X-Forwarded-For' : '')))

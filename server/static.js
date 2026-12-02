@@ -17,7 +17,9 @@ const MIME = {
   '.ico': 'image/x-icon',
 }
 
-export function makeStaticHandler(root) {
+// `files` maps a path under the root (no leading slash) to a function giving
+// the Buffer to serve from memory in place of the disk: the tile sheet.
+export function makeStaticHandler(root, { files = {} } = {}) {
   return function staticHandler(req, res) {
     let urlPath
     // `new URL` throws on an absolute-form request target it can't parse
@@ -29,6 +31,10 @@ export function makeStaticHandler(root) {
     // (ERR_INVALID_ARG_VALUE) rather than erroring async into its callback.
     if (urlPath.includes('\0')) { res.writeHead(400); res.end('bad request'); return }
     const rel = urlPath === '/' ? 'index.html' : urlPath.slice(1)
+    if (Object.hasOwn(files, rel)) {
+      res.writeHead(200, { 'content-type': MIME[path.extname(rel)] ?? 'application/octet-stream' })
+      res.end(files[rel]()); return
+    }
     const file = path.normalize(path.join(root, rel))
     if (!file.startsWith(root + path.sep) && file !== path.join(root, 'index.html')) {
       res.writeHead(403); res.end('forbidden'); return

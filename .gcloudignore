@@ -10,3 +10,5 @@
 !/tools/
 /tools/*
 !/tools/web-server.mjs
+!/tools/png-read.mjs
+!/tools/png-write.mjs
