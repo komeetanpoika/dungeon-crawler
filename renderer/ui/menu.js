@@ -2,6 +2,10 @@ import { CHEAT_HOLD_MS, cheatStep } from '../systems/cheats.js'
 import { CLASS_HINTS } from '../data/pvp.js'
 import { startTitleScene } from './title-scene.js'
 import { registerPixelFont } from './pixfont.js'
+import { snapToPixels } from './pixel-snap.js'
+
+// The menu boxes that pixel-snap.js puts on whole device pixels (their text with them).
+const SNAP_BOXES = '.menu-panel, .menu-btn, .menu-input'
 
 // Overlay menu screens (title / pause / game over). DOM-only; receives callbacks.
 // Keep all document access inside functions so the pure helper stays importable
@@ -154,6 +158,7 @@ function renderScreen({ title, subtitle, lines = [], buttons, onCheat, onPvp, on
   clearCheatTimer()
   highlight()
   currentInput?.focus()
+  if (!scene) snapToPixels(el, SNAP_BOXES)
 
   clearKeyHandler()
   keyHandler = (e) => {
@@ -373,6 +378,7 @@ export function setSubtitle(text) {
     currentTitle.after(currentSubtitle)
   }
   currentSubtitle.textContent = text
+  snapToPixels(overlayEl(), SNAP_BOXES)   // the new line is centred afresh
 }
 
 export function hide() {

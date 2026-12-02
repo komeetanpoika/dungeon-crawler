@@ -87,8 +87,12 @@
     /* The menus are set in the game's pixel face (ui/pixfont.js builds it
        from the title's bitmap glyphs). The sizes are tens of CSS px fitted
        to the screen's pixel ratio so that every font pixel stays whole. */
-    :root { --pf-s: 20px; --pf-m: 20px; --pf-l: 30px; --pf-xl: 40px; }
+    :root { --pf-xs: 10px; --pf-sm: 10px; --pf-s: 20px; --pf-m: 20px; --pf-l: 30px; --pf-xl: 40px; }
     #menu-overlay { font-family: "DC Pixel", monospace; }
+    /* Each on a layer of its own: Chromium then smooths the letters in grey.
+       Over a solid fill at a pixel ratio under 1.5 it would use LCD
+       subpixel smoothing, which tints every stem even on whole pixels. */
+    .menu-panel:not(.scene), #inv-overlay { will-change: transform; }
     .menu-panel { display: flex; flex-direction: column; gap: 12px; align-items: center; }
     /* headings in the heavy face, which (like the signpost's DUNGEON CRAWLER) has capitals only */
     .menu-title { color: #e8b84b; font-size: var(--pf-xl); font-weight: 700; line-height: 1; padding-bottom: 4px; text-transform: uppercase; text-align: center; }
@@ -229,8 +233,17 @@
       position: fixed; inset: 0; display: none; z-index: 9;
       align-items: flex-start; justify-content: center; gap: 14px;
       padding-top: 12vh; box-sizing: border-box;
-      background: rgba(8, 8, 12, 0.88); font-family: monospace;
+      background: rgba(8, 8, 12, 0.88); font-family: "DC Pixel", monospace;
     }
+    /* The bag's words are in the pixel face (as the menus): the names, the
+       description and the button labels at about two CSS px a font pixel,
+       slot names, counts and key caps at one. The map shares .inv-what,
+       .inv-btn and kbd and keeps monospace, so those are scoped here. */
+    #inv-overlay .inv-what { width: 250px; font-size: var(--pf-s); }
+    /* (a flex row, not a line of text: pixel-snap.js can then move a key cap's
+       letters inside it, which a cap sitting on the baseline would undo) */
+    #inv-overlay .inv-close { display: flex; align-items: center; gap: 2px; }
+    #inv-overlay .inv-btn kbd, #inv-overlay .inv-close kbd { display: inline-block; font-family: inherit; font-size: var(--pf-xs); line-height: 1; padding: 2px 3px 1px; }
     /* The corner minimap (render/minimap.js); the offhand and tool badges
        move over to make room for it. */
     #minimap {
@@ -266,28 +279,28 @@
     .sign-hint { margin-top: 14px; font-size: 11px; color: #9a8a6a; }
     .inv-gear, .inv-bag { background: #1a1a22; border: 1px solid #3a3a44; padding: 10px 12px; box-sizing: border-box; }
     .inv-gear { width: 236px; }
-    .inv-who { display: flex; align-items: center; gap: 10px; color: #f6ad55; font-size: 16px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 10px; }
+    .inv-who { display: flex; align-items: center; gap: 10px; color: #f6ad55; font-size: var(--pf-m); font-weight: 700; text-transform: uppercase; margin-bottom: 10px; }
     .inv-who img { width: 48px; height: 48px; image-rendering: pixelated; }
     .inv-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 6px; justify-items: center; }
     .inv-slot-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-    .inv-slot-wrap small { font-size: 10px; color: #9a927f; }
+    .inv-slot-wrap small { font-size: var(--pf-xs); line-height: 1; padding-top: 2px; color: #9a927f; }
     .inv-tile, .inv-slot { width: 46px; height: 46px; border: 1px solid #3a3a44; background: #14141a; position: relative;
       display: flex; align-items: center; justify-content: center; box-sizing: border-box; cursor: pointer; }
     .inv-tile.selected, .inv-slot.selected { border: 2px solid #e8b84b; background: #2a2a36; }
     .inv-tile.spare { border-style: dashed; opacity: 0.45; cursor: default; }
     .inv-bag { width: 452px; position: relative; display: flex; flex-direction: column; gap: 8px; }
-    .inv-title { color: #e8b84b; font-size: 14px; letter-spacing: 2px; }
-    .inv-purse { float: right; display: inline-flex; align-items: center; gap: 4px; color: #f2c14e; font-family: monospace; letter-spacing: 0; }
-    .inv-selling { color: #9a927f; font-size: 12px; margin-top: 2px; }
+    .inv-title { color: #e8b84b; font-size: var(--pf-m); font-weight: 700; line-height: 1; }
+    .inv-purse { float: right; display: inline-flex; align-items: center; gap: 4px; color: #f2c14e; font-weight: 400; font-size: var(--pf-s); }
+    .inv-selling { color: #9a927f; font-size: var(--pf-s); margin-top: 2px; }
     .inv-grid { display: grid; grid-template-columns: repeat(8, 46px); gap: 6px; }
     .inv-icon { width: 36px; height: 36px; image-rendering: pixelated; pointer-events: none; }
     .inv-emoji { font-size: 22px; }
-    .inv-count { position: absolute; right: 2px; bottom: 0; font-size: 11px; color: #ccc; }
-    .inv-desc { border-top: 1px solid #3a3a44; padding-top: 8px; min-height: 84px; color: #ccc; font-size: 13px; line-height: 1.5; }
-    .inv-desc b { display: block; color: #e8b84b; letter-spacing: 2px; text-transform: uppercase; min-height: 1.5em; }
+    .inv-count { position: absolute; right: 2px; bottom: 2px; font-size: var(--pf-xs); line-height: 1; color: #ccc; text-shadow: 1px 1px 0 #000; }
+    .inv-desc { border-top: 1px solid #3a3a44; padding-top: 8px; min-height: 84px; color: #ccc; font-size: var(--pf-s); line-height: 1.5; }
+    .inv-desc b { display: block; color: #e8b84b; font-weight: 700; text-transform: uppercase; min-height: 1.5em; }
     .inv-desc .warn { color: #f87171; }
     .inv-chooser { position: absolute; left: 50%; top: 86px; transform: translateX(-50%); background: #22222c; border: 2px solid #e8b84b;
-      padding: 6px 4px; font-size: 14px; color: #ccc; box-shadow: 0 6px 20px #000; z-index: 1; }
+      padding: 6px 4px; font-size: var(--pf-s); color: #ccc; box-shadow: 0 6px 20px #000; z-index: 1; }
     .inv-chooser div { padding: 4px 14px 4px 26px; cursor: pointer; position: relative; }
     .inv-chooser .selected { color: #e8b84b; }
     .inv-chooser .selected::before { content: '▸'; position: absolute; left: 10px; }
@@ -310,7 +323,7 @@
     @media (pointer: coarse) {
       #inv-overlay.touch { display: block; padding: 0; }
       #inv-overlay.touch .inv-gear { position: absolute; left: max(10px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); width: 196px; padding: 8px; }
-      #inv-overlay.touch .inv-who { margin-bottom: 6px; font-size: 14px; }
+      #inv-overlay.touch .inv-who { margin-bottom: 6px; font-size: var(--pf-s); }
       #inv-overlay.touch .inv-who img { width: 36px; height: 36px; }
       #inv-overlay.touch .inv-tile { width: 40px; height: 40px; }
       #inv-overlay.touch .inv-tile .inv-icon, #inv-overlay.touch .inv-slot .inv-icon { width: 32px; height: 32px; }
@@ -320,7 +333,7 @@
       #inv-overlay.touch .inv-slot { width: 42px; height: 42px; }
       #inv-overlay.touch .inv-desc { flex: 1; min-height: 0; overflow: hidden; }
       #inv-overlay.touch .inv-what { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 54px);
-        width: 192px; gap: 10px 4px; padding: 0; font-size: 12px; }
+        width: 192px; gap: 10px 4px; padding: 0; font-size: var(--pf-sm); }
     }
   </style>
 </head>
