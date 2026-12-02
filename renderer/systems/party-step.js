@@ -11,10 +11,25 @@
 // A follower down (fainted, or at 0 health until the faint pass) is not
 // stepped and its walk does not tick: it lies where it fell. It keeps its
 // place in the count, so the others' slots do not jump when it falls or wakes.
-import { followerKeys, leadOf, partyField, seatFollower, withHero, isConscious } from './party.js'
+import { followerKeys, leadOf, partyField, seatFollower, withHero, isConscious, eachBody } from './party.js'
 import { slotTile, followInput } from './party-follow.js'
 import { heroMove, heroFight } from './hero-step.js'
 import { tickWalk } from './walk.js'
+import { tickRain } from './hammer.js'
+import { tickSandSlow } from './sand-slow.js'
+import { tickPoison } from './poison.js'
+import { besideWater } from '../wilds/heat.js'
+
+// What wears off on every member, not only the driven one: the cloud's rain,
+// the antlion's sand and a sting's poison (its bites, and the water that
+// washes it out).
+export function settleBodies(state, delta) {
+  eachBody(state, h => {
+    tickRain(h, delta)
+    tickSandSlow(h, delta)
+    if (h.poison) tickPoison(state, delta, { water: !state.cave && besideWater(state.map, h.x, h.y) })
+  })
+}
 
 export function stepFollowers(state, dt, hooks) {
   const keys = followerKeys(state)

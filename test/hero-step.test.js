@@ -500,20 +500,13 @@ test('the sprint\'s gear verbs are the driven member\'s alone', () => {
   assert.ok(bound(true).blinkTrail, 'the driven member\'s boots bound')
 })
 
-test('every enemy\'s ram cooldown runs down once a frame, in the driven member\'s step only', () => {
+test('a step no longer runs the rams\' cooldowns down (update() does, once a frame)', () => {
   const { lead, archer, state } = pair()
   const foe = { ...makeMonster(0, 0, 'medium'), px: 16, py: 16, ramT: 0.5 }
   state.entities.push(foe)
   heroMove(state, archer, record(), 0.1, spies().hooks)
-  assert.equal(foe.ramT, 0.5)
   heroMove(state, lead, record(), 0.1, spies().hooks)
-  assert.ok(Math.abs(foe.ramT - 0.4) < 1e-9, `ramT ${foe.ramT}`)
-  // a body in no party is driven, as ever
-  const lone = mkHero(), s2 = mkState(lone)
-  const f2 = { ...makeMonster(0, 0, 'medium'), px: 16, py: 16, ramT: 0.5 }
-  s2.entities.push(f2)
-  heroMove(s2, lone, record(), 0.1, spies().hooks)
-  assert.ok(Math.abs(f2.ramT - 0.4) < 1e-9)
+  assert.equal(foe.ramT, 0.5)
 })
 
 test('a sprint cut short by the switch does not stomp from the one left behind', () => {

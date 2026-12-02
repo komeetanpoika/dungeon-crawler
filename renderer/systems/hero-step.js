@@ -117,11 +117,10 @@ export function heroMove(state, hero, input, dt, hooks) {
   if (!wasGrabbed) moveEntity(hero, vx * speed * dt, vy * speed * dt, map, PLAYER_HALF, boss)
   // What a sprint does with gear is the driven member's alone: a follower
   // runs, but its helm rams nothing and its boots neither bound, burn nor
-  // stomp. Every enemy's ram cooldown runs down in the driven member's step
-  // only, so once a frame however many members step (a body in no party is
-  // the driven one).
+  // stomp (a body in no party is the driven one). The rams' cooldowns run
+  // down once a frame in update(), not here.
   const verbs = isDriven(state, hero)
-  tickRam(state, hero, { sprinting: verbs && sprinting, dt: verbs ? dt : 0 })   // the Horned Helm (systems/ram.js)
+  tickRam(state, hero, { sprinting: verbs && sprinting })   // the Horned Helm (systems/ram.js)
   // the boots that change a sprint (systems/footwork.js): the hare's bound, the embers' trail, the clogs' stomp
   const foot = tickFootwork(state, hero, { sprinting: verbs && sprinting, dt })
   if (foot.leapt) {

@@ -48,9 +48,9 @@ import { watchViewSize } from './ui/view-fit.js'
 import { updateMinimap } from './render/minimap.js'
 import { toWorld } from './wilds/window.js'
 import { tickStorm, calmStorm, sightHere, mapHero, mapHazed } from './wilds/storm.js'
-import { tickHeat, besideWater } from './wilds/heat.js'
-import { tickPoison, curePoison } from './systems/poison.js'
-import { tickSandSlow } from './systems/sand-slow.js'
+import { tickHeat } from './wilds/heat.js'
+import { curePoison } from './systems/poison.js'
+import { tickRamCooldowns } from './systems/ram.js'
 import { clearOfTops } from './wilds/over.js'
 import { makeBuilding, stairAt, shutAt, blockedBy, sayNow, sayKey, travel as travelFloor } from './interior/floors.js'
 import { buildBuilding } from './interior/buildings/index.js'
@@ -101,7 +101,7 @@ import { castCone, GUST, GUST_TIERS } from './systems/magic.js'
 import { spellFor, tryCast } from './systems/spells.js'
 import { tickZones } from './systems/zones.js'
 import { castLightning, tickLightning } from './systems/spells/lightning.js'
-import { HAMMER, tickShock, tickArcs, tickRain } from './systems/hammer.js'
+import { HAMMER, tickShock, tickArcs } from './systems/hammer.js'
 import { stepProjectiles } from './systems/projectiles.js'
 import { tickStatus } from './systems/status.js'
 import { rollChestLoot } from './systems/loot.js'
@@ -132,9 +132,9 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { partyBodies, ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
+import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
 import { aimFor } from './systems/party-aim.js'
-import { stepFollowers } from './systems/party-step.js'
+import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
 import { releaseHolds } from './systems/player-bind.js'
 import { PARTY } from './data/party.js'
@@ -602,6 +602,7 @@ function persistIfSurface() {
 // spam the bubble. Returns whether it spoke; tickMsgCooldowns runs the
 // clocks down every frame.
 function throttledThink(key, text, secs = 2) {
+  if (state.party && state.player !== state.party.members[state.party.lead]) return false
   const cd = state.msgCooldown ??= {}
   if ((cd[key] ?? 0) > 0) return false
   think(state, text)
@@ -2276,6 +2277,7 @@ function update(delta) {
   // Player movement (systems/hero-step.js): binds, the hex, the taproom, the
   // shield, the sprint and the step itself. What the rest of the frame reads
   // comes back: the heading after the tavern's reel and where the step began.
+  tickRamCooldowns(state.entities, delta)   // once a frame, however many members step
   const moved = heroMove(state, player, input, delta, heroHooks)
   const { bound, vx, vy, walkedFrom } = moved
   // the castle gate let down for the night (wilds/city/fx.js): walking into it says so
@@ -2662,10 +2664,8 @@ function update(delta) {
   }
 
   tickArcs(state, delta)
-  tickRain(player, delta)
-  tickSandSlow(player, delta)   // sand in the face (the antlion's throw)
-  // a sting's poison (systems/poison.js): its bites, and the water that washes it out
-  if (player.poison) tickPoison(state, delta, { water: !state.cave && besideWater(state.map, player.x, player.y) })
+  // rain, sand in the face (the antlion's throw) and a sting's poison wear off on every member
+  settleBodies(state, delta)
   // Advance Maunonmiekka shockwave rings
   if (state.shockwaves?.length) {
     state.shockwaves = state.shockwaves
@@ -2685,7 +2685,7 @@ function update(delta) {
 
   // Campfires burn out after a minute.
   const fires = tickCampfires(state.entities, delta)
-  tickBlueRest(state, delta)
+  eachBody(state, () => tickBlueRest(state, delta))
   tickTune(state, delta)
   state.entities = fires.entities
   for (const f of fires.expired) sfx(state, 'campfire-out', { px: f.px, py: f.py })
@@ -2809,7 +2809,7 @@ function update(delta) {
   }
   cullEntities()
   // (whoever is driven now: a faint above may have handed control on)
-  stepKnockback(state.player, delta, (px, py) => canMoveTo(map, px, py, PLAYER_HALF))
+  eachBody(state, h => stepKnockback(h, delta, (px, py) => canMoveTo(map, px, py, PLAYER_HALF)))
 
   // Flush NPC deaths and wrath. It has to sit after the cull above, because
   // recordNpcState reads `dead` as "declared id with no entity left".

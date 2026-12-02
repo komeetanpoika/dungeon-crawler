@@ -6,7 +6,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { tickMending, MENDING_EVERY, purseMul, walkMul, WAYFARER_WALK, BREATH_REGAIN, MISER_PURSE } from '../renderer/systems/worn.js'
-import { tickRam, RAM } from '../renderer/systems/ram.js'
+import { tickRam, tickRamCooldowns, RAM } from '../renderer/systems/ram.js'
 import { tickStamina, STAMINA_MAX } from '../renderer/systems/stamina.js'
 import { tickHeat, HEAT } from '../renderer/wilds/heat.js'
 import { makePlayer, makeWornContents, makeMonster, TILE } from '../renderer/systems/entities.js'
@@ -117,7 +117,7 @@ describe('the Desert Headcloth', () => {
 describe('the Horned Helm\'s ram', () => {
   const foe = (dx = 16, over = {}) => ({ ...makeMonster(5, 5, 'medium'), px: 5 * S + 16 + dx, py: 5 * S + 16, ...over })
   const world = (player, ...entities) => ({ player, entities, sfx: makeSfx(), feedback: makeFeedback() })
-  const run = (state, sprinting = true, dt = 0.016) => tickRam(state, state.player, { sprinting, dt })
+  const run = (state, sprinting = true, dt = 0.016) => { tickRamCooldowns(state.entities, dt); return tickRam(state, state.player, { sprinting }) }
 
   it('a sprint into an enemy shoves it away, stuns it and costs stamina', () => {
     assert.deepEqual(RAM, { cost: 12, shove: 40, stun: 0.6, every: 1 })

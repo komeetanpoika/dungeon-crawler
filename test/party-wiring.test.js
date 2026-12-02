@@ -219,7 +219,7 @@ test('a blow the party deals keeps it in a fight, and the frame\'s last shove mo
   assert.match(hurt, /if \(state\.party && source === 'player'[^\n]*\) state\.party\.blowT = PARTY\.blowMemory\n/)
   // a hand-over in the faint pass changes state.player, which update()'s `player` does not follow
   const update = fn('update')
-  assert.ok(update.includes('stepKnockback(state.player, delta, (px, py) => canMoveTo(map, px, py, PLAYER_HALF))'))
+  assert.ok(update.includes('eachBody(state, h => stepKnockback(h, delta, (px, py) => canMoveTo(map, px, py, PLAYER_HALF)))'))
   assert.ok(!update.includes('stepKnockback(player, delta'))
 })
 
@@ -228,4 +228,11 @@ test('the camera\'s glide advances once a frame, at the top of update, on every 
   assert.match(fn('update'), /^function update\(delta\) \{\n\s*if \(!state\) return\n(\s*\/\/[^\n]*\n)*\s*adoptLead\(state\)\n(\s*\/\/[^\n]*\n)*\s*tickGlide\(state\.party, delta\)\n/)
   assert.equal(SRC.split('tickGlide(').length - 1, 1)
   assert.ok(!STEP.includes('tickGlide('), 'stepFollowers leaves the glide alone')
+})
+
+test('update settles every member in one call, and game.js no longer ticks poison itself', () => {
+  assert.match(fn('update'), /settleBodies\(state, delta\)/)
+  assert.ok(!SRC.includes('tickPoison('))
+  assert.match(fn('update'), /eachBody\(state, h => stepKnockback\(h, delta/)
+  assert.match(fn('update'), /tickRamCooldowns\(state\.entities, delta\)/)
 })
