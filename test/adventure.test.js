@@ -72,6 +72,13 @@ describe('progression', () => {
 })
 
 describe('normalizeAdventureSave', () => {
+  it('an old save has no party, and a saved party survives a load', () => {
+    assert.equal(normalizeAdventureSave({ caves: {}, progress: freshProgress() }).party, null)
+    const kept = normalizeAdventureSave({ caves: {}, progress: freshProgress(), party: { joined: ['ranged', 'melee'] } })
+    assert.deepEqual(kept.party, { joined: ['melee', 'ranged'] })
+    assert.equal(normalizeAdventureSave({ caves: {}, progress: freshProgress(), party: { joined: ['ranged'] } }).party, null)
+  })
+
   it('starts fresh from nothing', () => {
     const s = normalizeAdventureSave(null)
     assert.deepEqual(s.caves, {})
@@ -127,14 +134,14 @@ describe('v3 save shape', () => {
     g.magic.garb = robe
     assert.deepEqual(normalizeAdventureSave(v3), {
       ...v3, talents: [], body: { ...v3.body, wand: null, ammo: { arrow: 0, bolt: 0, stone: 0 }, gear: g, belt: null },
-      gates: {}, npcs: {}, felled: {}, leaps: {}, quests: {}, clock: DAY_START, v6: true, v7: true, v8: true, v9: true,
+      gates: {}, npcs: {}, felled: {}, leaps: {}, quests: {}, clock: DAY_START, v6: true, v7: true, v8: true, v9: true, party: null,
     })
   })
 
   it('v4 saves keep their npcs and gain an empty felled map', () => {
     const v4 = { caves: {}, progress: { mapDepth: 7, cleared: {} }, talents: [], body: null,
       gates: {}, npcs: { 'forest-1-clearings': { dead: ['npc:forest-1-clearings:0'], hostile: false } } }
-    assert.deepEqual(normalizeAdventureSave(v4), { ...v4, felled: {}, leaps: {}, quests: {}, clock: DAY_START, v6: true, v7: true, v8: true, v9: true })
+    assert.deepEqual(normalizeAdventureSave(v4), { ...v4, felled: {}, leaps: {}, quests: {}, clock: DAY_START, v6: true, v7: true, v8: true, v9: true, party: null })
   })
 
   it('a fresh save has no felled trees', () => {

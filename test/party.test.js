@@ -4,7 +4,7 @@
 // points state.player at one of them for a step.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, holdUnderfoot, tickGlide, cameraPoint, visibleFollowers } from '../renderer/systems/party.js'
+import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, holdUnderfoot, tickGlide, cameraPoint, visibleFollowers, partyRecord, normalizeParty } from '../renderer/systems/party.js'
 import { followInput, slotTile } from '../renderer/systems/party-follow.js'
 import { PARTY } from '../renderer/data/party.js'
 import { HERO_START, TILE } from '../renderer/systems/entities.js'
@@ -348,4 +348,16 @@ test('followers are drawn where the hero can see them, and not on the coach', ()
   state.coachRide = {}
   assert.equal(visibleFollowers(state).length, 0)
   assert.equal(visibleFollowers({ map: state.map, player: state.player }).length, 0)
+})
+
+test('the save keeps who has joined, and a bad record is no party', () => {
+  const { state } = partyOf()
+  joinMember(state, 'magic')
+  assert.deepEqual(partyRecord(state.party), { joined: ['melee', 'magic'] })
+  assert.deepEqual(normalizeParty({ joined: ['magic', 'melee', 'magic', 'troll'] }), { joined: ['melee', 'magic'] })
+  assert.equal(normalizeParty({ joined: ['melee'] }), null)
+  assert.equal(normalizeParty({ joined: ['ranged', 'magic'] }), null)
+  assert.equal(normalizeParty({}), null)
+  assert.equal(normalizeParty(null), null)
+  assert.equal(normalizeParty('x'), null)
 })

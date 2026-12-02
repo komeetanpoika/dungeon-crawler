@@ -132,7 +132,7 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { ensureParty, joinMember, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, parsePartyCheat } from './systems/party.js'
+import { ensureParty, joinMember, makeParty, partyRecord, leadOf, adoptLead, seatFollowers, switchLead, cameraPoint, parsePartyCheat } from './systems/party.js'
 import { stepFollowers } from './systems/party-step.js'
 import { PARTY } from './data/party.js'
 
@@ -562,6 +562,7 @@ function persistRun() {
   if (mapName && !wilds) activeSave.felled[mapName] = felledCells(surface.map)
   if (mapName && wilds && wildsWorld) activeSave.wilds = snapshotWilds(state, wildsWorld)
   if (mapName && state.player) {
+    activeSave.party = state.party ? partyRecord(state.party) : null
     activeSave.talents = [...(state.player.talents ?? [])]
     activeSave.body = {
       weapon: state.player.weapon ? { ...state.player.weapon } : null,
@@ -1271,6 +1272,14 @@ function startNewRun(depth = 1, arenaCfg = null) {
   }
   if (runMode === 'adventure' && OPEN_MAPS[depth]) recordVisit(activeSave.progress, OPEN_MAPS[depth].name)
   if (openMap) arriveOnMap()
+  // A load brings back whoever had joined, standing beside the Warrior (a
+  // load starts on him). Health, stamina, who is driven and the followers'
+  // places are not saved.
+  if (openMap && runMode !== 'timewarp' && activeSave.party) {
+    state.party = makeParty(state.player)
+    for (const k of activeSave.party.joined) joinMember(state, k)
+    seatFollowers(state)
+  }
   // Gates opened on an earlier visit stay open: swap in the open art and
   // set their fountains flowing before the first frame.
   for (const id of activeSave.gates[openMap?.name] ?? []) {

@@ -52,6 +52,19 @@ export function wireMember(party, body, { adopt = false } = {}) {
 export const joinedKeys = party => PARTY.order.filter(k => party.members[k])
 export const followerKeys = state => state.party ? joinedKeys(state.party).filter(k => k !== state.party.lead) : []
 
+// What a save keeps of a party: who has joined, nothing else (health, stamina,
+// who is driven and the followers' places are rebuilt on a load).
+export const partyRecord = party => ({ joined: joinedKeys(party) })
+
+// A saved party record, tidied on every load (no version flag): known keys
+// only, once each, in the party's order. No party unless the Warrior and at
+// least one other have joined.
+export function normalizeParty(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.joined)) return null
+  const joined = PARTY.order.filter(k => raw.joined.includes(k))
+  return joined.includes('melee') && joined.length >= 2 ? { joined } : null
+}
+
 // A party of one, led by `lead`, whose things become the party's.
 // Party = { members: { melee?, ranged?, magic? }, lead: key, shared, glide: null | { px, py, t } }
 export function makeParty(lead) {

@@ -83,3 +83,14 @@ test('typing party brings in whoever is missing, with a kit, in any run but the 
     assert.ok(cheat.includes(s), s)
   assert.ok(cheat.indexOf('joinMember(state, key)') < cheat.indexOf('seatFollowers(state)'))
 })
+
+test('the party is saved by persistRun and rebuilt by startNewRun after the map arrives', () => {
+  assert.ok(fn('persistRun').includes('activeSave.party = state.party ? partyRecord(state.party) : null'))
+  const run = fn('startNewRun')
+  const at = run.indexOf('if (openMap) arriveOnMap()')
+  assert.ok(at > 0)
+  const after = run.slice(at)
+  assert.match(after, /runMode !== 'timewarp' && activeSave\.party/)
+  assert.ok(after.indexOf('makeParty(state.player)') > 0)
+  assert.ok(after.indexOf('joinMember(state, k)') < after.indexOf('seatFollowers(state)'))
+})

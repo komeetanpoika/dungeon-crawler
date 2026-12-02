@@ -11,6 +11,7 @@ import { WAND_TYPES, RANGED_WEAPON_TYPES, makeWandContents, makeRangedContents, 
 import { itemFromContents, OFFHAND_KINDS, offhandItem, wornItem, misfitsToBag } from './inventory.js'
 import { migrateTalentsToGarb, migrateToWorn } from './garb.js'
 import { taughtBy } from './teach.js'
+import { normalizeParty } from './party.js'
 
 // Item offhands are table data like the hands: rebuilt by kind, dropped when
 // the table has never heard of them. A consumable pointer is copied as-is.
@@ -227,6 +228,8 @@ export function normalizeAdventureSave(raw) {
   // not taught again.
   const taught = taughtBy({ ...base.body, talents: base.talents })
   if (taught.length) base.talents = [...base.talents, ...taught]
+  // Who has joined the party (systems/party.js). Every load, no flag.
+  base.party = normalizeParty(base.party)
   return base
 }
 
