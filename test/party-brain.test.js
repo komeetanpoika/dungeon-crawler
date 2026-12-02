@@ -98,6 +98,71 @@ test('a foe farther than the leash from the driven member is left alone, and a h
   assert.ok(warrior.follow, 'on the follow walk again')
 })
 
+test('at the leash a helper keeps to its fight, and takes a foe on again only PARTY.leashBack inside it', () => {
+  assert.equal(PARTY.leashBack, 1)
+  const { state, warrior, mage } = scene()
+  arm(warrior)
+  put(mage, 4, 12)
+  const at = (b, tiles) => Object.assign(b, { px: mage.px + tiles * S, py: mage.py, x: Math.floor((mage.px + tiles * S) / S), y: mage.y })
+  const foe = at(wolf(0, 0), 7.5)                             // inside the leash, not inside leash - leashBack
+  // out of a fight: neither a helper 7.5 tiles off nor a foe 7.5 tiles off is taken on
+  at(warrior, 6)
+  assert.equal(think(state, warrior, [foe]).engaged, false, 'a foe 7.5 tiles off')
+  at(warrior, 7.5)
+  assert.equal(think(state, warrior, [at(wolf(0, 0), 6.5)]).engaged, false, 'from 7.5 tiles off')
+  // inside both: taken on; then kept, foe and helper out to the leash itself
+  at(warrior, 6)
+  assert.equal(think(state, warrior, [at(wolf(0, 0), 6.5)]).engaged, true)
+  assert.equal(think(state, warrior, [foe]).engaged, true, 'a foe at 7.5 is kept')
+  at(warrior, 7.8)
+  assert.equal(think(state, warrior, [foe]).engaged, true, 'a helper at 7.8 keeps to it')
+  // past the leash it turns back, and comes on again only a tile inside it
+  at(warrior, 8.2)
+  assert.equal(think(state, warrior, [foe]).engaged, false)
+  at(warrior, 7.5)
+  assert.equal(think(state, warrior, [at(wolf(0, 0), 6.5)]).engaged, false, 'not yet at 7.5')
+  at(warrior, 6.9)
+  assert.equal(think(state, warrior, [at(wolf(0, 0), 6.5)]).engaged, true, 'again at 6.9')
+})
+
+test('a foe the Warrior could reach only by leaving the leash: he keeps by the driven member, steady; with the wall moved he strikes it', () => {
+  // the review's ground: the Mage at (4, 12), the Warrior at (7, 12), a wolf
+  // that stays put at (11, 12), and a wall down x = 9 from `wallTop`
+  const fight = (wallTop, wolfAt, frames) => {
+    const map = openRoom(24, 24)
+    for (let y = wallTop; y < 23; y++) map[y][9].tile = TILE.WALL
+    const { state, warrior, mage, archer } = scene('magic', map)
+    arm(warrior)
+    put(mage, 4, 12); put(warrior, 7, 12); put(archer, 4, 13)
+    state.entities.push(wolf(...wolfAt, { hp: 999, maxHp: 999 }))
+    let flips = 0, searches = 0, sprints = 0, was = false, struck = -1, farthest = 0
+    for (let f = 0; f < frames; f++) {
+      stepFollowers(state, 1 / 60, heroHookSpies().hooks)
+      const now = !!warrior.fight?.engaged
+      if (now !== was) { flips++; was = now }
+      if (warrior.fight?.repathT === PARTY.repath) searches++
+      const w = state.entities.find(e => e.species === 'wolf')
+      if (warrior.sprinting && tilesApart(w, mage) <= PARTY.leash) sprints++
+      if (struck < 0 && w.hp < 999) struck = f
+      farthest = Math.max(farthest, tilesApart(warrior, mage))
+    }
+    return { flips, searches, sprints, struck, farthest }
+  }
+  // the way round runs out past the leash: no fight to be had there
+  const far = fight(6, [11, 12], 300)
+  assert.ok(far.flips <= 2, `${far.flips} flips between the follow walk and the fight in 5 s`)
+  assert.ok(far.searches <= 4 * 5, `${far.searches} path searches in 5 s`)
+  assert.equal(far.sprints, 0, 'no sprint with a foe of the party inside the leash')
+  assert.equal(far.struck, -1)
+  assert.ok(far.farthest <= PARTY.leash, `${far.farthest.toFixed(2)} tiles from the Mage at most`)
+  // the wall's end moved in, and the wolf round it: the way stays inside the leash
+  const near = fight(13, [10, 13], 180)
+  assert.ok(near.struck >= 0 && near.struck < 180, `struck on frame ${near.struck}`)
+  assert.ok(near.flips <= 2, `${near.flips} flips`)
+  assert.ok(near.searches <= 4 * 3, `${near.searches} path searches in 3 s`)
+  assert.equal(near.sprints, 0)
+})
+
 test('the Warrior closes on the foe, then faces it and swings', () => {
   const { state, warrior, mage } = scene()
   arm(warrior)
@@ -333,7 +398,7 @@ test('while fighting the set-down rules sleep: follow is cleared and seat is fal
   arm(warrior)
   put(mage, 12, 12); put(warrior, 12, 18)
   warrior.follow = { moving: true, stuckT: 2.9, lostT: 2.9, lastPx: warrior.px, lastPy: warrior.py }
-  const foe = wolf(16, 18)
+  const foe = wolf(15, 18)
   const r = think(state, warrior, [foe], 0.5)
   assert.equal(r.seat, false)
   assert.equal(warrior.follow, null)

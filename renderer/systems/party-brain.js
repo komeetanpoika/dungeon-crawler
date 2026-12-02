@@ -14,6 +14,9 @@
 // the driven member, the one nearest the helper, picked again every frame and
 // never kept (a struck plain monster is replaced by a copy). A helper farther
 // than the leash from the driven member, a frog, or one with no foe follows.
+// The leash has a margin: a helper out of a fight takes one on only
+// PARTY.leashBack inside it (both it and the foe), so it does not flick
+// between the fight and the follow walk at the edge.
 //
 // How: each class keeps its band of distance from the foe (`band`) and must
 // be lined up on it (`lined`): the Warrior within a swing's reach, the Archer
@@ -26,11 +29,15 @@
 // keeps a share of its tank back from the blade and the Blowpipe, raises a
 // shield against a blow wound up in front of it, and struggles in a grip.
 //
-// Its memory is plain data on the member, `member.fight` = { path, goal,
-// repathT, struggleT, lastFoeDist }: the path and the tile it leads to (tiles,
-// with no leading underscore, so the Wilds shift moves them with the member),
-// seconds to the next path search and to the next struggle, and the foe's
-// distance a frame ago (tiles). Out of a fight it is dropped.
+// Its memory is plain data on the member, `member.fight` = { engaged, path,
+// goal, repathT, struggleT, lastFoeDist }: whether it was in the fight last
+// frame, the path and the tile it leads to (tiles, with no leading
+// underscore, so the Wilds shift moves them with the member), seconds to the
+// next path search and to the next struggle, and the foe's distance a frame
+// ago (tiles). The search clock runs every frame, in or out of the fight;
+// out of the fight the rest is dropped at once, and the record itself once
+// that clock has run out, so stepping back into a fight never searches again
+// sooner than PARTY.repath.
 //
 // No top-level calls into imported modules here: party-aim.js sits in an
 // import cycle (factions.js → monsters.js → enemy-attack.js → party-aim.js),
@@ -55,7 +62,9 @@ const centre = t => t * S + S / 2
 // The party's field at tile (x, y): path steps from the driven member's tile,
 // Infinity off the grid or out of the field's reach.
 const fieldAt = (nav, field, x, y) => x >= 0 && y >= 0 && x < nav.w && y < nav.h ? field.dist[y * nav.w + x] : Infinity
-const freshFight = () => ({ path: null, goal: null, repathT: 0, struggleT: 0, lastFoeDist: null })
+const freshFight = () => ({ engaged: false, path: null, goal: null, repathT: 0, struggleT: 0, lastFoeDist: null })
+// path steps from the driven member within which a helper walks to fight
+const inside = () => PARTY.leash - PARTY.leashBack
 
 // Whether helpers may take `e` on: a living foe of the party (not the
 // peaceful, a story creature, the city or a villager: party-aim.js
@@ -63,12 +72,12 @@ const freshFight = () => ({ path: null, goal: null, repathT: 0, struggleT: 0, la
 // striking). Helpers never start a fight.
 export const engaged = e => foeOfParty(e) && e.hp > 0 && (noticed(e) || e.inCombat === true)
 
-// The foe nearest `member` among those within PARTY.leash tiles of the driven
-// member, or null.
-export function pickFoe(member, lead, foes) {
+// The foe nearest `member` among those within `reach` tiles of the driven
+// member (PARTY.leash unless the caller says less), or null.
+export function pickFoe(member, lead, foes, reach = PARTY.leash) {
   let best = null, bestD = Infinity
   for (const e of foes) {
-    if (tilesApart(e, lead) > PARTY.leash) continue
+    if (tilesApart(e, lead) > reach) continue
     const d = tilesApart(member, e)
     if (d < bestD) { bestD = d; best = e }
   }
@@ -104,23 +113,25 @@ export function faceToward(member, foe) {
 }
 
 // The tile `member` makes for to fight `foe` from its band `b`: the
-// Warrior's is the foe's own tile. Anyone else's is the passable tile on the
-// foe's row or column, at a distance from the foe in the band, in a clear
-// line to it (the search runs out from the foe and stops at the first tile
-// that is not passable), nearest the member; null when there is none.
+// Warrior's is the foe's own tile (with the party's `field`, only one at
+// most PARTY.leash - PARTY.leashBack steps from the driven member by path,
+// as below). Anyone else's is the passable tile on the foe's row or column,
+// at a distance from the foe in the band, in a clear line to it (the search
+// runs out from the foe and stops at the first tile that is not passable),
+// nearest the member. Null when there is none.
 // - The distance runs from the foe (in px: it need not stand mid-tile) to
 //   the tile's middle along the line, and is kept a quarter tile
 //   (PARTY.align) inside each end of the band, so a helper standing on the
 //   spot, give or take its steering's dead zone, is inside the band.
 // - With `map`, the line of sight is asked of the map too (a dune crest is
 //   walked over but hides what is behind it).
-// - With the party's `field`, only a tile at most PARTY.leash - 1 steps from
-//   the driven member by path is taken: one the helper can walk to, and
-//   where it stands inside the leash wherever the driven member stands in
-//   its tile (else it would walk out past the leash, be called back, and
-//   walk out again, frame after frame).
+// - With the party's `field`, only a tile at most PARTY.leash -
+//   PARTY.leashBack steps from the driven member by path is taken: one the
+//   helper can walk to, and where it stands inside the leash wherever the
+//   driven member stands in its tile (else it would walk out past the
+//   leash, be called back, and walk out again).
 export function firingSpot(nav, member, foe, b, { map = null, field = null } = {}) {
-  if (member.attackMode === 'melee') return { x: foe.x, y: foe.y }
+  if (member.attackMode === 'melee') return field && !(fieldAt(nav, field, foe.x, foe.y) <= inside()) ? null : { x: foe.x, y: foe.y }
   const slack = PARTY.align / S
   let best = null, bestD = Infinity
   for (const [dx, dy] of STEPS) {
@@ -129,7 +140,7 @@ export function firingSpot(nav, member, foe, b, { map = null, field = null } = {
       if (!passable(nav, x, y, 1)) break
       const along = Math.abs(dx ? centre(x) - foe.px : centre(y) - foe.py) / S
       if (along < b.min + slack || along > b.max - slack) continue
-      if (field && !(fieldAt(nav, field, x, y) <= PARTY.leash - 1)) continue
+      if (field && !(fieldAt(nav, field, x, y) <= inside())) continue
       if (map && !hasLineOfSight(map, y, x, foe.y, foe.x)) continue
       const d = Math.hypot(x - member.x, y - member.y)
       if (d < bestD) { bestD = d; best = { x, y } }
@@ -145,6 +156,8 @@ export function firingSpot(nav, member, foe, b, { map = null, field = null } = {
 // (party-follow.js slotTile), the frame's engaged foes, the map.
 export function helperInput(member, lead, view, dt) {
   const { foes, map } = view
+  // the search clock runs whatever the helper does, so no turn of events restarts it
+  if (member.fight) member.fight.repathT -= dt
   // 1. held in a grip, it struggles, a press every PARTY.struggleEvery; frozen
   // solid (or bound any other way), it stands. No follow timer runs meanwhile.
   if (playerBound(member)) {
@@ -157,17 +170,21 @@ export function helperInput(member, lead, view, dt) {
     return { input, seat: false, engaged: false }
   }
   // 2. a frog (it runs to the driven member), no foe, or past the leash: the
-  // follow walk, with its set-down rules
-  const foe = hasHands(member) && tilesApart(member, lead) <= PARTY.leash ? pickFoe(member, lead, foes) : null
+  // follow walk, with its set-down rules. In a fight the leash is
+  // PARTY.leash; out of one, PARTY.leashBack less, for the helper and the foe.
+  const reach = member.fight?.engaged ? PARTY.leash : PARTY.leash - PARTY.leashBack
+  const foe = hasHands(member) && tilesApart(member, lead) <= reach ? pickFoe(member, lead, foes, reach) : null
   if (!foe) {
-    member.fight = null
+    standDown(member)
     const { input, seat } = followInput(member, lead, view, dt)
+    // still no sprint while a foe of the party is inside the leash: it is a fight yet
+    if (foes.some(e => tilesApart(e, lead) <= PARTY.leash)) input.sprint = false
     return { input, seat, engaged: false }
   }
   // 3. the fight. The set-down rules sleep (the leash brings it back instead).
   member.follow = null
   const f = member.fight ??= freshFight()
-  f.repathT -= dt
+  f.engaged = true
   const d = tilesApart(member, foe)
   const closing = f.lastFoeDist != null && d < f.lastFoeDist
   f.lastFoeDist = d
@@ -185,6 +202,15 @@ export function helperInput(member, lead, view, dt) {
   if (!b) return busy(followAtWalk(member, lead, view, dt, foe))
   if (d >= b.min && d <= b.max && lined(member, foe, map)) return busy(strike(member, foe, closing))
   return busy(walkTo(member, lead, foe, b, view, dt, f))
+}
+
+// Out of the fight: what the helper knew of its foe and the way there is
+// dropped; the search clock is kept until it has run out, and the record
+// with it.
+function standDown(member) {
+  const f = member.fight
+  if (f?.repathT > 0) { f.engaged = false; f.path = null; f.goal = null; f.lastFoeDist = null }
+  else member.fight = null
 }
 
 // The nearest foe winding up a blow within PARTY.shieldRange tiles of
@@ -244,15 +270,22 @@ function pressed(member, closing) {
 // goal's tile is found again every frame, and when it has moved more than a
 // tile from where the path leads, that path is dropped and the helper heads
 // straight for the new spot until the next search. With no spot, or no way
-// to it inside the party's field, the helper keeps by the driven member.
+// to it inside the party's field, the helper keeps by the driven member; so
+// it does with a path that runs farther out than PARTY.leash -
+// PARTY.leashBack steps from the driven member (or than where the helper
+// stands, if that is farther), which would take it past the leash, call it
+// back and send it out again.
 function walkTo(member, lead, foe, b, view, dt, f) {
   const { nav, field, map } = view
   const goal = firingSpot(nav, member, foe, b, { map, field })
   if (!goal) return followAtWalk(member, lead, view, dt, foe)
   if (f.goal && Math.max(Math.abs(f.goal.x - goal.x), Math.abs(f.goal.y - goal.y)) > 1) { f.path = []; f.goal = goal }
   if (f.repathT <= 0) {
-    const reach = Number.isFinite(fieldAt(nav, field, member.x, member.y)) && Number.isFinite(fieldAt(nav, field, goal.x, goal.y))
+    const from = fieldAt(nav, field, member.x, member.y)
+    const reach = Number.isFinite(from) && Number.isFinite(fieldAt(nav, field, goal.x, goal.y))
     f.path = reach ? findPath(nav, member.x, member.y, goal.x, goal.y, 1) : null
+    const out = Math.max(inside(), from)
+    if (f.path?.some(t => fieldAt(nav, field, t.x, t.y) > out)) f.path = null
     f.goal = goal
     f.repathT = PARTY.repath
   }

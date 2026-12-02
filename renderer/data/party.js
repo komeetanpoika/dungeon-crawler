@@ -28,6 +28,7 @@ export const PARTY = {
   blowMemory: 3,     // seconds a blow dealt or taken keeps the party in a fight
   // the helpers' brain (systems/party-brain.js)
   leash: 8,          // tiles: a foe farther than this from the driven member is not taken on, and a helper farther than this comes back
+  leashBack: 1,      // tiles: a helper out of a fight takes one on only this far inside the leash (it and the foe), and walks to fight only where a path stays this far inside it
   swingReach: 1.1,   // tiles: a Warrior this near a foe swings
   keepMin: 4,        // tiles: the nearest an Archer (and a bolt Mage) stands to a foe
   keepMax: 6,        // tiles: the farthest an Archer (and a bolt Mage) stands from a foe
