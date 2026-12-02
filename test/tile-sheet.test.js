@@ -26,6 +26,17 @@ const tileDir = files => {
   return dir
 }
 
+// The same PNG with a chunk put in after IHDR (CRC computed, so the file stays valid).
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
+const crc32 = buf => { let c = 0xffffffff; for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
+const withChunk = (png, type, data) => {
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length)
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body))
+  return Buffer.concat([png.subarray(0, 33), len, body, crc, png.subarray(33)])
+}
+const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b }
+
 const pixel = (img, x, y) => [...img.pixels.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 4)]
 
 describe('buildTileSheet', () => {
@@ -56,6 +67,18 @@ describe('buildTileSheet', () => {
       assert.equal(warned.length, 1, 'the broken picture is named once and left out')
       assert.match(warned[0], /broken\.png/)
     } finally { console.warn = warn; fs.rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  it('leaves out a tile whose colours a browser would change (it loads as its own file)', () => {
+    const dir = tileDir({
+      'plain.png': tile(16, 16, [1, 2, 3]),
+      'srgb_gamma.png': withChunk(tile(16, 16, [1, 2, 3]), 'gAMA', u32(45455)),
+      'odd_gamma.png': withChunk(tile(16, 16, [1, 2, 3]), 'gAMA', u32(100000)),
+      'profile.png': withChunk(tile(16, 16, [1, 2, 3]), 'iCCP', Buffer.from('p\0\0')),
+    })
+    try {
+      assert.deepEqual(JSON.parse(buildTileSheet(dir).json).names, ['plain', 'srgb_gamma'])
+    } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   })
 
   it('carries a version that changes when a tile changes', () => {
