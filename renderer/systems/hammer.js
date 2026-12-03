@@ -18,6 +18,7 @@
 // type hurtCreature already keys on (the Näkki's one vulnerability).
 // `lightningMods(player)` is the seam talents raise later: extra chain reach
 // and extra damage per node ride `player.lightningBonus`.
+import { surefoot } from './worn.js'
 import { isSpellTarget } from './factions.js'
 import { startKnockback } from './knockback.js'
 import { applySlow } from './status.js'
@@ -155,7 +156,8 @@ export function tickRain(player, delta) {
 }
 
 // The walk-speed multiplier the cloud imposes; 1 when dry.
-export const rainSlow = player => player.rain ? HAMMER.rain.slowMul : 1
+// (Bog Shoes: the cloud's rain does not slow their wearer: systems/worn.js surefoot)
+export const rainSlow = player => player.rain && !surefoot(player) ? HAMMER.rain.slowMul : 1
 
 // Age the drawn arcs; drop the spent ones.
 export function tickArcs(state, delta) {

@@ -19,10 +19,15 @@ export const RAM = { cost: 12, shove: 40, stun: 0.6, every: 1 }
 // What a ram does not move: a lair's boss, the great bosses, anything rooted.
 const holdsGround = e => e.isBoss || e.type === 'dragon_boss' || e.type === 'dragon' || e.type === 'cyclops' || (e.rootTimer ?? 0) > 0
 
+// Every enemy's ram cooldown runs down: update() calls this once a frame,
+// however many members step.
+export function tickRamCooldowns(entities, dt) {
+  for (const e of entities) if (e.ramT > 0) e.ramT = Math.max(0, e.ramT - dt)
+}
+
 // Returns the enemies rammed this frame.
-export function tickRam(state, player, { sprinting = false, dt = 0 } = {}) {
+export function tickRam(state, player, { sprinting = false } = {}) {
   const rammed = []
-  for (const e of state.entities) if (e.ramT > 0) e.ramT = Math.max(0, e.ramT - dt)
   if (!sprinting || !wornPower(player, 'ram')) return rammed
   for (const e of state.entities) {
     if (e.ramT > 0 || !(e.hp > 0) || !isEnemy(e)) continue

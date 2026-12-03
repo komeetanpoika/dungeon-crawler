@@ -4,7 +4,7 @@
 // description in the middle, and what the four buttons do on the right
 // (above the buttons). All changes happen in game.js through handlers; what
 // to show and what each button does comes from inventory-panel-model.js.
-import { gearPanel, buttonsFor, describe, moveSelection, settle, SLOT_NAMES, SACK_COLS, DROP_HOLD } from './inventory-panel-model.js'
+import { bagTiles, gearPanel, buttonsFor, describe, moveSelection, settle, SLOT_NAMES, SACK_COLS, DROP_HOLD } from './inventory-panel-model.js'
 import { gearOf } from '../systems/inventory.js'
 import { sfx } from '../systems/sfx.js'
 import { iconSrcFor } from '../render/icons.js'
@@ -80,13 +80,13 @@ export function refreshInventory(state) {
   root.className = opts.touch ? 'touch' : ''
 
   const gear = gearPanel(player)
-  const worn = gearOf(player, gear.stance).outfit
-  // the character as he stands in the world (game.js hands a portrait), or his outfit's icon
-  const who = opts.portrait?.() ?? iconSrcFor(worn ? { kind: 'outfit', payload: worn } : null) ?? './assets/tiles/tile_0088.png'
+  const worn = gearOf(player, gear.stance).garb
+  // the character as he stands in the world (game.js hands a portrait), or his garb's icon
+  const who = opts.portrait?.() ?? iconSrcFor(worn ? { kind: 'garb', payload: worn } : null) ?? './assets/tiles/tile_0088.png'
   const tile = (t, i) => `<div class="inv-slot-wrap"><div class="inv-tile${sel.area === 'gear' && sel.index === i ? ' selected' : ''}" data-gear="${i}">${iconHtml(t.item)}${t.item?.kind === 'consumable' ? `<span class="inv-count">×${t.item.count}</span>` : ''}</div><small>${SLOT_NAMES[t.slot]}</small></div>`
 
   const slots = []
-  for (let i = 0; i < player.maxInventory; i++) {
+  for (let i = 0; i < bagTiles(player); i++) {
     const item = player.inventory[i]
     const count = item?.stackable && item.count > 1 ? `<span class="inv-count">×${item.count}</span>` : ''
     slots.push(`<div class="inv-slot${sel.area === 'sack' && i === sel.index ? ' selected' : ''}"${item ? ` data-sack="${i}"` : ''}>${iconHtml(item)}${count}</div>`)

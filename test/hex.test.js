@@ -28,15 +28,12 @@ describe('the frog hex', () => {
     assert.equal(frogSpeedMul(p), 1)
   })
 
-  it('drops a charge in progress, a raised shield, a stance switch under way and a swing in the air', () => {
-    const p = hero({ charging: { t: 0.4, kind: 'spell' }, blocking: true, attackTimer: 0.1,
-      stanceSwitch: { from: 'melee', to: 'magic', t: 0.1, dur: 0.4 } })
+  it('drops a charge in progress, a raised shield and a swing in the air', () => {
+    const p = hero({ charging: { t: 0.4, kind: 'spell' }, blocking: true, attackTimer: 0.1 })
     assert.equal(hexPlayer(p, 4), true)
     assert.equal(p.charging, null)
     assert.equal(p.blocking, false)
-    assert.equal(p.stanceSwitch, null)
     assert.equal(p.attackTimer, 0)
-    assert.equal(p.attackMode, 'melee')   // the switch never landed
   })
 
   it('is followed by a ward: no hex takes for three seconds after one ends', () => {

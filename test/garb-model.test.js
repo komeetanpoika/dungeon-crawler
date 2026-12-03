@@ -1,0 +1,77 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { GARB_TYPES, makeGarbContents, defaultGear, makePlayer } from '../renderer/systems/entities.js'
+import {
+  itemFromContents, contentsFromItem, makeItem, addItem,
+  loadout, offhand, garbOf, resolveOffhand, MAIN_OF, STANCES,
+} from '../renderer/systems/inventory.js'
+
+describe('garb table', () => {
+  it('names the three story garb, and no other', () => {
+    assert.deepEqual(Object.keys(GARB_TYPES).sort(), ['plate', 'ranger', 'robe'])
+    assert.equal(GARB_TYPES.ranger.cls, 'ranged')
+    assert.equal(GARB_TYPES.robe.cls, 'magic')
+    assert.equal(GARB_TYPES.plate.cls, 'melee')
+    assert.equal(GARB_TYPES.plate.teaches, 'heavy_steel')
+    assert.equal(GARB_TYPES.plate.heavy, undefined)
+  })
+  it('makeGarbContents copies only the flags a row sets', () => {
+    assert.deepEqual(makeGarbContents('robe'), { type: 'garb', garbType: 'robe', name: "Mage's Robe", cls: 'magic' })
+    assert.deepEqual(makeGarbContents('plate'), { type: 'garb', garbType: 'plate', name: "Knight's Tabard", cls: 'melee', teaches: 'heavy_steel' })
+  })
+  it('a garb round-trips through the sack', () => {
+    const item = itemFromContents(makeGarbContents('ranger'))
+    assert.equal(item.kind, 'garb')
+    assert.equal(item.stackable, false)
+    assert.equal(item.payload.garbType, 'ranger')
+    assert.deepEqual(contentsFromItem(item), makeGarbContents('ranger'))
+  })
+  it('an unknown garb type is dropped, not minted', () => {
+    assert.equal(itemFromContents({ type: 'garb', garbType: 'tuxedo' }), null)
+  })
+})
+
+describe('gear shape', () => {
+  it('makePlayer starts every loadout empty of garb with the offhand pointed at potions', () => {
+    const p = makePlayer(1, 1)
+    assert.deepEqual(p.gear, defaultGear())
+    for (const s of STANCES) {
+      assert.equal(p.gear[s].garb, null)
+      assert.deepEqual(p.gear[s].off, { kind: 'consumable', item: 'potion' })
+    }
+    assert.equal(p.belt, null)
+  })
+  it('accessors lazily create gear on a bare player', () => {
+    const p = {}
+    assert.equal(garbOf(p, 'magic'), null)
+    assert.ok(p.gear.magic)
+  })
+  it('loadout() pairs the main hand with its gear', () => {
+    const p = { ...makePlayer(1, 1), weapon: { weaponType: 'sword' }, wand: { weaponType: 'sparkwand' }, attackMode: 'magic' }
+    assert.equal(loadout(p).main.weaponType, 'sparkwand')
+    assert.equal(loadout(p, 'melee').main.weaponType, 'sword')
+    assert.equal(MAIN_OF.ranged, 'ranged')
+    assert.deepEqual(offhand(p), { kind: 'consumable', item: 'potion' })
+  })
+})
+
+describe('resolveOffhand', () => {
+  it('a consumable pointer resolves to the sack stack and its count', () => {
+    const p = makePlayer(1, 1)
+    addItem(p, makeItem('potion', 3))
+    const r = resolveOffhand(p)
+    assert.equal(r.kind, 'consumable')
+    assert.equal(r.item, 'potion')
+    assert.equal(r.count, 3)
+    assert.equal(r.index, 0)
+  })
+  it('an empty stack resolves with count 0 and no index', () => {
+    const r = resolveOffhand(makePlayer(1, 1))
+    assert.deepEqual(r, { kind: 'consumable', item: 'potion', count: 0, index: -1, slot: null })
+  })
+  it('null offhand resolves to null', () => {
+    const p = makePlayer(1, 1)
+    p.gear.melee.off = null
+    assert.equal(resolveOffhand(p), null)
+  })
+})

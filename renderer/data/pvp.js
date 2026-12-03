@@ -9,7 +9,7 @@ export const PVP = {
   creditWindow: 5,       // s — the last hero to hurt you within this gets the kill
   ccMul: 0.5,            // every stun/slow/root on a hero lasts this fraction
   hp: 8,                 // 2a: fights end sooner (a sword kills anyone in 4)
-  arrowSpeed: 280,       // px/s, as game.js PROJECTILE_SPEED
+  arrowSpeed: 280,       // px/s, as systems/hero-step.js PROJECTILE_SPEED
   blinkTrailDur: 0.2,    // s, as canvas.js BLINK_DUR
   localBots: 3,
   minHeroes: 2,   // the match clock runs only with at least this many heroes
@@ -18,18 +18,18 @@ export const PVP = {
 
 export const CLASSES = ['warrior', 'archer', 'mage']
 
-// One outfit per kit, so one loadout per life. `loadout` is applyLoadout's shape.
+// One garb per kit, so one loadout per life. `loadout` is applyLoadout's shape.
 export const KITS = {
-  warrior: { stance: 'melee',  loadout: { weaponType: 'sword', outfits: ['plate'], offhand: { type: 'shield', weaponType: 'buckler' } } },
-  archer:  { stance: 'ranged', loadout: { rangedType: 'shortbow', outfits: ['ranger'], ammo: { arrow: 24 } } },
-  mage:    { stance: 'magic',  loadout: { wandType: 'stormwand', outfits: ['robe'], offhand: { type: 'wand', weaponType: 'blinkwand' } } },
+  warrior: { stance: 'melee',  loadout: { weaponType: 'sword', garb: ['plate'], offhand: { type: 'shield', weaponType: 'buckler' } } },
+  archer:  { stance: 'ranged', loadout: { rangedType: 'shortbow', garb: ['ranger'], ammo: { arrow: 24 } } },
+  mage:    { stance: 'magic',  loadout: { wandType: 'stormwand', garb: ['robe'], offhand: { type: 'wand', weaponType: 'blinkwand' } } },
 }
 
-// The Warrior's outfit protects nothing (the buckler is his defence) and he
+// The Warrior's garb protects nothing (the buckler is his defence) and he
 // wears no armor piece, but in a match his sprint still costs double, as it
-// did when the outfit was the Plated Armor: single-player moved that weight
+// did when the garb was the Plated Armor: single-player moved that weight
 // onto the Plate Cuirass (entities.js WORN_TYPES), the arena keeps it here.
-export const OUTFIT_OVERRIDES = { plate: { sprintDrain: 2 } }
+export const GARB_OVERRIDES = { plate: { sprintDrain: 2 } }
 
 export const PICKUPS = {
   flask:  { heal: 4, respawn: 20 },

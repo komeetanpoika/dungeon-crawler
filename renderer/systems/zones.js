@@ -39,10 +39,15 @@ const affected = isSpellTarget
 // Advance every zone by `delta`: root what just walked in, bleed dps once a
 // second into whatever is still standing there, and drop patches past their
 // duration. Returns the surviving zones (also written back to state.zones).
+// hooks: { hurt(e, dps), spares(zone, e) (optional) true for whoever the
+// patch's maker spares, neither rooted nor bled (game.js: a helper of the
+// party spares all but the party's foe), as(zone, fn) (optional) runs each
+// hit as the patch's maker (game.js: the member whose key it carries) }.
 export function tickZones(state, delta, hooks = {}) {
   const zones = state.zones ?? []
   if (!zones.length) return zones
   const enemies = (state.entities ?? []).filter(affected)
+  const as = hooks.as ?? ((zone, fn) => fn())
   const live = []
   for (const zone of zones) {
     zone.age += delta
@@ -50,7 +55,7 @@ export function tickZones(state, delta, hooks = {}) {
     const keys = new Set(zone.tiles.map(t => `${t.x},${t.y}`))
     // Standing in the thorns means the body overlaps a patch tile
     // (systems/hitbox.js), so a big beast is caught by the flank it drags in.
-    const standing = enemies.filter(e => overlapsTiles(e, keys))
+    const standing = enemies.filter(e => overlapsTiles(e, keys) && !hooks.spares?.(zone, e))
     const here = new Set()
     for (const e of standing) {
       const id = idOf(e)
@@ -61,7 +66,7 @@ export function tickZones(state, delta, hooks = {}) {
     zone.inside = here
     while (zone.tickT >= TICK_INTERVAL) {
       zone.tickT -= TICK_INTERVAL
-      if (zone.dps > 0) for (const e of standing) hooks.hurt?.(e, zone.dps)
+      if (zone.dps > 0) for (const e of standing) as(zone, () => hooks.hurt?.(e, zone.dps))
     }
     if (zone.age < zone.dur) live.push(zone)
   }

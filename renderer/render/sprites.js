@@ -20,11 +20,11 @@ export const SPRITES = {
   player_melee_heavy: 'tile_0097',     // plumed knight — melee in the Plated Armor
   player_ranged:      'tile_0112',     // hooded ranger
   player_magic:       'tile_0084',     // the purple wizard
-  // Outfit icons: the Archer's and the Mage's own figures stand in for the
+  // Garb icons: the Archer's and the Mage's own figures stand in for the
   // coat and the robe; the Knight's Tabard has an icon of its own.
-  outfit_ranger:  'tile_0112',
-  outfit_robe:    'tile_0084',
-  outfit_plate:   'outfit_tabard',
+  garb_ranger:  'tile_0112',
+  garb_robe:    'tile_0084',
+  garb_plate:   'outfit_tabard',
   // Worn pieces (entities.js WORN_TYPES): an icon each, and the head, body
   // and feet overlays the hero is dressed in (render/hero-look.js). All of
   // them are built by tools/gear-art/build.mjs.
@@ -130,6 +130,30 @@ export const SPRITES = {
   // Shields (offhand only): the round buckler and the tall kite shield.
   weapon_buckler: 'tile_0102',
   weapon_kite:    'tile_0101',
+  // The wider armoury (tools/gear-art/arms.mjs draws all but the spear,
+  // which is the pack's own): blades, bows, wands, shields.
+  weapon_spear:      'tile_0131',
+  weapon_rapier:     'weapon_rapier',
+  weapon_maul:       'weapon_maul',
+  weapon_whip:       'weapon_whip',
+  weapon_fang:       'weapon_fang',
+  weapon_rimeblade:  'weapon_rimeblade',
+  weapon_scythe:     'weapon_scythe',
+  weapon_leechblade: 'weapon_leechblade',
+  weapon_blowpipe:   'weapon_blowpipe',
+  weapon_ricochet:   'weapon_ricochet',
+  weapon_hawkbow:    'weapon_hawkbow',
+  weapon_repeater:   'weapon_repeater',
+  weapon_bolas:      'weapon_bolas',
+  weapon_siphonwand:   'weapon_siphonwand',
+  weapon_swapwand:     'weapon_swapwand',
+  weapon_undertowwand: 'weapon_undertowwand',
+  weapon_wardwand:     'weapon_wardwand',
+  weapon_sleepwand:    'weapon_sleepwand',
+  weapon_spiked: 'weapon_spiked',
+  weapon_mirror: 'weapon_mirror',
+  weapon_tower:  'weapon_tower',
+  weapon_targe:  'weapon_targe',
   item_arrows:      'item_arrows',        // ammo icons — the pool floats and the HUD tool slot
   item_bolts:       'item_bolts',
   item_stones:      'item_stones',

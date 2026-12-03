@@ -15,8 +15,8 @@ describe('makeHero / applyKit', () => {
     assert.equal(h.type, 'hero')
     assert.equal(h.attackMode, 'melee')
     assert.equal(h.weapon.weaponType, 'sword')
-    assert.equal(h.gear.melee.outfit.protect, undefined)
-    assert.equal(h.gear.melee.outfit.sprintDrain, 2)
+    assert.equal(h.gear.melee.garb.protect, undefined)
+    assert.equal(h.gear.melee.garb.sprintDrain, 2)
     assert.equal(h.gear.melee.off.kind, 'shield')
     assert.equal(h.hp, 8)
   })
@@ -35,7 +35,7 @@ describe('makeHero / applyKit', () => {
     applyKit(h, 'archer')
     assert.equal(h.cls, 'archer')
     assert.equal(h.weapon, null)
-    assert.equal(h.gear.melee.outfit, null)
+    assert.equal(h.gear.melee.garb, null)
     assert.equal(h.hp, 8)
     assert.equal(h.stunTimer, 0)
     assert.equal(h.attackTimer, 0)
@@ -109,9 +109,9 @@ describe('combat helpers', () => {
     assert.deepEqual(b.lastHitBy, { id: 'a', t: 7 })
     assert.deepEqual(m.events[0], { type: 'hit', target: 'b', by: 'a', amount: 2 })
   })
-  it('a hit event reports the damage that actually landed: an outfit takes nothing off it', () => {
+  it('a hit event reports the damage that actually landed: a garb takes nothing off it', () => {
     const a = hero('a', 'archer', { x: 4, y: 5 }), w = hero('w', 'warrior'); const m = testMatch([a, w])
-    w.gear.melee.outfit.protect = 1   // a number left on an old outfit is read by nobody
+    w.gear.melee.garb.protect = 1   // a number left on an old garb is read by nobody
     assert.equal(hurtHero(m, w, 2, { by: a }), true)
     assert.equal(w.hp, 6)
     assert.deepEqual(m.events[0], { type: 'hit', target: 'w', by: 'a', amount: 2 })

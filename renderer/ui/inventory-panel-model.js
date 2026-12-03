@@ -3,34 +3,24 @@
 // can put a thing, and how the cursor moves. Rendering stays in
 // inventory-panel.js.
 import {
-  LOADOUT_NAMES, MAIN_OF, CONSUMABLE_KINDS, EQUIP_FAIL_MESSAGES,
-  gearOf, loadoutAvailable, makeItem, offhandItem, canEquip, wornItem,
+  LOADOUT_NAMES, MAIN_OF, CONSUMABLE_KINDS,
+  gearOf, classOf, makeItem, offhandItem, canEquip, equipFailMessage, wornItem,
 } from '../systems/inventory.js'
 import { WORN_SLOTS } from '../systems/entities.js'
-import { nextStance } from '../systems/ranged.js'
 import { SPELLS } from '../systems/spells.js'
 import { offer, worth, hasPurse } from '../systems/coin.js'
+import { POWER_LINES, ARMS_LINES, SPELL_LINES } from '../data/gear-lines.js'
 
-const HAND_EMOJI = { weapon: '⚔', ranged: '🏹', wand: '🪄', outfit: '🧥' }
-// The gear grid: two rows of four. The first row is the hands, the outfit
+const HAND_EMOJI = { weapon: '⚔', ranged: '🏹', wand: '🪄', garb: '🧥' }
+// The gear grid: two rows of four. The first row is the hands, the garb
 // and the belt; the second what the character wears (entities.js WORN_SLOTS).
-export const GEAR_SLOTS = ['main', 'off', 'outfit', 'belt', ...WORN_SLOTS]
+export const GEAR_SLOTS = ['main', 'off', 'garb', 'belt', ...WORN_SLOTS]
 export const GEAR_ROOM = 8
 export const GEAR_COLS = 4
-export const SLOT_NAMES = { main: 'Main', off: 'Off', outfit: 'Outfit', belt: 'Belt', head: 'Head', armor: 'Armor', boots: 'Boots', ring: 'Ring' }
-const PLACE_NAMES = { main: 'Main hand', off: 'Offhand', outfit: 'Outfit', belt: 'Belt', head: 'Head', armor: 'Armor', boots: 'Boots', ring: 'Ring' }
+export const SLOT_NAMES = { main: 'Main', off: 'Off', garb: 'Garb', belt: 'Belt', head: 'Head', armor: 'Armor', boots: 'Boots', ring: 'Ring' }
+const PLACE_NAMES = { main: 'Main hand', off: 'Offhand', garb: 'Garb', belt: 'Belt', head: 'Head', armor: 'Armor', boots: 'Boots', ring: 'Ring' }
 const isWorn = item => WORN_SLOTS.includes(item?.kind)
 
-// What a worn piece does, a short line for each thing (entities.js WORN_TYPES).
-const POWER_LINES = {
-  ram: 'A sprint rams whatever stands in the way.',
-  cool: 'Keeps the desert sun off.',
-  wayfarer: 'A quicker walk.',
-  breath: 'Breath comes back faster.',
-  mending: 'Wounds close by themselves, slowly.',
-  miser: 'Purses fall heavier.',
-  smith: 'Armor mends twice as fast.',
-}
 function pieceLines(p) {
   const out = []
   if (p.armor > 0) out.push(`${p.armor} armor.`)
@@ -43,8 +33,10 @@ export const SACK_COLS = 8
 export const DROP_HOLD = 0.5   // seconds the Drop button is held
 
 const asItem = (kind, payload) => payload ? { kind, name: payload.name, emoji: HAND_EMOJI[kind], payload } : null
-const stanceOf = player => player.attackMode ?? 'melee'
-const STANCE_OF_KIND = Object.fromEntries(Object.entries(MAIN_OF).map(([stance, kind]) => [kind, stance]))
+const stanceOf = classOf
+// Tiles the bag grid draws: its size, or more when the tidy left it over
+// (nothing is ever lost, so every item needs a tile to be reached).
+export const bagTiles = player => Math.max(player.maxInventory, player.inventory.length)
 
 // A pointer tile shows the kind even when the sack holds none of it (count 0),
 // so the player can see what Q is aimed at.
@@ -65,7 +57,7 @@ export function gearPanel(player) {
     tiles: [
       { slot: 'main', item: asItem(MAIN_OF[stance], player[MAIN_OF[stance]]) },
       { slot: 'off', item: offTile(player, g.off) },
-      { slot: 'outfit', item: asItem('outfit', g.outfit) },
+      { slot: 'garb', item: asItem('garb', g.garb) },
       { slot: 'belt', item: asItem('weapon', player.belt) },
       ...WORN_SLOTS.map(slot => ({ slot, item: g[slot] ? wornItem(slot, g[slot]) : null })),
     ],
@@ -75,15 +67,14 @@ export function gearPanel(player) {
 export const edible = item => item?.kind === 'potion' || item?.kind === 'mushroom' || Number.isFinite(item?.heal)
 const isHand = item => item?.kind === 'weapon' || item?.kind === 'ranged' || item?.kind === 'wand'
 
-// Where Equip can put a thing from the bag, for the character being played.
-// An outfit is the one thing that may dress another character: wearing it is
-// how that character is opened.
+// Where Equip can put a thing from the bag, for the character being played,
+// onto that character only: to arm the Archer, play the Archer.
 export function placesFor(player, item) {
   if (!item || item.quest) return []
-  if (item.kind === 'outfit') return [{ slot: 'outfit', label: PLACE_NAMES.outfit, fn: 'onEquip' }]
+  if (item.kind === 'garb') return canEquip(player, item, 'garb').ok ? [{ slot: 'garb', label: PLACE_NAMES.garb, fn: 'onEquip' }] : []
   if (isWorn(item)) return canEquip(player, item, item.kind).ok ? [{ slot: item.kind, label: PLACE_NAMES[item.kind], fn: 'onEquipWorn' }] : []
   const out = []
-  if (isHand(item) && item.kind === MAIN_OF[stanceOf(player)] && canEquip(player, item, 'main').ok)
+  if (isHand(item) && canEquip(player, item, 'main').ok)
     out.push({ slot: 'main', label: PLACE_NAMES.main, fn: 'onEquip' })
   if ((CONSUMABLE_KINDS.includes(item.kind) || item.kind === 'weapon' || item.kind === 'wand' || item.kind === 'shield')
     && canEquip(player, item, 'off').ok)
@@ -92,19 +83,17 @@ export function placesFor(player, item) {
   return out
 }
 
-// Why a thing that looks wearable cannot be equipped just now, or null.
+// Why a thing that looks wearable cannot be equipped just now, or null. A
+// thing of another class says whose it is (equipFailMessage).
 export function refusal(player, item) {
   if (!item || item.quest || placesFor(player, item).length) return null
-  if (isHand(item)) {
-    const gate = canEquip(player, item, 'main')
-    if (!gate.ok) return EQUIP_FAIL_MESSAGES[gate.reason]
-    const whose = STANCE_OF_KIND[item.kind]
-    if (whose !== stanceOf(player)) return `The ${LOADOUT_NAMES[whose]} carries this.`
-  }
-  if (item.kind === 'shield') return EQUIP_FAIL_MESSAGES[canEquip(player, item, 'off').reason] ?? null
+  const why = gate => gate.ok ? null : equipFailMessage(gate)
+  if (isHand(item)) return why(canEquip(player, item, 'main'))
+  if (item.kind === 'shield') return why(canEquip(player, item, 'off'))
+  if (item.kind === 'garb') return why(canEquip(player, item, 'garb'))
   if (isWorn(item)) {
-    const reason = canEquip(player, item, item.kind).reason
-    return reason === 'heavy' ? "Needs the Knight's Tabard." : EQUIP_FAIL_MESSAGES[reason] ?? null
+    const gate = canEquip(player, item, item.kind)
+    return gate.reason === 'heavy' ? 'Needs Heavy steel.' : why(gate)
   }
   return null
 }
@@ -113,7 +102,7 @@ function unequipLabel(player, slot) {
   const stance = stanceOf(player), g = gearOf(player, stance)
   if (slot === 'belt') return player.belt ? 'Unequip' : null
   if (slot === 'main') return player[MAIN_OF[stance]] ? 'Unequip' : null
-  if (slot === 'outfit') return g.outfit ? 'Unequip' : null
+  if (slot === 'garb') return g.garb ? 'Unequip' : null
   if (slot === 'off') return g.off ? (g.off.kind === 'consumable' ? 'Clear' : 'Unequip') : null
   if (WORN_SLOTS.includes(slot)) return g[slot] ? 'Unequip' : null
   return null
@@ -133,10 +122,13 @@ const useOf = item => {
 //   green   Use: eat, drink, build a fire
 //   blue    Drop, held; beside a vendor (`buyer`: { kind, name }, systems/coin.js)
 //           it is Sell for whatever that vendor buys, with what they pay
-//   yellow  Switch character
+//   yellow  Switch character: hands control to the next member of the party,
+//           or the driven member thinks why not (game.js onSwap, systems/party.js
+//           trySwitch); off with nobody else
 export function buttonsFor(player, sel, { buyer = null } = {}) {
   const off = label => ({ label, fn: null })
-  const yellow = nextStance(player) ? { label: 'Switch character', fn: 'onSwap' } : off('Switch character')
+  // (`joinedClasses` is the party's roll, read through any member; a body in no party has none)
+  const yellow = (player.joinedClasses?.length ?? 0) > 1 ? { label: 'Switch character', fn: 'onSwap' } : off('Switch character')
   if (sel.area === 'gear') {
     const slot = GEAR_SLOTS[sel.index], label = unequipLabel(player, slot)
     return {
@@ -146,7 +138,7 @@ export function buttonsFor(player, sel, { buyer = null } = {}) {
   }
   const item = player.inventory[sel.index] ?? null
   const places = placesFor(player, item)
-  const equipLabel = item?.kind === 'outfit' || isWorn(item) ? 'Wear' : 'Equip'
+  const equipLabel = item?.kind === 'garb' || isWorn(item) ? 'Wear' : 'Equip'
   return {
     red: places.length ? { label: equipLabel, fn: places[0].fn, places } : off(equipLabel),
     green: useOf(item) ?? off('Use'),
@@ -173,8 +165,10 @@ export function describe(player, sel, { buyer = null } = {}) {
   const p = item.payload
   if (p?.damage != null) lines.unshift(`${p.damage} damage.`)
   if (p?.blockCost != null) lines.unshift(`Blocks a blow for ${p.blockCost} stamina.`)
-  if (p?.spell) lines.unshift(`Casts ${SPELLS[p.spell]?.name ?? p.spell}.`)
+  if (p?.spell) lines.unshift(`Casts ${SPELLS[p.spell]?.name ?? p.spell}.`, ...(SPELL_LINES[p.spell] ? [SPELL_LINES[p.spell]] : []))
   if (isWorn(item)) lines.unshift(...pieceLines(p))
+  // what a blade, a bow or a shield does beyond its numbers (data/gear-lines.js)
+  else if (p?.weaponType && ARMS_LINES[p.weaponType] && !p.spell) lines.splice(lines[0]?.endsWith('damage.') || lines[0]?.startsWith('Blocks') ? 1 : 0, 0, ARMS_LINES[p.weaponType])
   if (p?.chop || p?.mine) lines.push(p.chop && p.mine ? 'Chops trees and breaks rock.' : p.chop ? 'Chops trees.' : 'Breaks rock.')
   if (item.kind === 'potion' && item.amount) lines.push(`Heals ${item.amount}.`)
   else if (Number.isFinite(item.heal)) lines.push(`Heals ${item.heal}.`)

@@ -40,7 +40,12 @@ function bubble(state, text, kind) {
 }
 
 export function speak(state, text) { bubble(state, text, 'speech') }
-export function think(state, text, dur) { bubble(state, text, 'thought'); if (dur && state.feedback) state.feedback.bubble.dur = dur }
+// Only the driven member thinks aloud: a follower's thought (a step it takes
+// under the lens) says nothing.
+export function think(state, text, dur) {
+  if (state.party && state.player !== state.party.members[state.party.lead]) return
+  bubble(state, text, 'thought'); if (dur && state.feedback) state.feedback.bubble.dur = dur
+}
 
 // A speech bubble above another entity (an NPC). The renderer resolves
 // anchorId against state.entities and falls back to the bubble's `at`, then

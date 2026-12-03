@@ -8,7 +8,7 @@ import { createMap } from '../renderer/systems/map.js'
 import { SPRITES } from '../renderer/render/sprites.js'
 import { readPng } from '../tools/png-read.mjs'
 import { readFileSync } from 'node:fs'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 import { HERO_PART_TILES } from '../renderer/data/hero-parts.js'
 import { makeWornContents } from '../renderer/systems/entities.js'
 import { hazeClearRect } from '../renderer/render/weather.js'
@@ -402,9 +402,10 @@ describe('drawRiteCeremony', () => {
 describe('player stance sprites', () => {
   const SPR2 = { player_base: 'BASE', player_melee_heavy: 'HEAVY', player_ranged: 'RANGED', player_magic: 'MAGIC' }
 
-  it('picks the sprite for the stance; the plate makes the Warrior a knight', () => {
+  it('picks the sprite for the stance; the tabard, not Heavy steel, makes the Warrior a knight', () => {
     assert.equal(playerSpriteKey({ attackMode: 'melee' }, 'melee'), 'player_base')
     assert.equal(playerSpriteKey({ attackMode: 'melee', gear: gearWearing('plate') }, 'melee'), 'player_melee_heavy')
+    assert.equal(playerSpriteKey({ attackMode: 'melee', talents: ['heavy_steel'] }, 'melee'), 'player_base')
     assert.equal(playerSpriteKey({ attackMode: 'ranged', gear: gearWearing('ranger') }, 'ranged'), 'player_ranged')
     assert.equal(playerSpriteKey({ attackMode: 'magic', gear: gearWearing('robe') }, 'magic'), 'player_magic')
   })
@@ -429,28 +430,9 @@ describe('player stance sprites', () => {
     assert.deepEqual(ctx.images, [{ img: 'MAGIC', alpha: 1, dw: 32 }])
   })
 
-  it('crossfades both sprites at complementary alphas mid-switch', () => {
-    const ctx = playerCtx()
-    drawEntity(ctx, player({ stanceSwitch: { from: 'melee', to: 'ranged', t: 0.35, dur: 0.7 } }), 0, 0, 32, SPR2)
-    assert.equal(ctx.images.length, 2)
-    const from = ctx.images.find(i => i.img === 'BASE')
-    const to = ctx.images.find(i => i.img === 'RANGED')
-    assert.ok(Math.abs(from.alpha - 0.5) < 1e-9)
-    assert.ok(Math.abs(to.alpha - 0.5) < 1e-9)
-  })
-
-  it('the target sprite honors outfit gating during the fade', () => {
-    const ctx = playerCtx()
-    drawEntity(ctx, player({ gear: gearWearing('plate'), attackMode: 'ranged',
-      stanceSwitch: { from: 'ranged', to: 'melee', t: 0.7 * 0.75, dur: 0.7 } }), 0, 0, 32, SPR2)
-    const to = ctx.images.find(i => i.img === 'HEAVY')
-    assert.ok(to, 'melee target renders the knight for a plate-wearing player')
-    assert.ok(Math.abs(to.alpha - 0.75) < 1e-9)
-  })
-
   it('an old Leather Coat still lying on a saved floor is drawn as the jerkin it will be', () => {
     const ctx = playerCtx()
-    drawEntity(ctx, { type: 'floating_item', contents: { type: 'outfit', outfitType: 'leather', name: 'Leather Coat' } }, 0, 0, 32, { gear_leather: 'JERKIN' })
+    drawEntity(ctx, { type: 'floating_item', contents: { type: 'garb', garbType: 'leather', name: 'Leather Coat' } }, 0, 0, 32, { gear_leather: 'JERKIN' })
     assert.deepEqual(ctx.images.map(i => i.img), ['JERKIN'])
     const piece = playerCtx()
     drawEntity(piece, { type: 'floating_item', contents: { type: 'boots', gearType: 'elk' } }, 0, 0, 32, { gear_elk: 'BOOTS' })
@@ -477,18 +459,6 @@ describe('player stance sprites', () => {
     assert.deepEqual(made[0].layers, ['HERO_FEET_ELK', 'HERO_BODY_CHAIN', 'HERO_HEAD_HELM'])
   }))
 
-  it('a change of character fades between the two characters\' own pictures', () => withDocument(made => {
-    const ctx = playerCtx()
-    const gear = gearWearing('plate', 'ranger')
-    gear.melee.head = wornPiece('helm')
-    drawEntity(ctx, player({ gear, stanceSwitch: { from: 'melee', to: 'ranged', t: 0.35, dur: 0.7 } }), 0, 0, 32, DRESS())
-    assert.equal(ctx.images.length, 2)
-    assert.deepEqual(made.map(c => c.layers), [
-      ['HERO_FEET_BARE', 'HERO_BODY_TABARD', 'HERO_HEAD_HELM'],
-      ['HERO_FEET_BARE', 'HERO_BODY_COAT', 'HERO_HEAD_HOOD'],
-    ])
-  }))
-
   it('an arena hero stays the whole figure of its class', () => withDocument(made => {
     const ctx = playerCtx()
     drawEntity(ctx, player({ cls: 'warrior', gear: gearWearing('plate') }), 0, 0, 32, DRESS())
@@ -503,11 +473,11 @@ describe('player stance sprites', () => {
     drawEntity(base, player({ weapon: { weaponType: 'sword' } }), 0, 0, 32, SPR3)
     const withOff = playerCtx()
     drawEntity(withOff, player({ weapon: { weaponType: 'sword' },
-      gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, outfit: null } } }), 0, 0, 32, SPR3)
+      gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, garb: null } } }), 0, 0, 32, SPR3)
     assert.equal(withOff.images.length, base.images.length + 1)
     const raised = playerCtx()
     drawEntity(raised, player({ weapon: { weaponType: 'sword' }, blocking: true,
-      gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, outfit: null } } }), 0, 0, 32, SPR3)
+      gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, garb: null } } }), 0, 0, 32, SPR3)
     const maxDw = imgs => Math.max(...imgs.map(i => i.dw))
     assert.ok(maxDw(raised.images) > maxDw(withOff.images))
   })
@@ -515,7 +485,7 @@ describe('player stance sprites', () => {
   it('the swing draws the hand that swung', () => {
     const p = { px: 50, py: 50, attackTimer: 0.1, attackDuration: 0.2, attackFacing: 'east', attackStyle: 'snap',
       weapon: { weaponType: 'sword' }, attackMode: 'melee', swingHand: 'off',
-      gear: { melee: { off: { kind: 'weapon', weaponType: 'dagger' }, outfit: null } } }
+      gear: { melee: { off: { kind: 'weapon', weaponType: 'dagger' }, garb: null } } }
     const c = playerCtx()
     drawMeleeSwing(c, p, { weapon_sword: 'SWORD', weapon_dagger: 'DAGGER' }, 0, 0, 32)
     assert.ok(c.images.some(i => i.img === 'DAGGER'))
@@ -566,13 +536,19 @@ describe('floating consumables use atlas sprites', () => {
       assert.deepEqual(ctx.calls, [key.toUpperCase()])
     })
 
-  it('a shield and an outfit on the ground draw their sprites, not the ? glyph', () => {
+  it('a shield and a garb on the ground draw their sprites, not the ? glyph', () => {
     const ctx = recordingCtx()
-    const sprites = { weapon_buckler: 'BUCKLER', outfit_ranger: 'COAT' }
+    const sprites = { weapon_buckler: 'BUCKLER', garb_ranger: 'COAT' }
     drawEntity(ctx, { type: 'floating_item', contents: { type: 'shield', weaponType: 'buckler' } }, 0, 0, 32, sprites)
-    drawEntity(ctx, { type: 'floating_item', contents: { type: 'outfit', outfitType: 'ranger' } }, 0, 0, 32, sprites)
+    drawEntity(ctx, { type: 'floating_item', contents: { type: 'garb', garbType: 'ranger' } }, 0, 0, 32, sprites)
     assert.deepEqual(ctx.calls, ['BUCKLER', 'COAT'])
     assert.deepEqual(ctx.ops.filter(o => o.name === 'fillText'), [])
+  })
+
+  it('an old outfit pickup still draws', () => {
+    const ctx = recordingCtx()
+    drawEntity(ctx, { type: 'floating_item', contents: { type: 'outfit', outfitType: 'ranger' } }, 0, 0, 32, { garb_ranger: 'COAT' })
+    assert.deepEqual(ctx.calls, ['COAT'])
   })
 })
 
@@ -1172,8 +1148,10 @@ describe('a bound hero', () => {
     const stack = []
     const base = {
       ops,
-      drawImage: (img, x, y) => ops.push({ name: 'drawImage', img, x, y, filter }),
+      drawImage: (img, x, y) => ops.push({ name: 'drawImage', img, x, y, filter, alpha }),
       fillRect: (...a) => ops.push({ name: 'fillRect', a, fs }),
+      arc: (...a) => ops.push({ name: 'arc', a }),
+      ellipse: (...a) => ops.push({ name: 'ellipse', a }),
       translate: (x, y) => ops.push({ name: 'translate', x, y }),
       save: () => stack.push({ filter, alpha, fs }),
       restore: () => { ({ filter, alpha, fs } = stack.pop()) },
@@ -1212,6 +1190,38 @@ describe('a bound hero', () => {
     const still = at({ presses: 1, jolt: 0, side: 1 })
     assert.ok(at({ presses: 1, jolt: 1, side: 1 }) > still)
     assert.ok(at({ presses: 1, jolt: 1, side: -1 }) < still)
+  })
+
+  it('a fainted hero is drawn lying', () => {
+    const rots = h => {
+      const c = heroCtx(); const r = []
+      const p = new Proxy(c, { get: (t, k) => k === 'rotate' ? a => r.push(a) : Reflect.get(t, k) })
+      drawHero(p, hero(h), SPR, 0, 0, 32)
+      return r
+    }
+    assert.ok(!rots({}).some(a => Math.abs(a) === Math.PI / 2))
+    assert.ok(rots({ fainted: true, hp: 0 }).some(a => Math.abs(a) === Math.PI / 2))
+  })
+
+  it('a fainted hero lies faded, holding nothing, with no swing, wind-up ring or Ward drawn', () => {
+    const SW = { ...SPR, weapon_longsword: 'SWORD' }
+    const sword = { type: 'weapon', weaponType: 'longsword' }
+    // mid-swing with a wind-up ring and a Ward of two blows: the arc and the sword, the ring, the shell
+    const busy = { weapon: sword, attackTimer: 0.15, attackDuration: 0.22, attackStyle: 'arc', attackFacing: 'south', charging: { t: 0.5 }, shell: { hits: 2, t: 3 } }
+    const ops = over => { const c = heroCtx(); drawHero(c, hero(over), SW, 0, 0, 32); return c.ops }
+    const has = (list, name, img) => list.some(o => o.name === name && (img === undefined || o.img === img))
+    const up = ops(busy)
+    assert.ok(has(up, 'drawImage', 'SWORD'), 'standing: the swung sword')
+    assert.ok(has(up, 'arc'), 'standing: the swing\'s trail and the wind-up ring')
+    assert.ok(has(up, 'ellipse'), 'standing: the Ward')
+    assert.ok(has(ops({ weapon: sword }), 'drawImage', 'SWORD'), 'standing idle: the sword in the hand')
+    for (const [label, over] of [['busy', busy], ['idle', { weapon: sword }]]) {
+      const down = ops({ ...over, fainted: true, hp: 0 })
+      assert.ok(!has(down, 'drawImage', 'SWORD'), `${label}: no sword, held or swung`)
+      assert.ok(!has(down, 'arc'), `${label}: no swing arc and no wind-up ring`)
+      assert.ok(!has(down, 'ellipse'), `${label}: no Ward`)
+      assert.equal(down.find(o => o.name === 'drawImage' && o.img === 'PLAYER')?.alpha, 0.6, `${label}: the body faded to 0.6`)
+    }
   })
 
   it('a monster’s effects are drawn over the hero', async () => {
@@ -1292,7 +1302,7 @@ describe('the hexed hero', () => {
   const SPR = { player_base: 'PLAYER', weapon_sword: 'SWORD', weapon_buckler: 'SHIELD' }
   const hero = (over = {}) => ({ type: 'player', x: 1, y: 1, px: 48, py: 48, facing: 'east', invulnTimer: 0, hp: 5, maxHp: 5,
     attackMode: 'melee', walkPhase: 0, swayAmp: 0, weapon: { weaponType: 'sword' },
-    gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, outfit: null } }, ...over })
+    gear: { melee: { off: { kind: 'shield', weaponType: 'buckler' }, garb: null } }, ...over })
   const images = ctx => ctx.ops.filter(o => o.name === 'drawImage').map(o => o.img)
   const greens = ctx => ctx.ops.filter(o => o.name === 'fillRect' && o.fs === '#63c048')
 
@@ -1425,5 +1435,74 @@ describe('drawPriceTags', () => {
     assert.equal(alphaOf({}), 1)
     assert.ok(alphaOf({ tribeWrath: { norpat: 100 } }) < 0.5)
     assert.equal(alphaOf({ tribeWrath: { norpat: 0 } }), 1)
+  })
+})
+
+describe('Renderer.render: a follower is clipped by his own cell', () => {
+  it('asks clipBehind about the follower\'s tile, and he is clipped on his own wall face while the plain-cell lead is not', async () => {
+    const { makeParty, joinMember } = await import('../renderer/systems/party.js')
+    const map = createMap(4, 3)
+    for (const row of map) for (const c of row) { c.tile = TILE.FLOOR; c.explored = true; c.visible = true }
+    map[1][2].over = true          // the follower's cell, a wall's face south of him
+    map[2][2].tile = TILE.WALL
+    const ctx = orderCtx()
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer() })
+    r.viewW = 128; r.viewH = 96
+    const state = { ...scene(null, []), map }
+    state.player = { ...state.player, x: 1, y: 1, hp: 5, maxHp: 5 }
+    state.party = makeParty(state.player)
+    const archer = joinMember(state, 'ranged')
+    archer.x = 2; archer.y = 1; archer.px = 80; archer.py = 48
+    const asked = [], real = r.clipBehind.bind(r)
+    r.clipBehind = (m, x, y) => { const b = real(m, x, y); asked.push([x, y, b]); return b }
+    r.updateCamera(state.player, 0)
+    r.render(state, null)
+    assert.deepEqual(asked.filter(a => a[0] === 2 && a[1] === 1), [[2, 1, true]], 'the follower is clipped at his own cell')
+    assert.deepEqual(asked.filter(a => a[0] === 1 && a[1] === 1), [[1, 1, false]], 'the lead on a plain cell is not')
+    const rects = ctx.ops.filter(o => o.name === 'rect').map(o => o.args)
+    assert.ok(rects.some(a => a[3] > 0 && a[1] < -1e4 && a[1] + a[3] === Math.round(2 * 32 - r.camY)), 'cut at the wall face\'s top edge')
+  })
+})
+
+describe('a captive', () => {
+  it('is drawn as a bound figure: the Archer\'s sprite and three rope strokes', () => {
+    const ops = []
+    const base = {
+      drawImage: (img) => ops.push({ name: 'drawImage', img }),
+      stroke: () => ops.push({ name: 'stroke', style: ss }),
+    }
+    let ss = ''
+    const ctx = new Proxy(base, { get(t, p, r) { return p in t ? Reflect.get(t, p, r) : () => {} }, set(t, p, v) { if (p === 'strokeStyle') ss = v; return true } })
+    drawEntity(ctx, { type: 'captive', x: 1, y: 1, px: 48, py: 48 }, 32, 32, 32, { player_ranged: 'PLAYER', player_base: 'PLAYER' })
+    assert.ok(ops.some(o => o.name === 'drawImage' && o.img === 'PLAYER'))
+    // a light rope that shows on any floor, three turns
+    assert.equal(ops.filter(o => o.name === 'stroke' && o.style === '#e8d9a8').length, 3)
+  })
+
+  it('sits: the figure is squashed from the feet, and each turn of rope lies over a wider dark outline', () => {
+    const ops = []
+    let ss = '', lw = 1
+    const base = {
+      drawImage: (img) => ops.push({ name: 'drawImage', img }),
+      stroke: () => ops.push({ name: 'stroke', style: ss, width: lw }),
+      translate: (x, y) => ops.push({ name: 'translate', x, y }),
+      scale: (x, y) => ops.push({ name: 'scale', x, y }),
+    }
+    const ctx = new Proxy(base, { get(t, p, r) { return p in t ? Reflect.get(t, p, r) : () => {} },
+      set(t, p, v) { if (p === 'strokeStyle') ss = v; if (p === 'lineWidth') lw = v; return true } })
+    drawEntity(ctx, { type: 'captive', x: 1, y: 1, px: 48, py: 48 }, 32, 32, 32, { player_ranged: 'PLAYER', player_base: 'PLAYER' })
+    const fig = ops.findIndex(o => o.name === 'drawImage' && o.img === 'PLAYER')
+    // the squash: a pivot on the tile's foot line (y 32 + 32), then a vertical scale below 1
+    const sq = ops.findIndex(o => o.name === 'scale' && o.x === 1 && o.y > 0 && o.y < 1)
+    assert.ok(sq >= 0 && sq < fig, `a squash (at ${sq}) before the figure (at ${fig})`)
+    assert.ok(ops.slice(0, sq).some(o => o.name === 'translate' && o.y === 64), 'pivoted on the foot line')
+    const edge = ops.filter(o => o.name === 'stroke' && o.style === '#3b2a1a')
+    const rope = ops.filter(o => o.name === 'stroke' && o.style === '#e8d9a8')
+    assert.equal(edge.length, 3)
+    assert.equal(rope.length, 3)
+    assert.ok(edge.every(e => rope.every(r => e.width === r.width + 2)), 'the outline shows 1 px each side of the rope')
+    assert.ok(ops.indexOf(edge.at(-1)) < ops.indexOf(rope[0]), 'the outlines go down first, the rope over them')
+    assert.ok(ops.indexOf(rope[0]) > fig, 'the ropes are drawn over the figure')
   })
 })

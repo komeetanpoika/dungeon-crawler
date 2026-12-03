@@ -144,6 +144,56 @@ describe('fire zones', () => {
   })
 })
 
+// A fire zone made by a member of the party carries that member's key (`by`),
+// and `burnsWho` says whom each zone can burn: one body for every zone, as a
+// lone hero's game passes it, or `zone => body | null` (game.js: the member
+// who made it). What each body took comes back once a body in `burns`.
+describe('fire burns its maker', () => {
+  it('makeFireZone carries a maker\'s key only when it is given one', () => {
+    assert.deepEqual(makeFireZone(TILES, 'magic'), { tiles: TILES, age: 0, tickTimer: FIRE_TICK_INTERVAL, by: 'magic' })
+    assert.ok(!('by' in makeFireZone(TILES)))
+    assert.ok(!('by' in makeFireZone(TILES, undefined)))
+  })
+
+  it('each zone burns the body burnsWho names for it, summed once a body', () => {
+    const mage = at(1, 1), lead = at(2, 1)
+    const zones = [makeFireZone(TILES, 'magic'), makeFireZone(TILES, 'magic'), makeFireZone(TILES, 'melee'), makeFireZone(TILES, 'ranged')]
+    const asked = []
+    const who = z => { asked.push(z.by); return z.by === 'magic' ? mage : z.by === 'melee' ? lead : null }
+    const r = updateFireZones(zones, [], who, FIRE_TICK_INTERVAL)
+    assert.equal(r.burns.length, 2, 'the zone that names nobody burns nobody')
+    assert.ok(r.burns[0].hero === mage)
+    assert.equal(r.burns[0].damage, 2)
+    assert.ok(r.burns[1].hero === lead)
+    assert.equal(r.burns[1].damage, 1)
+    assert.equal(r.playerDamage, 3, 'playerDamage is all of it')
+    assert.deepEqual(asked, ['magic', 'magic', 'melee', 'ranged'], 'asked once a tick, with the zone')
+  })
+
+  it('a body named for a zone it is not standing in is not burned', () => {
+    const r = updateFireZones([makeFireZone(TILES, 'magic')], [], () => at(9, 9), FIRE_TICK_INTERVAL)
+    assert.deepEqual(r.burns, [])
+    assert.equal(r.playerDamage, 0)
+  })
+
+  it('a body handed in as today is burned by every zone, as one burn', () => {
+    const player = at(2, 1)
+    const r = updateFireZones([makeFireZone(TILES), makeFireZone(TILES, 'magic')], [], player, FIRE_TICK_INTERVAL)
+    assert.equal(r.burns.length, 1)
+    assert.ok(r.burns[0].hero === player)
+    assert.equal(r.burns[0].damage, 2)
+    assert.equal(r.playerDamage, 2)
+    assert.deepEqual(updateFireZones([makeFireZone(TILES)], [], at(9, 9), FIRE_TICK_INTERVAL).burns, [])
+  })
+
+  it('the key rides on the zone from tick to tick', () => {
+    let zones = [makeFireZone(TILES, 'ranged')]
+    for (let i = 0; i < 2; i++) zones = updateFireZones(zones, [], at(9, 9), 0.5).zones
+    assert.equal(zones[0].by, 'ranged')
+    assert.equal(zones[0].age, 1)
+  })
+})
+
 describe('npc burnability', () => {
   it('a fireball burst hurts an npc standing on a blast tile', () => {
     const hp = BURST_DAMAGE + 3   // tougher than any real species, so it survives to be checked

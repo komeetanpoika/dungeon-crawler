@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { TRANCE_DURATION, TRANCE_FADE, RITE_DURATION, RITE_APPEAR_END, RITE_ASCEND_START,
   RITE_LIFT_MAX, WIZARD_COUNT, PULL_DURATION, PULL_TELEPORT_AT,
   startTrance, tickTrance, tranceLevel, tranceColour, riteConditionMet, riteVisuals,
-  spriteHue, pullTarget, pullWash }
+  spriteHue, pullTarget, pullWash, wizardSpots }
   from '../renderer/systems/rites.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 
 describe('trance', () => {
   it('lasts TRANCE_DURATION seconds and then fades', () => {
@@ -376,7 +376,7 @@ describe('spriteHue', () => {
 })
 
 describe('the pull', () => {
-  const ring = { type: 'talent_trigger', x: 66, y: 62, outfit: 'robe', rite: 'mushroom_circle' }
+  const ring = { type: 'talent_trigger', x: 66, y: 62, garb: 'robe', rite: 'mushroom_circle' }
   const player = {}
 
   it('finds the ring anywhere on the map, not just underfoot', () => {
@@ -393,7 +393,7 @@ describe('the pull', () => {
   })
 
   it('still pulls to a ring that grants nothing — the marsh ring replays', () => {
-    const marsh = { ...ring, outfit: null }
+    const marsh = { ...ring, garb: null }
     assert.ok(pullTarget({ player: { gear: gearWearing('robe') }, entities: [marsh] }))
   })
 
@@ -407,5 +407,20 @@ describe('the pull', () => {
     const v = riteVisuals({ player: {}, tripPull: { t: PULL_DURATION * PULL_TELEPORT_AT, dur: PULL_DURATION } })
     assert.equal(v.wash, 1)
     assert.equal(riteVisuals({ player: {} }).wash, 0)
+  })
+})
+
+describe('wizardSpots', () => {
+  it('seven spots, the first straight above the centre, the same the rite draws', () => {
+    const spots = wizardSpots(100, 100)
+    assert.equal(spots.length, WIZARD_COUNT)
+    assert.equal(spots[0].px, 100)
+    assert.equal(spots[0].py, 20)
+    const v = riteAt(3)
+    const mine = wizardSpots(160, 160)
+    for (let i = 0; i < WIZARD_COUNT; i++) {
+      assert.equal(v.wizards[i].px, mine[i].px)
+      assert.equal(v.wizards[i].py, mine[i].py)
+    }
   })
 })

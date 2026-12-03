@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { createMap } from '../renderer/systems/map.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { act, getPlayerField } from '../renderer/systems/act.js'
+import { makeParty, joinMember, withHero } from '../renderer/systems/party.js'
+import { mkHero, mkState } from './helpers/hero-state.js'
 
 const S = 32
 function columnMap() {
@@ -98,6 +100,38 @@ describe('getPlayerField cache', () => {
     assert.equal(getPlayerField(state, 1), f1)
     state.player.x = 7
     assert.notEqual(getPlayerField(state, 1), f1)
+  })
+
+  it('two members chased in turn keep one field each', () => {
+    const lead = mkHero({ x: 2, y: 2, px: 2 * S + S / 2, py: 2 * S + S / 2 })
+    const state = { ...mkState(lead), map: columnMap() }
+    state.party = makeParty(lead)
+    const archer = joinMember(state, 'ranged')
+    Object.assign(archer, { x: 8, y: 4, px: 8 * S + S / 2, py: 4 * S + S / 2 })
+    const a = withHero(state, lead, () => getPlayerField(state, 1))
+    const b = withHero(state, archer, () => getPlayerField(state, 1))
+    const c = withHero(state, lead, () => getPlayerField(state, 1))
+    assert.ok(a === c, 'the lead\'s field is kept while the archer\'s is built')
+    assert.ok(a !== b)
+    assert.equal(b.dist[4 * 12 + 8], 0)
+    assert.equal(a.dist[2 * 12 + 2], 0)
+  })
+
+  it('in the Wilds a member\'s field is rebuilt in its own array', () => {
+    const map = createMap(60, 60)
+    for (let y = 1; y < 59; y++) for (let x = 1; x < 59; x++) map[y][x].tile = TILE.FLOOR
+    const lead = mkHero({ x: 10, y: 10, px: 10 * S + S / 2, py: 10 * S + S / 2 })
+    const state = { ...mkState(lead), map, wilds: true }
+    state.party = makeParty(lead)
+    const f1 = getPlayerField(state, 1)
+    Object.assign(lead, { x: 11, px: 11 * S + S / 2 })
+    const f2 = getPlayerField(state, 1)
+    assert.ok(f2.dist === f1.dist)
+    assert.equal(f2.dist[10 * 60 + 11], 0)
+    // a plain body keeps its old key
+    const plain = makeState(columnMap(), { x: 8, y: 4 })
+    getPlayerField(plain, 1)
+    assert.deepEqual(Object.keys(plain._flowFields), ['1'])
   })
 })
 

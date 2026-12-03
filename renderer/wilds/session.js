@@ -339,9 +339,23 @@ export function snapshotWilds(state, world) {
   return surface.coachRide ? arrivedRecord(rec, world, surface.coachRide) : rec
 }
 
-// Death: wake in the last village visited. Returns that village.
+// Walking into the crossroads inn makes its doorstep the place to wake: the
+// world tile just south of its door (window tiles in, world tile out), and the
+// piece that tile lies in.
+export function innWake(origin, door) {
+  const { X, Y } = toWorld(origin, door.x, door.y + 1)
+  const { wx, wy } = pieceOf(X, Y)
+  return { wx, wy, X, Y }
+}
+
+// Death: wake in the last village visited, or at the door of the crossroads
+// inn when that was the last place slept at. Returns that place.
 export function wildsRespawn(state, world, hooks) {
   const v = world.lastVillage
+  if (v.X !== undefined) {
+    enterWilds(state, world, { X: v.X, Y: v.Y }, hooks)
+    return { name: 'the inn' }
+  }
   enterWilds(state, world, { wx: v.wx, wy: v.wy }, hooks)
   return getPiece(world, v.wx, v.wy).village
 }

@@ -3,11 +3,11 @@
 // the only clue. See systems/rites.js for conditions and visuals.
 export const MAP_RITES = {
   'forest-1-clearings': [
-    { fromPoi: 'mushroom ring', outfit: 'robe', rite: 'mushroom_circle' },
+    { fromPoi: 'mushroom ring', garb: 'robe', rite: 'mushroom_circle' },
   ],
   // Lauri's mushroom ring: the trance and ceremony play out, but there is
-  // no outfit to give — see game.js's outfit-less handling.
+  // no garb to give — see game.js's garb-less handling.
   'marsh-3-hermit': [
-    { fromPoi: 'mushroom ring', outfit: null, rite: 'mushroom_circle' },
+    { fromPoi: 'mushroom ring', garb: null, rite: 'mushroom_circle' },
   ],
 }

@@ -1,9 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeRangedContents, makePlayer, defaultGear } from '../renderer/systems/entities.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 import {
-  nextStance, startStanceSwitch, tickStanceSwitch, STANCE_SWITCH_DURATION,
   tryFire, FIRE_FAIL_MESSAGES, noAmmoMessage,
   DRAW_CHARGE, resolveDrawTier, shouldAutoReleaseDraw,
 } from '../renderer/systems/ranged.js'
@@ -17,6 +16,7 @@ function fullAmmo() {
 function armedPlayer(weaponType, over = {}) {
   return {
     ...makePlayer(1, 1),
+    attackMode: 'ranged',
     gear: gearWearing('ranger'),
     ranged: makeRangedContents(weaponType),
     ammo: fullAmmo(),
@@ -24,91 +24,6 @@ function armedPlayer(weaponType, over = {}) {
     ...over,
   }
 }
-
-describe('nextStance', () => {
-  it('cycles melee -> ranged -> magic -> melee among learned stances without flipping', () => {
-    const p = { ...makePlayer(1, 1), gear: gearWearing('ranger', 'robe') }
-    assert.equal(nextStance(p), 'ranged')
-    assert.equal(p.attackMode, 'melee')      // pure query, no mutation
-    p.attackMode = 'ranged'
-    assert.equal(nextStance(p), 'magic')
-    p.attackMode = 'magic'
-    assert.equal(nextStance(p), 'melee')
-  })
-
-  it('skips unlearned stances and returns null with nothing else learned', () => {
-    assert.equal(nextStance({ attackMode: 'melee', gear: gearWearing('robe') }), 'magic')
-    assert.equal(nextStance({ attackMode: 'melee' }), null)
-  })
-
-  it('cycles even with no ranged weapon or empty ammo pool', () => {
-    const p = armedPlayer('shortbow', { ammo: { arrow: 0, bolt: 0, stone: 0 } })
-    assert.equal(nextStance(p), 'ranged')
-  })
-})
-
-describe('stance switching', () => {
-  const learned = () => ({ ...makePlayer(1, 1), gear: gearWearing('ranger', 'robe') })
-
-  it('startStanceSwitch begins a timed transition without flipping the mode yet', () => {
-    const p = learned()
-    assert.equal(startStanceSwitch(p), 'ranged')
-    assert.equal(p.attackMode, 'melee')
-    assert.deepEqual(p.stanceSwitch, { from: 'melee', to: 'ranged', t: 0, dur: STANCE_SWITCH_DURATION })
-  })
-
-  it('returns null when only melee is known and starts nothing', () => {
-    const p = { ...makePlayer(1, 1), gear: defaultGear() }
-    assert.equal(startStanceSwitch(p), null)
-    assert.equal(p.stanceSwitch, undefined)
-  })
-
-  it('starting a switch drops any charge in progress', () => {
-    // A draw or spell charge belongs to the stance that started it: left
-    // standing it would keep the move-speed penalty and the charge ring
-    // forever, since the release branch for that stance no longer runs.
-    const p = learned()
-    p.charging = { t: 0.5, kind: 'draw' }
-    assert.equal(startStanceSwitch(p), 'ranged')
-    assert.equal(p.charging, null)
-  })
-
-  it('a refused switch leaves the charge alone', () => {
-    const p = { ...makePlayer(1, 1), gear: defaultGear() }
-    p.charging = { t: 0.5, kind: 'draw' }
-    assert.equal(startStanceSwitch(p), null)
-    assert.deepEqual(p.charging, { t: 0.5, kind: 'draw' })
-  })
-
-  it('ignores Shift while a switch is already running', () => {
-    const p = learned()
-    startStanceSwitch(p)
-    tickStanceSwitch(p, 0.3)
-    assert.equal(startStanceSwitch(p), false)
-    assert.equal(p.stanceSwitch.to, 'ranged')
-    assert.equal(p.stanceSwitch.t, 0.3)      // untouched, no restart
-  })
-
-  it('tickStanceSwitch flips the mode exactly once the duration elapses', () => {
-    const p = learned()
-    startStanceSwitch(p)
-    assert.equal(tickStanceSwitch(p, STANCE_SWITCH_DURATION - 0.1), null)
-    assert.equal(p.attackMode, 'melee')
-    assert.equal(tickStanceSwitch(p, 0.2), 'ranged')
-    assert.equal(p.attackMode, 'ranged')
-    assert.equal(p.stanceSwitch, null)
-  })
-
-  it('ticking without an active switch is a no-op', () => {
-    const p = learned()
-    assert.equal(tickStanceSwitch(p, 1), null)
-    assert.equal(p.attackMode, 'melee')
-  })
-
-  it('the switch takes 0.7 seconds', () => {
-    assert.equal(STANCE_SWITCH_DURATION, 0.7)
-  })
-})
 
 describe('DRAW_CHARGE / resolveDrawTier / shouldAutoReleaseDraw', () => {
   it('matches the spec thresholds', () => {
@@ -132,10 +47,18 @@ describe('DRAW_CHARGE / resolveDrawTier / shouldAutoReleaseDraw', () => {
 })
 
 describe('tryFire — gating', () => {
-  it('refuses without the ranger outfit and spends nothing', () => {
-    const p = armedPlayer('shortbow', { gear: defaultGear() })
+  it('refuses anyone but the Archer and spends nothing', () => {
+    const p = armedPlayer('shortbow', { attackMode: 'melee' })
     assert.deepEqual(tryFire(p), { ok: false, reason: 'not_learned' })
     assert.equal(p.ammo.arrow, 10)
+  })
+
+  it('the Mage casts and the Archer fires with no garb on', () => {
+    const p = armedPlayer('shortbow', { gear: defaultGear() })
+    const r = tryFire(p)
+    assert.notEqual(r.reason, 'not_learned')
+    assert.equal(r.ok, true)
+    assert.equal(p.ammo.arrow, 9)
   })
 
   it('refuses without a weapon', () => {

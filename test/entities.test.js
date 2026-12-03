@@ -283,8 +283,14 @@ describe('makePlayer', () => {
 })
 
 describe('RANGED_WEAPON_TYPES (bows only)', () => {
-  it('every row draws from a shared ammo pool with a positive bundle size', () => {
+  it('every row draws from a shared ammo pool with a positive bundle size, but the one that spends breath', () => {
     for (const [type, def] of Object.entries(RANGED_WEAPON_TYPES)) {
+      if (def.breath) {
+        // the Blowpipe: no quiver at all
+        assert.equal(def.ammoKind, null, `${type} draws on no quiver`)
+        assert.equal(def.bundle, 0, `${type} brings no ammunition`)
+        continue
+      }
       assert.ok(AMMO_KINDS.includes(def.ammoKind), `${type}.ammoKind must be one of ${AMMO_KINDS}`)
       assert.ok(Number.isFinite(def.bundle) && def.bundle > 0, `${type}.bundle must be positive`)
       assert.equal(def.maxAmmo, undefined, `${type} must not carry a per-weapon maxAmmo any more`)
@@ -293,7 +299,7 @@ describe('RANGED_WEAPON_TYPES (bows only)', () => {
 
   it('has exactly the spec rows', () => {
     assert.deepEqual(Object.keys(RANGED_WEAPON_TYPES).sort(),
-      ['crossbow', 'hunterbow', 'longbow', 'shortbow', 'sling', 'splitbow', 'tervajousi'])
+      ['blowpipe', 'bolas', 'crossbow', 'hawkbow', 'hunterbow', 'longbow', 'repeater', 'ricochet', 'shortbow', 'sling', 'splitbow', 'tervajousi'])
   })
 
   it('makeRangedContents("crossbow") carries its knockback/pierce flags, no heavy flag, and no ammo fields', () => {
@@ -328,9 +334,9 @@ describe('RANGED_WEAPON_TYPES (bows only)', () => {
 })
 
 describe('WAND_TYPES', () => {
-  it('has exactly the six spec rows', () => {
+  it('has exactly these rows', () => {
     assert.deepEqual(Object.keys(WAND_TYPES).sort(),
-      ['blinkwand', 'bramblewand', 'firewand', 'frostwand', 'sparkwand', 'stormwand'])
+      ['blinkwand', 'bramblewand', 'firewand', 'frostwand', 'siphonwand', 'sleepwand', 'sparkwand', 'stormwand', 'swapwand', 'undertowwand', 'wardwand'])
   })
 
   it('makeWandContents("stormwand") carries the lightning spell', () => {

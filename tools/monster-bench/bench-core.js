@@ -5,10 +5,13 @@
 // and the gate that keeps panel typing away from the game's keys.
 import { retuneMonster, makeMonsterFromDef } from '../../renderer/systems/monsters.js'
 import { liveBehavior } from './bench-state.js'
+import { partyBodies } from '../../renderer/systems/party.js'
 
 // No plate: a hit lands at face value, so the damage numbers read true.
-export const BENCH_KIT = { weaponType: 'sword', rangedType: 'shortbow', wandType: 'sparkwand',
-                           ammo: { arrow: 999 }, outfits: ['ranger', 'robe'] }
+// The bench brings the whole party (benchArenaConfig's `party`), the Warrior
+// driven first; Shift moves between the three. A `stance` here ('ranged',
+// 'magic') still benches one class at a time (applyLoadout).
+export const BENCH_KIT = { weaponType: 'sword', rangedType: 'shortbow', wandType: 'sparkwand', ammo: { arrow: 999 } }
 
 const SPOT_XS = [13, 10, 16, 7, 19, 4, 22]
 const SPOT_Y = 7
@@ -20,7 +23,7 @@ export function respawnSpots(count) {
 }
 
 export function benchArenaConfig(name, count) {
-  return { size: { w: 26, h: 18 }, player: { ...HERO, ...BENCH_KIT },
+  return { size: { w: 26, h: 18 }, player: { ...HERO, ...BENCH_KIT }, party: ['ranged', 'magic'],
            enemies: respawnSpots(count).map(p => ({ kind: name, ...p })) }
 }
 
@@ -30,9 +33,11 @@ export function makeBenchCore(model) {
   const core = {
     tally: { taken: 0, deaths: 0 },
 
-    // setDamageObserver's callback (systems/player-damage.js).
+    // setDamageObserver's callback (systems/player-damage.js). Every body of
+    // the party (just the hero when there is none) is tallied and kept from
+    // harm: a follower caught in a blow meant for another member too.
     observe(state, player, amount) {
-      if (player !== state.player) return amount
+      if (!partyBodies(state).includes(player)) return amount
       core.tally.taken += amount
       if (sw.invulnerable) return 0
       if (amount >= player.hp) { core.tally.deaths++; player.hp = player.maxHp; return 0 }

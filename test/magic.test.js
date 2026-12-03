@@ -1,11 +1,10 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { GUST, GUST_CHARGE, GUST_TIERS, resolveGustTier, shouldAutoReleaseGust, tryGust, affordableGustTier } from '../renderer/systems/magic.js'
-import { nextStance } from '../renderer/systems/ranged.js'
 import { makeFeedback } from '../renderer/systems/feedback.js'
 import { registerMonsters, clearMonsters } from '../renderer/systems/monsters.js'
 import { defaultGear } from '../renderer/systems/entities.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 
 const FAKE_RIG = {
   PARAM_SCHEMA: [{ key: 'size', label: 'Size', group: 'body', type: 'range', min: 0, max: 2, step: 0.1, default: 1 }],
@@ -25,18 +24,6 @@ const mkPlayer = () => ({
 })
 const mkState = (entities = []) => ({ player: mkPlayer(), entities, feedback: makeFeedback() })
 const guardAt = (dx, dy) => ({ type: 'guard', px: 100 + dx, py: 100 + dy, x: 0, y: 0, hp: 4, maxHp: 4 })
-
-describe('stance cycle', () => {
-  it('magic is reachable in the cycle once learned', () => {
-    const p = { attackMode: 'ranged', gear: gearWearing('ranger', 'robe') }
-    assert.equal(nextStance(p), 'magic')
-  })
-
-  it('skips magic when unlearned', () => {
-    const p = { attackMode: 'ranged', gear: gearWearing('ranger') }
-    assert.equal(nextStance(p), 'melee')
-  })
-})
 
 describe('tryGust', () => {
   it('spends the tap cost, starts the cooldown, and reports ok', () => {
@@ -116,11 +103,17 @@ describe('tryGust', () => {
     assert.equal(boss.knockback, undefined)
   })
 
-  it('refuses without the robe', () => {
+  it('refuses anyone but the Mage', () => {
     const state = mkState([])
-    state.player.gear = defaultGear()
+    state.player.attackMode = 'melee'
     assert.deepEqual(tryGust(state), { ok: false, reason: 'not_learned' })
     assert.equal(state.player.stamina, 100)
+  })
+
+  it('the Mage needs no robe for it', () => {
+    const state = mkState([])
+    state.player.gear = defaultGear()
+    assert.equal(tryGust(state).ok, true)
   })
 })
 
@@ -143,7 +136,7 @@ describe('gust charge tiers', () => {
 
 describe('tryGust with stamina', () => {
   const mkState = (playerOver = {}, entities = []) => {
-    const player = { type: 'player', px: 100, py: 100, facing: 'east',
+    const player = { type: 'player', px: 100, py: 100, facing: 'east', attackMode: 'magic',
       gear: gearWearing('robe'), magicCooldown: 0,
       stamina: 100, maxStamina: 100, staminaRegenT: 99, ...playerOver }
     return { player, entities: [player, ...entities] }
@@ -198,7 +191,7 @@ describe('affordableGustTier', () => {
   it('returns null when even tap is unaffordable, so the caller still refuses', () => {
     assert.equal(affordableGustTier(13, 'over'), null)
     assert.equal(affordableGustTier(13, 'tap'), null)
-    const s = { player: { px: 100, py: 100, facing: 'east', gear: gearWearing('robe'),
+    const s = { player: { px: 100, py: 100, facing: 'east', attackMode: 'magic', gear: gearWearing('robe'),
       magicCooldown: 0, stamina: 13, maxStamina: 100, staminaRegenT: 99 }, entities: [] }
     assert.deepEqual(tryGust(s, affordableGustTier(s.player.stamina, 'over') ?? 'tap'),
       { ok: false, reason: 'stamina' })

@@ -11,7 +11,7 @@ import { makeTileLayer, makeDirectTileLayer, CHUNK, MAX_CHUNKS } from '../render
 import { modeForDepth } from '../renderer/systems/mode.js'
 import { LEVEL_CONFIG, DEPTH_THEMES, WILDS_DEPTH } from '../renderer/data/levels.js'
 import { weatherFor } from '../renderer/data/weather.js'
-import { MAP_CLEAR_OUTFITS } from '../renderer/systems/outfits.js'
+import { MAP_CLEAR_GARB } from '../renderer/systems/garb.js'
 
 function openMap(w, h) {
   const map = createMap(w, h)
@@ -144,7 +144,7 @@ test('depth 20 is the Wilds', () => {
   assert.equal(LEVEL_CONFIG.filter(c => c.depth === 20).length, 1)
   assert.ok(DEPTH_THEMES.some(t => t.depths.includes(20) && !t.ruleset), 'a theme without a ruleset')
   assert.equal(weatherFor({ name: 'wilds' }).dayCycle, true)
-  assert.equal(MAP_CLEAR_OUTFITS.wilds, 'ranger')
+  assert.equal(MAP_CLEAR_GARB.wilds, undefined)
 })
 
 // ---- the Wilds' tiles load when the Wilds is entered ----------------------------

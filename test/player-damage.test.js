@@ -203,3 +203,13 @@ describe('Kivinahka', () => {
     assert.equal(plain.player.hp, 7)
   })
 })
+
+describe('a fainted body', () => {
+  it('takes nothing', () => {
+    const s = freshState()
+    s.player.fainted = true
+    assert.equal(damagePlayer(s, 3, 'hit'), false)
+    assert.equal(damagePlayer(s, 3, 'dot'), false)
+    assert.equal(s.player.hp, 10)
+  })
+})

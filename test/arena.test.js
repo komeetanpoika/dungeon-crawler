@@ -93,7 +93,11 @@ describe('buildArena — configured content', () => {
 
   it('every config inside the old 40×30 clamp builds exactly as before (fingerprints taken before 2b)', () => {
     const print = o => createHash('sha1').update(JSON.stringify(o)).digest('hex').slice(0, 12)
-    const sizes = { '8x8': 'c02cbf483c53', '26x18': '27645ecded8f', '30x22': '16f64ae34384', '40x30': 'bb0aaeb2f2c5' }
+    // (the default arena's fingerprints were taken again on 2026-11-28: its ring of
+    // ten weapon chests walks WEAPON_TYPES, which grew, so the last two chests are
+    // the spear and the rapier where the ring used to wrap to the hatchet and the
+    // dagger. Nothing else in the build moved.)
+    const sizes = { '8x8': 'f0c2301a43d0', '26x18': 'c9ddee741de0', '30x22': '879efea9f469', '40x30': '30995bb9b170' }
     for (const [k, want] of Object.entries(sizes)) {
       const [w, h] = k.split('x').map(Number)
       assert.equal(print(buildArena({ size: { w, h } }, () => {})), want, k)

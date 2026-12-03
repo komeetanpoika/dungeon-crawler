@@ -16,6 +16,11 @@ build, online.
 
 Play it in a browser: <https://dungeon-crawler-254496209424.europe-west4.run.app>
 
+The web build also serves the loot tables at `/loot.html`: what every chest,
+shop and enemy gives, with the exact odds for any loot tier and outfit. The
+page reads the game's own tables as it opens, so it matches the build it is
+served with.
+
 ## Getting started
 
 Needs Node.js 22.
@@ -44,6 +49,7 @@ renderer/               The game, loaded by Electron or a browser
   pvp/, net/            PvP simulation, netcode and client
   assets/               Runtime art
   web-shim.js           Browser adapter (localStorage saves); a no-op under Electron
+  loot.html, loot/      The loot tables page (odds worked out from systems/loot.js)
 server/                 Static file server and the PvP WebSocket server
 tools/                  Editor, monster lab and bench, map generators, art pipelines
 assets/                 Source art the runtime art is built from

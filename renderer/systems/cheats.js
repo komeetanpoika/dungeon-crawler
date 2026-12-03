@@ -1,5 +1,6 @@
 import { LEVEL_CONFIG } from '../data/levels.js'
-import { WORN_TYPES, makeWornContents } from './entities.js'
+import { WORN_TYPES, makeWornContents, WEAPON_TYPES, weaponContents, SHIELD_TYPES, makeShieldContents,
+  RANGED_WEAPON_TYPES, makeRangedContents, WAND_TYPES, makeWandContents } from './entities.js'
 
 // Returns a valid starting depth when `buffer` ends with "level<N>"
 // (N must have a LEVEL_CONFIG entry — currently 0..6), otherwise null.
@@ -24,6 +25,24 @@ export function parseGearCheat(buffer) {
   return /gear$/.test(String(buffer).toLowerCase())
 }
 export const gearCheatContents = () => Object.keys(WORN_TYPES).map(makeWornContents)
+
+// In-game armoury cheats: "blades" is every blade and shield, "bows" every bow
+// (with a full quiver), "wands" every wand. Like "gear", game.js opens the
+// three characters first and hands out only what the bag does not hold yet,
+// as far as it has room: typing it again after stowing some brings the rest.
+export function parseArmsCheat(buffer) {
+  const m = /(blades|bows|wands)$/.exec(String(buffer).toLowerCase())
+  return m ? m[1] : null
+}
+const ARMOURY = {
+  blades: () => [
+    ...Object.keys(WEAPON_TYPES).filter(k => !WEAPON_TYPES[k].tale).map(k => ({ type: 'weapon', ...weaponContents(k) })),
+    ...Object.keys(SHIELD_TYPES).map(makeShieldContents),
+  ],
+  bows: () => Object.keys(RANGED_WEAPON_TYPES).map(makeRangedContents),
+  wands: () => Object.keys(WAND_TYPES).map(makeWandContents),
+}
+export const armsCheatContents = kind => ARMOURY[kind]?.() ?? []
 
 // How long the title screen holds a matched-but-extendable level cheat,
 // waiting for another digit.

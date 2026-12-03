@@ -61,7 +61,7 @@ export const TUNING_SCHEMA = [
   { key: 'holdDist', label: 'Hold distance (tiles)', group: 'grab', type: 'range', min: 0.3, max: 1.5, step: 0.05, default: 0.7,
     hint: 'how close it pulls the hero in' },
   { key: 'squeezeDmg', label: 'Squeeze damage', group: 'grab', type: 'range', min: 0, max: 5, step: 1, default: 1,
-    hint: 'per squeeze; no shield, outfit or i-frames stop it' },
+    hint: 'per squeeze; no shield, garb or i-frames stop it' },
   { key: 'squeezeEvery', label: 'Squeeze every (s)', group: 'grab', type: 'range', min: 0.1, max: 3, step: 0.05, default: 0.5 },
   { key: 'mashNeed', label: 'Presses to break free', group: 'grab', type: 'range', min: 1, max: 30, step: 1, default: 8 },
   { key: 'mashDecay', label: 'Press fade (per s)', group: 'grab', type: 'range', min: 0, max: 5, step: 0.25, default: 1,

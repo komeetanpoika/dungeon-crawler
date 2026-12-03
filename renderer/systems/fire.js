@@ -60,11 +60,13 @@ const cullDead = entities => entities.filter(e => !BURNABLE.has(e.type) || e.hp 
 
 // Initial detonation damage to everything standing on a blast tile. The
 // wizard's shield does NOT protect — the fireball is the counter-tool.
-export function applyBurst(entities, player, tiles, { hurt } = {}) {
+// `spares(e)` (optional) is true for whoever the burst's maker spares (game.js:
+// a helper of the party spares all but the party's foe), left as it was.
+export function applyBurst(entities, player, tiles, { hurt, spares } = {}) {
   const keys = keySet(tiles)
   let hitCount = 0
   const updated = entities.map(e => {
-    if (e.px === undefined || !burns(e, keys)) return e
+    if (e.px === undefined || !burns(e, keys) || spares?.(e)) return e
     if (hurt && hookBurnable(e)) { hitCount++; hurt(e, BURST_DAMAGE, { source: 'fire' }); return e }
     if (!BURNABLE.has(e.type)) return e
     hitCount++
@@ -73,16 +75,25 @@ export function applyBurst(entities, player, tiles, { hurt } = {}) {
   return { entities: cullDead(updated), playerBurned: playerBurns(player, keys), hitCount }
 }
 
-export function makeFireZone(tiles) {
-  return { tiles, age: 0, tickTimer: FIRE_TICK_INTERVAL }
+// `by`: the key of the party's member who lit it (systems/party.js keyOf),
+// only when there is one.
+export function makeFireZone(tiles, by) {
+  return { tiles, age: 0, tickTimer: FIRE_TICK_INTERVAL, ...(by !== undefined && { by }) }
 }
 
 // Advance all zones by `delta`. Each zone ticks independently every
-// FIRE_TICK_INTERVAL, damaging everything standing on its tiles. Returns
-// surviving zones, the updated entity list (tick kills removed), and the
-// total damage the player took (game.js applies it via damagePlayer 'dot').
-export function updateFireZones(zones, entities, player, delta, { hurt } = {}) {
-  let playerDamage = 0
+// FIRE_TICK_INTERVAL, damaging everything standing on its tiles. `burnsWho`
+// is whom the flames can burn: one body for every zone, or
+// `zone => body | null`, a body for each zone (game.js: the member of the
+// party who lit it, and nobody else). `spares(zone, e)` (optional) is true
+// for whoever that zone's maker spares (game.js: a helper of the party spares
+// all but the party's foe), left as it was. Returns surviving zones, the
+// updated entity list (tick kills removed), what each body took (`burns`:
+// [{ hero, damage }], once a body) and the total of it (`playerDamage`);
+// game.js applies each burn via damagePlayer 'dot'.
+export function updateFireZones(zones, entities, burnsWho, delta, { hurt, spares } = {}) {
+  const whom = typeof burnsWho === 'function' ? burnsWho : () => burnsWho
+  const burned = new Map()
   let updated = entities
   const live = []
   for (const z of zones) {
@@ -91,14 +102,18 @@ export function updateFireZones(zones, entities, player, delta, { hurt } = {}) {
       zone.tickTimer += FIRE_TICK_INTERVAL
       const keys = keySet(zone.tiles)
       updated = updated.map(e => {
-        if (e.px === undefined || !burns(e, keys)) return e
+        if (e.px === undefined || !burns(e, keys) || spares?.(zone, e)) return e
         if (hurt && hookBurnable(e)) { hurt(e, FIRE_TICK_DAMAGE, { source: 'fire' }); return e }
         if (!BURNABLE.has(e.type)) return e
         return { ...e, hp: e.hp - FIRE_TICK_DAMAGE, inCombat: true }
       })
-      if (playerBurns(player, keys)) playerDamage += FIRE_TICK_DAMAGE
+      const body = whom(zone)
+      if (body && playerBurns(body, keys)) burned.set(body, (burned.get(body) ?? 0) + FIRE_TICK_DAMAGE)
     }
     if (zone.age < FIRE_DURATION) live.push(zone)
   }
-  return { zones: live, entities: cullDead(updated), playerDamage }
+  // (not named `burns`: that is the standing-in-it test above)
+  const each = [...burned].map(([hero, damage]) => ({ hero, damage }))
+  const playerDamage = each.reduce((n, b) => n + b.damage, 0)
+  return { zones: live, entities: cullDead(updated), playerDamage, burns: each }
 }

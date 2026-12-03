@@ -1,9 +1,10 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { gearPanel, placesFor, refusal, buttonsFor, describe as tell, moveSelection, settle, edible, GEAR_SLOTS, GEAR_ROOM } from '../renderer/ui/inventory-panel-model.js'
-import { makePlayer, weaponContents, makeRangedContents, makeOutfitContents, makeWornContents, WORN_TYPES, SACK_BASE } from '../renderer/systems/entities.js'
+import { bagTiles, gearPanel, placesFor, refusal, buttonsFor, describe as tell, moveSelection, settle, edible, GEAR_SLOTS, GEAR_ROOM } from '../renderer/ui/inventory-panel-model.js'
+import { makePlayer, weaponContents, makeRangedContents, makeGarbContents, makeWornContents, WORN_TYPES, SACK_BASE } from '../renderer/systems/entities.js'
 import { makeItem, addItem, itemFromContents } from '../renderer/systems/inventory.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
+import { makeParty, joinMember } from '../renderer/systems/party.js'
 
 const mk = over => ({ ...makePlayer(1, 1), ...over })
 const give = (p, contents) => { const item = itemFromContents(contents); p.inventory.push(item); return item }
@@ -18,10 +19,10 @@ describe('gearPanel', () => {
     addItem(p, makeItem('potion', 2))
     const g = gearPanel(p)
     assert.equal(g.name, 'Warrior')
-    assert.deepEqual(g.tiles.map(t => t.slot), ['main', 'off', 'outfit', 'belt', 'head', 'armor', 'boots', 'ring'])
+    assert.deepEqual(g.tiles.map(t => t.slot), ['main', 'off', 'garb', 'belt', 'head', 'armor', 'boots', 'ring'])
     assert.equal(g.tiles[0].item.payload.weaponType, 'sword')
     assert.deepEqual(g.tiles[1].item, { kind: 'consumable', item: 'potion', name: 'Potion', emoji: '🧪', count: 2 })
-    assert.equal(g.tiles[2].item.payload.outfitType, 'plate')
+    assert.equal(g.tiles[2].item.payload.garbType, 'plate')
     assert.equal(g.tiles[3].item.payload.weaponType, 'pick')
     p.attackMode = 'ranged'
     const a = gearPanel(p)
@@ -46,7 +47,7 @@ describe('gearPanel', () => {
 
 describe('placesFor: where Equip puts a thing', () => {
   it('a longsword has one place, a dagger two, a hatchet three', () => {
-    const p = mk({ gear: gearWearing('plate') })   // the longsword is heavy: it takes the plate
+    const p = mk({ talents: ['heavy_steel'] })   // the longsword is heavy: it takes Heavy steel
     assert.deepEqual(placesFor(p, give(p, blade('longsword'))).map(x => x.slot), ['main'])
     assert.equal(refusal(mk(), p.inventory[0]), 'Too heavy — I lack the strength.')
     assert.deepEqual(placesFor(p, give(p, blade('dagger'))).map(x => x.slot), ['main', 'off'])
@@ -57,23 +58,23 @@ describe('placesFor: where Equip puts a thing', () => {
     assert.deepEqual(placesFor(p, makeItem('potion', 1)).map(x => [x.slot, x.fn]), [['off', 'onEquipOff']])
     assert.deepEqual(placesFor(p, makeItem('meat', 1)).map(x => x.slot), ['off'])
   })
-  it('a bow is the Archer\'s: no place while the Warrior is played, the main hand once switched', () => {
-    const p = mk({ gear: gearWearing('ranger') })
+  it('a bow is the Archer\'s: no place while the Warrior is played, the main hand for the Archer', () => {
+    const p = mk()
     const bow = give(p, makeRangedContents('shortbow'))
     assert.deepEqual(placesFor(p, bow), [])
-    assert.equal(refusal(p, bow), 'The Archer carries this.')
+    assert.equal(refusal(p, bow), "That's for the Archer.")
     p.attackMode = 'ranged'
     assert.deepEqual(placesFor(p, bow).map(x => x.slot), ['main'])
     assert.equal(refusal(p, bow), null)
   })
-  it('a bow with no Archer yet says why', () => {
+  it('a garb is worn only by its own class, and says whose it is', () => {
     const p = mk()
-    assert.equal(refusal(p, give(p, makeRangedContents('shortbow'))), "I don't know how to use this.")
-  })
-  it('an outfit can always be worn: that is how its character is opened', () => {
-    const p = mk()
-    const coat = give(p, makeOutfitContents('ranger'))
-    assert.deepEqual(placesFor(p, coat).map(x => [x.slot, x.fn]), [['outfit', 'onEquip']])
+    const coat = give(p, makeGarbContents('ranger'))
+    assert.deepEqual(placesFor(p, coat), [])
+    assert.equal(refusal(p, coat), "That's for the Archer.")
+    p.attackMode = 'ranged'
+    assert.deepEqual(placesFor(p, coat).map(x => [x.slot, x.fn]), [['garb', 'onEquip']])
+    assert.equal(refusal(p, coat), null)
   })
   it('a quest thing and plain lumber go nowhere', () => {
     const p = mk()
@@ -84,7 +85,7 @@ describe('placesFor: where Equip puts a thing', () => {
 
 describe('buttonsFor', () => {
   it('a longsword in the bag: red equips, green is off, blue drops on a hold, yellow needs another character', () => {
-    const p = mk({ gear: gearWearing('plate') })
+    const p = mk({ talents: ['heavy_steel'] })
     give(p, blade('longsword'))
     const b = buttonsFor(p, sack(0))
     assert.deepEqual([b.red.label, b.red.fn, b.red.places.length], ['Equip', 'onEquip', 1])
@@ -92,9 +93,20 @@ describe('buttonsFor', () => {
     assert.deepEqual([b.blue.fn, b.blue.hold], ['onDrop', 0.5])
     assert.equal(b.yellow.fn, null)
   })
-  it('yellow switches once a second character is open', () => {
-    const p = mk({ gear: gearWearing('ranger') })
-    assert.equal(buttonsFor(p, sack(0)).yellow.fn, 'onSwap')
+  it('the yellow button is off for a lone hero', () => {
+    const p = mk({ gear: gearWearing('ranger', 'robe', 'plate') })
+    assert.deepEqual(buttonsFor(p, sack(0)).yellow, { label: 'Switch character', fn: null })
+  })
+  it('the yellow button switches once the party has someone else, whichever area is chosen', () => {
+    const p = mk()
+    const state = { player: p }
+    state.party = makeParty(p)
+    assert.deepEqual(buttonsFor(p, sack(0)).yellow, { label: 'Switch character', fn: null }, 'a party of one')
+    const archer = joinMember(state, 'ranged')
+    for (const body of [p, archer]) {
+      assert.deepEqual(buttonsFor(body, sack(0)).yellow, { label: 'Switch character', fn: 'onSwap' })
+      assert.deepEqual(buttonsFor(body, gear('main')).yellow, { label: 'Switch character', fn: 'onSwap' })
+    }
   })
   it('green eats, drinks and builds', () => {
     const p = mk()
@@ -105,9 +117,9 @@ describe('buttonsFor', () => {
     assert.equal(edible(makeItem('herring', 1)), true)
     assert.equal(edible(makeItem('lumber', 1)), false)
   })
-  it('an outfit is worn, not equipped', () => {
+  it('a garb is worn, not equipped', () => {
     const p = mk()
-    give(p, makeOutfitContents('robe'))
+    give(p, makeGarbContents('robe'))
     assert.equal(buttonsFor(p, sack(0)).red.label, 'Wear')
   })
   it('on the character: red unequips what is there, and nothing else is offered', () => {
@@ -133,12 +145,12 @@ describe('buttonsFor', () => {
     assert.deepEqual([u.label, u.fn, u.slot], ['Unequip', 'onUnequip', 'head'])
     for (const slot of ['armor', 'boots', 'ring']) assert.equal(buttonsFor(p, gear(slot)).red.fn, null)
   })
-  it('a cuirass without the tabard has no place, and says why', () => {
+  it('a cuirass without Heavy steel has no place, and says why', () => {
     const p = mk()
     const plate = give(p, makeWornContents('plate'))
     assert.deepEqual(placesFor(p, plate), [])
-    assert.equal(refusal(p, plate), "Needs the Knight's Tabard.")
-    const knight = mk({ gear: gearWearing('plate') })
+    assert.equal(refusal(p, plate), 'Needs Heavy steel.')
+    const knight = mk({ talents: ['heavy_steel'] })
     assert.deepEqual(placesFor(knight, plate).map(x => x.slot), ['armor'])
     assert.equal(refusal(knight, plate), null)
   })
@@ -158,7 +170,7 @@ describe('describe', () => {
     assert.ok(sword.lines.some(l => /damage/.test(l)))
     assert.equal(tell(p, sack(1)).title, 'Meat ×4')
     assert.deepEqual(tell(p, sack(1)).lines, ['Heals 1.'])
-    assert.equal(tell(p, sack(2)).warn, "I don't know how to use this.")
+    assert.equal(tell(p, sack(2)).warn, "That's for the Archer.")
   })
   it('an empty slot on the character says so', () => {
     assert.deepEqual(tell(mk(), gear('main')), { title: 'Main', lines: ['Nothing here.'] })
@@ -180,14 +192,14 @@ describe('describe', () => {
     assert.deepEqual(lines('smith'), ['Armor mends twice as fast.'])
     // no piece is left with nothing to say for itself but a bare slot
     for (const key of Object.keys(WORN_TYPES)) assert.ok(lines(key).length >= 1, key)
-    assert.equal(tell(p, sack(0)).title, "Smith's Ring")
+    assert.equal(tell(p, sack(0)).title, Object.values(WORN_TYPES).at(-1).name)
   })
-  it('a piece on the character names whose it is; a cuirass he cannot lift warns', () => {
-    const p = mk({ gear: gearWearing('ranger'), attackMode: 'ranged' })
+  it("a piece on the character names whose it is; a cuirass that is the Warrior's warns", () => {
+    const p = mk({ attackMode: 'ranged', talents: ['heavy_steel'] })
     p.gear.ranged.head = worn('cap')
     assert.deepEqual(tell(p, gear('head')), { title: 'Leather Cap', lines: ['1 armor.', 'Head of the Archer.'], warn: null })
     give(p, makeWornContents('plate'))
-    assert.equal(tell(p, sack(0)).warn, "Needs the Knight's Tabard.")
+    assert.equal(tell(p, sack(0)).warn, "That's for the Warrior.")
   })
 })
 
@@ -248,6 +260,15 @@ describe('the bag holds 24', () => {
     assert.equal(SACK_BASE, 24)
     assert.equal(makePlayer(1, 1).maxInventory, 24)
     assert.equal(makePlayer(1, 1, ['extra_slot', 'extra_slot']).maxInventory, 26)
+  })
+})
+
+describe('a bag left over its size', () => {
+  it('draws a tile for every item it holds', () => {
+    const p = makePlayer(1, 1)
+    assert.equal(bagTiles(p), p.maxInventory)
+    for (let i = 0; i < p.maxInventory + 2; i++) p.inventory.push(makeItem('cooked_meat'))
+    assert.equal(bagTiles(p), p.maxInventory + 2)
   })
 })
 

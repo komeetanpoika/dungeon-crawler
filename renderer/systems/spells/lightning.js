@@ -4,7 +4,8 @@
 // weather layer for an instant, and it conducts through open water, so a
 // bolt into the lake hits everything swimming in that body.
 //
-// Pure logic — no canvas, no game.js. game.js owns the wiring: it injects
+// Pure logic — no canvas, no game.js. game.js owns the wiring: it (and, for
+// the main hand's cast, the hero's fight in systems/hero-step.js) injects
 // `castLightning` into the spell dispatcher (systems/spells.js never imports
 // this file), calls `tickLightning` every frame with a `hurt` hook, decays
 // `state.flash`, and canvas.js draws `state.lightning` / `state.strikes`.
@@ -146,7 +147,12 @@ const stunnable = e => !e.isBoss && e.type !== 'dragon_boss' && !isStoryCreature
 // creatures included: `hooks.hurt` runs through hurtCreature, which is where
 // a creature decides what a lightning source does to it (the Näkki's one
 // real vulnerability). Returns the number of things hit.
+// `hooks.spares(mark, e)` (optional) passes over whoever the mark's maker
+// spares, the water too (game.js: a helper of the party spares all but the
+// party's foe); `hooks.as(mark, fn)` (optional) runs each hit as its maker
+// (game.js: the member whose key the mark carries).
 function strike(state, mark, hooks) {
+  const as = hooks?.as ?? ((m, fn) => fn())
   const water = connectedWater(state.map, mark.x, mark.y, LIGHTNING.waterCap)
   // The 3×3 as tile keys: a body overlapping any of them is in the blast
   // (systems/hitbox.js), so a beast whose flank crosses the edge is struck.
@@ -162,9 +168,9 @@ function strike(state, mark, hooks) {
     // Story creatures are spared the plain 3×3 the way the gust spares them;
     // the water is the deliberate exception the spec carves out.
     const caught = (inBlast && !spellSpares(e)) || water.has(key(t.x, t.y))
-    if (!caught) continue
+    if (!caught || hooks?.spares?.(mark, e)) continue
     hit++
-    const r = hooks?.hurt?.(e, mark.damage ?? LIGHTNING.damage, { source: 'lightning', ...(mark.owner !== undefined && { owner: mark.owner }) })
+    const r = as(mark, () => hooks?.hurt?.(e, mark.damage ?? LIGHTNING.damage, { source: 'lightning', ...(mark.owner !== undefined && { owner: mark.owner }) }))
     // A hit a Ward soaks whole must not stun — the hook returns false for
     // that case in PvP; single-player hooks return undefined, so they are
     // unchanged (every non-PvP hurt hook here always stuns as before).

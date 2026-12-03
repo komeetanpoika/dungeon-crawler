@@ -9,9 +9,11 @@ import { fileURLToPath } from 'node:url'
 import { readPng } from '../tools/png-read.mjs'
 import { SPRITES } from '../renderer/render/sprites.js'
 import { iconSpriteFor } from '../renderer/render/icons.js'
-import { WORN_TYPES, makeWornContents, makeOutfitContents } from '../renderer/systems/entities.js'
+import { WORN_TYPES, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES, makeWornContents, makeGarbContents } from '../renderer/systems/entities.js'
+import { buildAll } from '../tools/gear-art/build.mjs'
+import { buildArms } from '../tools/gear-art/arms.mjs'
 import { itemFromContents } from '../renderer/systems/inventory.js'
-import { HERO_PART_TILES, PIECE_HEAD, PIECE_BODY, PIECE_FEET, OUTFIT_BODY, OUTFIT_HEAD, TOE_COLOUR } from '../renderer/data/hero-parts.js'
+import { HERO_PART_TILES, PIECE_HEAD, PIECE_BODY, PIECE_FEET, GARB_BODY, GARB_HEAD, TOE_COLOUR } from '../renderer/data/hero-parts.js'
 
 const TILES = join(dirname(fileURLToPath(import.meta.url)), '../renderer/assets/tiles')
 const file = name => join(TILES, `${name}.png`)
@@ -47,10 +49,10 @@ describe('icons', () => {
     }
   })
   it('the tabard has one too, and the Leather Coat\'s is gone', () => {
-    assert.equal(SPRITES.outfit_plate, 'outfit_tabard')
+    assert.equal(SPRITES.garb_plate, 'outfit_tabard')
     assert.ok(existsSync(file('outfit_tabard')))
-    assert.equal(iconSpriteFor(itemFromContents(makeOutfitContents('plate'))), 'outfit_plate')
-    assert.equal(SPRITES.outfit_leather, undefined)
+    assert.equal(iconSpriteFor(itemFromContents(makeGarbContents('plate'))), 'garb_plate')
+    assert.equal(SPRITES.garb_leather, undefined)
   })
 })
 
@@ -68,8 +70,8 @@ describe('the overlays the hero is dressed in', () => {
       if (def.slot === 'boots') { assert.ok(PIECE_FEET[key], key); assert.match(TOE_COLOUR[key], /^#[0-9a-f]{6}$/) }
       if (def.slot === 'ring') assert.match(def.tint, /^#[0-9a-f]{6}$/)
     }
-    assert.deepEqual(Object.keys(OUTFIT_BODY).sort(), ['plate', 'ranger', 'robe'])
-    assert.deepEqual(Object.keys(OUTFIT_HEAD).sort(), ['ranger', 'robe'])
+    assert.deepEqual(Object.keys(GARB_BODY).sort(), ['plate', 'ranger', 'robe'])
+    assert.deepEqual(Object.keys(GARB_HEAD).sort(), ['ranger', 'robe'])
   })
   it('a head keeps to rows 0-9, a body to 10-13 (the robe to 15), feet to 14-15', () => {
     for (const name of HERO_PART_TILES) {
@@ -79,5 +81,38 @@ describe('the overlays the hero is dressed in', () => {
       else if (name.startsWith('hero_body_')) assert.deepEqual([first, last], [10, 13], name)
       else assert.deepEqual([first, last], [14, 15], name)
     }
+  })
+})
+
+describe('the wider armoury', () => {
+  const keys = [WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, SHIELD_TYPES].flatMap(t => Object.keys(t))
+  it('no two blades, bows, wands or shields share a picture', () => {
+    const tiles = keys.map(key => SPRITES[`weapon_${key}`])
+    assert.equal(new Set(tiles).size, tiles.length)
+  })
+  it('every tile the tool draws is a sprite, and the spear is the pack\'s own', () => {
+    for (const name of Object.keys(buildArms())) assert.equal(SPRITES[name], name, name)
+    assert.equal(SPRITES.weapon_spear, 'tile_0131')
+  })
+  it('no two worn pieces have the same icon', () => {
+    const built = buildAll()
+    const icons = Object.keys(WORN_TYPES).map(key => Buffer.from(built[`gear_${key}`]).toString('base64'))
+    assert.equal(new Set(icons).size, icons.length)
+  })
+})
+
+describe('the art on disk is what the tools build', () => {
+  // A yes or a no, never deepEqual: a failed deepEqual of two pixel arrays
+  // diffs them, and such a diff has run this machine out of memory before.
+  const same = (name, px) => {
+    if (!existsSync(file(name))) return false
+    const disk = readPng(file(name))
+    return disk.width === 16 && disk.height === 16 && Buffer.compare(Buffer.from(disk.pixels), Buffer.from(px)) === 0
+  }
+  it('the worn pieces: node tools/gear-art/build.mjs', () => {
+    for (const [name, px] of Object.entries(buildAll())) assert.ok(same(name, px), `${name}.png is not what the tool builds`)
+  })
+  it('the armoury: node tools/gear-art/arms.mjs', () => {
+    for (const [name, px] of Object.entries(buildArms())) assert.ok(same(name, px), `${name}.png is not what the tool builds`)
   })
 })

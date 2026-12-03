@@ -12,9 +12,11 @@
 import { WAND_TYPES, isWalkable, DIRS } from './entities.js'
 import { castCone, GUST, GUST_TIERS } from './magic.js'
 import { FIREBALL_RANGE_TILES } from './fire.js'
-import { loadoutAvailable, offhand } from './inventory.js'
+import { classOf, offhand } from './inventory.js'
 import { affordableTier, GUST_COSTS, spendStamina } from './stamina.js'
 import { makeBrambleZone } from './zones.js'
+import { raiseShell } from './shell.js'
+import { echoTurn } from './worn.js'
 
 const TILE_SIZE = 32
 
@@ -89,6 +91,59 @@ export const SPELLS = {
   lightning: { id: 'lightning', name: 'Call Lightning', primitive: 'module', cooldown: 4,
     cost: { tap: 20, full: 30, over: 50 },
     tiers: { tap: {}, full: {}, over: {} } },
+
+  // The battery: a weak bolt that gives back more breath than a tap of it
+  // costs, so it pays for whatever else the Mage holds. Held long it runs
+  // through two more and a foe it kills closes a wound (game.js lands
+  // `siphon` on the hit: the breath, and the wound on a kill).
+  siphon: { id: 'siphon', name: 'Siphon', primitive: 'bolt', cooldown: 0.8,
+    cost: { tap: 10, full: 16, over: 28 },
+    tiers: {
+      tap:  { damage: 2, speed: 300, shape: 'spark', color: '#f43f5e', siphon: { stamina: 14 } },
+      full: { damage: 3, speed: 300, shape: 'spark', color: '#f43f5e', siphon: { stamina: 14 } },
+      over: { damage: 3, speed: 300, shape: 'spark', color: '#f43f5e', siphon: { stamina: 14, heal: 1 }, pierce: 2 },
+    } },
+
+  // Trading places: the bolt barely hurts, but caster and target swap where
+  // they stand (game.js, on the hit). Held, the target arrives stunned;
+  // held long, the caster arrives untouchable for a moment.
+  swap: { id: 'swap', name: 'Trading Places', primitive: 'bolt', cooldown: 2,
+    cost: { tap: 12, full: 18, over: 28 },
+    tiers: {
+      tap:  { damage: 1, speed: 380, shape: 'spark', color: '#fbbf24', swap: {} },
+      full: { damage: 1, speed: 380, shape: 'spark', color: '#fbbf24', swap: { stun: 0.8 } },
+      over: { damage: 1, speed: 380, shape: 'spark', color: '#fbbf24', swap: { stun: 1.2, invuln: 0.5 } },
+    } },
+
+  // The gust turned round: everything in the cone is dragged to the caster
+  // (a boss barely). For whoever wants them close: an axe's whirl, a maul.
+  undertow: { id: 'undertow', name: 'Undertow', primitive: 'cone', cooldown: 2.5,
+    cost: { tap: 12, full: 18, over: 30 },
+    tiers: {
+      tap:  { reach: 120, halfAngle: GUST.halfAngle, pull: 70,  bossPull: 14 },
+      full: { reach: 150, halfAngle: GUST.halfAngle, pull: 100, bossPull: 18 },
+      over: { reach: 180, halfAngle: GUST.halfAngle, pull: 140, bossPull: 24, stun: 0.8 },
+    } },
+
+  // A shell on the caster that takes the next blow whole (systems/shell.js).
+  // Held it takes two; held long, breaking throws back whatever stands near.
+  ward: { id: 'ward', name: 'Ward', primitive: 'ward', cooldown: 6,
+    cost: { tap: 16, full: 24, over: 36 },
+    tiers: {
+      tap:  { hits: 1 },
+      full: { hits: 2 },
+      over: { hits: 2, burst: true },
+    } },
+
+  // Sleep for everything in the cone (never a boss), until something hurts
+  // it (systems/afflict.js). No damage at any tier.
+  slumber: { id: 'slumber', name: 'Slumber', primitive: 'cone', cooldown: 5,
+    cost: { tap: 14, full: 22, over: 34 },
+    tiers: {
+      tap:  { reach: 90,  halfAngle: GUST.halfAngle, sleep: 3 },
+      full: { reach: 110, halfAngle: GUST.halfAngle, sleep: 4.5 },
+      over: { reach: 130, halfAngle: GUST.halfAngle, sleep: 6 },
+    } },
 }
 
 // Which spell a hand casts: the wand it holds, or the wandless gust when the
@@ -134,6 +189,9 @@ function castBolt(state, t, p = state.player) {
   }
   if (p.id !== undefined) spec.owner = p.id
   if (t.chain) spec.chain = { left: t.chain, range: CHAIN_RANGE }
+  if (t.pierce !== undefined) spec.pierce = t.pierce
+  if (t.siphon) spec.siphon = { ...t.siphon }
+  if (t.swap) spec.swap = { ...t.swap }
   if (t.explodes) {
     spec.explodes = true
     spec.blastTiles = t.blastTiles
@@ -155,23 +213,36 @@ function castZone(state, t, p = state.player) {
   return { zone }
 }
 
-// self: the blink. Walks tile by tile along the facing and stops at the last
+// A hop of up to `tiles` along the facing: tile by tile, stopping at the last
 // walkable cell — enemies are passed straight over (that's the point), only
-// walls end the hop. Returns the two ends so game.js can draw the trail.
-function castSelf(state, t, p = state.player) {
+// walls end it. Moves `p` and returns the two ends and how far it got. The
+// blink below and the Hare-foot Boots' bound (systems/footwork.js) share it.
+export function hopTiles(state, p, tiles, { settle = true } = {}) {
   const [dx, dy] = DIRS[p.facing] ?? DIRS.east
   const from = { px: p.px, py: p.py }
   let tx = Math.floor(p.px / TILE_SIZE)
   let ty = Math.floor(p.py / TILE_SIZE)
-  for (let i = 0; i < t.tiles; i++) {
+  let n = 0
+  for (let i = 0; i < tiles; i++) {
     const nx = tx + dx, ny = ty + dy
     const cell = state.map?.[ny]?.[nx]
     if (!cell || !isWalkable(cell.tile, cell)) break
-    tx = nx; ty = ny
+    tx = nx; ty = ny; n++
   }
-  p.px = tx * TILE_SIZE + TILE_SIZE / 2
-  p.py = ty * TILE_SIZE + TILE_SIZE / 2
-  p.x = tx; p.y = ty
+  // (`settle`: with no room at all the hopper is still set on the middle of
+  // his own tile, as the blink always did; the boots' bound passes false and
+  // then moves nothing)
+  if (n > 0 || settle) {
+    p.px = tx * TILE_SIZE + TILE_SIZE / 2
+    p.py = ty * TILE_SIZE + TILE_SIZE / 2
+    p.x = tx; p.y = ty
+  }
+  return { from, to: { px: p.px, py: p.py }, tiles: n }
+}
+
+// self: the blink. Returns the two ends so game.js can draw the trail.
+function castSelf(state, t, p = state.player) {
+  const { from } = hopTiles(state, p, t.tiles)
   if (t.invuln) p.invulnTimer = Math.max(p.invulnTimer ?? 0, t.invuln)
   const result = { from, to: { px: p.px, py: p.py } }
   // The parting shot is a real gust from the origin, so game.js casts it
@@ -180,7 +251,7 @@ function castSelf(state, t, p = state.player) {
   return result
 }
 
-// Cast `spellId` at `tier`. Gates in order — loadout, cooldown, stamina
+// Cast `spellId` at `tier`. Gates in order — the Mage, cooldown, stamina
 // (degrading the tier before refusing) — then spends, starts the cooldown
 // and dispatches on the primitive. `modules` carries the bespoke spells;
 // game.js injects { lightning }. Offhand wand keeps its own cooldown, shares
@@ -192,7 +263,7 @@ function castSelf(state, t, p = state.player) {
 export function tryCast(state, spellId, tier = 'tap', { modules, hand = 'main', caster = state.player, override = null } = {}) {
   const p = caster
   const spell = withOverride(spellId, override)
-  if (!loadoutAvailable(p, 'magic')) return { ok: false, reason: 'not_learned' }
+  if (classOf(p) !== 'magic') return { ok: false, reason: 'not_learned' }
   const cd = hand === 'off' ? 'offCooldown' : 'magicCooldown'
   if ((p[cd] ?? 0) > 0) return { ok: false, reason: 'cooldown' }
   // An un-wired bespoke spell refuses like an unlearned one — better than
@@ -201,7 +272,9 @@ export function tryCast(state, spellId, tier = 'tap', { modules, hand = 'main', 
   if (spell.primitive === 'module' && !module) return { ok: false, reason: 'not_learned' }
   const resolved = castCost(p, spellId, tier, override)
   if (!resolved) return { ok: false, reason: 'stamina' }
-  spendStamina(p, resolved.stamina)
+  // (the Ring of Echoes: every fourth swing, shot or spell is free)
+  const free = echoTurn(p)
+  if (!free) spendStamina(p, resolved.stamina)
   p[cd] = resolved.cooldown
   const t = spell.tiers[resolved.tier]
   let result
@@ -210,7 +283,8 @@ export function tryCast(state, spellId, tier = 'tap', { modules, hand = 'main', 
     case 'cone': result = castCone(state, t, p); break
     case 'zone': result = castZone(state, t, p); break
     case 'self': result = castSelf(state, t, p); break
+    case 'ward': raiseShell(p, t.hits, t.burst); result = { shell: true }; break
     default:     result = module(state, resolved.tier, p, spell); break
   }
-  return { ok: true, spell, tier: resolved.tier, ...result }
+  return { ok: true, spell, tier: resolved.tier, ...(free && { free: true }), ...result }
 }

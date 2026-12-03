@@ -1,7 +1,7 @@
 // Secret unlock ceremonies. A rite is a named condition + a short screen
 // ceremony; the trigger tiles come from data/rites.js via openmap.js.
 // Pure: no DOM, no canvas — riteVisuals returns numbers for the renderer.
-import { ownsOutfit } from './outfits.js'
+import { ownsGarb } from './garb.js'
 
 export const TRANCE_DURATION = 60   // s from the first bite until the rite calls
 export const TRANCE_FADE = 5        // s the peak takes to drain once the call has landed
@@ -33,6 +33,17 @@ const BEAM_RAMP = 0.3               // s for a lit beam to reach full strength
 const GLYPH_LIFE = 1.2              // s a chant glyph drifts before recycling
 const GLYPH_RISE = 26               // px a glyph rises over its life
 const GLYPHS = ['ᚠ', 'ᚢ', 'ᚦ', 'ᚨ', 'ᚱ', 'ᚲ', 'ᛃ', 'ᛇ', 'ᛉ', 'ᛊ', 'ᛏ', 'ᛒ', 'ᛖ', 'ᛗ']
+
+// Where the seven wizards stand around the ring centre (px): the first
+// straight above it, then clockwise.
+export function wizardSpots(cx, cy) {
+  const spots = []
+  for (let i = 0; i < WIZARD_COUNT; i++) {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / WIZARD_COUNT
+    spots.push({ px: cx + Math.cos(a) * RING_RADIUS, py: cy + Math.sin(a) * RING_RADIUS })
+  }
+  return spots
+}
 
 export function startTrance(player) {
   player.trance = TRANCE_DURATION
@@ -121,11 +132,11 @@ function rainbowBlobs(t) {
 }
 
 // The ring the call reaches for: any rite anchor on this map that still has
-// something to give. None in a cave, and none once the outfit is owned —
-// both fizzle. An outfit-less anchor (the marsh ring) always answers.
+// something to give. None in a cave, and none once the garb is owned —
+// both fizzle. A garb-less anchor (the marsh ring) always answers.
 export function pullTarget(state) {
   return (state.entities ?? []).find(e => e.type === 'talent_trigger'
-    && (!e.outfit || !ownsOutfit(state.player, e.outfit))) ?? null
+    && (!e.garb || !ownsGarb(state.player, e.garb))) ?? null
 }
 
 // The whiteout that carries the player across: up to full at the hand-over,
@@ -180,10 +191,10 @@ export function riteVisuals(state) {
     // Beam i ignites step seconds after the previous; the last reaches full
     // strength exactly at RITE_ASCEND_START.
     const step = (RITE_ASCEND_START - BEAM_RAMP - RITE_APPEAR_END) / (WIZARD_COUNT - 1)
+    const spots = wizardSpots(cx, cy)
     for (let i = 0; i < WIZARD_COUNT; i++) {
-      const a = -Math.PI / 2 + (i * 2 * Math.PI) / WIZARD_COUNT
       const beam = Math.max(0, Math.min(1, (t - (RITE_APPEAR_END + i * step)) / BEAM_RAMP))
-      out.wizards.push({ px: cx + Math.cos(a) * RING_RADIUS, py: cy + Math.sin(a) * RING_RADIUS, alpha, beam })
+      out.wizards.push({ px: spots[i].px, py: spots[i].py, alpha, beam })
     }
 
     // Chant glyphs: two per wizard, cycling on fixed phase offsets so the

@@ -4,6 +4,7 @@ import { spellFor } from '../systems/spells.js'
 import { isPoisoned } from '../systems/poison.js'
 import { coinsOf, hasPurse } from '../systems/coin.js'
 import { armorMax, armorNow } from '../systems/worn.js'
+import { followerKeys } from '../systems/party.js'
 
 function el(id) { return document.getElementById(id) }
 
@@ -19,11 +20,11 @@ function setHTML(node, html) {
 // One pixel heart as inline SVG; state maps to which halves are filled.
 const HEART_PATH = 'M1 1h2v1h1V1h2v3h-1v1h-1v1h-1V5H2V4H1z'   // 7x7 blocky heart
 // A poisoned hero's hearts (systems/poison.js) are green.
-function heart(state, poison = false) {
+function heart(state, poison = false, size = 14) {
   const red = poison ? '#84cc16' : '#ef4444'
   const fills = { full: [red, red], half: [red, '#3a3a44'], empty: ['#3a3a44', '#3a3a44'] }
   const [left, right] = fills[state]
-  return `<svg class="heart" data-state="${state}"${poison ? ' data-poison="1"' : ''} viewBox="0 0 7 7" width="14" height="14">`
+  return `<svg class="heart" data-state="${state}"${poison ? ' data-poison="1"' : ''} viewBox="0 0 7 7" width="${size}" height="${size}">`
     + `<clipPath id="hl"><rect x="0" y="0" width="3.5" height="7"/></clipPath>`
     + `<path d="${HEART_PATH}" fill="${right}"/>`
     + `<path d="${HEART_PATH}" fill="${left}" clip-path="url(#hl)"/></svg>`
@@ -45,6 +46,21 @@ export function armorPips(max, now) {
   }).join('')
 }
 
+// The followers' hearts, one row each under the driver's: a letter badge
+// (a placeholder until the user sees it) and half-size hearts. Empty alone.
+const BADGE = { melee: 'W', ranged: 'A', magic: 'M' }
+export function partyRowHtml(state) {
+  return followerKeys(state).map(k => {
+    const m = state.party.members[k]
+    const n = Math.ceil((m.maxHp ?? 10) / 2)
+    const hearts = Array.from({ length: n }, (_, i) => {
+      const h = Math.max(0, Math.min(2, m.hp - i * 2))
+      return heart(h === 2 ? 'full' : h === 1 ? 'half' : 'empty', isPoisoned(m), 9)
+    }).join('')
+    return `<span class="hud-member${m.fainted ? ' fainted' : ''}" data-member="${k}"><b>${BADGE[k]}</b>${hearts}</span>`
+  }).join('')
+}
+
 export function updateHUD(state) {
   const { player } = state
   if (!player) return
@@ -53,6 +69,10 @@ export function updateHUD(state) {
     const hpForHeart = Math.max(0, Math.min(2, player.hp - i * 2))
     return heart(hpForHeart === 2 ? 'full' : hpForHeart === 1 ? 'half' : 'empty', isPoisoned(player))
   }).join('') + armorPips(armorMax(player), armorNow(player)))
+  const partyEl = el('hud-party')
+  // (no first write of '': a run with no party leaves the slot untouched)
+  const row = partyRowHtml(state)
+  if (partyEl && (row || partyEl._hudHtml)) setHTML(partyEl, row)
   // Offhand slot: what Q acts on in the active loadout. A consumable pointer
   // shows the kind and the sack count (dimmed at zero); an empty offhand shows
   // the dimmed potion silhouette so the slot never vanishes.
@@ -103,10 +123,12 @@ export function updateHUD(state) {
     ammoEl.hidden = !ranged
     if (ranged) {
       const src = iconSrcFor({ kind: 'ranged', payload: { weaponType: ranged.weaponType } })
-      const count = player.ammo?.[ranged.ammoKind] ?? 0
+      // (the Blowpipe draws on no quiver: its darts cost breath, so no count and never "empty")
+      const quiver = !!ranged.ammoKind
+      const count = quiver ? player.ammo?.[ranged.ammoKind] ?? 0 : 1
       const cls = count > 0 ? 'hud-icon' : 'hud-icon hud-icon-empty'
       setHTML(ammoEl, (src ? `<img class="${cls}" src="${src}" alt="${ranged.name ?? ''}">` : '🏹')
-        + `<span class="hud-count">×${count}</span>`)
+        + (quiver ? `<span class="hud-count">×${count}</span>` : ''))
     } else {
       setHTML(ammoEl, '')
     }

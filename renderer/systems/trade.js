@@ -62,14 +62,14 @@ function vendorSays(state, ware, text) {
 }
 
 // A ware the hero could take nothing of: ammunition for a quiver that is
-// full, an outfit he owns already (game.js's pickup would call either one
+// full, a garb he owns already (game.js's pickup would call either one
 // picked up and add nothing). It is not sold.
 export function givesNothing(player, contents) {
   if (contents?.type === 'ammo') return (player.ammo?.[contents.ammoKind] ?? 0) >= (AMMO_CAPS[contents.ammoKind] ?? Infinity)
-  if (contents?.type === 'outfit') {
-    const ot = contents.outfitType
-    return STANCES.some(st => gearOf(player, st).outfit?.outfitType === ot)
-      || (player.inventory ?? []).some(i => i.kind === 'outfit' && i.payload?.outfitType === ot)
+  if (contents?.type === 'garb') {
+    const ot = contents.garbType
+    return STANCES.some(st => gearOf(player, st).garb?.garbType === ot)
+      || (player.inventory ?? []).some(i => i.kind === 'garb' && i.payload?.garbType === ot)
   }
   return false
 }
@@ -80,7 +80,7 @@ export function givesNothing(player, contents) {
 //   'short'   the price is not in the sack: nothing taken
 //   'grudge'  its tribe is wronged: nothing sold
 //   'full'    no room for it, or nothing of it he could take (a full quiver,
-//             an outfit he owns): the price stays or went back
+//             a garb he owns): the price stays or went back
 export function tryBuy(state, ware, grant) {
   const { player } = state
   const tribe = TRIBES[ware.tribe]

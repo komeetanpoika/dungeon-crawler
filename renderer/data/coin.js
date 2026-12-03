@@ -7,18 +7,21 @@
 
 // What a piece of gear fetches from a smith, by its table key. A thing not
 // listed is not bought by anyone: a tale's flute and axe, a quest's reward
-// (the elder's Elk-hide Boots among them), the three story outfits,
+// (the elder's Elk-hide Boots among them), the three story garb,
 // whatever a cheat made.
 export const VALUES = {
-  weapon: { hatchet: 4, dagger: 4, pick: 6, sword: 8, longsword: 16, axe: 26 },
-  ranged: { sling: 4, shortbow: 8, hunterbow: 12, longbow: 20, splitbow: 22, crossbow: 30 },
-  wand: { sparkwand: 8, frostwand: 14, bramblewand: 22, firewand: 24, blinkwand: 30, stormwand: 34 },
-  shield: { buckler: 8, kite: 22 },
+  weapon: { hatchet: 4, dagger: 4, pick: 6, sword: 8, longsword: 16, axe: 26,
+    spear: 10, rapier: 14, whip: 14, fang: 16, scythe: 22, rimeblade: 24, maul: 28, leechblade: 36 },
+  ranged: { sling: 4, shortbow: 8, hunterbow: 12, longbow: 20, splitbow: 22, crossbow: 30,
+    bolas: 8, blowpipe: 14, ricochet: 22, hawkbow: 28, repeater: 34 },
+  wand: { sparkwand: 8, frostwand: 14, bramblewand: 22, firewand: 24, blinkwand: 30, stormwand: 34,
+    siphonwand: 18, undertowwand: 22, sleepwand: 26, swapwand: 30, wardwand: 30 },
+  shield: { buckler: 8, kite: 22, targe: 14, spiked: 16, mirror: 28, tower: 30 },
   // worn pieces (entities.js WORN_TYPES), by slot
-  head: { cap: 6, cloth: 8, helm: 18, horned: 20 },
-  armor: { leather: 14, chain: 26, plate: 44 },
-  boots: { ironshod: 16, wayfarer: 12 },
-  ring: { breath: 30, miser: 28, mending: 34, smith: 36 },
+  head: { cap: 6, cloth: 8, helm: 18, horned: 20, owl: 12, mask: 16, wolf: 18, fool: 20, thorncrown: 24, circlet: 26 },
+  armor: { leather: 14, chain: 26, plate: 44, gambeson: 16, silks: 22, bearskin: 24, shadow: 28, trophy: 32, runecloak: 36 },
+  boots: { ironshod: 16, wayfarer: 12, bog: 10, softsole: 18, hare: 22, clogs: 24, ember: 26 },
+  ring: { breath: 30, miser: 28, mending: 34, smith: 36, jackdaw: 24, moon: 26, rime: 28, glass: 30, embers: 32, blood: 34, echo: 38, dawn: 44 },
 }
 // A vendor asks this many times a thing's worth for it...
 export const MARKUP = 3
@@ -64,23 +67,27 @@ export const VENDORS = {
   smith: {
     title: 'The smith', pays: 1,
     greet: ['Iron I buy at what it is worth. Nobody else will.', 'Spare blades? I pay in full. Good ones cost more.'],
-    goods: [gear('weapon', 'hatchet'), gear('weapon', 'sword'), gear('weapon', 'longsword'), gear('weapon', 'axe'), gear('shield', 'buckler'), gear('shield', 'kite'),
+    goods: [gear('weapon', 'hatchet'), gear('weapon', 'sword'), gear('weapon', 'spear'), gear('weapon', 'longsword'), gear('weapon', 'axe'), gear('weapon', 'maul'),
+      gear('shield', 'buckler'), gear('shield', 'spiked'), gear('shield', 'kite'), gear('shield', 'tower'),
       gear('head', 'helm'), gear('armor', 'chain'), gear('armor', 'plate'), gear('boots', 'ironshod')],
   },
   hunter: {
     title: 'The hunter',
     greet: ['Meat, and what brings it down.', 'A good bow is half the hunt. The other half is patience.'],
-    goods: [MEAT, COOKED, ARROWS, BOLTS, gear('ranged', 'shortbow'), gear('ranged', 'longbow'), gear('ranged', 'crossbow')],
+    goods: [MEAT, COOKED, ARROWS, BOLTS, gear('ranged', 'shortbow'), gear('ranged', 'longbow'), gear('ranged', 'crossbow'),
+      gear('ranged', 'bolas'), gear('ranged', 'blowpipe'), gear('head', 'wolf'), gear('armor', 'bearskin')],
   },
   fletcher: {
     title: 'The fletcher',
     greet: ['Straight shafts, dry strings.', 'Count your arrows before the wolves do.'],
-    goods: [ARROWS, BOLTS, STONES, gear('ranged', 'shortbow'), gear('ranged', 'longbow'), gear('ranged', 'crossbow')],
+    goods: [ARROWS, BOLTS, STONES, gear('ranged', 'shortbow'), gear('ranged', 'longbow'), gear('ranged', 'crossbow'),
+      gear('ranged', 'ricochet'), gear('ranged', 'repeater')],
   },
   charms: {
     title: 'The herb stall',
     greet: ['Something for what ails you. Or for what will.', 'The wands work. Mostly on the first try.'],
-    goods: [POTION, MUSHROOM, gear('wand', 'sparkwand'), gear('wand', 'frostwand'), gear('wand', 'firewand'), gear('wand', 'stormwand')],
+    goods: [POTION, MUSHROOM, gear('wand', 'sparkwand'), gear('wand', 'frostwand'), gear('wand', 'firewand'), gear('wand', 'stormwand'),
+      gear('wand', 'sleepwand'), gear('wand', 'undertowwand'), gear('head', 'mask')],
   },
   provisions: {
     title: 'The stall',
@@ -105,7 +112,8 @@ export const VENDORS = {
   weaver: {
     title: 'The weaver',
     greet: ['Stitched to turn a blade. A small one.', 'It will outlast you, if you let it.'],
-    goods: [gear('armor', 'leather'), gear('head', 'cap'), gear('head', 'cloth'), gear('boots', 'wayfarer')],
+    goods: [gear('armor', 'leather'), gear('armor', 'gambeson'), gear('armor', 'silks'), gear('head', 'cap'), gear('head', 'cloth'), gear('head', 'owl'),
+      gear('boots', 'wayfarer'), gear('boots', 'bog'), gear('boots', 'softsole')],
   },
   farmer: {
     title: 'The farmer',
@@ -115,7 +123,8 @@ export const VENDORS = {
   scholar: {
     title: 'The scholar',
     greet: ['I collect what the old songs left behind. Some of it I part with.', 'Careful with that. It is older than the village.'],
-    goods: [POTION, gear('wand', 'sparkwand'), gear('wand', 'frostwand'), gear('wand', 'bramblewand'), gear('wand', 'blinkwand'), gear('ring', 'breath')],
+    goods: [POTION, gear('wand', 'sparkwand'), gear('wand', 'frostwand'), gear('wand', 'bramblewand'), gear('wand', 'blinkwand'),
+      gear('wand', 'siphonwand'), gear('wand', 'wardwand'), gear('head', 'circlet'), gear('ring', 'breath'), gear('ring', 'moon')],
   },
   innkeeper: {
     title: 'The innkeeper',

@@ -6,11 +6,13 @@
 import { FACING_ANGLE } from './entities.js'
 import { inSwing } from './melee.js'
 import { startKnockback } from './knockback.js'
-import { loadoutAvailable } from './inventory.js'
+import { classOf } from './inventory.js'
 import { GUST_COSTS, affordableTier, canAfford, spendStamina } from './stamina.js'
 import { applyFreeze, applySlow } from './status.js'
+import { putToSleep } from './afflict.js'
 import { isStoryCreature, spellSpares } from './monsters.js'
 import { nearestPoint } from './hitbox.js'
+import { helperSpares } from './party-aim.js'
 
 export const GUST = {
   cooldown: 3,
@@ -41,6 +43,7 @@ export const GUST_TIERS = {
   over: { mul: 1.5,  stun: 2.0, knockback: 70, bossKnockback: 28, slam: true },
 }
 const SLAM_DAMAGE = 3
+const PULL_KEEP = 28   // px from the caster where the undertow lets go
 
 const stunnable = e => !e.isBoss && e.type !== 'dragon_boss'
 
@@ -49,7 +52,9 @@ const stunnable = e => !e.isBoss && e.type !== 'dragon_boss'
 // shove, chill, freeze). Pure effect — gating and stamina belong to the
 // caller (tryGust below, tryCast in spells.js), so the cone is never paid
 // for twice. A tier gives its cone as an explicit reach/halfAngle or lets
-// the gust defaults scale by `mul`.
+// the gust defaults scale by `mul`. A helper of the party (a member the
+// player does not drive) sweeps only the party's foes (systems/party-aim.js
+// helperSpares).
 export function castCone(state, t, p = state.player) {
   const reach = t.reach ?? GUST.reach * t.mul
   const halfAngle = t.halfAngle ?? GUST.halfAngle * t.mul
@@ -57,7 +62,7 @@ export function castCone(state, t, p = state.player) {
   const slamOpts = t.slam ? { slam: { damage: SLAM_DAMAGE } } : undefined
   let caught = 0
   for (const e of state.entities) {
-    if (!e.hp || e.type === 'player' || e === p || spellSpares(e)) continue
+    if (!e.hp || e.type === 'player' || e === p || spellSpares(e) || helperSpares(state, p, e)) continue
     // The wedge catches a body as soon as its nearest edge is in it
     // (systems/hitbox.js), so a big beast is not spared by a far-off centre.
     const n = nearestPoint(e, p.px, p.py)
@@ -70,8 +75,17 @@ export function castCone(state, t, p = state.player) {
       if (t.freeze) applyFreeze(e, t.freeze)
     }
     if (t.slow) applySlow(e, t.slow.mul, t.slow.dur)
+    // Slumber: sleep until hurt (never a boss)
+    // (nor a story creature: its own hook drives it and reads no stun, so it would bite on in its sleep)
+    if (t.sleep && stunnable(e) && !isStoryCreature(e)) putToSleep(e, t.sleep)
     const distance = stunnable(e) ? t.knockback : t.bossKnockback
     if (distance) startKnockback(e, e.px - p.px, e.py - p.py, distance, slamOpts)
+    // Undertow: the shove turned round, let go a step short of the caster
+    const pull = stunnable(e) ? t.pull : t.bossPull
+    if (pull && !(e.rootTimer > 0)) {
+      const d = Math.hypot(e.px - p.px, e.py - p.py)
+      if (d > PULL_KEEP) startKnockback(e, p.px - e.px, p.py - e.py, Math.min(pull, d - PULL_KEEP))
+    }
   }
   return { caught }
 }
@@ -85,7 +99,7 @@ export function castCone(state, t, p = state.player) {
 // that needs no wand — gating, pricing and cone in a single call.
 export function tryGust(state, tier = 'tap') {
   const p = state.player
-  if (!loadoutAvailable(p, 'magic')) return { ok: false, reason: 'not_learned' }
+  if (classOf(p) !== 'magic') return { ok: false, reason: 'not_learned' }
   if ((p.magicCooldown ?? 0) > 0) return { ok: false, reason: 'cooldown' }
   if (!canAfford(p, GUST_COSTS[tier])) return { ok: false, reason: 'stamina' }
   spendStamina(p, GUST_COSTS[tier])

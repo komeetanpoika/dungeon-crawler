@@ -1,5 +1,5 @@
 // Hero-vs-hero damage for the PvP simulation. Every hit on a hero goes
-// through hurtHero, which hands it to damagePlayer — so shield blocks, outfit
+// through hurtHero, which hands it to damagePlayer — so shield blocks, garb
 // protect and i-frames are exactly single-player's — and records who dealt it
 // for kill credit. Pure: no DOM.
 import { damagePlayer } from '../systems/player-damage.js'

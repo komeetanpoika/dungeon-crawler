@@ -92,6 +92,20 @@ export function restoreSurface(caveState) {
   }
 }
 
+// A hero woken whole after a defeat, in place: full hp, the armor whole, as
+// hp is (systems/worn.js), and nothing of the last run lingering: what gear
+// was counting (the harness's debt, the ring's sleep, the shell, the run of
+// hits) and the sprint. Returns the hero.
+export function restHero(hero) {
+  hero.hp = hero.maxHp
+  hero.dents = 0; hero.armorRestT = 0; hero.mendT = 0
+  hero.trophyDebt = 0; hero.dawnT = 0; hero.dawnGrace = 0
+  hero.flurry = 0; hero.flurryT = 0; hero.rushT = 0
+  hero.shell = null; hero.burstShots = null
+  hero.sprinting = false
+  return hero
+}
+
 // Adventure death is a setback, not a game over: wake at the map's spawn with
 // full hp, keeping whatever was carried (loot grabbed underground included).
 // Dying inside a cave abandons it UNSTORED — the world rolls back to the
@@ -100,14 +114,7 @@ export function adventureRespawn(state, spawn) {
   const surface = state.cave ? state.cave.surface : state
   return {
     ...surface,
-    player: {
-      ...state.player,
-      hp: state.player.maxHp,
-      // armor is whole on waking, as hp is (systems/worn.js), and nothing of the last run lingers
-      dents: 0, armorRestT: 0, mendT: 0, sprinting: false,
-      x: spawn.x, y: spawn.y,
-      px: centered(spawn.x), py: centered(spawn.y),
-    },
+    player: restHero({ ...state.player, x: spawn.x, y: spawn.y, px: centered(spawn.x), py: centered(spawn.y) }),
     projectiles: [],
     fireZones: [],
     zones: [],

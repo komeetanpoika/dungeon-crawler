@@ -8,6 +8,7 @@ import { makeShieldContents, makePlayer } from '../renderer/systems/entities.js'
 import { makeFeedback } from '../renderer/systems/feedback.js'
 import { makeSfx } from '../renderer/systems/sfx.js'
 import { BLOCK_SHOVE } from '../renderer/systems/shield.js'
+import { makeParty, joinMember } from '../renderer/systems/party.js'
 
 function makeState(player) {
   return { player }
@@ -281,5 +282,58 @@ describe('a blocked strike', () => {
     assert.equal(e.attack, null, 'i-framed: retries next frame, not spent as a block')
     assert.equal(e.damageCooldown, 0)
     assert.equal(e.knockback ?? null, null, 'no shove — this swing never touched the shield')
+  })
+})
+
+describe('a swing in a party', () => {
+  // e at (100,100) swings west; the lead stands in its wedge, the archer beside the lead, the mage behind e
+  const scene = (over = {}) => {
+    const lead = { ...makePlayer(3, 3), px: 80, py: 100, hp: 10, facing: 'east', stamina: 100, invulnTimer: 0 }
+    const state = { player: lead, entities: [], feedback: makeFeedback(), sfx: makeSfx(), party: makeParty(lead) }
+    const archer = joinMember(state, 'ranged'), mage = joinMember(state, 'magic')
+    Object.assign(archer, { px: 82, py: 108, hp: 10, invulnTimer: 0 })
+    Object.assign(mage, { px: 130, py: 100, hp: 10, invulnTimer: 0 })
+    const e = { type: 'guard', px: 100, py: 100, x: 3, y: 3, hp: 4, damageCooldown: 0, ...over }
+    return { state, lead, archer, mage, e }
+  }
+  const swing = (e, state) => { tryStartEnemyAttack(e, state); while (e.attack?.phase === 'windup') stepEnemyAttack(e, state, 0.05) }
+  it('lands on every conscious member in its wedge, and not on one outside it or fainted', () => {
+    const { state, lead, archer, mage, e } = scene()
+    swing(e, state)
+    assert.equal(lead.hp, 9)
+    assert.equal(archer.hp, 9)
+    assert.equal(mage.hp, 10)
+    const b = scene()
+    b.archer.fainted = true
+    swing(b.e, b.state)
+    assert.equal(b.lead.hp, 9)
+    assert.equal(b.archer.hp, 10)
+  })
+  it("a city watchman's swing lands only on the driven member", () => {
+    const { state, lead, archer, e } = scene({ type: 'npc', cityKey: 1 })
+    swing(e, state)
+    assert.equal(lead.hp, 9)
+    assert.equal(archer.hp, 10)
+  })
+  it('one member blocking does not spare another in the wedge', () => {
+    const { state, lead, archer, e } = scene()
+    lead.blocking = true
+    const { type, ...b } = makeShieldContents('buckler'); lead.gear.melee.off = { kind: 'shield', ...b }
+    e.px = 100
+    lead.px = 80; lead.facing = 'east'
+    swing(e, state)
+    assert.equal(lead.hp, 10, 'the shield took it')
+    assert.equal(archer.hp, 9, 'the archer beside him was hit')
+    assert.equal(e.attack?.phase, 'swing')
+    // the swing is spent as one that landed: the blade bit the Archer, so it does not skid off the shield
+    assert.equal(e.knockback ?? null, null, 'no shove when another member was hit')
+    assert.equal(e.kvx, undefined)
+    assert.ok(e.damageCooldown > 0, 'spent: its cooldown runs')
+    // blocked and nobody else hit: the blade skids off
+    const c = scene(); c.archer.fainted = true; c.lead.blocking = true
+    c.lead.gear.melee.off = { kind: 'shield', ...b }
+    swing(c.e, c.state)
+    assert.equal(c.lead.hp, 10)
+    assert.ok(c.e.knockback || c.e.kvx !== undefined, 'attacker was shoved')
   })
 })

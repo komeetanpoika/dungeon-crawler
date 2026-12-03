@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Loot Tables · Dungeon Crawler</title>
+  <meta name="description" content="What every chest, shop and enemy in Dungeon Crawler gives, with the exact odds, worked out from the game's own tables.">
+  <link rel="icon" type="image/png" href="assets/icon-192.png">
+  <meta name="theme-color" content="#0d0d0d">
+  <link rel="stylesheet" href="loot/page.css">
+</head>
+<body>
+  <header class="top">
+    <a class="back" href="./">&larr; Play</a>
+    <h1>Loot Tables</h1>
+    <p>What every chest, shop and enemy gives, and how often. The odds, the prices and the shelves are read from the game's own tables as this page opens, so they always match the version you are playing.</p>
+  </header>
+  <main id="app"><p class="loading">Reading the game's tables…</p></main>
+  <footer>
+    <p>The odds are exact, not sampled: each is the share of its band in the roll times its share of the band's pool, as <code>systems/loot.js</code> rolls it.</p>
+  </footer>
+  <script type="module">
+    import { buildSnapshot } from './loot/data.js'
+    import { mount } from './loot/page.js'
+    const app = document.getElementById('app')
+    try {
+      mount(app, buildSnapshot(), { icon: name => `./assets/tiles/${name}.png` })
+    } catch (err) {
+      app.replaceChildren(Object.assign(document.createElement('p'), { className: 'loading', textContent: 'The tables would not load. Reload the page; if it keeps happening, the game was updated while this page was open.' }))
+      console.error(err)
+    }
+  </script>
+</body>
+</html>

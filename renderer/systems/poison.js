@@ -12,6 +12,7 @@
 //
 //   player.poison   { left, next, wash }   bites left, seconds to the next,
 //                                          seconds beside water so far
+import { wornPower } from './worn.js'
 import { damagePlayer } from './player-damage.js'
 import { addFloat } from './feedback.js'
 import { sfx } from './sfx.js'
@@ -24,7 +25,8 @@ export const POISON = { every: 4, floor: 1, cureAfter: 1 }
 export const isPoisoned = hero => hero?.poison?.left > 0
 
 export function poisonPlayer(player, ticks) {
-  if (!(ticks > 0) || hasTalent(player, 'kaarmeenkieli')) return
+  // (the Beaked Mask keeps it out as the talent does: systems/worn.js)
+  if (!(ticks > 0) || hasTalent(player, 'kaarmeenkieli') || wornPower(player, 'mask')) return
   player.poison = { left: Math.max(ticks, player.poison?.left ?? 0), next: POISON.every, wash: 0 }
 }
 

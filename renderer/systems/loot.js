@@ -1,12 +1,13 @@
 // What a chest holds. Two things shape the roll: the level's difficulty rung
-// (`lootTier`, data/levels.js) picks the pool, and what the player is wearing
+// (`lootTier`, data/levels.js) picks the pool, and who is in the party
 // decides whether a category is worth offering at all.
 //
-// The outfit rule exists because the three weapon categories are gated —
-// bows on the Ranger's Coat, wands on the Mage's Robe, heavy blades on the
-// Plated Armor (see canEquip) — and an Adventure run starts in none of them. A chest that
+// The party rule exists because the three weapon categories are each one
+// class's — bows the Archer's, wands the Mage's, blades the Warrior's, and
+// heavy things the Warrior's once Heavy steel is known (see canEquip) — and an
+// Adventure run starts as the Warrior alone. A chest that
 // rolls a Storm Wand on the first map is not a reward, it is a slot in the
-// sack the player cannot empty. So a category the player cannot use at all
+// sack the player cannot empty. So a category nobody in the party can use
 // keeps only a fifth of its weight and offers the humblest example of its
 // kind: enough to hint that bows exist, not enough to bury the run in gear.
 // A bow teaser is not wasted even so — a pickup's arrow bundle reaches the
@@ -16,67 +17,69 @@
 // worn piece (armor, headwear, boots, rings: entities.js WORN_TYPES) have a
 // small band each, on the same tiered-pool ladder as the weapons. A tier
 // with no pool for a band gives it no weight: the first maps roll no armor,
-// boots or rings. The three story outfits (ranger, robe, the tabard) and
+// boots or rings. The three story garb (ranger, robe, the tabard) and
 // the elder's Elk-hide Boots are never rolled — they come from the world
-// (systems/outfits.js, systems/quests/clearings.js).
+// (systems/garb.js, systems/quests/clearings.js).
 import { weaponContents, makeRangedContents, makeWandContents, makeShieldContents, makeWornContents, AMMO_KINDS } from './entities.js'
-import { canEquip, itemFromContents, canWieldHeavy } from './inventory.js'
+import { canEquip, itemFromContents, partyClasses, knowsHeavy } from './inventory.js'
 import { WORN_SLOTS } from './entities.js'
 import { LEVEL_CONFIG } from '../data/levels.js'
 
-// Four rungs, one per pool. A tier's melee and ranged rows both hold at least
-// one item a player without the plate can lift, right up to tier 4 — where the
-// melee row cannot, and the teaser rule below takes over.
-const MELEE_POOLS = {
-  1: ['dagger', 'sword'],
-  2: ['sword', 'longsword'],
-  3: ['longsword', 'axe'],
-  4: ['axe', 'longsword'],
+// Four rungs, one per pool. Every tier's melee and ranged row holds
+// something a Warrior without Heavy steel can lift; a row nobody in the party
+// can use falls to the teaser rule below (wands and bows without the Mage or
+// the Archer still do). A rung is a spread of ways to fight, not a ladder of damage:
+// the plain blade of a tier sits beside the odd ones.
+export const MELEE_POOLS = {
+  1: ['dagger', 'sword', 'spear'],
+  2: ['sword', 'longsword', 'spear', 'rapier', 'fang', 'whip'],
+  3: ['longsword', 'axe', 'rapier', 'whip', 'scythe', 'rimeblade', 'maul'],
+  4: ['axe', 'longsword', 'maul', 'scythe', 'rimeblade', 'leechblade'],
 }
-const RANGED_POOLS = {
+export const RANGED_POOLS = {
   1: ['sling', 'shortbow'],
-  2: ['shortbow', 'hunterbow'],
-  3: ['hunterbow', 'longbow', 'splitbow'],
-  4: ['longbow', 'splitbow', 'crossbow'],
+  2: ['shortbow', 'hunterbow', 'bolas', 'blowpipe'],
+  3: ['hunterbow', 'longbow', 'splitbow', 'ricochet', 'bolas', 'blowpipe'],
+  4: ['longbow', 'splitbow', 'crossbow', 'hawkbow', 'repeater', 'ricochet'],
 }
-const WAND_POOLS = {
+export const WAND_POOLS = {
   1: ['sparkwand'],
-  2: ['sparkwand', 'frostwand'],
-  3: ['frostwand', 'firewand', 'bramblewand'],
-  4: ['firewand', 'bramblewand', 'blinkwand', 'stormwand'],
+  2: ['sparkwand', 'frostwand', 'siphonwand'],
+  3: ['frostwand', 'firewand', 'bramblewand', 'undertowwand', 'sleepwand', 'siphonwand'],
+  4: ['firewand', 'bramblewand', 'blinkwand', 'stormwand', 'swapwand', 'wardwand', 'sleepwand'],
 }
-// Shields ride in the melee category (one pick in five); the tall kite
-// shield needs the plate, so a tier that holds only the kite locks like a
-// heavy melee tier and teases the buckler instead.
+// Shields have a band of their own; the kite and the tower shield need the
+// Warrior with Heavy steel, and a party without it is offered the rest of the rung.
 export const SHIELD_POOLS = {
   1: ['buckler'],
-  2: ['buckler'],
-  3: ['buckler', 'kite'],
-  4: ['kite'],
+  2: ['buckler', 'targe'],
+  3: ['buckler', 'kite', 'spiked', 'targe'],
+  4: ['kite', 'tower', 'mirror', 'spiked'],
 }
 // Worn pieces (entities.js WORN_TYPES keys). A missing rung is a band that
 // does not roll at that tier: the first maps are for learning the sack, not
-// filling it. The Plate Cuirass is heavy, so it is offered only to a hero in
-// the tabard (canUse); the mail beside it keeps the band at full weight.
+// filling it. The Plate Cuirass is heavy, so it is offered only to a party
+// whose Warrior knows Heavy steel (canUse); the mail beside it keeps the band
+// at full weight.
 export const ARMOR_POOLS = {
-  2: ['leather'],
-  3: ['leather', 'chain'],
-  4: ['chain', 'plate'],
+  2: ['leather', 'gambeson'],
+  3: ['leather', 'chain', 'gambeson', 'bearskin', 'silks', 'shadow'],
+  4: ['chain', 'plate', 'trophy', 'runecloak', 'bearskin', 'shadow', 'silks'],
 }
 export const HEAD_POOLS = {
   1: ['cap'],
-  2: ['cap', 'cloth'],
-  3: ['helm', 'cloth', 'horned'],
-  4: ['helm', 'horned'],
+  2: ['cap', 'cloth', 'owl'],
+  3: ['helm', 'cloth', 'horned', 'owl', 'wolf', 'mask', 'fool'],
+  4: ['helm', 'horned', 'thorncrown', 'circlet', 'wolf', 'mask', 'fool'],
 }
 export const BOOTS_POOLS = {
-  2: ['wayfarer'],
-  3: ['wayfarer', 'ironshod'],
-  4: ['ironshod'],
+  2: ['wayfarer', 'bog'],
+  3: ['wayfarer', 'ironshod', 'bog', 'softsole', 'hare'],
+  4: ['ironshod', 'hare', 'softsole', 'ember', 'clogs'],
 }
 export const RING_POOLS = {
-  3: ['breath', 'miser'],
-  4: ['breath', 'miser', 'mending', 'smith'],
+  3: ['breath', 'miser', 'rime', 'jackdaw', 'moon'],
+  4: ['breath', 'miser', 'mending', 'smith', 'blood', 'embers', 'echo', 'glass', 'dawn', 'moon'],
 }
 // Ammo is not tiered: a bundle is only ever worth finding when the player
 // carries a bow that fires it, and that ownership is the better gate.
@@ -85,10 +88,10 @@ const AMMO_COUNTS = { arrow: 10, bolt: 6, stone: 15 }
 // Relative band weights. A locked category keeps TEASER of its own weight and
 // whatever is left is renormalised over the survivors — so on the first map,
 // where bows, wands and ammo are all out of reach, potions and melee split
-// nearly the whole roll between them. Worn pieces are 13 of a veteran's
-// hundred in all (armor 5, headwear 4, boots 2, rings 2), taken a little
-// from every other band.
-export const BASE_WEIGHTS = { potion: 26, melee: 15, shield: 4, ranged: 14, wand: 14, ammo: 14, armor: 5, head: 4, boots: 2, ring: 2 }
+// nearly the whole roll between them. Worn pieces are 19 of a veteran's
+// hundred in all (armor 6, headwear 5, boots 4, rings 4), taken a little
+// from every other band: there is a wardrobe to find now.
+export const BASE_WEIGHTS = { potion: 24, melee: 15, shield: 4, ranged: 13, wand: 13, ammo: 12, armor: 6, head: 5, boots: 4, ring: 4 }
 const TEASER = 0.2
 
 function pick(pool, rng) {
@@ -99,19 +102,23 @@ export function lootTierFor(depth) {
   return LEVEL_CONFIG.find(c => c.depth === depth)?.lootTier ?? 1
 }
 
-// A null player means "no run to ask" — treat everything as usable, so a call
-// site with no player to hand behaves as it did before the gear gate entered the roll.
+// Whether someone in the party may hold this: each joined class is asked in
+// turn (partyClasses). A null player means "no run to ask" — treat everything
+// as usable, so a call site with no player to hand behaves as it did before
+// the gear gate entered the roll.
 function canUse(player, contents) {
   if (!player) return true
+  const classes = partyClasses(player)
   // Shields keep their own rule rather than routing through canEquip's
-  // 'off' slot: canEquipOffhand also refuses a heavy main hand or a closed
-  // loadout, neither of which should keep a shield out of the loot pool —
-  // the plate gate is the only one that matters here.
-  if (contents.type === 'shield') return !contents.heavy || canWieldHeavy(player)
+  // 'off' slot: canEquipOffhand also refuses a shield beside a heavy main
+  // hand, which should not keep a shield out of the loot pool — only the
+  // weight matters here, and heavy is the Warrior's with Heavy steel.
+  if (contents.type === 'shield') return !contents.heavy || (classes.includes('melee') && knowsHeavy(player))
   const item = itemFromContents(contents)
   if (!item) return true
-  // A worn piece is judged for its own slot (a heavy one needs the tabard).
-  return canEquip(player, item, WORN_SLOTS.includes(item.kind) ? item.kind : 'main').ok
+  // A worn piece is judged for its own slot (a heavy one is the Warrior's).
+  const slot = WORN_SLOTS.includes(item.kind) ? item.kind : 'main'
+  return classes.some(cls => canEquip({ ...player, attackMode: cls }, item, slot).ok)
 }
 
 // The ammo kinds the player actually owns a bow for, hand or sack, in

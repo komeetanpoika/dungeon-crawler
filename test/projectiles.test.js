@@ -435,3 +435,54 @@ describe('detonate names the shooter and the entity struck (PvP)', () => {
     assert.deepEqual(wallCalls, [{ owner: 'm', struck: null }])
   })
 })
+
+describe('a hostile shot in a party', () => {
+  const shot = () => ({ px: 0, py: 0, dx: 200, dy: 0, damage: 2, friendly: false })
+  it('hits the follower it meets, not the driven member', () => {
+    const lead = { px: 0, py: 200 }, archer = { px: 20, py: 0 }
+    const { hooks } = makeHooks({ heroes: () => [lead, archer], damagePlayer: (d, from, hero) => { got.push(hero); return true } })
+    const got = []
+    const state = baseState([], [shot()])
+    state.player = lead
+    stepProjectiles(state, 0.1, hooks)
+    assert.equal(got.length, 1)
+    assert.ok(got[0] === archer)
+    assert.equal(state.projectiles.length, 0)
+  })
+  it('with no heroes hook a shot hits state.player as before', () => {
+    const player = { px: 20, py: 0 }
+    const got = []
+    const { hooks } = makeHooks({ damagePlayer: (d, from, hero) => { got.push(hero); return true } })
+    const state = baseState([], [shot()])
+    state.player = player
+    stepProjectiles(state, 0.1, hooks)
+    assert.equal(got.length, 1)
+    assert.ok(got[0] === player)
+  })
+  it('the heroes hook is asked with the shot: one it gives the driven member alone flies through a follower', () => {
+    const lead = { px: 0, py: 200 }, archer = { px: 20, py: 0 }
+    const asked = [], got = []
+    const heroes = p => { asked.push(p); return p.leadOnly ? [lead] : [lead, archer] }
+    const { hooks } = makeHooks({ heroes, damagePlayer: (d, from, hero) => { got.push(hero); return true } })
+    const marked = { ...shot(), leadOnly: true }
+    const state = baseState([], [marked])
+    state.player = lead
+    stepProjectiles(state, 0.1, hooks)
+    assert.ok(asked[0] === marked, 'handed the shot itself')
+    assert.equal(got.length, 0, 'the Archer in its path is not struck')
+    assert.ok(state.projectiles[0] === marked, 'and it flies on')
+    // the same shot unmarked meets the Archer
+    const plain = baseState([], [shot()])
+    plain.player = lead
+    stepProjectiles(plain, 0.1, hooks)
+    assert.ok(got[0] === archer)
+  })
+  it('a reflected shot tells hooks.reflected which body turned it', () => {
+    const archer = { px: 20, py: 0 }, told = []
+    const { hooks } = makeHooks({ heroes: () => [archer], damagePlayer: () => 'reflect', reflected: (p, h) => told.push(h) })
+    const state = baseState([], [shot()])
+    stepProjectiles(state, 0.1, hooks)
+    assert.ok(told[0] === archer)
+    assert.equal(state.projectiles[0].friendly, true)
+  })
+})

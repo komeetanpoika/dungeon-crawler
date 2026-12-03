@@ -5,7 +5,6 @@ import {
   canEquip, equipItem, autoEquipOnPickup, addAmmo, spendAmmo, EQUIP_FAIL_MESSAGES,
 } from '../renderer/systems/inventory.js'
 import { makeRangedContents, makeWandContents, emptyAmmo, defaultGear } from '../renderer/systems/entities.js'
-import { gearWearing } from './helpers/outfits.js'
 
 const mkPlayer = (over = {}) => ({
   inventory: [], maxInventory: 10, weapon: null, ranged: null, wand: null, talents: [], gear: defaultGear(), ...over,
@@ -84,7 +83,7 @@ describe('equipping', () => {
   })
 
   it('ranged items equip into the ranged hand', () => {
-    const p = mkPlayer({ gear: gearWearing('ranger') })
+    const p = mkPlayer({ attackMode: 'ranged' })
     addItem(p, itemFromContents(bowContents()))
     equipItem(p, 0)
     assert.equal(p.ranged.weaponType, 'shortbow')
@@ -96,34 +95,33 @@ describe('equipping', () => {
     assert.deepEqual(equipItem(p, 0), { ok: false, reason: 'not_equippable' })
   })
 
-  it('a heavy weapon refuses without the plate and equips with it', () => {
+  it('a heavy weapon refuses without Heavy steel and equips with it', () => {
     const heavy = itemFromContents({ type: 'weapon', weaponType: 'axe', name: 'Axe', damage: 4, heavy: true })
     assert.deepEqual(canEquip(mkPlayer(), heavy), { ok: false, reason: 'heavy' })
-    assert.equal(canEquip(mkPlayer({ gear: gearWearing('plate') }), heavy).ok, true)
+    assert.equal(canEquip(mkPlayer({ talents: ['heavy_steel'] }), heavy).ok, true)
     assert.ok(EQUIP_FAIL_MESSAGES.heavy)
   })
 
-  it('a ranged weapon refuses without the coat and equips with it', () => {
+  it("a ranged weapon is the Archer's: refused by the Warrior, equipped by the Archer", () => {
     const bow = itemFromContents(bowContents())
-    assert.deepEqual(canEquip(mkPlayer(), bow), { ok: false, reason: 'not_learned' })
-    assert.equal(canEquip(mkPlayer({ gear: gearWearing('ranger') }), bow).ok, true)
-    assert.ok(EQUIP_FAIL_MESSAGES.not_learned)
+    assert.deepEqual(canEquip(mkPlayer(), bow), { ok: false, reason: 'wrong_class', whose: 'ranged' })
+    assert.equal(canEquip(mkPlayer({ attackMode: 'ranged' }), bow).ok, true)
   })
 
-  it('a crossbow needs only the coat now that plate belongs to the Warrior', () => {
+  it('a crossbow is no heavier than any bow: any Archer draws it', () => {
     const crossbow = itemFromContents(crossbowContents())
-    assert.deepEqual(canEquip(mkPlayer(), crossbow), { ok: false, reason: 'not_learned' })
-    assert.equal(canEquip(mkPlayer({ gear: gearWearing('ranger') }), crossbow).ok, true)
+    assert.deepEqual(canEquip(mkPlayer(), crossbow), { ok: false, reason: 'wrong_class', whose: 'ranged' })
+    assert.equal(canEquip(mkPlayer({ attackMode: 'ranged' }), crossbow).ok, true)
   })
 
-  it('a wand refuses without the robe and equips with it', () => {
+  it("a wand is the Mage's: refused by the Warrior, equipped by the Mage", () => {
     const wand = itemFromContents(wandContents())
-    assert.deepEqual(canEquip(mkPlayer(), wand), { ok: false, reason: 'not_learned' })
-    assert.equal(canEquip(mkPlayer({ gear: gearWearing('robe') }), wand).ok, true)
+    assert.deepEqual(canEquip(mkPlayer(), wand), { ok: false, reason: 'wrong_class', whose: 'magic' })
+    assert.equal(canEquip(mkPlayer({ attackMode: 'magic' }), wand).ok, true)
   })
 
   it('equipping a wand from the sack fills the wand hand', () => {
-    const p = mkPlayer({ gear: gearWearing('robe') })
+    const p = mkPlayer({ attackMode: 'magic' })
     addItem(p, itemFromContents(wandContents()))
     const r = equipItem(p, 0)
     assert.equal(r.ok, true)
@@ -132,7 +130,7 @@ describe('equipping', () => {
   })
 
   it('equipping a wand over a held one swaps the old wand back into the sack', () => {
-    const p = mkPlayer({ gear: gearWearing('robe'), wand: heldWand('frostwand') })
+    const p = mkPlayer({ attackMode: 'magic', wand: heldWand('frostwand') })
     addItem(p, itemFromContents(wandContents()))
     equipItem(p, 0)
     assert.equal(p.wand.weaponType, 'sparkwand')
@@ -159,7 +157,7 @@ describe('pickup auto-equip', () => {
     assert.equal(p.inventory.length, 1)
   })
 
-  it('a heavy pickup with an empty hand still goes to the sack untrained', () => {
+  it('a heavy pickup with an empty hand still goes to the sack without Heavy steel', () => {
     const p = mkPlayer()
     const heavy = itemFromContents({ type: 'weapon', weaponType: 'axe', name: 'Axe', damage: 4, heavy: true })
     const r = autoEquipOnPickup(p, heavy)
@@ -167,7 +165,7 @@ describe('pickup auto-equip', () => {
     assert.equal(p.weapon, null)
   })
 
-  it('a bow pickup without the coat goes to the sack, hand stays empty; with the coat it equips', () => {
+  it('a bow the Warrior walks onto goes to the sack, hand stays empty; the Archer equips it', () => {
     const untrained = mkPlayer()
     const r1 = autoEquipOnPickup(untrained, itemFromContents(bowContents()))
     // The bundle rides on every ranged outcome, so game.js floats "+12" for a
@@ -176,7 +174,7 @@ describe('pickup auto-equip', () => {
     assert.equal(untrained.ranged, null)
     assert.equal(untrained.inventory.length, 1)
 
-    const trained = mkPlayer({ gear: gearWearing('ranger') })
+    const trained = mkPlayer({ attackMode: 'ranged' })
     const r2 = autoEquipOnPickup(trained, itemFromContents(bowContents()))
     assert.deepEqual(r2, { ok: true, equipped: true, ammo: 12, ammoKind: 'arrow' })
     assert.equal(trained.ranged.weaponType, 'shortbow')
@@ -189,16 +187,16 @@ describe('pickup auto-equip', () => {
     assert.equal(p.ammo.arrow, 12)
   })
 
-  it('a wand pickup without the robe goes to the sack, hand stays empty; with the robe it equips', () => {
-    // canEquip still gates the *sack* equip path — a player without the robe's
-    // wand pickup should behave the same as any other gated item: sack, not hand.
+  it('a wand the Warrior walks onto goes to the sack, hand stays empty; the Mage equips it', () => {
+    // canEquip gates the pickup as it gates the sack's Equip: a wand is the
+    // Mage's, so anyone else's pickup goes to the sack, not the hand.
     const untrained = mkPlayer()
     const r1 = autoEquipOnPickup(untrained, itemFromContents(wandContents()))
     assert.deepEqual(r1, { ok: true, equipped: false })
     assert.equal(untrained.wand, null)
     assert.equal(untrained.inventory.length, 1)
 
-    const trained = mkPlayer({ gear: gearWearing('robe') })
+    const trained = mkPlayer({ attackMode: 'magic' })
     const r2 = autoEquipOnPickup(trained, itemFromContents(wandContents()))
     assert.deepEqual(r2, { ok: true, equipped: true })
     assert.equal(trained.wand.weaponType, 'sparkwand')
@@ -206,7 +204,7 @@ describe('pickup auto-equip', () => {
   })
 
   it('a wand pickup goes to the sack when the wand hand is full', () => {
-    const p = mkPlayer({ gear: gearWearing('robe'), wand: heldWand('frostwand') })
+    const p = mkPlayer({ attackMode: 'magic', wand: heldWand('frostwand') })
     const r = autoEquipOnPickup(p, itemFromContents(wandContents()))
     assert.deepEqual(r, { ok: true, equipped: false })
     assert.equal(p.wand.weaponType, 'frostwand')
@@ -215,7 +213,7 @@ describe('pickup auto-equip', () => {
   })
 
   it('a duplicate wand goes to the sack like any item — no merging for wands', () => {
-    const p = mkPlayer({ gear: gearWearing('robe'), wand: heldWand('sparkwand') })
+    const p = mkPlayer({ attackMode: 'magic', wand: heldWand('sparkwand') })
     const r = autoEquipOnPickup(p, itemFromContents(wandContents()))
     assert.deepEqual(r, { ok: true, equipped: false })
     assert.equal(p.inventory.length, 1)
@@ -237,7 +235,7 @@ describe('pickup auto-equip', () => {
   })
 
   it('a second copy of the held ranged weapon is discarded; its bundle tops up the pool instead of taking a slot', () => {
-    const p = mkPlayer({ gear: gearWearing('ranger'), ranged: makeRangedContents('shortbow') })
+    const p = mkPlayer({ attackMode: 'ranged', ranged: makeRangedContents('shortbow') })
     p.ammo = { arrow: 3, bolt: 0, stone: 0 }
     const r = autoEquipOnPickup(p, itemFromContents(bowContents()))
     assert.deepEqual(r, { ok: true, equipped: false, merged: 'hand', ammo: 12, ammoKind: 'arrow' })
@@ -290,13 +288,13 @@ describe('pickup auto-equip', () => {
     assert.deepEqual(contentsFromItem(item), wandContents())
   })
 
-  it('a looted longsword refuses to equip without the plate end-to-end', () => {
+  it('a looted longsword refuses to equip without Heavy steel end-to-end', () => {
     const p = mkPlayer()
     const contents = { type: 'weapon', weaponType: 'longsword', name: 'Longsword', damage: 3, heavy: true }
     autoEquipOnPickup(p, itemFromContents(contents))
     assert.equal(p.weapon, null)
     assert.equal(p.inventory.length, 1)
-    p.gear = gearWearing('plate')
+    p.talents = ['heavy_steel']
     assert.equal(equipItem(p, 0).ok, true)
     assert.equal(p.weapon.heavy, true)
   })
@@ -373,7 +371,7 @@ describe('legacy contents normalization', () => {
   })
 
   it("a legacy contents' own ammo count is dropped; only the table bundle is credited", () => {
-    const p = mkPlayer({ gear: gearWearing('ranger') })
+    const p = mkPlayer({ attackMode: 'ranged' })
     const r = autoEquipOnPickup(p, itemFromContents({ type: 'ranged', weaponType: 'shortbow', ammo: 7 }))
     assert.equal(r.ammo, 12)          // the bundle, once — not 12 + 7
     assert.equal(p.ammo.arrow, 12)
@@ -395,21 +393,21 @@ describe('a dropped bow brings no fresh quiver', () => {
   })
 
   it('picking a bundle-0 bow up credits no ammo and still equips', () => {
-    const p = mkPlayer({ gear: gearWearing('ranger') })
+    const p = mkPlayer({ attackMode: 'ranged' })
     const r = autoEquipOnPickup(p, itemFromContents({ type: 'ranged', weaponType: 'shortbow', bundle: 0 }))
     assert.deepEqual(r, { ok: true, equipped: true, ammo: 0, ammoKind: 'arrow' })
     assert.equal(p.ammo.arrow, 0)
   })
 
   it('chest loot (no bundle field) still credits the table bundle once', () => {
-    const p = mkPlayer({ gear: gearWearing('ranger') })
+    const p = mkPlayer({ attackMode: 'ranged' })
     const r = autoEquipOnPickup(p, itemFromContents({ type: 'ranged', weaponType: 'shortbow' }))
     assert.equal(r.ammo, 12)
     assert.equal(p.ammo.arrow, 12)
   })
 
   it('drop-and-repickup is not an infinite quiver', () => {
-    const p = mkPlayer({ gear: gearWearing('ranger') })
+    const p = mkPlayer({ attackMode: 'ranged' })
     autoEquipOnPickup(p, itemFromContents(bowContents()))
     assert.equal(p.ammo.arrow, 12)
     // unequip into the sack, drop it, walk back onto it — three times over

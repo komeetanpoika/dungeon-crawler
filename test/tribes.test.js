@@ -311,49 +311,65 @@ describe('tribes', () => {
 // (as test/wilds-game.test.js does).
 describe('game.js wires the kit', () => {
   const SRC = readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
-  const order = (...marks) => marks.map(m => { const i = SRC.indexOf(m); assert.ok(i >= 0, `missing: ${m}`); return i })
+  // the hero's swing is systems/hero-swing.js
+  const SWING = readFileSync(new URL('../renderer/systems/hero-swing.js', import.meta.url), 'utf8')
+  // the hero's presses, walk and fight are systems/hero-step.js
+  const STEP = readFileSync(new URL('../renderer/systems/hero-step.js', import.meta.url), 'utf8')
+  const orderIn = (text, ...marks) => marks.map(m => { const i = text.indexOf(m); assert.ok(i >= 0, `missing: ${m}`); return i })
     .every((at, i, all) => i === 0 || all[i - 1] < at)
+  const order = (...marks) => orderIn(SRC, ...marks)
 
   it('ticks the tribes once a frame, before the enemy loop', () => {
     assert.ok(order('  tickTribes(state, delta)', 'Enemy AI — iterate a snapshot'))
     assert.equal(SRC.split('tickTribes(state, delta)').length, 2)
   })
   it('a peaceful registry monster gets its hook and its pose and nothing else, asleep or frozen like the rest', () => {
-    assert.match(SRC, /if \(e\.peaceful && getMonsterDef\(e\.type\)\) \{ CREATURE_UPDATE\[e\.type\]\?\.\(e, state, delta\); updateMonsterPose\(e, delta\); continue \}\n\s*if \(!isEnemy\(e\)\) continue/)
-    assert.ok(order('asleep(e, player)) continue', 'bench?.isFrozen(e)) continue', 'if (e.peaceful && getMonsterDef(e.type))'))
+    // (game.js stepFoe: the enemy loop's step past the sleep test, which returns where the loop went on)
+    assert.match(SRC, /if \(e\.peaceful && getMonsterDef\(e\.type\)\) \{ CREATURE_UPDATE\[e\.type\]\?\.\(e, state, delta\); updateMonsterPose\(e, delta\); return \}\n\s*if \(!isEnemy\(e\)\) return/)
+    assert.ok(order('asleep(e, player)) continue', 'bench?.isFrozen(e)) return', 'if (e.peaceful && getMonsterDef(e.type))'))
   })
   it('the blade notes its blow before the damage, and so does the player\'s own shot, never a tribe\'s', () => {
-    assert.ok(order('if (!bodyHit(e)) return e', '        noteBlow(state, e)', "hurtCreature(state, e, dmg, { source: 'player', via: 'melee'"))
+    assert.ok(orderIn(SWING, 'if (!bodyHit(e)) return e', '      noteBlow(state, e)', "hurtCreature(state, e, dmg, { source: 'player', via: 'melee'"))
     assert.match(SRC, /function hurtEntity\(e, damage, meta\) \{\n\s*const source = meta\?\.source \?\? 'player'\n\s*if \(meta\?\.friendly && !meta\.tribe\) noteBlow\(state, e\)/)
-    assert.equal(SRC.split('noteBlow(state, e)').length, 3, 'two call sites: the blade, the shot')
+    // two call sites: the blade (hero-swing.js), the shot (game.js)
+    assert.equal(SWING.split('noteBlow(state, e)').length, 2, 'hero-swing.js: the blade')
+    assert.equal(SRC.split('noteBlow(state, e)').length, 2, 'game.js: the shot')
   })
   it('tells a creature\'s hook how the player\'s blow came', () => {
     assert.match(SRC, /cast\.projectiles\.map\(p => \(\{ \.\.\.p, via: 'spell' \}\)\)/)
-    assert.match(SRC, /friendly: true, via: 'shot' \}/)
-    assert.match(SRC, /tickZones\(state, delta, \{ hurt: \(e, dmg\) => hurtEntity\(e, dmg, \{ via: 'spell' \}\) \}\)/)
+    assert.match(STEP, /friendly: true, via: 'shot' \}/)
+    assert.match(SRC, /tickZones\(state, delta, \{ hurt: \(e, dmg\) => hurtEntity\(e, dmg, \{ via: 'spell' \}\)[,\s}]/)
   })
   it('the hero\'s death ends the hex and every grudge before he wakes', () => {
-    assert.ok(order('if (player.hp <= 0) {', 'clearHex(player)', 'clearWrath(state)', 'adventureRespawn(state,'))
+    assert.ok(order('if (state.party ? allDown(state) : player.hp <= 0) {', 'clearHex(player)', 'clearWrath(state)', 'adventureRespawn(state,'))
   })
   it('everything that takes hands is gated on the frog too', () => {
-    assert.match(SRC, /const handsFree = player => !playerBound\(player\) && hasHands\(player\)/)
+    // the hero's presses, walk and fight are systems/hero-step.js (STEP), and game.js takes its handsFree from there
+    assert.match(STEP, /const handsFree = hero => !playerBound\(hero\) && hasHands\(hero\)/)
+    assert.match(SRC, /import \{[^}]*\bhandsFree\b[^}]*\} from '\.\/systems\/hero-step\.js'/)
     assert.match(SRC, /if \(handsFree\(state\.player\)\) openInventory\(\)/)
     assert.match(SRC, /handsFree\(state\.player\)\) openMap\(\)/)
-    assert.match(SRC, /!handsFree\(state\.player\)\) return\n\s*useOffhand\(\)/)
-    assert.match(SRC, /!handsFree\(state\.player\)\) return\n[^\n]*\n[^\n]*\n[^\n]*\n\s*const target = startStanceSwitch/)
-    assert.match(SRC, /tickShield\(player, !bound && !frog && /)
-    assert.match(SRC, /if \(blocking \|\| bound \|\| frog\) player\.charging = null/)
-    assert.match(SRC, /const attacking = keys\[' '\] && !player\.stanceSwitch && !player\.blocking && !bound && !frog/)
-    assert.match(SRC, /sandSlowMul\(player\) \* frogSpeedMul\(player\)/)
-    // nothing else opens the sack or the map, uses the offhand or switches stance
-    for (const call of ['openMap()', 'useOffhand()', 'startStanceSwitch(state.player)'])
-      assert.equal(SRC.split(call).length - 1, call === 'startStanceSwitch(state.player)' ? 1 : 2, call)
+    // (each Q press of the frame asks for free hands in turn)
+    assert.match(STEP, /for \(let n = 0; n < input\.offPress; n\+\+\) \{\n\s*if \(handsFree\(hero\)\) hooks\.useOffhand\(\)\n\s*\}/)
+    assert.match(STEP, /if \(input\.swap && handsFree\(hero\)\) trySwitch\(state\)\n/)
+    assert.match(STEP, /tickShield\(hero, !bound && !frog && /)
+    assert.match(STEP, /if \(blocking \|\| bound \|\| frog\) hero\.charging = null/)
+    assert.match(STEP, /const attacking = input\.attack && !hero\.needRelease && !hero\.blocking && !bound && !frog/)
+    // (the fight's bound and frog are the walk's: heroFight reads them off what heroMove returned)
+    assert.match(STEP, /export function heroFight\(state, hero, input, dt, hooks, moved\) \{\n\s*const \{ bound, frog \} = moved\n/)
+    assert.match(STEP, /sandSlowMul\(hero\) \* frogSpeedMul\(hero\)/)
+    // nothing else opens the sack or the map or uses the offhand: game.js defines
+    // openMap and calls it once, defines useOffhand; hero-step.js uses the offhand once
+    for (const call of ['openMap()', 'useOffhand()'])
+      assert.equal(SRC.split(call).length - 1, call === 'openMap()' ? 2 : 1, call)
+    assert.equal(STEP.split('useOffhand()').length - 1, 1, 'hero-step.js: useOffhand()')
     // the sack opens by its key and from a vendor's menu (systems/coin.js), both behind the gate
     assert.match(SRC, /if \(!wanted \|\| !handsFree\(player\)\) \{ openTrade\(npc, i, [^\n]*\n\s*leaveTrade\(\); openInventory\(npc\)/)
     assert.equal(SRC.split('openInventory(').length - 1, 3, 'openInventory: defined, the bag key, the vendor\'s menu')
   })
   it('a ware is bought, not picked up; a registry monster is built with its home, its ring and its peace', () => {
-    assert.match(SRC, /item\.price \? tryBuy\(state, item, grantContents\) === 'bought' : grantContents\(item\.contents\)/)
+    // (not while the hold of a switch onto the ware lasts: party-wiring.test.js)
+    assert.match(SRC, /item\.price \? !state\.wareHold && tryBuy\(state, item, grantContents\) === 'bought' : grantContents\(item\.contents\)/)
     assert.match(SRC, /case 'ware': \{/)
     assert.match(SRC, /e\.home = \{ x: s\.home\.x, y: s\.home\.y \}/)
     assert.match(SRC, /if \(Number\.isFinite\(s\.ring\)\) e\.ring = s\.ring/)

@@ -8,6 +8,9 @@ import * as fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
 const SRC = fs.readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
+// the hero's swing, and his presses, walk and fight, lifted out of game.js's update()
+const SWING = fs.readFileSync(new URL('../renderer/systems/hero-swing.js', import.meta.url), 'utf8')
+const STEP = fs.readFileSync(new URL('../renderer/systems/hero-step.js', import.meta.url), 'utf8')
 
 test('game.js still parses', () => {
   execFileSync(process.execPath, ['--check', new URL('../renderer/game.js', import.meta.url).pathname])
@@ -93,8 +96,15 @@ test('the city runtime is wired in beside the tales, with the screen and the swi
   assert.match(SRC, /viewHalf: \(\) => \(renderer \? \{ w: renderer\.viewW \/ \(2 \* TILE_SIZE\), h: renderer\.viewH \/ \(2 \* TILE_SIZE\) \}/)
   // the game's route requests stop once a millisecond is spent (the tests' go by count)
   assert.match(SRC, /now: \(\) => performance\.now\(\),\n\}/)
-  // a swing, a shot and a cast each make the townsfolk flinch
-  assert.equal((SRC.match(/noteCitySwing\(state, wildsWorld\)/g) ?? []).length, 3)
+  // a swing, a shot and a cast each make the townsfolk flinch: the cast in
+  // game.js, the swing in hero-swing.js and the shot in hero-step.js, both on
+  // the world game.js has now
+  assert.equal((SRC.match(/noteCitySwing\(state, wildsWorld\)/g) ?? []).length, 1)
+  assert.match(SWING, /import \{ noteCitySwing \} from '\.\.\/wilds\/city\/runtime\.js'/)
+  assert.equal((SWING.match(/noteCitySwing\(state, hooks\.wildsWorld\(\)\)/g) ?? []).length, 1)
+  assert.match(STEP, /import \{ noteCitySwing \} from '\.\.\/wilds\/city\/runtime\.js'/)
+  assert.equal((STEP.match(/noteCitySwing\(state, hooks\.wildsWorld\(\)\)/g) ?? []).length, 1)
+  assert.match(SRC, /const heroHooks = \{[^}]*\n\s*wildsWorld: \(\) => wildsWorld,\n/)
 })
 
 // The coach (wilds/coach.js); its rules are test/wilds-coach.test.js, the
@@ -117,7 +127,7 @@ test('the coach is wired in: a stop boards each surface frame, the ride runs in 
   // the ride ticks after the Wilds tick (its re-centre, the tales and the town), on the surface
   const wilds = upd.slice(upd.indexOf('tickWilds(state, wildsWorld, delta, wildsHooks)'))
   assert.ok(wilds.indexOf('tickCoachRide(state, wildsWorld, delta)') > wilds.indexOf('tickCity(state, wildsWorld, delta, cityHooks)'), 'the ride before the town has moved')
-  assert.match(wilds, /if \(tickCoachRide\(state, wildsWorld, delta\) === 'arrived'\) arriveByCoach\(town\)/)
+  assert.match(wilds, /if \(tickCoachRide\(state, wildsWorld, delta\) === 'arrived'\) \{\s*arriveByCoach\(town\)/)
   const arrived = SRC.slice(SRC.indexOf('function arriveByCoach('), SRC.indexOf('function update(delta)'))
   for (const [a, b] of [["sfx(state, 'coach-arrive')", 'announce(state, `You reach ${town.name}.`)'], ['announce(', 'persistRun()']])
     assert.ok(arrived.indexOf(a) >= 0 && arrived.indexOf(a) < arrived.indexOf(b), `${a} before ${b}`)
@@ -139,7 +149,7 @@ test("the city's law is wired in: violence from npcStruck, the arrest's fade, a 
   assert.match(SRC, /npcStruck\(e, e\.hp > 0, source\)/)
   assert.match(SRC, /hurt: \(target, amount\) => hurtEntity\(target, amount, \{ source: 'watch', hitCue: null \}\)/)
   // a watchman's blow on a registry creature is not the player's: its reaction line is no thought of theirs
-  const hurt = SRC.slice(SRC.indexOf('function hurtEntity('), SRC.indexOf('function hurtEntity(') + 600)
+  const hurt = SRC.slice(SRC.indexOf('function hurtEntity('), SRC.indexOf('\n}\n', SRC.indexOf('function hurtEntity(')))
   assert.match(hurt, /if \(r\.think && source !== 'watch'\) think\(state, r\.think\)/)
   assert.doesNotMatch(hurt, /if \(r\.think\) think\(/)
   // the arrest follows the town's tick: fade, and the stocks at its darkest
@@ -148,8 +158,8 @@ test("the city's law is wired in: violence from npcStruck, the arrest's fade, a 
   assert.match(upd.slice(0, 700), /ARREST_FADE \/ 2[\s\S]*seatInStocks\(\)/)
   // the window built round the stocks when the square is beyond it: the same arrival as a wake's
   assert.match(SRC, /function seatInStocks\(\) \{[\s\S]{0,80}toStocks\(state, wildsWorld, at => \{\s*enterWilds\(state, wildsWorld, at, wildsHooks\)\s*arriveTales\(state, wildsWorld, taleHooks, \{ fresh: true \}\)\s*arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)/)
-  // in the stocks a key press only jeers
-  assert.match(SRC, /if \(state\.player\.stocks\) \{ sfx\(state, 'jeer'[^}]*\}\); return \}\s*struggle\(state\.player\)/)
+  // in the stocks a key press only jeers (the presses are systems/hero-step.js's heroPresses)
+  assert.match(STEP, /if \(hero\.stocks\) sfx\(state, 'jeer'[^}]*\}\)\n\s*else struggle\(hero\)/)
   // a wake and a load forget
   assert.equal((SRC.match(/arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)\s*clearCrime\(state\)/g) ?? []).length, 2)
 })
@@ -177,8 +187,11 @@ test('the title: Adventure is the Wilds, PvP arena is online play on the web and
 })
 
 test('the flute plays instead of striking, and its tune is ticked every frame', () => {
-  assert.match(SRC, /import \{[^}]*\bplayTune\b[^}]*\btickTune\b[^}]*\} from '.\/systems\/tune.js'/)
-  const swing = SRC.slice(SRC.indexOf('const swing = (mods) => {'), SRC.indexOf("sfx(state, 'melee-swing'"))
+  // the swing is hero-swing.js's (the fight in hero-step.js hands it the hero), the tune's tick game.js's
+  assert.match(SWING, /import \{[^}]*\bplayTune\b[^}]*\} from '.\/tune.js'/)
+  assert.match(SRC, /import \{[^}]*\btickTune\b[^}]*\} from '.\/systems\/tune.js'/)
+  assert.match(STEP, /const swing = mods => heroSwing\(state, hero, mods, offBlade, hooks\)/)
+  const swing = SWING.slice(SWING.indexOf('export function heroSwing('), SWING.indexOf("sfx(state, 'melee-swing'"))
   assert.match(swing, /if \(wpn\.tune\) \{[^}]*playTune\(state\)[^}]*return/s, 'the flute must return before any stamina is spent or blow dealt')
   assert.ok(swing.indexOf('wpn.tune') < swing.indexOf('meleeCost('), 'the flute costs no stamina')
   assert.match(SRC, /tickTune\(state, delta\)/)
@@ -186,7 +199,7 @@ test('the flute plays instead of striking, and its tune is ticked every frame', 
 
 // found by the step-3 review: an offhand dagger took every second press and stabbed the mice being led
 test('with the flute in hand the off hand never swings', () => {
-  assert.match(SRC, /const offBlade = off\?\.kind === 'weapon' && !isChargeWeapon\(meleeWT\) && !player\.weapon\?\.tune \? off : null/)
+  assert.match(STEP, /const offBlade = off\?\.kind === 'weapon' && !isChargeWeapon\(meleeWT\) && !hero\.weapon\?\.tune \? off : null/)
 })
 
 // the castle gate let down at night (wilds/city/fx.js): walking into it from

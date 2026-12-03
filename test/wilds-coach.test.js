@@ -15,6 +15,7 @@ import { cityFor, coachStopOf, layCityStop } from '../renderer/wilds/city/build.
 import { APPROACHES } from '../renderer/wilds/city/build-land.js'
 import { isVergeSkin } from '../renderer/wilds/road-art.js'
 import { TILE } from '../renderer/systems/entities.js'
+import { noticed } from '../renderer/systems/brain.js'
 import {
   HOSTILE_REACH, REFUSAL_LINES,
   destinations, refusal, tickCoach, stopTile, arrive, coachLabel,
@@ -319,6 +320,18 @@ test('the coachman refuses a wanted player, a chased one and a bound one', () =>
   // wanted outranks the rest
   assert.equal(refusal({ ...state, cityRun: { crime: { level: 'wanted' } }, entities: [foe(3)], player: { ...state.player, ice: { t: 1 } } }), 'wanted')
   assert.deepEqual(REFUSAL_LINES, { wanted: 'Not with the watch after you.', chased: 'Not with that at your heels.', bound: 'Sit up first.' })
+})
+
+test('a foe after the player is the brain\'s to say (systems/brain.js noticed), which the coach and the party\'s fight both ask', () => {
+  assert.equal(noticed({ ai: { mode: 'chase' } }), true)
+  assert.equal(noticed({ ai: { mode: 'hunt', lastSeen: { x: 1, y: 1 } } }), true)
+  assert.equal(noticed({ ai: { mode: 'hunt', lastSeen: null } }), false, 'a hunt with no trail')
+  assert.equal(noticed({ ai: { mode: 'patrol' }, inCombat: true }), false, 'a brain that lost them knows better than inCombat')
+  assert.equal(noticed({ inCombat: true }), true, 'no brain, in a fight')
+  assert.equal(noticed({}), false)
+  const src = fs.readFileSync(new URL('../renderer/wilds/coach.js', import.meta.url), 'utf8')
+  assert.match(src, /import \{[^}]*\bnoticed\b[^}]*\} from '\.\.\/systems\/brain\.js'/)
+  assert.ok(!/const noticed =/.test(src), 'coach.js keeps no copy')
 })
 
 // Fix round of Task 8's review: inCombat is set by a blow and never cleared,

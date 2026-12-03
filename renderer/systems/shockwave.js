@@ -11,12 +11,14 @@ export const SHOCK_KNOCKBACK = 30 // px of shove away from the blast center
 const SPLASHABLE = new Set(['guard', 'monster', 'dragon', 'cyclops', 'wizard', 'crab', 'npc'])
 
 // Splash out from (cx, cy). `exclude` is the set of directly-struck enemies
-// (they already took the full weapon hit). Returns the updated entity list
-// (splash kills removed) and how many enemies the wave actually hit.
-export function applyShockwave(entities, cx, cy, exclude = new Set()) {
+// (they already took the full weapon hit). `spares(e)` (optional) passes
+// over whoever the swinger spares: a helper of the party spares all but the
+// party's foe (systems/party-aim.js helperSpares). Returns the updated entity
+// list (splash kills removed) and how many enemies the wave actually hit.
+export function applyShockwave(entities, cx, cy, exclude = new Set(), spares = null) {
   let hitCount = 0
   const updated = entities.map(e => {
-    if (!SPLASHABLE.has(e.type) || exclude.has(e)) return e
+    if (!SPLASHABLE.has(e.type) || exclude.has(e) || spares?.(e)) return e
     if (e.type === 'wizard' && e.shieldTimer > 0) return e
     if (e.px === undefined) return e
     const n = nearestPoint(e, cx, cy)   // the wave reaches a body by its rim (systems/hitbox.js)

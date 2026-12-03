@@ -16,7 +16,7 @@ import { applyLoadout } from '../renderer/systems/loadout.js'
 import { makePlayer } from '../renderer/systems/entities.js'
 
 const hero = (over = {}) => ({ type: 'hero', id: 'h', px: 100, py: 100, hp: 10, maxHp: 10, facing: 'east',
-  attackMode: 'melee', gear: { melee: { off: null, outfit: null }, ranged: { off: null, outfit: null }, magic: { off: null, outfit: null } },
+  attackMode: 'melee', gear: { melee: { off: null, garb: null }, ranged: { off: null, garb: null }, magic: { off: null, garb: null } },
   stamina: 100, ...over })
 
 describe('seam: damagePlayer hero argument', () => {
@@ -78,7 +78,7 @@ describe('seam: heroes are enemies and use the player shape', () => {
 const floor = (w = 20, h = 20) => Array.from({ length: h }, () => Array.from({ length: w }, () => ({ tile: TILE.FLOOR })))
 const robed = over => {
   const h = hero({ attackMode: 'magic', ...over })
-  h.gear.magic.outfit = { outfitType: 'robe', loadout: 'magic', protect: 0 }
+  h.gear.magic.garb = { garbType: 'robe', cls: 'magic', protect: 0 }
   return h
 }
 const at = (x, y, over) => hero({ px: x * 32 + 16, py: y * 32 + 16, x, y, ...over })
@@ -177,11 +177,11 @@ describe('movement.js', () => {
 })
 
 describe('loadout.js', () => {
-  it('applies weapon, outfit and shield offhand', () => {
+  it('applies weapon, garb and shield offhand', () => {
     const p = makePlayer(0, 0)
-    applyLoadout(p, { weaponType: 'sword', outfits: ['plate'], offhand: { type: 'shield', weaponType: 'buckler' } }, () => {})
+    applyLoadout(p, { weaponType: 'sword', garb: ['plate'], offhand: { type: 'shield', weaponType: 'buckler' } }, () => {})
     assert.equal(p.weapon.weaponType, 'sword')
-    assert.equal(p.gear.melee.outfit.outfitType, 'plate')
+    assert.equal(p.gear.melee.garb.garbType, 'plate')
     assert.equal(p.gear.melee.off.kind, 'shield')
   })
   it('warns through the injected warn for an unknown weapon', () => {

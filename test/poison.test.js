@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { POISON, poisonPlayer, curePoison, tickPoison, isPoisoned } from '../renderer/systems/poison.js'
 import { makeFeedback } from '../renderer/systems/feedback.js'
 import { updateHUD } from '../renderer/render/hud.js'
-import { gearWearing } from './helpers/outfits.js'
+import { gearWearing } from './helpers/garb.js'
 
 const mk = (over = {}) => ({ player: { hp: 10, maxHp: 10, px: 0, py: 0, ...over }, feedback: makeFeedback(), sfx: { cues: [] } })
 const run = (state, seconds, opts = {}) => { for (let t = 0; t < seconds * 20; t++) tickPoison(state, 1 / 20, opts) }

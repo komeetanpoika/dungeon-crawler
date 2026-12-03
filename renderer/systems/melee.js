@@ -13,6 +13,15 @@ export const ATTACK_STYLES = {
   axe:          { style: 'spin',  duration: 0.35, cooldown: 0.60, knockback: 34 },
   maunonmiekka: { style: 'arc',   duration: 0.20, cooldown: 0.40, knockback: 60 },
   pick:         { style: 'arc',   duration: 0.22, cooldown: 0.45, knockback: 16 },
+  // (what these do beyond the wedge is systems/arms.js)
+  spear:        { style: 'thrust', duration: 0.16, cooldown: 0.48, knockback: 22 },
+  rapier:       { style: 'lunge',  duration: 0.10, cooldown: 0.26, knockback: 6 },
+  maul:         { style: 'smash',  duration: 0.26, cooldown: 0.62, knockback: 40 },
+  whip:         { style: 'lash',   duration: 0.18, cooldown: 0.52, knockback: 0 },
+  fang:         { style: 'snap',   duration: 0.12, cooldown: 0.30, knockback: 8 },
+  rimeblade:    { style: 'arc',    duration: 0.20, cooldown: 0.42, knockback: 16 },
+  scythe:       { style: 'reap',   duration: 0.28, cooldown: 0.62, knockback: 20 },
+  leechblade:   { style: 'arc',    duration: 0.20, cooldown: 0.40, knockback: 20 },
 }
 
 const DEFAULT_ATTACK = { style: 'arc', duration: 0.20, cooldown: 0.40, knockback: 18 }
@@ -33,6 +42,10 @@ export const CHARGE = {
   // reach and shove still scale.
   ukonvasara:   { full: 0.5, over: 1.1, moveFactor: 0.45,
                   tiers: { tap: { dmgMul: 1 }, over: { dmgMul: 1 } } },
+  // The Maul's overcharge is its quake (systems/arms.js): the blow itself
+  // grows less than an axe's, the ground does the rest.
+  maul:         { full: 0.55, over: 1.15, moveFactor: 0.4,
+                  tiers: { over: { dmgMul: 1.3, reachMul: 1.1 } } },
 }
 
 export const isChargeWeapon = weaponType => weaponType in CHARGE
@@ -79,6 +92,11 @@ export const SWING_ARCS = {
   arc:   { reach: 46, halfAngle: Math.PI * 70/180 },   // sword: a 140° side-to-side sweep
   slash: { reach: 58, halfAngle: Math.PI * 75/180 },   // longsword: the longest, widest cleave
   spin:  { reach: 40, halfAngle: Math.PI },            // axe: a full 360° whirl
+  thrust: { reach: 78, halfAngle: Math.PI * 13/180 },  // spear: the longest reach, a hand wide
+  lunge:  { reach: 52, halfAngle: Math.PI * 24/180 },  // rapier: a quick straight point
+  smash:  { reach: 50, halfAngle: Math.PI * 60/180 },  // maul: a short heavy overhand
+  lash:   { reach: 104, halfAngle: Math.PI * 9/180 },  // whip: over three tiles, a thread wide
+  reap:   { reach: 62, halfAngle: Math.PI * 88/180 },  // scythe: a half circle, shoulder to shoulder
 }
 
 export function getSwingArc(style) {

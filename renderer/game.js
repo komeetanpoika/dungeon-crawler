@@ -1,7 +1,7 @@
 import { generateLevel } from './systems/map.js'
 import { ROAD_TILES } from './systems/overworld.js'
 import { OPEN_MAPS, OPEN_MAP_SPRITES } from './data/open-maps.js'
-import { maybeComputeFOV, hasLineOfSight, makePlayer, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, DIRS, FACING_ANGLE, OUTFIT_TYPES, makeOutfitContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
+import { maybeComputeFOV, hasLineOfSight, makePlayer, HERO_START, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, GARB_TYPES, makeGarbContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
 import { makeCyclops, updateCyclops } from './systems/cyclops.js'
 import { makeWizard, updateWizard } from './systems/wizard.js'
 import { makeCrab, updateCrab } from './systems/crab.js'
@@ -17,12 +17,12 @@ import { countBosses, spawnBossDrop } from './systems/progression.js'
 import { PHASE, canTransition } from './systems/phase.js'
 import * as menu from './ui/menu.js'
 import { damagePlayer } from './systems/player-damage.js'
-import { startKnockback, stepKnockback } from './systems/knockback.js'
+import { stepKnockback } from './systems/knockback.js'
 import { tryStartEnemyAttack, stepEnemyAttack } from './systems/enemy-attack.js'
-import { meleeDamageToDragon, coreBlocks } from './systems/capsules.js'
+import { coreBlocks } from './systems/capsules.js'
 import { updateBrain } from './systems/brain.js'
 import { act } from './systems/act.js'
-import { parseWeaponCheat, parseGearCheat, gearCheatContents } from './systems/cheats.js'
+import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
 import { makeFeedback, tickFeedback, addFloat, speak, speakFrom, speakAt, think, announce, queueToast, drainToasts, ageHitEffects } from './systems/feedback.js'
 import { makeSfx, sfx, drainSfx } from './systems/sfx.js'
@@ -41,16 +41,16 @@ import { makeNetPanels } from './ui/net-panels.js'
 import { PVP_ARENAS, nextArenaIndex } from './data/pvp-arenas.js'
 import { comboShake } from './render/pvp-fx.js'
 import { openGate, updateGates } from './systems/gates.js'
-import { itemFromContents, contentsFromItem, autoEquipOnPickup, addAmmo, removeItem, equipItem, equipOutfit, unequipOutfit, unequipMain, equipOffhand, unequipOffhand, equipBelt, unequipBelt, equipWorn, unequipWorn, resolveOffhand, offhand, outfitOf, gearOf, loadoutAvailable, EQUIP_FAIL_MESSAGES } from './systems/inventory.js'
+import { itemFromContents, contentsFromItem, autoEquipOnPickup, addAmmo, removeItem, equipItem, equipGarb, unequipGarb, unequipMain, equipOffhand, unequipOffhand, equipBelt, unequipBelt, equipWorn, unequipWorn, resolveOffhand, offhand, garbOf, gearOf, equipFailMessage } from './systems/inventory.js'
 import { showInventory, hideInventory, refreshInventory } from './ui/inventory-panel.js'
 import { showMap, hideMap } from './ui/map-panel.js'
 import { watchViewSize } from './ui/view-fit.js'
 import { updateMinimap } from './render/minimap.js'
 import { toWorld } from './wilds/window.js'
 import { tickStorm, calmStorm, sightHere, mapHero, mapHazed } from './wilds/storm.js'
-import { tickHeat, besideWater } from './wilds/heat.js'
-import { tickPoison, curePoison } from './systems/poison.js'
-import { sandSlowMul, tickSandSlow } from './systems/sand-slow.js'
+import { tickHeat } from './wilds/heat.js'
+import { curePoison } from './systems/poison.js'
+import { tickRamCooldowns } from './systems/ram.js'
 import { clearOfTops } from './wilds/over.js'
 import { makeBuilding, stairAt, shutAt, blockedBy, sayNow, sayKey, travel as travelFloor } from './interior/floors.js'
 import { buildBuilding } from './interior/buildings/index.js'
@@ -61,20 +61,20 @@ import { tickSunroom, storedSunroom } from './systems/sunroom-run.js'
 import { dungeonLabels, markCleared, isMapComplete, nextMapDepth, normalizeAdventureSave, npcRecordFor, recordNpcState, resetNpcs, recordVisit, waystoneDestinations } from './systems/adventure.js'
 import { modeForDepth } from './systems/mode.js'
 import { cityFor } from './wilds/city/build.js'
-import { enterWilds, tickWilds, snapshotWilds, wildsRespawn, asleep, capInstances, landOf } from './wilds/session.js'
+import { enterWilds, tickWilds, snapshotWilds, wildsRespawn, innWake, asleep, capInstances, landOf } from './wilds/session.js'
 import { arriveTales, tickTales, storyEpisode } from './wilds/tale-run.js'
 import { arriveCity, tickCity, noteCitySwing } from './wilds/city/runtime.js'
 import { fracOf } from './wilds/city/runtime.js'
 import { startTelling, tickSampo } from './wilds/city/sampo-run.js'
 import { tickSampoPlaces } from './wilds/city/sampo-places.js'
 import { passageFor, guardWaves } from './wilds/city/sampo.js'
-import { noteSampoSwing, tickSampoEnd } from './wilds/city/sampo-end.js'
+import { tickSampoEnd } from './wilds/city/sampo-end.js'
 import { cityHouseSpec, cityBuildingSpec, leaveCityHouse, doorShut, struckInBuilding, spareStruck } from './wilds/city/indoors.js'
 import { cityViolence, arrest, toStocks, clearCrime } from './wilds/city/law.js'
 import { violenceUnseen } from './wilds/city/law.js'
 import { ARREST_FADE } from './wilds/city/crime.js'
 import { isShutGate, GATE_SHUT_LINE } from './wilds/city/fx.js'
-import { playTune, tickTune } from './systems/tune.js'
+import { tickTune } from './systems/tune.js'
 import { makeWorld, hear } from './wilds/world.js'
 import { tickCoach, refusal, REFUSAL_LINES, destinations, coachLabel } from './wilds/coach.js'
 import { startRide, tickCoachRide } from './wilds/coach-ride.js'
@@ -89,49 +89,56 @@ import { updateEcho } from './systems/echo.js'
 import { EPISODE_MODULES } from './systems/episodes/index.js'
 import { questFor, questFlags, questLines, makeQuestCtx } from './systems/quests.js'
 import { QUEST_MODULES } from './systems/quests/index.js'
-import { felledCells, findHarvestHit, harvest, resolveTool } from './systems/lumber.js'
+import { felledCells } from './systems/lumber.js'
 import { canBuildCampfire, spendLumber, buildSpot, makeCampfire, tickCampfires, cookMeat, tickBlueRest } from './systems/campfire.js'
-import { isEnemy, isHittable, isSpellTarget } from './systems/factions.js'
+import { isEnemy, isHittable } from './systems/factions.js'
 import { hurtCreature, CREATURE_UPDATE, CREATURE_HIT } from './systems/creatures.js'
 import { registerMonsters, getMonsterDef, makeMonsterFromDef, updateMonsterPose, isStoryCreature, spellSpares } from './systems/monsters.js'
 import { deathDrop, carriedDrop } from './systems/drops.js'
 import { cullDead, tickDying } from './systems/dying.js'
 import { NPC_SPECIES } from './data/npcs.js'
-import { applyShockwave, SHOCK_RADIUS } from './systems/shockwave.js'
-import { startStanceSwitch, tickStanceSwitch, nextStance, tryFire, DRAW_CHARGE, resolveDrawTier, shouldAutoReleaseDraw, FIRE_FAIL_MESSAGES, noAmmoMessage } from './systems/ranged.js'
-import { castCone, GUST, GUST_CHARGE, GUST_TIERS, resolveGustTier, shouldAutoReleaseGust } from './systems/magic.js'
+import { castCone, GUST, GUST_TIERS } from './systems/magic.js'
 import { spellFor, tryCast } from './systems/spells.js'
 import { tickZones } from './systems/zones.js'
 import { castLightning, tickLightning } from './systems/spells/lightning.js'
-import { HAMMER, applyShock, tickShock, chainNodes, applyChain, thunderclap, tickArcs, lightningMods, applyRain, tickRain, rainSlow } from './systems/hammer.js'
+import { HAMMER, tickShock, tickArcs } from './systems/hammer.js'
 import { stepProjectiles } from './systems/projectiles.js'
-import { nearestPoint } from './systems/hitbox.js'
-import { tickStatus, shatterBonus } from './systems/status.js'
+import { tickStatus } from './systems/status.js'
 import { rollChestLoot } from './systems/loot.js'
 import { TALENTS, hasTalent, grantTalent, RUSH_START_TALENTS, applyTalents } from './systems/talents.js'
+import { learnHeld, learnQuietly } from './systems/teach.js'
 import { tickTribes, noteBlow, clearWrath, atPeace } from './systems/tribes.js'
-import { tickHex, clearHex, hasHands, frogSpeedMul } from './systems/hex.js'
+import { clearHex } from './systems/hex.js'
 import { tryBuy } from './systems/trade.js'
 import { coinsOf, addCoins, sell, stock, buy, offer, vendorOf, vendorName, vendorNear, greeting, purseOf } from './systems/coin.js'
 import { VENDORS, SAID } from './data/coin.js'
-import { order, fareCost, sleepItOff, tickTavern, tavernSpeedMul, stagger, sway } from './systems/tavern.js'
-import { RETIRED_TALENT_OUTFITS, MAP_CLEAR_OUTFITS, BOSS_DROP_OUTFITS, BOSS_DROP_WORN, RUSH_START_OUTFITS, RUSH_START_WORN, wearOutfit, ownsOutfit, outfitToast } from './systems/outfits.js'
+import { order, fareCost, sleepItOff, sway } from './systems/tavern.js'
+import { RETIRED_TALENT_GARB, MAP_CLEAR_GARB, BOSS_DROP_GARB, BOSS_DROP_WORN, RUSH_START_GARB, RUSH_START_WORN, wearGarb, ownsGarb, garbToast } from './systems/garb.js'
 import { startTrance, tickTrance, riteConditionMet, RITE_DURATION, riteVisuals,
   TRANCE_FADE, PULL_DURATION, PULL_TELEPORT_AT, pullTarget } from './systems/rites.js'
 import { signNearby } from './systems/signs.js'
 import { showSign, hideSign } from './ui/sign-panel.js'
 import { showToast, hideToast } from './ui/toast.js'
-import { getAttack, getSwingArc, inSwing, isChargeWeapon, resolveCharge, chargeMoveFactor, shouldAutoRelease, tierMods, OFFHAND_COOLDOWN_MUL, swingHand, nextHandAfter } from './systems/melee.js'
-import { tickShield, BLOCK_SPEED_MUL } from './systems/shield.js'
-import { tickBinds, playerBound, struggle } from './systems/player-bind.js'
 import { computeBlastTiles, applyBurst, makeFireZone, updateFireZones, BURST_DAMAGE } from './systems/fire.js'
-import { meleeCost, canAfford, spendStamina, tickStamina, sprintProfile, makeSprintDetector } from './systems/stamina.js'
-import { tickArmor, wornSprintMul, tickMending, purseMul, walkMul } from './systems/worn.js'
-import { tickRam } from './systems/ram.js'
+import { makeSprintDetector } from './systems/stamina.js'
+import { purseMul, wornPower, dealtBonus, onDealt, onKill,
+  sightBonus, mendAmount } from './systems/worn.js'
+import { tickJackdaw } from './systems/jackdaw.js'
+import { tickAfflictions } from './systems/afflict.js'
+import { landReprisals } from './systems/reprisal.js'
 import { makeWeather, advanceClock, weatherLook, isNight } from './systems/weather.js'
 import { DAY_START } from './data/weather.js'
-import { canMoveTo, moveEntity, PLAYER_HALF, PLAYER_SPEED } from './systems/movement.js'
+import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
+import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
+import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
+import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, switchRefusal, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
+import { joinParty, joinByGarb, riteJoin, startingParty, JOIN_GARB, settleCaptive, tickCaptive, holdsCaptive, joinNewsToast } from './systems/party-join.js'
+import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
+import { stepFollowers, settleBodies } from './systems/party-step.js'
+import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
+import { releaseHolds } from './systems/player-bind.js'
+import { PARTY } from './data/party.js'
 
 // Fresh weather state for a depth's map — rebuilt on every surface-map
 // construction so a departing map's weather (and its fog cells, keyed to
@@ -145,8 +152,6 @@ const mapDataFor = depth => depth === WILDS_DEPTH ? WILDS_MAP : OPEN_MAPS[depth]
 const weatherForDepth = depth => mapDataFor(depth) ? makeWeather(mapDataFor(depth)) : null
 
 const TILE_SIZE = 32
-const PROJECTILE_SPEED = 280
-const STONES_PER_ROCK = 3      // sling ammo from a rock cracked with a pick
 const CONTACT_RANGE = 20
 const ENEMY_HALF = 4
 const SPIDER_SHOOT_RANGE = 130
@@ -158,6 +163,9 @@ const DRAGON_BREATH_COOLDOWN = 2.5
 const DRAGON_CONE_HALF       = Math.PI * 0.21
 
 const keys = {}
+// The presses that act once (the off hand, Shift's thought, a struggle):
+// raised by their listeners, read once at the top of update() (systems/hero-input.js).
+const pulses = makePulses()
 const audio = makeAudio()
 
 // The player's settings (systems/settings.js): sound, keys, the minimap.
@@ -212,7 +220,13 @@ window.addEventListener('keyup',   e => { keys[e.key] = false })
 // stay down for good. Q is the one that bites: tickShield would keep the
 // player blocking forever — half speed, no sprint, no attacks, and no way
 // back short of pressing and releasing Q again.
-window.addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false })
+window.addEventListener('blur', () => releaseAllKeys())
+// Every key let go, and the presses not yet read with them: here, and
+// wherever play goes on with nothing held (a change of keys, the coach).
+function releaseAllKeys() {
+  for (const k of Object.keys(keys)) keys[k] = false
+  clearPulses(pulses)
+}
 
 // Desktop sprint: double-tap a direction and hold. Touch sprint arrives as
 // the synthetic 'sprint' key from the stick rim (ui/touch-controls.js).
@@ -254,13 +268,8 @@ window.addEventListener('keydown', e => {
   }
 })
 
-// What takes hands: the sack, the map, the offhand and a change of stance
-// (here), and every swing, shot, cast and raised shield (the update loop).
-// A bound hero has none (systems/player-bind.js), and neither has a frog
-// (the coven's hex, systems/hex.js), who can still walk and sprint.
-const handsFree = player => !playerBound(player) && hasHands(player)
-
-// I toggles the inventory panel: open while playing, close while it's open.
+// I toggles the inventory panel: open while playing, close while it's open
+// (with free hands: handsFree, systems/hero-step.js).
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if ((e.key !== 'i' && e.key !== 'I') || e.repeat) return
@@ -287,25 +296,27 @@ window.addEventListener('keydown', e => {
 
 // Q (and the green touch button): use whatever the active offhand holds.
 // Only the two that act on a press land here — a consumable and the offhand
-// wand. A shield rises while Q is *held* (the update loop's tickShield reads
-// the key itself) and an offhand blade needs no key at all.
+// wand. A shield rises while Q is *held* (heroMove's tickShield,
+// systems/hero-step.js, reads the record's `off`) and an offhand blade needs
+// no key at all. Each press is counted, and each is used at the top of
+// update() (useOffhand, when the hands are free).
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if ((e.key !== 'q' && e.key !== 'Q') || e.repeat) return
-  if (phase !== PHASE.PLAYING || !state || !handsFree(state.player)) return
-  useOffhand()
+  if (phase !== PHASE.PLAYING || !state) return
+  pulses.off += 1
 })
 
 // Held in a monster's grip (systems/player-bind.js), every key press is a
 // struggle against it — Escape still only pauses. The touch buttons send
 // keys too, so tapping them counts the same. In Kalevanlinna's stocks a key
-// press does nothing but make the crowd jeer.
+// press does nothing but make the crowd jeer. Each press is counted here and
+// struggled (or jeered) at the top of update().
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if (e.repeat || e.key === 'Escape') return
   if (phase !== PHASE.PLAYING || !state) return
-  if (state.player.stocks) { sfx(state, 'jeer', { px: state.player.px, py: state.player.py }); return }
-  struggle(state.player)
+  pulses.struggle += 1
 })
 
 function useOffhand() {
@@ -317,34 +328,37 @@ function useOffhand() {
   } else if (off.kind === 'wand') {
     castOffhand()
   }
-  // A shield rises while Q is held (tickShield reads the key each frame);
+  // A shield rises while Q is held (tickShield reads the record each frame);
   // a blade needs no key — swings alternate on Space.
 }
 
 // The offhand wand: a tap cast on its own cooldown, from the shared tank.
+// What it makes is the caster's (systems/party.js stampFrom): the bolt, the
+// thorns, the marks, from the lengths before the cast.
 function castOffhand() {
   const player = state.player
-  if (player.attackMode !== 'magic' || player.stanceSwitch) return
+  if (player.attackMode !== 'magic') return
+  const from = [state.projectiles?.length ?? 0, state.zones?.length ?? 0, state.lightning?.length ?? 0]
   const cast = tryCast(state, spellFor(player, 'off').id, 'tap', { modules: { lightning: castLightning }, hand: 'off' })
-  if (cast.ok) showCast(cast)
-  else if (cast.reason === 'stamina') {
+  if (cast.ok) {
+    showCast(cast)
+    const by = keyOf(state, player)
+    stampFrom(state.projectiles, from[0], by); stampFrom(state.zones, from[1], by); stampFrom(state.lightning, from[2], by)
+  } else if (cast.reason === 'stamina') {
     player.staminaRefusedT = 0.4
     throttledThink('magic', 'Too winded to shape the wind.')
   }
 }
 
-// Shift starts a stance switch. Edge-triggered: e.repeat filters the
-// held-key auto-repeat so holding Shift doesn't flap the mode. The switch
-// takes a moment (see STANCE_SWITCH_DURATION) — the mode lands in update().
+// Shift: hands control to the next member of the party, or the driven member
+// thinks why not (heroPresses, systems/party.js trySwitch). Edge-triggered: e.repeat
+// filters the held-key auto-repeat. The press is a pulse, answered at the
+// top of update().
 window.addEventListener('keydown', e => {
   if (e.target?.tagName === 'INPUT') return
   if (e.key !== 'Shift' || e.repeat) return
-  if (phase !== PHASE.PLAYING || !state || !handsFree(state.player)) return
-  // startStanceSwitch drops any charge in progress itself (it belongs to the
-  // stance being left); `false` back means a switch was already running and
-  // this Shift is ignored outright.
-  const target = startStanceSwitch(state.player)
-  if (target === null) think(state, 'I know no other ways to fight.')
+  if (phase !== PHASE.PLAYING || !state) return
+  pulses.swap = true
 })
 
 // In-game weapon cheat: type "mauno" during a run to wield the Maunonmiekka.
@@ -360,23 +374,79 @@ window.addEventListener('keydown', e => {
     state.player.weapon = weaponContents(wt)
     announce(state, `The ${def.name} answers your call! (${def.damage} dmg)`)
   }
-  // "gear": the whole wardrobe. The three outfits go on (so every character
-  // is open and the cuirass can be lifted) and one of every worn piece lands
-  // in the bag, as far as it has room.
+  // "gear": the whole wardrobe. The three garb go on, each on its own class
+  // (the tabard teaches Heavy steel on the next frame, so the cuirass can be
+  // lifted), and one of every worn piece lands in the bag, as far as it has room.
   if (parseGearCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
     const { player } = state
-    for (const ot of RUSH_START_OUTFITS) if (!ownsOutfit(player, ot)) { const { type, ...payload } = makeOutfitContents(ot); wearOutfit(player, payload) }
-    let n = 0
-    for (const contents of gearCheatContents()) {
-      if (player.inventory.length >= player.maxInventory) break
-      player.inventory.push(itemFromContents(contents))
-      n++
-    }
+    for (const ot of RUSH_START_GARB) if (!ownsGarb(player, ot)) { const { type, ...payload } = makeGarbContents(ot); wearGarb(player, payload) }
+    const n = rainGear(gearCheatContents())
     announce(state, `A wardrobe falls out of the sky: ${n} pieces in the bag.`)
     updateHUD(state)
   }
+  // "blades", "bows", "wands": the armoury, a rack at a time, the same way
+  // (the three garb on, and Heavy steel from the tabard on the next frame)
+  const rack = parseArmsCheat(gameCheatBuffer)
+  if (rack) {
+    gameCheatBuffer = ''
+    const { player } = state
+    for (const ot of RUSH_START_GARB) if (!ownsGarb(player, ot)) { const { type, ...payload } = makeGarbContents(ot); wearGarb(player, payload) }
+    if (rack === 'bows') for (const kind of Object.keys(player.ammo)) addAmmo(player, kind, 99)
+    const n = rainGear(armsCheatContents(rack))
+    announce(state, `An armoury falls out of the sky: ${n} ${rack} in the bag.`)
+    updateHUD(state)
+  }
+  // "party": the Archer and the Mage come into the run
+  if (parsePartyCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    partyCheat()
+  }
 })
+
+// The `party` cheat, in any run but the arena, online and a timewarp run (no
+// party there: the cheat thinks the switch key's line and does nothing):
+// whoever of the three is missing joins, set down beside the one driven (by
+// joinParty, with a puff). Each brings a starting kit into the party's
+// things, put there through the lead and only where the party has none: the
+// Archer the Ranger's Coat (on the Archer, by its class), a short bow and a
+// quiver of arrows; the Mage the robe (with an empty wand hand she casts the
+// Gust from her own tank); the Warrior nothing.
+function partyCheat() {
+  if (state.mode === 'timewarp') { think(state, switchRefusal(state)); return }
+  if (pvp || net) return
+  ensureParty(state)   // (typed indoors, the surface outside gets it too)
+  const lead = leadOf(state)
+  const missing = PARTY.order.filter(k => !state.party.members[k])
+  for (const key of missing) {
+    joinParty(state, key)
+    if (key === 'ranged' && !(lead.ammo.arrow >= PARTY.cheatArrows)) addAmmo(lead, 'arrow', PARTY.cheatArrows - (lead.ammo.arrow ?? 0))
+  }
+  updateHUD(state)
+  announce(state, missing.length ? 'The party falls in beside you. Shift hands control on.' : 'The party is all here.')
+}
+
+// A cheat's haul into the bag: only what the hero does not hold already (in
+// the bag, in a hand, on the belt or on any character), as far as there is
+// room. Typed again after stowing some, the cheat brings the rest.
+function rainGear(list) {
+  const { player } = state
+  const keyOf = x => x?.gearType ?? x?.weaponType ?? null
+  const held = new Set()
+  for (const it of player.inventory) held.add(keyOf(it.payload))
+  for (const hand of [player.weapon, player.ranged, player.wand, player.belt]) held.add(keyOf(hand))
+  for (const g of Object.values(player.gear ?? {})) for (const piece of Object.values(g)) held.add(keyOf(piece))
+  let n = 0
+  for (const contents of list) {
+    if (player.inventory.length >= player.maxInventory) break
+    if (held.has(keyOf(contents))) continue
+    const item = itemFromContents(contents)
+    if (!item) continue
+    player.inventory.push(item)
+    n++
+  }
+  return n
+}
 
 let state = null
 // A local PvP match (renderer/pvp/local.js) while one runs. `state` stays
@@ -392,7 +462,9 @@ let bench = null
 // --dcdebug (main.cjs passes it through as a ?dcdebug query param), so a
 // normal run never exposes internal state.
 if (new URLSearchParams(location.search).has('dcdebug')) {
-  window.__dc = { get state() { return state }, get save() { return activeSave }, get wilds() { return wildsWorld }, get sprites() { return renderer?.sprites }, get renderer() { return renderer } }
+  window.__dc = { get state() { return state }, get save() { return activeSave }, get wilds() { return wildsWorld }, get sprites() { return renderer?.sprites }, get renderer() { return renderer },
+    // place one npc the way the Wilds builds them (tile x, y); returns the entity
+    spawn(species, x, y) { const [e] = buildEntities([{ kind: 'npc', species, id: `dbg${Math.random()}`, x, y }], state.map, state.depth); if (e) state.entities.push(e); return e } }
 }
 let inventoryOpen = false
 let mapOpen = false
@@ -497,6 +569,7 @@ function persistRun() {
   if (mapName && !wilds) activeSave.felled[mapName] = felledCells(surface.map)
   if (mapName && wilds && wildsWorld) activeSave.wilds = snapshotWilds(state, wildsWorld)
   if (mapName && state.player) {
+    activeSave.party = state.party ? partyRecord(state.party) : null
     activeSave.talents = [...(state.player.talents ?? [])]
     activeSave.body = {
       weapon: state.player.weapon ? { ...state.player.weapon } : null,
@@ -527,6 +600,7 @@ function persistIfSurface() {
 // spam the bubble. Returns whether it spoke; tickMsgCooldowns runs the
 // clocks down every frame.
 function throttledThink(key, text, secs = 2) {
+  if (state.party && state.player !== state.party.members[state.party.lead]) return false
   const cd = state.msgCooldown ??= {}
   if ((cd[key] ?? 0) > 0) return false
   think(state, text)
@@ -541,17 +615,49 @@ function tickMsgCooldowns(delta) {
 const isRegistryMonster = e => !!getMonsterDef(e.type)
 // (a registry monster that leaves something when it dies leaves it here, once:
 // its def's chest, and whatever it was carrying: systems/drops.js)
+// Whether it is dark where the hero stands (the Owl-feather Hood, the Moon
+// Ring): underground and indoors always; out of doors by night, on any map
+// that keeps hours (`state.night` is the Wilds' own; the older open maps'
+// clock is read here).
+const darkNow = () => !!state.cave || !mapDataFor(state.level)
+  || (wildsWorld ? !!state.night : !!state.weather && isNight(activeSave?.clock ?? DAY_START))
+
+// A kill by the hero's hand, for what the played character wears
+// (systems/worn.js onKill: the Blood Ring, the Trophy Harness, the Wolf's-head
+// Hood). Whatever fell to the watch or to a tribe's own shot (`notHero`,
+// hurtEntity) is nobody's trophy, and neither is a beast or a villager that
+// was no enemy. In a party the kill is the member's who struck it last
+// (`struckBy`: hurtEntity, the swing); with none named, whoever state.player
+// is (the lens this runs under: a swing's, a shot's maker's).
+function noteHeroKill(e) {
+  if (e.notHero || (e.type === 'npc' && !e.hostile)) return
+  const player = memberOf(state, e.struckBy)
+  const k = onKill(player)
+  if (k.healed) addFloat(state.feedback, { px: player.px, py: player.py - 10, text: `+${k.healed}`, kind: 'heal' })
+  if (k.mended) addFloat(state.feedback, { px: player.px, py: player.py - 18, text: '+1', kind: 'armor' })
+}
+
+// Fire culls its own dead among the built-in kinds (systems/fire.js copies
+// and drops them), so cullEntities never meets them: count the living plain
+// foes before a blast or a burn and credit what is missing after. A registry
+// monster burns through hurtEntity and dies in cullEntities like any other.
+const plainFoes = () => state.entities.filter(e => e.hp > 0 && e.maxHp !== undefined && !getMonsterDef(e.type) && (e.type !== 'npc' || e.hostile)).length
+function creditBurned(before) { for (let n = plainFoes(); n < before; n++) noteHeroKill({}) }
+
+// What the dead drop is the driven member's (leadOf): the cull runs inside a
+// swing's or a shot's lens too, where state.player is the member who struck.
 function cullEntities() {
   for (const e of state.entities) {
     if (!(e.hp <= 0) || e.maxHp === undefined) continue
+    if (!e.killNoted) { e.killNoted = true; noteHeroKill(e) }
     const def = getMonsterDef(e.type)
     const drops = [
-      e.dropped ? null : deathDrop(e, def, depth => rollChestLoot(depth, Math.random, state.player)),
+      e.dropped ? null : deathDrop(e, def, depth => rollChestLoot(depth, Math.random, leadOf(state))),
       def ? carriedDrop(e) : null,
     ].filter(Boolean)
     // and in the Wilds, whoever carried a purse drops it (systems/coin.js purseOf)
-    // (the Miser's Ring on the character being played makes it heavier: systems/worn.js)
-    const coins = runMode === 'wilds' ? Math.ceil(purseOf(e) * purseMul(state.player)) : 0
+    // (the Miser's Ring on the driven member makes it heavier: systems/worn.js)
+    const coins = runMode === 'wilds' ? Math.ceil(purseOf(e) * purseMul(leadOf(state))) : 0
     if (coins > 0) drops.push({ kind: 'floating_pickup', contents: { type: 'coins', count: coins }, x: e.x, y: e.y })
     if (drops.length) state.entities.push(...buildEntities(drops, state.map, e.lootDepth ?? 1))
   }
@@ -637,17 +743,22 @@ function npcsStruckSince(snap) {
 // Fireball detonation: flood-fill the blast, burst everyone standing in it
 // (player included — full friendly fire), light the tiles, flash a ring.
 // `fireOnly` (a tarred arrow) skips the burst and shockwave and only lays
-// the burning patch.
+// the burning patch. It runs as the shot's maker (projectileHooks.as), so in
+// a party the burst burns its maker alone of the party, and the patch is
+// stamped with their key: it burns them and nobody else (the fire-zone tick).
+// A helper's burst, as its patch, passes over all but the party's foe.
 function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   const tx = Math.floor(px / TILE_SIZE), ty = Math.floor(py / TILE_SIZE)
   const tiles = computeBlastTiles(state.map, tx, ty, blastTiles)
   if (!tiles.length) return
   sfx(state, 'fire-burst', { px, py })
+  const by = keyOf(state, state.player)
   // A tarred arrow only burns: the patch, no burst damage, no shockwave.
-  if (fireOnly) { state.fireZones.push(makeFireZone(tiles)); return }
+  if (fireOnly) { state.fireZones.push(makeFireZone(tiles, by)); return }
   const before = state.entities
   const npcSnap = npcSnapshot()
-  const burst = applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity })
+  const foesBefore = plainFoes()
+  const burst = applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity, spares: e => helperSpares(state, state.player, e) })
   // applyBurst hands back a fresh copy for everything it burned and culls the
   // dead, so positional indices shift the moment one entity dies. Diff by
   // identity instead, the way npcsStruckSince does: an entity from the before
@@ -662,9 +773,10 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
     if (e.hp - BURST_DAMAGE <= 0) sfx(state, deathCue(e), { px: e.px, py: e.py })
   }
   state.entities = burst.entities
+  creditBurned(foesBefore)
   npcsStruckSince(npcSnap)
-  if (burst.playerBurned) damagePlayer(state, BURST_DAMAGE, 'hit')
-  state.fireZones.push(makeFireZone(tiles))
+  if (burst.playerBurned && !wornPower(state.player, 'ember')) damagePlayer(state, BURST_DAMAGE, 'hit')   // (the Ember Boots: fire does not burn the wearer)
+  state.fireZones.push(makeFireZone(tiles, by))
   state.shockwaves.push({ px: tx * TILE_SIZE + TILE_SIZE / 2, py: ty * TILE_SIZE + TILE_SIZE / 2,
     t: 0, dur: 0.35, maxRadius: TILE_SIZE * 2.5, color: '#f97316' })
 }
@@ -683,11 +795,25 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
 // creature's hook, which may answer steel and spells differently.
 // The player's own shot on a tribe at peace is that tribe's quarrel
 // (systems/tribes.js noteBlow): any friendly projectile but a tribe's own.
+// What the played character wears adds to his own shot or bolt as it adds to
+// his blade (systems/worn.js dealtBonus), and whoever fell to somebody
+// else's blow is marked `notHero` for the kill's reckoning (noteHeroKill).
+// A party member's own blow names them on what it struck (`struckBy`, their
+// key: systems/party.js keyOf), for the kill and for the shock and venom it
+// leaves (the enemy loop). A shot's hit runs as its maker (projectileHooks.as).
 function hurtEntity(e, damage, meta) {
   const source = meta?.source ?? 'player'
   if (meta?.friendly && !meta.tribe) noteBlow(state, e)
+  if (meta?.friendly && !meta.tribe && meta.owner === undefined && (meta.via === 'shot' || meta.via === 'spell'))
+    damage += dealtBonus(state.player, e, damage)
+  e.notHero = source === 'watch' || !!meta?.tribe
+  const by = source === 'player' && !e.notHero ? keyOf(state, state.player) : undefined
+  if (by !== undefined) e.struckBy = by
+  // a blow the party dealt keeps it in a fight a while: its fainted do not wake (systems/party-faint.js)
+  if (state.party && source === 'player' && !e.notHero) state.party.blowT = PARTY.blowMemory
   if (CREATURE_HIT[e.type] && getMonsterDef(e.type)) {
     const r = hurtCreature(state, e, damage, { source, ...(meta?.via && { via: meta.via }) })
+    e.absorbedHit = !!r.absorbed
     if (r.cue) sfx(state, r.cue, { px: e.px, py: e.py })
     // a watchman's blow is not the player's: the creature's reaction line is no thought of theirs
     if (r.think && source !== 'watch') think(state, r.think)
@@ -697,26 +823,121 @@ function hurtEntity(e, damage, meta) {
   addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${damage}`, kind: 'dealt' })
   e.hp -= damage
   e.inCombat = true
+  e.absorbedHit = false
+  // credited where it dies: a fireball's own burst (systems/fire.js) drops the
+  // corpse before the frame's cull ever meets it
+  if (e.hp <= 0 && e.maxHp !== undefined && !e.killNoted) { e.killNoted = true; noteHeroKill(e) }
   npcStruck(e, e.hp > 0, source)
   const cue = e.hp <= 0 ? deathCue(e) : meta?.hitCue !== undefined ? meta.hitCue : 'projectile-hit'
   if (cue) sfx(state, cue, { px: e.px, py: e.py })
   return e
 }
 
+// What a member of the party made (a shot, a fire zone, a cast's thorns or
+// marks: its key on `by`) passes through whoever its maker spares, and lands
+// as its maker. A helper (a member the player does not drive) spares all but
+// the party's foe (systems/party-aim.js helperSpares); nothing made by the
+// driven member or by nobody spares anyone (memberOf: whoever state.player is).
+const sparedBy = (made, e) => helperSpares(state, memberOf(state, made.by), e)
+const asMaker = (made, fn) => withMaker(state, made.by, fn)
+
 // Everything the projectile stepper needs from game.js, and nothing more.
 const projectileHooks = {
   isHittable,
   hurt: hurtEntity,
   detonate: (px, py, blastTiles, opts) => detonateFireball(px, py, blastTiles, opts),
-  damagePlayer: (damage, from) => damagePlayer(state, damage, 'hit', from),
+  // the bodies a hostile shot can meet: the party's, but only the driven
+  // member for one a story creature or the city's man let fly (marked in the
+  // enemy loop: systems/party-aim.js markLeadOnlyShots), as with their blows
+  heroes: p => p.leadOnly ? [leadOf(state)] : partyBodies(state),
+  // 'reflect': the hero's Mirror Shield stopped it, and the stepper turns it round
+  damagePlayer: (damage, from, hero = state.player) => {
+    hero.lastBlock = null
+    const landed = damagePlayer(state, damage, 'hit', from, hero)
+    return !landed && hero.lastBlock?.mirror ? 'reflect' : landed
+  },
+  // the member of the party whose Mirror Shield turned it: the shot is theirs now
+  reflected: (p, hero) => { const by = keyOf(state, hero); if (by !== undefined) p.by = by },
+  landed: shotLanded,
+  // A friendly shot's hit and every burst run as the member who made it
+  // (`p.by`; none: whoever state.player is), so their gear's bonus, their
+  // siphon, their burns and their kills are theirs (systems/party.js withMaker)
+  as: asMaker,
+  // and a helper's shot flies through all but the party's foe, its chain and its bank seek only them
+  spares: sparedBy,
   // A corpse sits at 0 hp until it is culled, and would otherwise soak a
-  // second projectile arriving the same frame.
-  cull: entities => cullDead(entities, isRegistryMonster),
+  // second projectile arriving the same frame. The frame's own cull, so
+  // what a shot kills leaves what a blade's kill leaves (its drop, its purse)
+  // and counts for the hero the same (noteHeroKill).
+  cull: () => { cullEntities(); return state.entities },
+}
+
+// What the hero's own step, fight and swing (systems/hero-step.js, systems/hero-swing.js) ask of game.js.
+const heroHooks = {
+  useOffhand,
+  darkNow,
+  // the fight's
+  throttledThink,
+  showCast,
+  // the swing's, and the shot's (wildsWorld is reassigned, so it is read at each call)
+  wildsWorld: () => wildsWorld,
+  sampoHooks,
+  npcStruck,
+  deathCue,
+  cullEntities,
+  npcSnapshot,
+  npcsStruckSince,
+  hurtEntity,
+  persistIfSurface,
+}
+
+// The hero's own shot or bolt has landed on `struck` (once for each thing it
+// strikes): the rings' fire and frost, the Siphon Wand's breath, the Wand of
+// Trading Places.
+function shotLanded(p, struck) {
+  if (p.tribe || p.owner !== undefined) return
+  // a hit the creature's own hook absorbed (the standing elk, a gong) took nothing and gives nothing
+  if (struck.absorbedHit) return
+  const { player } = state
+  onDealt(player, struck, p.via)
+  if (p.siphon) {
+    player.stamina = Math.min(player.maxStamina ?? 100, (player.stamina ?? 0) + p.siphon.stamina)
+    const foe = struck.type !== 'npc' || struck.hostile   // (a wandering beast's death mends nothing)
+    if (p.siphon.heal && foe && struck.hp <= 0 && player.hp < player.maxHp) {
+      player.hp = Math.min(player.maxHp, player.hp + p.siphon.heal)
+      addFloat(state.feedback, { px: player.px, py: player.py - 10, text: `+${p.siphon.heal}`, kind: 'heal' })
+    }
+  }
+  if (p.swap && struck.hp > 0) tradePlaces(struck, p.swap)
+}
+
+// Hero and target change places (the Wand of Trading Places). Not with a
+// boss or a rooted thing, and not onto ground the hero cannot stand on.
+function tradePlaces(e, { stun = 0, invuln = 0 } = {}) {
+  const { player, map } = state
+  if (e.isBoss || e.type === 'dragon_boss' || e.type === 'dragon' || e.type === 'cyclops' || e.rootTimer > 0) return
+  // nor with a creature that keeps to its own place or its own hook (an antlion in its pit, a gong)
+  if (isStoryCreature(e) || e.peaceful || (e.aiHalf ?? 4) > 8) return
+  const cell = map[e.y]?.[e.x]
+  if (!cell || !isWalkable(cell.tile, cell)) return
+  // Each lands on the middle of the other's tile, never on the other's exact
+  // spot: an enemy stands nearer a wall than the hero's wider body can, and a
+  // hero set down there could not walk out again.
+  const mid = t => t * TILE_SIZE + TILE_SIZE / 2
+  const from = { px: player.px, py: player.py }, at = { x: player.x, y: player.y }, to = { x: e.x, y: e.y }
+  player.x = to.x; player.y = to.y; player.px = mid(to.x); player.py = mid(to.y)
+  e.x = at.x; e.y = at.y; e.px = mid(at.x); e.py = mid(at.y)
+  e.knockback = null
+  if (e.ai) { e.ai.path = undefined; e.ai.pathTarget = null }
+  if (stun && !e.isBoss) e.stunTimer = Math.max(e.stunTimer ?? 0, stun)
+  if (invuln) player.invulnTimer = Math.max(player.invulnTimer ?? 0, invuln)
+  state.blinkTrail = { from, to: { px: player.px, py: player.py }, t: 0 }
+  sfx(state, 'stance-switch', { px: player.px, py: player.py })
 }
 
 const BACKWARDS = { north: 'south', south: 'north', east: 'west', west: 'east' }
 // The cone ring's colour per spell — the gust's pale cyan, rime's frost blue.
-const CONE_COLOR = { rime: '#bfdbfe' }
+const CONE_COLOR = { rime: '#bfdbfe', undertow: '#38bdf8', slumber: '#818cf8' }
 const GUST_RING = 44   // px: the ring radius a tap-tier cone draws
 
 // Show a successful cast: spawn what it made, ring what it swept, trail what
@@ -724,7 +945,8 @@ const GUST_RING = 44   // px: the ring radius a tap-tier cone draws
 function showCast(cast) {
   const player = state.player
   sfx(state, 'magic-cast', { px: player.px, py: player.py })
-  noteCitySwing(state, wildsWorld)   // the townsfolk flinch at a spell cast near them
+  // the townsfolk flinch at a spell cast near them: the driven member's, never a helper's
+  if (isDriven(state, player)) noteCitySwing(state, wildsWorld)
   // (via: what struck, for a creature's hit hook: see hurtEntity)
   if (cast.projectiles) state.projectiles.push(...cast.projectiles.map(p => ({ ...p, via: 'spell' })))
   if (cast.caught !== undefined) {
@@ -774,6 +996,8 @@ function grantContents(contents) {
   }
   const item = itemFromContents(contents)
   if (!item) return true
+  // A coat or robe the party does not yet have brings its member in (party-join.js).
+  if (item.kind === 'garb' && joinByGarb(state, item.payload)) { sfx(state, 'pickup'); updateHUD(state); return true }
   const r = autoEquipOnPickup(state.player, item)
   if (!r.ok) {
     throttledThink('pack', 'My pack is full.')
@@ -782,7 +1006,7 @@ function grantContents(contents) {
   // An ammo bundle (or the quiver top-up a bow pickup brings) never reaches a
   // sack slot, so the count is all the feedback there is — float it.
   if (r.ammo > 0) addFloat(state.feedback, { px: state.player.px, py: state.player.py - 10, text: `+${r.ammo}`, kind: 'heal' })
-  if (r.outfit) outfitToast(state, item.payload)
+  if (r.garb) garbToast(state, item.payload)
   sfx(state, 'pickup')
   return true
 }
@@ -834,7 +1058,7 @@ function buildEntities(spawns, map, depth, player = state?.player ?? null) {
         isFountainWall: true, flowing: false, fountainTime: 0, pairX: s.pairX, pairY: s.pairY, gateId: s.gateId }]
       case 'fountain_basin': return [{ type: 'prop', propType: s.propType, x: s.x, y: s.y,
         isFountainBasin: true, flowing: false, fountainTime: 0, pairX: s.pairX, pairY: s.pairY, gateId: s.gateId }]
-      case 'talent_trigger': return [{ type: 'talent_trigger', x: s.x, y: s.y, outfit: s.outfit, rite: s.rite }]
+      case 'talent_trigger': return [{ type: 'talent_trigger', x: s.x, y: s.y, garb: s.garb, rite: s.rite }]
       case 'wild_mushroom':  return [{ type: 'wild_mushroom', x: s.x, y: s.y, hueT: (s.x * 7 + s.y * 13) % 10 }]
       // Something lying on a floor (a house's potions, a tale's things in a
       // story house) — lands already-arrived (progress: 1) rather than arcing in.
@@ -961,14 +1185,6 @@ function resolveEpisode() {
   persistRun()
 }
 
-// Which stance owns each kind of charge. startStanceSwitch already drops a
-// charge on the way out of its stance; the update loop re-checks against this
-// as the backstop for any other path that could move attackMode under a live
-// charge, so the move-speed penalty and the charge ring can never outlive the
-// stance that can release them. A melee wind-up carries no `kind` and is
-// governed by its own branch instead.
-const CHARGE_STANCE = { draw: 'ranged', spell: 'magic' }
-
 function startNewRun(depth = 1, arenaCfg = null) {
   const theme = DEPTH_THEMES.find(t => t.depths.includes(depth)) ?? DEPTH_THEMES[0]
   const cfg = LEVEL_CONFIG.find(c => c.depth === depth) ?? LEVEL_CONFIG[0]
@@ -986,17 +1202,11 @@ function startNewRun(depth = 1, arenaCfg = null) {
   const player = makePlayer(playerSpawn.x, playerSpawn.y, runMode === 'timewarp' ? [] : meta.unlockedBonuses)
   player.px = playerSpawn.x * TILE_SIZE + TILE_SIZE / 2
   player.py = playerSpawn.y * TILE_SIZE + TILE_SIZE / 2
-  player.facing = 'south'
-  player.meleeCooldown = 0
-  player.rangedCooldown = 0
-  player.attackTimer = 0
-  player.attackDuration = 0.20
-  player.attackStyle = 'arc'
-  player.attackFacing = 'south'
+  Object.assign(player, HERO_START)
   if (runMode !== 'timewarp') player.inventory.push(...getStartingItems(meta))
   if (runMode === 'rush') {
     player.talents = [...RUSH_START_TALENTS]
-    for (const ot of RUSH_START_OUTFITS) { const { type, ...payload } = makeOutfitContents(ot); wearOutfit(player, payload) }
+    for (const ot of RUSH_START_GARB) { const { type, ...payload } = makeGarbContents(ot); wearGarb(player, payload) }
     applyLoadout(player, { worn: RUSH_START_WORN })
   }
   if (openMap) {
@@ -1014,7 +1224,7 @@ function startNewRun(depth = 1, arenaCfg = null) {
       player.ranged = activeSave.body.ranged ? handPayload(makeRangedContents(activeSave.body.ranged.weaponType)) : null
       player.wand = activeSave.body.wand ? handPayload(makeWandContents(activeSave.body.wand.weaponType)) : null
       player.ammo = { ...emptyAmmo(), ...(activeSave.body.ammo ?? {}) }
-      // Gear was normalised (outfits rebuilt from the table) by normalizeBody on load.
+      // Gear was normalised (garb rebuilt from the table) by normalizeBody on load.
       player.gear = structuredClone(activeSave.body.gear ?? defaultGear())
       player.belt = activeSave.body.belt ? { ...activeSave.body.belt } : null
       if (Number.isFinite(activeSave.body.coins)) player.coins = Math.max(0, Math.floor(activeSave.body.coins))
@@ -1036,6 +1246,10 @@ function startNewRun(depth = 1, arenaCfg = null) {
   // First entry into an episode: the fixed kit, not the adventure body.
   // A mid-episode resume has a body in the mini-save and restored it above.
   if (runMode === 'timewarp' && !activeSave.body) applyLoadout(player, episodeFor(OPEN_MAPS[depth])?.kit)
+  // What the body, the Rush garb and the kits hold teaches its talent before
+  // the first frame, quietly: a run opens on no pausing toast (the tabard on
+  // a Rush start knows Heavy steel from the first step).
+  learnQuietly(player)
   // What the talents the body now has change on it (the walrus's two more
   // hearts): hp is never saved, so a loaded hero is made whole here.
   applyTalents(player)
@@ -1089,6 +1303,21 @@ function startNewRun(depth = 1, arenaCfg = null) {
     // must stay recorded as dead on the next persist rather than be forgotten.
     npcSpawnIds: npcRecord ? [...npcSpawns(entitySpawns), ...npcRecord.dead] : [],
   }
+  // A load brings back whoever had joined, standing beside the Warrior (a
+  // load starts on him). Health, stamina, who is driven and the followers'
+  // places are not saved. Made at once, so that nothing below (a fresh
+  // world, the arrival hooks) saves the run without it; set down further on,
+  // once the hero stands where he wakes.
+  if (openMap && runMode !== 'timewarp' && activeSave.party) {
+    state.party = makeParty(state.player)
+    for (const k of activeSave.party.joined) joinMember(state, k)
+  }
+  // An old save whose coat or robe brought members in on this load (v10,
+  // systems/adventure.js) says who, once: the next persistRun writes it away.
+  if (state.party && activeSave.joinedNews?.length) {
+    queueToast(state, joinNewsToast(activeSave.joinedNews))
+    delete activeSave.joinedNews
+  }
   // The Wilds: load (or begin) the world and build the window around where
   // the player was — or the last village, or home on a fresh world.
   wildsWorld = null
@@ -1103,6 +1332,13 @@ function startNewRun(depth = 1, arenaCfg = null) {
     if (fresh) persistRun()
   }
   if (runMode === 'adventure' && OPEN_MAPS[depth]) recordVisit(activeSave.progress, OPEN_MAPS[depth].name)
+  // Dungeon Rush starts with all three (the coat and the robe are already on
+  // the shared gear); the test arena's config may name a party
+  if (runMode === 'rush') startingParty(state, ['ranged', 'magic'])
+  if (depth === 0 && Array.isArray(arenaCfg?.party)) startingParty(state, arenaCfg.party, { kit: false })
+  // the party made above, set down on the map the hero stands on (in the
+  // Wilds enterWilds has just put him there; nothing below moves him)
+  if (state.party) seatFollowers(state)
   if (openMap) arriveOnMap()
   // Gates opened on an earlier visit stay open: swap in the open art and
   // set their fountains flowing before the first frame.
@@ -1423,6 +1659,7 @@ async function beginRun(depth = 1, mode = modeForDepth(depth), arenaOverride = n
   setPhase(PHASE.PLAYING)
   menu.hide()
   keys[' '] = false   // swallow the confirming Space so update() can't read it as an attack
+  clearPulses(pulses)   // and no press from the run before acts in this one
   startNewRun(depth, arenaCfg)
 }
 
@@ -1486,7 +1723,7 @@ function openControls(back, selected = 0, waiting = null) {
         if (bindable(key)) {
           settings.bindings = rebind(settings.bindings, ACTIONS[i].id, key)
           keepSettings()
-          for (const k of Object.keys(keys)) keys[k] = false   // nothing stays held across a change
+          releaseAllKeys()   // nothing stays held across a change
           sentFor.clear()
         }
         openControls(back, i)
@@ -1520,15 +1757,15 @@ function openInventory(beside = null) {
   setPhase(PHASE.PAUSED)
   inventoryOpen = true
   sfx(state, 'ui-open')
-  const report = r => { if (!r.ok) think(state, EQUIP_FAIL_MESSAGES[r.reason] ?? "Can't equip that."); else sfx(state, 'equip'); afterInventoryChange() }
+  const report = r => { if (!r.ok) think(state, equipFailMessage(r)); else sfx(state, 'equip'); afterInventoryChange() }
   showInventory(state, {
-    onEquip: i => report(state.player.inventory[i]?.kind === 'outfit' ? equipOutfit(state.player, i) : equipItem(state.player, i)),
+    onEquip: i => report(state.player.inventory[i]?.kind === 'garb' ? equipGarb(state.player, i) : equipItem(state.player, i)),
     onEquipOff: i => report(equipOffhand(state.player, i)),
     onEquipBelt: i => report(equipBelt(state.player, i)),
     onEquipWorn: i => report(equipWorn(state.player, i)),
     onUnequip: (stance, slot) => report(
       slot === 'main' ? unequipMain(state.player, stance)
-      : slot === 'outfit' ? unequipOutfit(state.player, stance)
+      : slot === 'garb' ? unequipGarb(state.player, stance)
       : slot === 'belt' ? unequipBelt(state.player)
       : WORN_SLOTS.includes(slot) ? unequipWorn(state.player, slot, stance)
       : unequipOffhand(state.player, stance)),
@@ -1536,17 +1773,9 @@ function openInventory(beside = null) {
     onDrop: i => dropInventoryItem(i),
     onSell: i => { if (buyer && sell(state.player, i, buyer.kind).ok) { sfx(state, 'coin'); afterInventoryChange() } },
     onBuild: slot => buildCampfire(state.player.inventory[slot]?.kind ?? 'lumber'),
-    // The yellow button: the same switch as in play, done at once since the
-    // game stands still while the bag is open.
-    onSwap: () => {
-      const to = nextStance(state.player)
-      if (!to) return
-      state.player.attackMode = to
-      state.player.stanceSwitch = null
-      state.player.charging = null
-      sfx(state, 'stance-switch')
-      afterInventoryChange()
-    },
+    // the yellow button: the next member of the party takes over, and the bag
+    // shows theirs; refused, the driven member thinks why, as with Shift
+    onSwap: () => { if (trySwitch(state)) afterInventoryChange() },
     onClose: closeInventory,
   }, {
     touch: coarsePointer(),
@@ -1747,7 +1976,8 @@ function useInventoryItem(i) {
   if (!item) return
   // a potion, or anything that heals when eaten (meat, cooked meat, herring)
   if (item.kind === 'potion' || (item.kind !== 'mushroom' && Number.isFinite(item.heal))) {
-    const healed = Math.min(state.player.maxHp - state.player.hp, item.kind === 'potion' ? item.amount : item.heal)
+    // (the Blood Ring halves what food and drink mend: systems/worn.js)
+    const healed = Math.min(state.player.maxHp - state.player.hp, mendAmount(state.player, item.kind === 'potion' ? item.amount : item.heal))
     // (a poisoned hero eats or drinks for the cure even when whole: systems/poison.js)
     const cures = !!state.player.poison
     if (healed <= 0 && !cures) { think(state, 'Already full.'); return }
@@ -1774,10 +2004,10 @@ function freeAdjacentTile(x, y) {
     .find(t => isWalkable(map[t.y]?.[t.x]?.tile, map[t.y]?.[t.x]) && !map[t.y][t.x].over && !state.entities.some(e => e.x===t.x && e.y===t.y)) ?? null
 }
 
-// An outfit landing next to a fallen boss (or on the tile itself when nothing
+// A garb landing next to a fallen boss (or on the tile itself when nothing
 // is free): a floating item like any drop, so walking onto it self-equips.
-// `contents` (optional): something other than an outfit to throw the same way.
-function spawnOutfitDrop(tile, outfitType, contents = makeOutfitContents(outfitType)) {
+// `contents` (optional): something other than a garb to throw the same way.
+function spawnGarbDrop(tile, garbType, contents = makeGarbContents(garbType)) {
   const at = freeAdjacentTile(tile.x, tile.y) ?? tile
   const px = tile.x * TILE_SIZE + TILE_SIZE / 2, py = tile.y * TILE_SIZE + TILE_SIZE / 2
   state.entities.push({
@@ -1830,7 +2060,10 @@ function gameLoop(timestamp) {
     else {
       const d = bench ? bench.frameDelta(delta) : delta
       if (d !== null) update(d)
-      if (state) render()
+      // a driven member rebuilt during update() (a cave, a house, a floor, a
+      // waystone map, a descent, a wake) is taken in before the draw, so no
+      // frame shows the followers still standing on the old map
+      if (state) { adoptLead(state); render() }
     }
   }
   // Drain sound cues every frame — UI cues fire while PAUSED too.
@@ -1841,9 +2074,9 @@ function gameLoop(timestamp) {
 // Both ways into the ceremony — walking onto the ring mid-trance, and the call
 // that carries you there. Either way the trip drains away over the ceremony's
 // first seconds as the wizards take over.
-function beginRite(outfit) {
+function beginRite(garb) {
   const { player } = state
-  state.rite = { t: 0, dur: RITE_DURATION, outfit, cx: player.px, cy: player.py }
+  state.rite = { t: 0, dur: RITE_DURATION, garb, cx: player.px, cy: player.py }
   player.trance = 0
   player.tranceFade = TRANCE_FADE
   sfx(state, 'rite', { px: player.px, py: player.py })
@@ -1859,14 +2092,14 @@ function placePlayerAt(x, y) {
 
 // The minute is up and the rite reaches for the player. A ring on this map
 // answers by pulling them into it; underground or on a map without one, or
-// once the outfit is already owned, the call simply fades unanswered.
+// once the garb is already owned, the call simply fades unanswered.
 function answerTheCall() {
   const target = pullTarget(state)
   if (!target) {
     think(state, state.cave ? 'Something called. You were too deep.' : 'Something called. Nothing here answers.')
     return
   }
-  state.tripPull = { t: 0, dur: PULL_DURATION, x: target.x, y: target.y, outfit: target.outfit }
+  state.tripPull = { t: 0, dur: PULL_DURATION, x: target.x, y: target.y, garb: target.garb }
   sfx(state, 'rite', { px: state.player.px, py: state.player.py })
 }
 
@@ -1880,6 +2113,9 @@ function seatInStocks() {
     arriveTales(state, wildsWorld, taleHooks, { fresh: true })
     arriveCity(state, wildsWorld, cityHooks, { fresh: true })
   })
+  // the party stands by the stocks (across the square, or in a window built
+  // anew round them, where the followers' old places mean nothing)
+  seatFollowers(state)
 }
 
 // ---- the coach (wilds/coach.js) ------------------------------------------------
@@ -1925,7 +2161,7 @@ function rideCoach(town, d) {
   sfx(state, 'coach-go')
   startRide(state, wildsWorld, town, d)
   if (state.feedback) state.feedback.bubble = null   // a line said at the stop is left there
-  for (const k of Object.keys(keys)) keys[k] = false   // nothing pressed at the menu acts on the coach
+  releaseAllKeys()   // nothing pressed at the menu acts on the coach
   setPhase(PHASE.PLAYING)
 }
 
@@ -1936,29 +2172,50 @@ function arriveByCoach(town) {
   calmStorm(wildsWorld)   // nobody steps off the coach into a storm
   sfx(state, 'coach-arrive')
   announce(state, `You reach ${town.name}.`)
+  seatFollowers(state)   // the party, left at the stop it set off from, gets down beside him
   persistRun()
-  for (const k of Object.keys(keys)) keys[k] = false   // nothing pressed on the way acts on arriving
+  releaseAllKeys()   // nothing pressed on the way acts on arriving
 }
 
 function update(delta) {
   if (!state) return
+  // A driven member rebuilt since the last frame (by a menu's choice or a
+  // wake between frames) is taken in before anything reads or steps it
+  // (systems/party.js; never inside withHero)
+  adoptLead(state)
+  // The camera's glide onto a member switched to runs on once a frame, here
+  // above every early return: on the coach and through the rite too
+  tickGlide(state.party, delta)
   if (!state.sfx) state.sfx = makeSfx(loadMutedPref())
+  // The hero's input this frame (systems/hero-input.js): the keys held, and
+  // the presses since the last frame, read once.
+  const input = keyboardInput(keys, pulses, sprintDetector.sprinting())
+  // The presses act first (systems/hero-step.js), and a rite or a trip-pull
+  // does not stop them: the off hand, each struggle, Shift's thought.
+  heroPresses(state, state.player, input, heroHooks)
+  // What came into the party's hands since the last frame teaches its talent
+  // (systems/teach.js: the Knight's Tabard, Heavy steel), with its own toast;
+  // a talent newly learned on a surface map is saved at once.
+  if (learnHeld(state).length) persistIfSurface()
   // A running rite is a short cutscene: the world holds its breath.
   if (state.rite) {
     state.rite.t += delta
     tickTrance(state.player, delta)   // the trip drains away under the ceremony
     if (state.rite.t >= state.rite.dur) {
-      const outfit = state.rite.outfit
+      const garb = state.rite.garb
+      const { cx, cy } = state.rite
       state.rite = null
       state.player.trance = 0
       state.player.tranceFade = 0
-      // Outfit-less anchors (the marsh's ring) play the ceremony and give
+      // Garb-less anchors (the marsh's ring) play the ceremony and give
       // nothing. Otherwise the robe is simply there, under the player's feet:
       // grantContents self-equips it (or sacks it); a full sack leaves it
       // floating on the ring for the next step.
-      if (outfit) {
-        if (!grantContents(makeOutfitContents(outfit))) spawnOutfitDrop({ x: state.player.x, y: state.player.y }, outfit)
+      if (garb) {
+        const joined = garb === JOIN_GARB.magic && !state.party?.members.magic && riteJoin(state, cx, cy)
+        if (!joined && !grantContents(makeGarbContents(garb))) spawnGarbDrop({ x: state.player.x, y: state.player.y }, garb)
         persistIfSurface()
+        if (joined) updateHUD(state)
       }
     }
     tickFeedback(state.feedback, delta)
@@ -1978,7 +2235,7 @@ function update(delta) {
     }
     if (pull.t >= pull.dur) {
       state.tripPull = null
-      beginRite(pull.outfit)
+      beginRite(pull.garb)
     }
     tickFeedback(state.feedback, delta)
     return
@@ -2016,7 +2273,11 @@ function update(delta) {
     // on the coach (wilds/coach-ride.js): it carries the hero on along the road
     if (state.coachRide) {
       const town = state.coachRide.dest.town
-      if (tickCoachRide(state, wildsWorld, delta) === 'arrived') arriveByCoach(town)
+      if (tickCoachRide(state, wildsWorld, delta) === 'arrived') {
+        arriveByCoach(town)
+        // arriving let go of every key: nothing held on the way acts in this frame either
+        Object.assign(input, neutralInput())
+      }
     }
     // a sandstorm on the hero (wilds/storm.js): none indoors, its sight and the monsters' with it
     const land = state.cave ? null : heroLand()
@@ -2031,6 +2292,9 @@ function update(delta) {
     // night or day, for the creatures that keep hours (the scorpions lie buried by day)
     state.night = isNight(clock)
   } else state.player.regenScale = 1   // no heat outside the Wilds, whatever a player carried in
+  // and one rebuilt inside the Wilds tick above (the giant's belly coughs the
+  // hero out onto another floor: sampoHooks.travel) before anyone walks
+  adoptLead(state)
   const { player, map } = state
   // On top of the coach nothing underfoot is opened, picked up, entered or
   // stepped onto: those wait until the hero is on foot again.
@@ -2038,54 +2302,12 @@ function update(delta) {
   state.shake = Math.max(0, (state.shake ?? 0) - 30 * delta)   // px/s decay
   tickMsgCooldowns(delta)
 
-  // Player movement — skip if grabbed by a crab this frame
-  const wasGrabbed = player.grabbed ?? false
-  player.grabbed = false
-  // Frozen solid or held in a grip (systems/player-bind.js): no walking,
-  // turning, sprinting, shield, swing, cast or talk until it ends.
-  tickBinds(player, delta, state.entities)
-  const bound = playerBound(player)
-  // The coven's hex (systems/hex.js): a frog walks and sprints, but has no
-  // hands for a shield, a swing, a shot or a cast until it ends.
-  tickHex(player, delta)
-  const frog = !hasHands(player)
-  // The taproom's leavings (systems/tavern.js): drink and a full belly fade; a hiccup now and then.
-  if (tickTavern(player, delta) === 'hic') {
-    addFloat(state.feedback, { px: player.px, py: player.py - 12, text: 'Hic!', kind: 'coin' })
-    sfx(state, 'hic')
-  }
-  // The shield: up while Q is held with a shield in the offhand. Raised, the
-  // player walks at half speed, cannot sprint, and every attack is dead.
-  player.blockedHit = false
-  const blocking = tickShield(player, !bound && !frog && !!(keys['q'] || keys['Q']), delta)
-  if (blocking || bound || frog) player.charging = null
-  let vx = 0, vy = 0
-  if (!bound) {
-    if (keys['ArrowLeft']  || keys['a']) { vx -= 1; player.facing = 'west'  }
-    if (keys['ArrowRight'] || keys['d']) { vx += 1; player.facing = 'east'  }
-    if (keys['ArrowUp']    || keys['w']) { vy -= 1; player.facing = 'north' }
-    if (keys['ArrowDown']  || keys['s']) { vy += 1; player.facing = 'south' }
-  }
-  if (vx !== 0 && vy !== 0) { const len = Math.SQRT2; vx /= len; vy /= len }
-  const boss = state.entities.find(e => e.type === 'dragon_boss') ?? null
-  const moving = vx !== 0 || vy !== 0
-  const profile = sprintProfile(player.attackMode, { drainMul: wornSprintMul(player) })
-  const sprinting = moving && !player.charging && !blocking && player.stamina > 0 && !wasGrabbed &&
-    (keys['sprint'] || sprintDetector.sprinting())
-  player.sprinting = sprinting   // for whoever draws or reads the run (the boots' puff, the Horned Helm's ram)
-  const chargeFactor = player.charging
-    ? (player.charging.kind === 'spell' ? GUST_CHARGE.moveFactor
-      : player.charging.kind === 'draw' ? DRAW_CHARGE.moveFactor
-                                        : chargeMoveFactor(player.weapon?.weaponType))
-    : 1
-  // a tipsy hero's steps wander from where he means to go, a stuffed one's are slow (systems/tavern.js)
-  const reel = moving ? stagger(player, performance.now() / 1000) : 0
-  if (reel) { const c = Math.cos(reel), s = Math.sin(reel); [vx, vy] = [vx * c - vy * s, vx * s + vy * c] }
-  const speed = PLAYER_SPEED * chargeFactor * rainSlow(player) * sandSlowMul(player) * frogSpeedMul(player) * tavernSpeedMul(player) * (blocking ? BLOCK_SPEED_MUL : 1) * (sprinting ? profile.speedMul : walkMul(player))
-  if (sprinting) spendStamina(player, profile.drain * delta)
-  const walkedFrom = { px: player.px, py: player.py }
-  if (!wasGrabbed) moveEntity(player, vx * speed * delta, vy * speed * delta, map, PLAYER_HALF, boss)
-  tickRam(state, player, { sprinting, dt: delta })   // the Horned Helm (systems/ram.js)
+  // Player movement (systems/hero-step.js): binds, the hex, the taproom, the
+  // shield, the sprint and the step itself. What the rest of the frame reads
+  // comes back: the heading after the tavern's reel and where the step began.
+  tickRamCooldowns(state.entities, delta)   // once a frame, however many members step
+  const moved = heroMove(state, player, input, delta, heroHooks)
+  const { bound, vx, vy, walkedFrom } = moved
   // the castle gate let down for the night (wilds/city/fx.js): walking into it says so
   if (vy < 0 && player.py === walkedFrom.py && !state.cave && isShutGate(map[player.y - 1]?.[player.x])) throttledThink('castle-gate', GATE_SHUT_LINE)
   // Päivölä: walking into a mirror turns it (systems/sunroom-run.js)
@@ -2093,6 +2315,10 @@ function update(delta) {
     const sun = tickSunroom(state, { vx, vy, blockedX: vx !== 0 && player.px === walkedFrom.px, blockedY: vy !== 0 && player.py === walkedFrom.py })
     if (sun) onSunroom(sun)
   }
+  // The party's followers walk to their places beside the driven member, each
+  // through the same step under the lens (systems/party-step.js); nothing
+  // underfoot below fires for them. None on the coach: arriveByCoach sets them down.
+  if (state.party && onFoot) stepFollowers(state, delta, heroHooks)
 
   // Chest interaction (walk onto chest tile)
   const chestIdx = !onFoot ? -1 : state.entities.findIndex(e =>
@@ -2130,20 +2356,31 @@ function update(delta) {
   // Floating item pickup (step onto landing tile once arc completes)
   // (what simply lies there before a ware on the same cell: a drop that
   // landed on a trader's mat is not held back by the ware's price)
+  if (onFoot) tickJackdaw(state, player)   // coins and ammunition fly to the Jackdaw's Ring (systems/jackdaw.js)
   const lying = e => e.type === 'floating_item' && e.progress >= 1 && e.x === player.x && e.y === player.y
   const freeIdx = !onFoot ? -1 : state.entities.findIndex(e => lying(e) && !e.price)
   const floatIdx = !onFoot ? -1 : freeIdx !== -1 ? freeIdx : state.entities.findIndex(lying)
+  // A member switched to while standing on a ware does not buy it
+  // (systems/party.js holdUnderfoot): the hold lasts until the driver
+  // stands on no ware, as the arches' and doors' entranceHold does.
+  if (state.wareHold && !(onFoot && state.entities.some(e => lying(e) && e.price))) state.wareHold = false
   if (floatIdx !== -1) {
     const item = state.entities[floatIdx]
     // A ware (systems/trade.js) is paid for first: the price leaves the sack
     // once and the ware is granted, or nothing changes hands and its vendor
     // says why. Anything else lying about is simply picked up.
-    const got = item.price ? tryBuy(state, item, grantContents) === 'bought' : grantContents(item.contents)
+    const got = item.price ? !state.wareHold && tryBuy(state, item, grantContents) === 'bought' : grantContents(item.contents)
     if (got) {
       state.entities = state.entities.filter((_, i) => i !== floatIdx)
       if (item.price) afterInventoryChange()   // (the price left the sack: the panel, the HUD and the save follow)
       else persistIfSurface()
     }
+  }
+  // A bound captive in a cave's boss room (systems/party-join.js): freed once the boss is dead.
+  if (onFoot) {
+    const c = tickCaptive(state)
+    if (c === 'bound') throttledThink('captive', PARTY.captiveBound)
+    else if (c === 'freed') { persistRun(); updateHUD(state) }
   }
 
   // Leap episodes: the Echo trails the player and speaks near a spot; the
@@ -2294,8 +2531,8 @@ function update(delta) {
   // and then. Otherwise the call comes on its own once the minute is up.
   if (tickTrance(player, delta) === 'call') answerTheCall()
   const trigger = onFoot && state.entities.find(e => e.type === 'talent_trigger' && e.x === player.x && e.y === player.y)
-  if (trigger && (!trigger.outfit || !ownsOutfit(player, trigger.outfit)) && riteConditionMet(trigger.rite, state)) {
-    beginRite(trigger.outfit)
+  if (trigger && (!trigger.garb || !ownsGarb(player, trigger.garb)) && riteConditionMet(trigger.rite, state)) {
+    beginRite(trigger.garb)
   }
 
   // Exit door — open and descend with the key, otherwise it stays locked
@@ -2316,7 +2553,7 @@ function update(delta) {
   if (treasureIdx !== -1) { state.gameOver = true; endRun(true); return }
 
   // Fountain toggle (F key — player must stand on basin tile)
-  if (!bound && (keys['f'] || keys['F'])) {
+  if (!bound && input.interact) {
     keys['f'] = false; keys['F'] = false
     const basin = state.entities.find(e =>
       e.type === 'prop' && e.isFountainBasin && e.x === player.x && e.y === player.y
@@ -2363,336 +2600,54 @@ function update(delta) {
     }
   }
 
-  // Combat cooldowns
-  player.meleeCooldown  = Math.max(0, player.meleeCooldown  - delta)
-  player.rangedCooldown = Math.max(0, player.rangedCooldown - delta)
-  player.attackTimer    = Math.max(0, player.attackTimer    - delta)
-  player.invulnTimer = Math.max(0, (player.invulnTimer ?? 0) - delta)
-  player.magicCooldown = Math.max(0, (player.magicCooldown ?? 0) - delta)
-  player.offCooldown = Math.max(0, (player.offCooldown ?? 0) - delta)
-  tickStamina(player, delta)
-  tickArmor(player, delta)
-  if (tickMending(player, delta)) addFloat(state.feedback, { px: player.px, py: player.py - 10, text: '+1', kind: 'heal' })   // the Ring of Mending
-  player.staminaRefusedT = Math.max(0, (player.staminaRefusedT ?? 0) - delta)
-  const landedStance = tickStanceSwitch(player, delta)
-  if (landedStance) {
-    sfx(state, 'stance-switch')
-  }
-  // Mid-switch the old stance is still set but every attack is dead — and so
-  // is a raised shield: the hand that would swing is holding it up. A frog
-  // (systems/hex.js) swings, shoots and casts nothing.
-  const attacking = keys[' '] && !player.stanceSwitch && !player.blocking && !bound && !frog
-
-  // Melee (Space): light blades swing the instant the key lands; charge
-  // weapons wind up while held and swing on release, tiered by hold time.
-  // The charge path is the main hand's alone, so it keeps reading meleeWT;
-  // inside the swing the hand that actually swings names its own weapon. A
-  // charge weapon in the main hand therefore suspends alternation outright:
-  // its wind-up belongs to that weapon, and handing every second release to
-  // the offhand blade would spend the main hand's charge on the wrong steel.
-  const meleeWT = player.weapon?.weaponType
-  const off = offhand(player)
-  // Nor does the off hand swing beside the flute: a tune kept going would
-  // otherwise stab, on every second press, the mice it is leading.
-  const offBlade = off?.kind === 'weapon' && !isChargeWeapon(meleeWT) && !player.weapon?.tune ? off : null
-  const swing = (mods) => {
-    const hand = swingHand(player, offBlade)
-    const wpn = hand === 'off' ? offBlade : player.weapon
-    const wt = wpn.weaponType
-    // The piper's flute strikes nothing and tires nobody: a swing plays its
-    // tune (systems/tune.js), and the flute stays in the hand while it sounds.
-    if (wpn.tune) {
-      playTune(state)
-      player.meleeCooldown = 0.6
-      player.swingHand = hand
-      player.nextHand = nextHandAfter(hand, offBlade)
-      return
-    }
-    const cost = meleeCost(wt, mods.tier)
-    if (!canAfford(player, cost)) {
-      mods = tierMods('tap', wt)                 // starved: weak swing
-      player.staminaRefusedT = 0.4
-      spendStamina(player, player.stamina)        // starved swing drains all remaining stamina
-    } else {
-      spendStamina(player, cost)
-    }
-    const atk = getAttack(wt)
-    player.meleeCooldown = atk.cooldown * mods.cooldownMul * (hand === 'off' ? OFFHAND_COOLDOWN_MUL : 1)
-    player.swingHand = hand
-    player.nextHand = nextHandAfter(hand, offBlade)
-    player.attackTimer = atk.duration
-    player.attackDuration = atk.duration
-    player.attackStyle = atk.style
-    player.attackFacing = player.facing
-    sfx(state, 'melee-swing', { px: player.px, py: player.py })
-    noteCitySwing(state, wildsWorld)
-    if (wildsWorld && state.wilds) noteSampoSwing(state, wildsWorld, sampoHooks)   // a blow on the anvil in the giant's belly
-    player.attackReachMul = mods.reachMul
-    const dmg = Math.max(1, Math.round((wpn.damage ?? 1) * mods.dmgMul))
-    const fa = FACING_ANGLE[player.facing] ?? 0
-    const arc = getSwingArc(atk.style)
-    const hitAt = (dx, dy) => inSwing(arc.reach * mods.reachMul, arc.halfAngle, fa, dx, dy)
-    // The swing bites a body by its nearest edge (systems/hitbox.js), so a
-    // big beast is hit where the blade meets it, not at a centre point. A
-    // body the player is standing inside is hit whichever way they face —
-    // inSwing treats a target on top of the swinger as caught.
-    const bodyHit = e => { const n = nearestPoint(e, player.px, player.py); return hitAt(n.x - player.px, n.y - player.py) }
-    const miekka = wt === 'maunonmiekka'
-    const hammer = !!wpn.lightning                     // Ukonvasara (systems/hammer.js)
-    // An overcharged hammer lands no blow of its own: the wedge only decides
-    // where the chain starts, and every point of damage is lightning.
-    const zap = hammer && mods.tier === 'over'
-    const collect = miekka || hammer
-    const struck = []   // enemies hit this swing (for the Maunonmiekka's shockwave)
-    // a blow's flash on what it lands on (state.hitEffects, aged over HIT_LIFE)
-    const slash = e => state.hitEffects?.push({ x: e.x, y: e.y })
-    state.entities = state.entities
-      .map(e => {
-        if (!isHittable(e)) return e
-        if (zap) {
-          if (bodyHit(e)) struck.push(e)
-          return e
-        }
-        if (e.type === 'dragon_boss') {
-          const swingHit = (cx, cy) => hitAt(cx - player.px, cy - player.py)
-          const raw = meleeDamageToDragon(player, e, swingHit)
-          if (raw <= 0) return e
-          const bossDmg = Math.max(1, Math.round(raw * mods.dmgMul))
-          const bossHit = { ...e, hp: e.hp - bossDmg, inCombat: true }
-          addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${bossDmg}`, kind: 'dealt' })
-          sfx(state, 'melee-hit', { px: e.px, py: e.py })
-          slash(e)
-          if (collect) struck.push(bossHit)
-          return bossHit
-        }
-        if (!bodyHit(e)) return e
-        if (e.type === 'wizard' && e.shieldTimer > 0) return e
-        // a blade on one of a tribe at peace is that tribe's quarrel (systems/tribes.js)
-        noteBlow(state, e)
-        if (CREATURE_HIT[e.type] && getMonsterDef(e.type)) {
-          // (knockback: for a creature that takes a blade's shove like any monster, the roused scorpion;
-          // via: a blade, as against a shot or a spell: see hurtEntity)
-          const r = hurtCreature(state, e, dmg, { source: 'player', via: 'melee', knockback: atk.knockback * mods.kbMul })
-          slash(e)
-          if (r.cue) sfx(state, r.cue, { px: e.px, py: e.py })
-          if (r.think) think(state, r.think)
-          if (!r.absorbed) addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${dmg}`, kind: 'dealt' })
-          // Only the hammer collects registry creatures: the Maunonmiekka's
-          // shockwave never bursts from these (hirvi, boarhound, kivihiisi,
-          // etc.) — miekka and hammer never coexist on one weapon, so this
-          // doesn't change anything for the miekka.
-          if (hammer) struck.push(e)
-          return e
-        }
-        // Shatter: a rimed-over enemy takes +2 and thaws on the blow. Read
-        // before the copy is taken, so the cleared `frozen` rides along.
-        const total = dmg + shatterBonus(e)
-        const hitEnemy = { ...e, hp: e.hp - total, inCombat: true }
-        slash(e)
-        npcStruck(hitEnemy)
-        addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${total}`, kind: 'dealt' })
-        sfx(state, hitEnemy.hp <= 0 ? deathCue(hitEnemy) : 'melee-hit', { px: e.px, py: e.py })
-        startKnockback(hitEnemy, hitEnemy.px - player.px, hitEnemy.py - player.py, atk.knockback * mods.kbMul)
-        if (collect) struck.push(hitEnemy)
-        return hitEnemy
-      })
-    cullEntities()
-    // Maunonmiekka magic: a crimson shockwave bursts from every struck enemy,
-    // splashing damage + knockback onto its neighbours.
-    if (miekka && struck.length) {
-      const exclude = new Set(struck)
-      for (const s of struck) {
-        const snap = npcSnapshot()
-        const res = applyShockwave(state.entities, s.px, s.py, exclude)
-        state.entities = res.entities
-        npcsStruckSince(snap)
-        state.shockwaves.push({ px: s.px, py: s.py, t: 0, dur: 0.35, maxRadius: SHOCK_RADIUS })
-        sfx(state, 'shockwave', { px: s.px, py: s.py })
-      }
-    }
-    // Ukonvasara: a full swing shocks what it struck (three strokes over
-    // three seconds); an overcharge is the thunderclap and the chain. The
-    // hero is the chain's last node when the enemies run out, so a lone foe
-    // costs 3 hp; a whiff with nothing in reach costs no hp at all — just a
-    // rain cloud over the hero that slows the walk for a few seconds.
-    if (hammer && mods.tier === 'full') {
-      for (const s of struck) if (isSpellTarget(s)) applyShock(s)
-    }
-    if (zap) {
-      thunderclap(player, state.entities)
-      state.shockwaves.push({ px: player.px, py: player.py, t: 0, dur: 0.35, maxRadius: HAMMER.clap.radius, color: '#e9d5ff' })
-      sfx(state, 'thunder', { px: player.px, py: player.py })
-      const nodes = chainNodes(player, struck, state.entities, lightningMods(player))
-      if (nodes.length) {
-        const snap = npcSnapshot()
-        applyChain(state, nodes, {
-          hurt: hurtEntity,
-          damagePlayer: d => damagePlayer(state, d, 'lightning'),
-        })
-        npcsStruckSince(snap)
-        sfx(state, 'crackle', { px: player.px, py: player.py })
-        cullEntities()
-      } else {
-        applyRain(player)
-      }
-    }
-    // Harvesting: a hatchet/axe swing lands on the nearest tree in the
-    // wedge, a pick's mine also lands on the nearest rock. Damage is silent
-    // bar-less chopHp on the cell; the fall/clear is what you hear and see,
-    // and the lumber (trees only) arcs onto the stump for a walk-onto
-    // pickup.
-    // The belt lends its chop/mine to whichever blade swings (spec §5).
-    const tool = resolveTool(wpn, player.belt)
-    if (tool.chop || tool.mine) {
-      const spot = findHarvestHit(state.map, player, hitAt, arc.reach * mods.reachMul, wpn)
-      if (spot) {
-        const res = harvest(state.map, spot.x, spot.y, tool)
-        // no hit flash here: chopping and mining show by the fall, as they always have
-        const spx = spot.x * TILE_SIZE + TILE_SIZE / 2, spy = spot.y * TILE_SIZE + TILE_SIZE / 2
-        const cue = res.kind === 'rock' ? 'wall-slam' : res.felled ? 'tree-fall' : 'chop'
-        sfx(state, cue, { px: spx, py: spy })
-        // A cracked rock is where sling stones come from — straight into the
-        // pouch, never a sack slot.
-        if (res.felled && res.kind === 'rock') {
-          const got = addAmmo(player, 'stone', STONES_PER_ROCK)
-          if (got > 0) addFloat(state.feedback, { px: player.px, py: player.py - 10, text: `+${got}`, kind: 'heal' })
-        }
-        if (res.felled) {
-          if (res.yield > 0) {
-            state.entities.push({
-              type: 'floating_item', contents: { type: res.drop ?? 'lumber', count: res.yield }, x: spot.x, y: spot.y,
-              startPx: spx, startPy: spy - TILE_SIZE, targetPx: spx, targetPy: spy,
-              px: spx, py: spy - TILE_SIZE, progress: 0, duration: 0.35,
-            })
-          }
-          persistIfSurface()
-        }
-      }
-    }
-  }
-  if (player.charging?.kind && CHARGE_STANCE[player.charging.kind] !== player.attackMode)
-    player.charging = null
-  if (player.attackMode === 'melee' && !player.weapon) {
-    // Truly unarmed: no swing at all — like the empty ranged slot, the fix
-    // is finding a weapon, and the game says so instead of doing nothing.
-    player.charging = null
-    player.nextHand = 'main'
-    if (attacking) throttledThink('melee', 'Unarmed — you need a weapon.')
-  } else if (player.attackMode === 'melee' && isChargeWeapon(meleeWT)) {
-    if (player.charging) {
-      if (keys[' '] && !shouldAutoRelease(meleeWT, player.charging.t)) {
-        player.charging.t += delta
-      } else {
-        const held = player.charging.t
-        player.charging = null
-        swing(resolveCharge(meleeWT, held))
-        keys[' '] = false     // an auto-release must not instantly re-wind
-      }
-    } else if (attacking && player.meleeCooldown <= 0) player.charging = { t: 0 }
-  } else {
-    if (player.charging && !player.charging.kind) player.charging = null   // weapon swapped mid-wind-up
-    if (attacking && player.attackMode === 'melee' && player.meleeCooldown <= 0) swing(resolveCharge(meleeWT, 0))
-  }
-
-  // Magic (Space in the magic stance): hold to charge, release to cast the
-  // held wand's spell — or Gust of Wind with an empty wand hand. Overlong
-  // holds auto-release, and tryCast degrades the tier to what the tank can
-  // cover rather than refusing the cast outright.
-  if (player.attackMode === 'magic') {
-    if (player.charging?.kind === 'spell') {
-      if (keys[' '] && !shouldAutoReleaseGust(player.charging.t)) {
-        player.charging.t += delta
-      } else {
-        const reached = resolveGustTier(player.charging.t)
-        player.charging = null
-        keys[' '] = false
-        const cast = tryCast(state, spellFor(player).id, reached, { modules: { lightning: castLightning } })
-        if (cast.ok) showCast(cast)
-        else if (cast.reason === 'stamina') {
-          player.staminaRefusedT = 0.4
-          throttledThink('magic', 'Too winded to shape the wind.')
-        }
-      }
-    } else if (attacking && (player.magicCooldown ?? 0) <= 0 && loadoutAvailable(player, 'magic')) {
-      player.charging = { t: 0, kind: 'spell' }
-    }
-  }
-
-  // Ranged (Space in the ranged stance). tryFire gates on the weapon, the
-  // shared quiver and the per-weapon cooldown; failures (except cooldown)
-  // get a throttled thought.
-  const loose = (tier = 'tap') => {
-    const shot = tryFire(player, tier)
-    if (!shot.ok) {
-      // A no_ammo failure never carries an ammoKind of its own (tryFire only
-      // sets one on a successful shot), so the held weapon's kind names the
-      // noun — and noAmmoMessage falls back to "ammo" if there is no weapon.
-      const msg = shot.reason === 'no_ammo'
-        ? noAmmoMessage(player.ranged?.ammoKind)
-        : FIRE_FAIL_MESSAGES[shot.reason]
-      if (msg) throttledThink('fire', msg, 1.5)
-      return
-    }
-    const dir = DIRS[player.facing] ?? DIRS.east
-    const proj = { px: player.px, py: player.py,
-      dx: dir[0]*PROJECTILE_SPEED, dy: dir[1]*PROJECTILE_SPEED,
-      damage: shot.damage, color: shot.color, shape: shot.shape, friendly: true, via: 'shot' }
-    // Only the flags the shot actually carries — projectiles.js reads their
-    // presence, not their value, for pierce/fork/chain decisions.
-    if (shot.pierce !== undefined) proj.pierce = shot.pierce
-    if (shot.fork) proj.fork = { ...shot.fork }
-    if (shot.onHit) proj.onHit = { ...shot.onHit }
-    if (shot.piercesShield) proj.piercesShield = true
-    if (shot.explodes) { proj.explodes = true; proj.blastTiles = shot.blastTiles; if (shot.fireOnly) proj.fireOnly = true }
-    state.projectiles.push(proj)
-    sfx(state, 'ranged-shot', { px: player.px, py: player.py })
-    noteCitySwing(state, wildsWorld)
-  }
-
-  // A `draw` bow (the longbow) winds up while Space is held and looses on
-  // release, tiered by hold time; every other bow fires on its cooldown, so
-  // holding Space streams shots as it always did.
-  if (player.attackMode === 'ranged') {
-    if (player.charging?.kind === 'draw') {
-      if (keys[' '] && !shouldAutoReleaseDraw(player.charging.t)) {
-        player.charging.t += delta
-      } else {
-        const held = player.charging.t
-        player.charging = null
-        keys[' '] = false     // an auto-release must not instantly re-draw
-        loose(resolveDrawTier(held))
-      }
-    } else if (attacking) {
-      if (player.ranged?.draw) { if (player.rangedCooldown <= 0) player.charging = { t: 0, kind: 'draw' } }
-      else loose()
-    }
-  }
+  // what strikers owe for their blows (the Crown of Thorns, the Spiked Shield: systems/reprisal.js)
+  if (landReprisals(state, (e, d) => hurtEntity(e, d, { via: 'dot', hitCue: 'melee-hit' }))) cullEntities()
+  // The fight (systems/hero-step.js): the cooldowns and the gear's clocks,
+  // then the swing, the cast or the shot
+  heroFight(state, player, input, delta, heroHooks, moved)
+  // Space let go where the fight code asked for it (an auto-release), in the
+  // frame it asked, as it always was
+  keyboardRelease(keys, player)
 
   // Projectiles: movement, walls, pierce/fork/chain, shields and every hit
   // resolve in systems/projectiles.js — game.js only lends it the hooks.
   stepProjectiles(state, delta, projectileHooks)
 
-  // Lingering fireball flames — tick everyone standing in them
+  // Lingering fireball flames — tick everyone standing in them. A zone a
+  // member of the party lit burns that member and nobody else of the party;
+  // one nobody's key is on burns the driven member, as ever (memberOf). A
+  // zone a helper lit burns none but the party's foes (sparedBy).
+  // Every zone today is the party's (detonateFireball stamps its maker). An
+  // enemy's fire zone, unstamped, would burn only the driven member here and
+  // spare the followers, against "fire burns every member standing in it":
+  // whoever adds the first one must give it a rule that burns every body
+  // (partyBodies), not leave it to memberOf.
   if (state.fireZones?.length) {
     const snap = npcSnapshot()
-    const fz = updateFireZones(state.fireZones, state.entities, player, delta, { hurt: hurtEntity })
+    const foesBefore = plainFoes()
+    const fz = updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy })
     state.fireZones = fz.zones
     state.entities = fz.entities
+    creditBurned(foesBefore)
     npcsStruckSince(snap)
-    if (fz.playerDamage > 0) damagePlayer(state, fz.playerDamage, 'dot')
+    // (the Ember Boots: fire does not burn the wearer)
+    for (const { hero, damage } of fz.burns) if (!wornPower(hero, 'ember')) damagePlayer(state, damage, 'dot', null, hero)
   }
 
   // Bramble patches: root what walks in, bleed what stays. Same hit path as
-  // the projectiles, so a kill here culls like any other.
+  // the projectiles, so a kill here culls like any other. A patch a member
+  // cast bleeds as its maker (their key on the struck, so a shock or venom
+  // already on it stays theirs), and a helper's spares all but the party's foes.
   if (state.zones?.length) {
-    tickZones(state, delta, { hurt: (e, dmg) => hurtEntity(e, dmg, { via: 'spell' }) })
+    tickZones(state, delta, { hurt: (e, dmg) => hurtEntity(e, dmg, { via: 'spell' }), spares: sparedBy, as: asMaker })
     cullEntities()
   }
 
   // Call Lightning: unconditional by contract — the tick also counts the
   // weather layer's strike-light down, so skipping it on a quiet frame would
-  // leave a night map lit as day. It early-outs on its own when idle.
-  const sky = tickLightning(state, delta, { hurt: hurtEntity })
+  // leave a night map lit as day. It early-outs on its own when idle. A mark
+  // strikes as its maker, and a helper's spares all but the party's foes.
+  const sky = tickLightning(state, delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker })
   if (sky.struck) cullEntities()
   state.flash = Math.max(0, (state.flash ?? 0) - delta)
 
@@ -2716,137 +2671,27 @@ function update(delta) {
     // monsters and villagers thinking at once is more than the frame affords.
     if (wildsWorld && !state.cave && e.maxHp !== undefined && asleep(e, player)) continue
     // Ukonvasara's shock: a stroke a second, drawn as a short bolt onto the
-    // enemy. Kills are culled with the rest of the frame's dead below.
+    // enemy. Kills are culled with the rest of the frame's dead below. It and
+    // the afflictions tick as the member who struck the foe last (`struckBy`).
     if (e.shock) {
-      const { strokes } = tickShock(e, delta, { hurt: hurtEntity })
+      const { strokes } = withMaker(state, e.struckBy, () => tickShock(e, delta, { hurt: hurtEntity }))
       if (strokes) {
         state.arcs.push({ x0: e.px, y0: e.py - 28, x1: e.px, y1: e.py, t: 0, dur: HAMMER.arcLife })
         sfx(state, 'crackle', { px: e.px, py: e.py })
       }
     }
-    // updateNpc drives peaceful AND hostile NPCs (the hostile ones run the
-    // enemy brain inside their attack_hostile goal) — never both paths.
-    if (e.type === 'npc') { updateNpc(e, state, delta); continue }
-    if (bench?.isFrozen(e)) continue
-    if (e.dying > 0) { if (getMonsterDef(e.type)) updateMonsterPose(e, delta); continue }
-    if (isStoryCreature(e)) { CREATURE_UPDATE[e.type]?.(e, state, delta); updateMonsterPose(e, delta); continue }
-    // One of a tribe at peace (systems/tribes.js): its hook and its pose,
-    // and no brain, no swing, whatever drives it when it is wronged.
-    if (e.peaceful && getMonsterDef(e.type)) { CREATURE_UPDATE[e.type]?.(e, state, delta); updateMonsterPose(e, delta); continue }
-    if (!isEnemy(e)) continue
-
-    if (e.stunTimer > 0) { e.stunTimer -= delta; continue }
-    if (e.type === 'cyclops')    { updateCyclops(e, state, delta);    continue }
-    if (e.type === 'wizard')     { updateWizard(e, state, delta);     continue }
-    if (e.type === 'crab')       { updateCrab(e, state, delta);       continue }
-    if (e.type === 'dragon_boss') { updateDragonBoss(e, state, delta); continue }
-
-    e.damageCooldown = Math.max(0, e.damageCooldown - delta)
-    const dist = Math.hypot(e.px - player.px, e.py - player.py)
-    const canMove = e.type !== 'dragon' || e.breathState === 'idle'
-    const prevPx = e.px
-    if (canMove) act(e, state, delta, updateBrain(e, state, delta))
-    if (getMonsterDef(e.type)) { updateMonsterPose(e, delta); CREATURE_UPDATE[e.type]?.(e, state, delta) }
-    const movedX = e.px - prevPx
-    if (Math.abs(movedX) > 0.1) e.facing = movedX > 0 ? 'east' : 'west'
-
-    // Dragon fire breath state machine
-    if (e.type === 'dragon') {
-      e.breathTimer = Math.max(0, e.breathTimer - delta)
-
-      if (e.breathState === 'idle') {
-        if (e.breathTimer <= 0 && dist < DRAGON_SHOOT_RANGE &&
-            hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
-          e.breathState = 'charge'
-          e.breathTimer = DRAGON_CHARGE_DUR
-          e.breathProgress = 0
-        }
-
-      } else if (e.breathState === 'charge') {
-        e.breathProgress = 1 - e.breathTimer / DRAGON_CHARGE_DUR
-        if (e.breathTimer <= 0) {
-          e.breathState = 'exhale'
-          e.breathTimer = DRAGON_EXHALE_DUR
-          e.breathProgress = 0
-          e.breathAngle = Math.atan2(player.py - e.py, player.px - e.px)
-          e.breathParticles = []
-          e.breathDamageAcc = 0
-        }
-
-      } else if (e.breathState === 'exhale') {
-        e.breathProgress = 1 - e.breathTimer / DRAGON_EXHALE_DUR
-
-        // Damage: 3 HP/sec while player is inside cone
-        const dx = player.px - e.px, dy = player.py - e.py
-        const playerDist = Math.hypot(dx, dy)
-        if (playerDist < DRAGON_SHOOT_RANGE && playerDist > 0) {
-          let angleDiff = Math.atan2(dy, dx) - e.breathAngle
-          while (angleDiff >  Math.PI) angleDiff -= 2 * Math.PI
-          while (angleDiff < -Math.PI) angleDiff += 2 * Math.PI
-          if (Math.abs(angleDiff) < DRAGON_CONE_HALF) {
-            e.breathDamageAcc += 3 * delta
-            while (e.breathDamageAcc >= 1) {
-              damagePlayer(state, 1, 'dot')
-              e.breathDamageAcc -= 1
-            }
-          }
-        }
-
-        // Spawn 5 particles per frame
-        for (let i = 0; i < 5; i++) {
-          const a = e.breathAngle + (Math.random() - 0.5) * DRAGON_CONE_HALF * 2
-          const spd = 1.5 + Math.random() * 2
-          const d = 8 + Math.random() * 50
-          e.breathParticles.push({
-            x: e.px + Math.cos(a) * d, y: e.py + Math.sin(a) * d,
-            vx: Math.cos(a + (Math.random() - 0.5) * 0.6) * spd,
-            vy: Math.sin(a + (Math.random() - 0.5) * 0.6) * spd,
-            heat: 5 + Math.random() * 3, life: 1,
-            decay: 0.04 + Math.random() * 0.06,
-          })
-        }
-
-        // Advance and cull particles
-        e.breathParticles = e.breathParticles
-          .map(p => ({ ...p,
-            x: p.x + p.vx, y: p.y + p.vy,
-            vx: p.vx + (Math.random() - 0.5) * 0.2,
-            vy: p.vy + (Math.random() - 0.5) * 0.2,
-            life: p.life - p.decay,
-            heat: Math.max(1, p.heat - 0.06),
-          }))
-          .filter(p => p.life > 0)
-
-        if (e.breathTimer <= 0) {
-          e.breathState = 'idle'
-          e.breathTimer = DRAGON_BREATH_COOLDOWN
-          e.breathParticles = []
-        }
-      }
-    }
-
-    // Ranged attack — spider (medium) only; dragon uses breath
-    const isShooter = e.type === 'monster' && e.variant === 'medium'
-    if (isShooter && e.shootCooldown !== undefined) {
-      e.shootCooldown = Math.max(0, e.shootCooldown - delta)
-      if (e.shootCooldown <= 0 && dist < SPIDER_SHOOT_RANGE && dist > CONTACT_RANGE && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
-        e.shootCooldown = SPIDER_SHOOT_COOLDOWN
-        const len = dist || 1
-        const speed = 150
-        const dmg = 1
-        const color = '#a855f7'
-        state.projectiles.push({
-          px: e.px, py: e.py,
-          dx: ((player.px - e.px) / len) * speed,
-          dy: ((player.py - e.py) / len) * speed,
-          damage: dmg, friendly: false,
-          maxDist: SPIDER_SHOOT_RANGE, distTraveled: 0, color,
-        })
-      }
-    }
-
-    // Contact melee — weapon framework (damage/range/cooldown from the enemy's weapon)
-    if (!(e.stunTimer > 0)) tryStartEnemyAttack(e, state)
+    // Venom, fire and sleep that gear left on it (systems/afflict.js): a
+    // stroke is the hero's damage, by no blade (`via: 'dot'`).
+    if (e.dots || e.asleep) withMaker(state, e.struckBy, () => tickAfflictions(e, delta, { hurt: (x, dmg) => hurtEntity(x, dmg, { via: 'dot', hitCue: null }) }))
+    // The rest of its step runs as the member of the party it goes for
+    // (systems/party-aim.js); alone, or going for the driven member, as ever.
+    const aim = aimFor(state, e, delta)
+    // what a story creature or the city's man shoots in its step flies for
+    // the driven member alone (projectileHooks.heroes)
+    const shots = state.projectiles.length
+    if (aim === state.player) stepFoe(e, delta)
+    else withHero(state, aim, () => stepFoe(e, delta))
+    markLeadOnlyShots(state, e, shots)
   }
 
   // Footfall screenshake — dragon boss stomps
@@ -2862,10 +2707,8 @@ function update(delta) {
   }
 
   tickArcs(state, delta)
-  tickRain(player, delta)
-  tickSandSlow(player, delta)   // sand in the face (the antlion's throw)
-  // a sting's poison (systems/poison.js): its bites, and the water that washes it out
-  if (player.poison) tickPoison(state, delta, { water: !state.cave && besideWater(state.map, player.x, player.y) })
+  // rain, sand in the face (the antlion's throw) and a sting's poison wear off on every member
+  settleBodies(state, delta)
   // Advance Maunonmiekka shockwave rings
   if (state.shockwaves?.length) {
     state.shockwaves = state.shockwaves
@@ -2885,7 +2728,7 @@ function update(delta) {
 
   // Campfires burn out after a minute.
   const fires = tickCampfires(state.entities, delta)
-  tickBlueRest(state, delta)
+  eachBody(state, () => tickBlueRest(state, delta))
   tickTune(state, delta)
   state.entities = fires.entities
   for (const f of fires.expired) sfx(state, 'campfire-out', { px: f.px, py: f.py })
@@ -2899,10 +2742,17 @@ function update(delta) {
     if (e.type === 'guard' || e.type === 'wizard' || (e.type === 'npc' && NPC_SPECIES[e.species]?.walker)) tickWalk(e, delta)
   }
 
-  // Player death: in Adventure it is a setback — wake at the village spawn;
-  // in the dungeon rush it ends the run as ever.
-  if (player.hp <= 0) {
-    sfx(state, 'player-death')
+  // The party (systems/party-faint.js): a member at 0 health faints, and if
+  // it was the driven one the next one standing takes over (so state.player
+  // may be another member from here on); the fainted wake once the fight is
+  // over. Outside any lens, which would undo a hand-over.
+  if (state.party) { faintFallen(state); tickWake(state, delta) }
+  // Player death (in a party, all three down): in Adventure it is a setback —
+  // wake at the village spawn, everyone on their feet; in the dungeon rush it
+  // ends the run as ever.
+  if (state.party ? allDown(state) : player.hp <= 0) {
+    // (in a party the last one to faint played it a moment ago: systems/party-faint.js faint)
+    if (!state.party) sfx(state, 'player-death')
     // he dies a man, and the tribes he wronged hold it against him no longer
     // (systems/hex.js, systems/tribes.js)
     clearHex(player)
@@ -2915,6 +2765,7 @@ function update(delta) {
       resetNpcs(activeSave)
       npcDirty = false
       state = adventureRespawn(state, { x: state.player.x, y: state.player.y })
+      reviveParty(state)
       const village = wildsRespawn(state, wildsWorld, wildsHooks)
       arriveTales(state, wildsWorld, taleHooks, { fresh: true })
       arriveCity(state, wildsWorld, cityHooks, { fresh: true })
@@ -2928,6 +2779,7 @@ function update(delta) {
       resetNpcs(activeSave)
       npcDirty = false
       state = adventureRespawn(state, mapData.playerSpawn)
+      reviveParty(state)
       respawnNpcs()
       persistRun()
       const wakeTitle = runMode === 'timewarp' ? 'You awaken where you fell asleep…' : 'You awaken back in Aspengrove…'
@@ -2953,23 +2805,26 @@ function update(delta) {
     state.dropSpawned = true
     sfx(state, 'boss-death', { px: state.lastBossTile.x * TILE_SIZE + TILE_SIZE / 2, py: state.lastBossTile.y * TILE_SIZE + TILE_SIZE / 2 })
     const bossType = state.lastBossType
+    // a captive bound in this cave (systems/party-join.js) is pointed at: a
+    // line of the toast, or the banner in place of the key's (one line fits)
+    const cue = holdsCaptive(state.entities) ? PARTY.captiveCue : null
     if (bossType && !meta.bossToastsSeen.includes(bossType)) {
       meta.bossToastsSeen.push(bossType)
       window.saveAPI.saveMeta(meta)
-      queueToast(state, { title: isFinal ? 'The dragon falls!' : 'The boss falls!', lines: [isFinal ? 'Treasure gleams…' : 'It drops a key.'] })
+      queueToast(state, { title: isFinal ? 'The dragon falls!' : 'The boss falls!', lines: [isFinal ? 'Treasure gleams…' : 'It drops a key.', ...(cue ? [cue] : [])] })
     } else {
-      announce(state, isFinal ? 'The dragon falls — treasure gleams!' : 'The boss drops a key!')
+      announce(state, cue ?? (isFinal ? 'The dragon falls — treasure gleams!' : 'The boss drops a key!'))
     }
-    // Outfits fall where bosses fall: the cyclops always carries the plate,
-    // and the first dungeon cleared on a map with a MAP_CLEAR_OUTFITS entry
-    // leaves that outfit. Neither drops for a body that already owns it.
-    const drops = [BOSS_DROP_OUTFITS[bossType]]
-    if (state.cave) drops.push(MAP_CLEAR_OUTFITS[mapDataFor(state.cave.surface.level).name])
+    // Garb falls where bosses fall: the cyclops always carries the plate,
+    // and the first dungeon cleared on a map with a MAP_CLEAR_GARB entry
+    // leaves that garb. Neither drops for a body that already owns it.
+    const drops = [BOSS_DROP_GARB[bossType]]
+    if (state.cave) drops.push(MAP_CLEAR_GARB[mapDataFor(state.cave.surface.level).name])
     // (the cyclops's helm and cuirass fall with its tabard, and only then)
-    const pieces = !ownsOutfit(state.player, BOSS_DROP_OUTFITS[bossType]) ? BOSS_DROP_WORN[bossType] ?? [] : []
+    const pieces = !ownsGarb(state.player, BOSS_DROP_GARB[bossType]) ? BOSS_DROP_WORN[bossType] ?? [] : []
     for (const ot of new Set(drops.filter(Boolean)))
-      if (!ownsOutfit(state.player, ot)) spawnOutfitDrop(state.lastBossTile, ot)
-    for (const key of pieces) spawnOutfitDrop(state.lastBossTile, null, makeWornContents(key))
+      if (!ownsGarb(state.player, ot)) spawnGarbDrop(state.lastBossTile, ot)
+    for (const key of pieces) spawnGarbDrop(state.lastBossTile, null, makeWornContents(key))
     if (state.cave) {
       const mapData = mapDataFor(state.cave.surface.level)
       const before = isMapComplete(activeSave.progress, mapData)
@@ -3000,7 +2855,8 @@ function update(delta) {
     }
   }
   cullEntities()
-  stepKnockback(player, delta, (px, py) => canMoveTo(map, px, py, PLAYER_HALF))
+  // (whoever is driven now: a faint above may have handed control on)
+  eachBody(state, h => stepKnockback(h, delta, (px, py) => canMoveTo(map, px, py, PLAYER_HALF)))
 
   // Flush NPC deaths and wrath. It has to sit after the cull above, because
   // recordNpcState reads `dead` as "declared id with no entity left".
@@ -3025,6 +2881,140 @@ function update(delta) {
   // Tier-A toasts: open one pausing panel per frame; the rest stay queued.
   const pending = drainToasts(state)
   if (pending.length) { openToast(pending[0]); state.feedback.toasts.push(...pending.slice(1)) }
+}
+
+// One enemy's step in a frame, past its status, its sleep in the Wilds, the
+// hammer's shock and its afflictions (update()'s enemy loop). In a party it
+// runs under the lens, `state.player` being the member the enemy goes for
+// (systems/party-aim.js aimFor), so `player` is read from `state` here and
+// is not update()'s driven member.
+function stepFoe(e, delta) {
+  const { player, map } = state
+  // updateNpc drives peaceful AND hostile NPCs (the hostile ones run the
+  // enemy brain inside their attack_hostile goal) — never both paths.
+  if (e.type === 'npc') { updateNpc(e, state, delta); return }
+  if (bench?.isFrozen(e)) return
+  if (e.dying > 0) { if (getMonsterDef(e.type)) updateMonsterPose(e, delta); return }
+  // (its hook never reads a stun, but one a gust or a quake left on it must still run down, or its stars stay for good)
+  if (isStoryCreature(e)) { if (e.stunTimer > 0) e.stunTimer -= delta; CREATURE_UPDATE[e.type]?.(e, state, delta); updateMonsterPose(e, delta); return }
+  // One of a tribe at peace (systems/tribes.js): its hook and its pose,
+  // and no brain, no swing, whatever drives it when it is wronged.
+  if (e.peaceful && getMonsterDef(e.type)) { CREATURE_UPDATE[e.type]?.(e, state, delta); updateMonsterPose(e, delta); return }
+  if (!isEnemy(e)) return
+
+  if (e.stunTimer > 0) { e.stunTimer -= delta; return }
+  if (e.type === 'cyclops')    { updateCyclops(e, state, delta);    return }
+  if (e.type === 'wizard')     { updateWizard(e, state, delta);     return }
+  // (a holder names the member it caught in this step: systems/party-aim.js pinHold)
+  if (e.type === 'crab')       { updateCrab(e, state, delta); pinHold(state, e); return }
+  if (e.type === 'dragon_boss') { updateDragonBoss(e, state, delta); return }
+
+  e.damageCooldown = Math.max(0, e.damageCooldown - delta)
+  const dist = Math.hypot(e.px - player.px, e.py - player.py)
+  const canMove = e.type !== 'dragon' || e.breathState === 'idle'
+  const prevPx = e.px
+  if (canMove) act(e, state, delta, updateBrain(e, state, delta))
+  if (getMonsterDef(e.type)) { updateMonsterPose(e, delta); CREATURE_UPDATE[e.type]?.(e, state, delta); pinHold(state, e) }
+  const movedX = e.px - prevPx
+  if (Math.abs(movedX) > 0.1) e.facing = movedX > 0 ? 'east' : 'west'
+
+  // Dragon fire breath state machine
+  if (e.type === 'dragon') {
+    e.breathTimer = Math.max(0, e.breathTimer - delta)
+
+    if (e.breathState === 'idle') {
+      if (e.breathTimer <= 0 && dist < DRAGON_SHOOT_RANGE &&
+          hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
+        e.breathState = 'charge'
+        e.breathTimer = DRAGON_CHARGE_DUR
+        e.breathProgress = 0
+      }
+
+    } else if (e.breathState === 'charge') {
+      e.breathProgress = 1 - e.breathTimer / DRAGON_CHARGE_DUR
+      if (e.breathTimer <= 0) {
+        e.breathState = 'exhale'
+        e.breathTimer = DRAGON_EXHALE_DUR
+        e.breathProgress = 0
+        e.breathAngle = Math.atan2(player.py - e.py, player.px - e.px)
+        e.breathParticles = []
+        e.breathDamageAcc = 0
+      }
+
+    } else if (e.breathState === 'exhale') {
+      e.breathProgress = 1 - e.breathTimer / DRAGON_EXHALE_DUR
+
+      // Damage: 3 HP/sec while player is inside cone
+      const dx = player.px - e.px, dy = player.py - e.py
+      const playerDist = Math.hypot(dx, dy)
+      if (playerDist < DRAGON_SHOOT_RANGE && playerDist > 0) {
+        let angleDiff = Math.atan2(dy, dx) - e.breathAngle
+        while (angleDiff >  Math.PI) angleDiff -= 2 * Math.PI
+        while (angleDiff < -Math.PI) angleDiff += 2 * Math.PI
+        if (Math.abs(angleDiff) < DRAGON_CONE_HALF) {
+          e.breathDamageAcc += 3 * delta
+          while (e.breathDamageAcc >= 1) {
+            damagePlayer(state, 1, 'dot')
+            e.breathDamageAcc -= 1
+          }
+        }
+      }
+
+      // Spawn 5 particles per frame
+      for (let i = 0; i < 5; i++) {
+        const a = e.breathAngle + (Math.random() - 0.5) * DRAGON_CONE_HALF * 2
+        const spd = 1.5 + Math.random() * 2
+        const d = 8 + Math.random() * 50
+        e.breathParticles.push({
+          x: e.px + Math.cos(a) * d, y: e.py + Math.sin(a) * d,
+          vx: Math.cos(a + (Math.random() - 0.5) * 0.6) * spd,
+          vy: Math.sin(a + (Math.random() - 0.5) * 0.6) * spd,
+          heat: 5 + Math.random() * 3, life: 1,
+          decay: 0.04 + Math.random() * 0.06,
+        })
+      }
+
+      // Advance and cull particles
+      e.breathParticles = e.breathParticles
+        .map(p => ({ ...p,
+          x: p.x + p.vx, y: p.y + p.vy,
+          vx: p.vx + (Math.random() - 0.5) * 0.2,
+          vy: p.vy + (Math.random() - 0.5) * 0.2,
+          life: p.life - p.decay,
+          heat: Math.max(1, p.heat - 0.06),
+        }))
+        .filter(p => p.life > 0)
+
+      if (e.breathTimer <= 0) {
+        e.breathState = 'idle'
+        e.breathTimer = DRAGON_BREATH_COOLDOWN
+        e.breathParticles = []
+      }
+    }
+  }
+
+  // Ranged attack — spider (medium) only; dragon uses breath
+  const isShooter = e.type === 'monster' && e.variant === 'medium'
+  if (isShooter && e.shootCooldown !== undefined) {
+    e.shootCooldown = Math.max(0, e.shootCooldown - delta)
+    if (e.shootCooldown <= 0 && dist < SPIDER_SHOOT_RANGE && dist > CONTACT_RANGE && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
+      e.shootCooldown = SPIDER_SHOOT_COOLDOWN
+      const len = dist || 1
+      const speed = 150
+      const dmg = 1
+      const color = '#a855f7'
+      state.projectiles.push({
+        px: e.px, py: e.py,
+        dx: ((player.px - e.px) / len) * speed,
+        dy: ((player.py - e.py) / len) * speed,
+        damage: dmg, friendly: false,
+        maxDist: SPIDER_SHOOT_RANGE, distTraveled: 0, color,
+      })
+    }
+  }
+
+  // Contact melee — weapon framework (damage/range/cooldown from the enemy's weapon)
+  if (!(e.stunTimer > 0)) tryStartEnemyAttack(e, state)
 }
 
 // The land the hero stands on in the Wilds (session.js landOf: desert, the
@@ -3053,17 +3043,19 @@ function render() {
     // out to BEACON_RANGE (wilds/desert.js); a sandstorm closes both in
     // (wilds/storm.js).
     const { radius, far } = wildsSight()
-    maybeComputeFOV(state.map, state.player, radius, { los: 'dunes', far })
+    // (the Owl-feather Hood sees further in the dark: systems/worn.js)
+    maybeComputeFOV(state.map, state.player, radius + sightBonus(state.player, darkNow()), { los: 'dunes', far })
   } else {
     // The bench lights its whole arena: the monster spawns 11 tiles out and
     // its wind-ups must read from across the room.
-    maybeComputeFOV(state.map, state.player, bench ? 40 : surface ? 14 : 8, { los: !surface })
+    maybeComputeFOV(state.map, state.player, (bench ? 40 : surface ? 14 : 8) + sightBonus(state.player, darkNow()), { los: !surface })
   }
   const fx = riteVisuals(state)
   if (state.weather) state.weather.look = state.cave ? null : weatherLook(state, activeSave)
   // a house is framed whole in the window when it fits
   const frame = state.cave?.label?.startsWith('house:') ? { w: state.map[0].length * TILE_SIZE, h: state.map.length * TILE_SIZE } : null
-  renderer.updateCamera(state.player, state.shake ?? 0, fx, frame)
+  // the driven member, or on the way to them after a switch (systems/party.js)
+  renderer.updateCamera(cameraPoint(state), state.shake ?? 0, fx, frame)
   // and the view of a hero in his cups drifts (systems/tavern.js)
   const drift = sway(state.player, performance.now() / 1000)
   renderer.camX += drift.dx; renderer.camY += drift.dy
@@ -3082,12 +3074,15 @@ function enterCave(entrance) {
   // enemies dead, loot looted; cleared instances vanish on their reset timer
   // (tickCaveInstances), so missing here means generate fresh.
   const inst = state.caveInstances?.[entrance.label]
+  // a bound captive waits in a Wilds cave's boss room until the Archer has joined
+  const wanted = !!state.wilds && !state.party?.members.ranged
   if (inst) {
     state = buildCaveState(state, entrance, {
-      map: inst.map, entities: inst.entities, playerSpawn: inst.stairs, theme: inst.theme,
+      map: inst.map, entities: settleCaptive(inst.entities, inst.map, inst.stairs, { wanted }), playerSpawn: inst.stairs, theme: inst.theme,
       dropSpawned: inst.dropSpawned, lastBossTile: inst.lastBossTile, hasKey: inst.hasKey,
     })
-    announce(state, inst.cleared ? 'The cave lies silent.' : 'You descend into the dark…')
+    // a cleared cave whose captive is still bound says so
+    announce(state, inst.cleared ? (holdsCaptive(state.entities) ? PARTY.captiveWaiting : 'The cave lies silent.') : 'You descend into the dark…')
     sfx(state, 'descend')
     return
   }
@@ -3098,7 +3093,7 @@ function enterCave(entrance) {
     generateLevel(depth, cfg.mapW, cfg.mapH, { skipProps: rulesetHasOverlays(rulesets[theme.ruleset]), structures })
   decorateMap(map, rulesets[theme.ruleset])
   state = buildCaveState(state, entrance, {
-    map, entities: buildEntities(entitySpawns, map, depth), playerSpawn, theme,
+    map, entities: settleCaptive(buildEntities(entitySpawns, map, depth), map, playerSpawn, { wanted }), playerSpawn, theme,
   })
   announce(state, 'You descend into the dark…')
   sfx(state, 'descend')
@@ -3115,6 +3110,8 @@ function enterCave(entrance) {
 // building laid by hand behind it (door.building: the church) opens onto its
 // floors, peopled the same way.
 function enterHouse(door) {
+  // the crossroads inn (not the city's) is where a fall wakes from now on
+  if (door.kind === 'inn' && !door.city && wildsWorld && state.wilds) wildsWorld.lastVillage = innWake(wildsWorld.origin, door)
   if (door.building) {
     const spec = cityBuildingSpec(state, door, wildsWorld && state.wilds ? wildsWorld.seed : 0)
     enterBuilding(door, buildBuilding(spec.kind, { ...spec, strict: false }))
@@ -3202,6 +3199,10 @@ function exitCave() {
   // a Kalevanlinna house: whoever was struck down in it is out until tomorrow,
   // and nothing of it is kept (it is built afresh at the next visit)
   if (city) leaveCityHouse(state)
+  // a follower in a grip is let go from both ends (systems/player-bind.js
+  // releaseHolds): the holder stays behind in the stored cave, which the save
+  // must still be able to write
+  for (const k of followerKeys(state)) releaseHolds(state.party.members[k])
   state = restoreSurface(state)
   if (city) delete state.caveInstances[city]
   persistRun()
@@ -3331,8 +3332,9 @@ async function init() {
   // your device" while the sprites come in, and a turn (or the first tap's
   // fullscreen and landscape lock) that nobody heard left the view stretched.
   // Resizing blanks the canvas, so the current frame is painted again even
-  // when not in PLAYING, since the loop no longer renders every frame.
-  watchViewSize(renderer, () => { if (state) render() })
+  // when not in PLAYING, since the loop no longer renders every frame (and,
+  // as the loop does, with a rebuilt driven member taken in first).
+  watchViewSize(renderer, () => { if (state) { adoptLead(state); render() } })
   rulesets = (await window.saveAPI.loadRulesets()) ?? {}
   await registerMonsters((await window.saveAPI.loadMonsters?.()) ?? [])
   structures = (await window.saveAPI.loadStructures()) ?? {}
