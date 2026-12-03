@@ -4,7 +4,7 @@
 // points state.player at one of them for a step.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, adoptLead, seatFollowers, switchLead, passLead, handTo, holdUnderfoot, tickGlide, cameraPoint, visibleFollowers, partyRecord, normalizeParty } from '../renderer/systems/party.js'
+import { makeParty, ensureParty, joinMember, leadOf, isDriven, joinedKeys, followerKeys, withHero, parsePartyCheat, SHARED, partyField, slotField, adoptLead, seatFollowers, switchLead, passLead, handTo, holdUnderfoot, tickGlide, cameraPoint, visibleFollowers, partyRecord, normalizeParty } from '../renderer/systems/party.js'
 import { heroFight } from '../renderer/systems/hero-step.js'
 import { neutralInput } from '../renderer/systems/hero-input.js'
 import { grabPlayer } from '../renderer/systems/player-bind.js'
@@ -162,7 +162,8 @@ test('a follower set down stays down: no set-down again every 3 s', () => {
     keys.forEach((k, i) => {
       const m = state.party.members[k], { nav, field } = partyField(state)
       assert.equal(state.map[m.y][m.x].tile, TILE.FLOOR)
-      const { input, seat } = followInput(m, lead, { nav, field, slot: slotTile(nav, field, lead, i, keys.length) }, 0.5)
+      const slot = slotTile(nav, field, lead, i, keys.length)
+      const { input, seat } = followInput(m, lead, { nav, field, slot, slotField: slotField(state, i, slot) }, 0.5)
       assert.equal(seat, false, `${k} set down again on call ${call}`)
       assert.deepEqual(input.move, { x: 0, y: 0 })
     })
@@ -185,6 +186,24 @@ test('the followers\' field is short and rebuilt only when the lead changes tile
   state.map = roomOf(40)                                         // a new map (a re-centre swaps it): a new nav
   const d = partyField(state)
   assert.ok(d.nav !== c.nav && d.field !== c.field)
+})
+
+test('a slot\'s field is short, kept per follower and rebuilt only when its slot moves', () => {
+  const lead = mkHero({ x: 5, y: 5, px: centre(5), py: centre(5) })
+  const { state } = partyOf(lead)
+  state.map = roomOf(40)
+  const a = slotField(state, 0, { x: 4, y: 5 })
+  assert.equal(a.dist[5 * 40 + 4], 0)                            // the slot itself
+  assert.ok(Number.isFinite(a.dist[5 * 40 + 4 + PARTY.slotField]))
+  assert.equal(a.dist[5 * 40 + 4 + PARTY.slotField + 1], Infinity)
+  assert.ok(slotField(state, 0, { x: 4, y: 5 }) === a)          // the same slot: the same field
+  const other = slotField(state, 1, { x: 6, y: 5 })              // the other follower's: its own
+  assert.ok(other !== a && a.dist[5 * 40 + 4] === 0)
+  const b = slotField(state, 0, { x: 4, y: 6 })                  // the slot one tile on: built again, in the same array
+  assert.ok(b.dist === a.dist)
+  assert.equal(b.dist[6 * 40 + 4], 0); assert.equal(b.dist[5 * 40 + 4], 1)
+  state.map = roomOf(40)                                         // a new map: a fresh array
+  assert.ok(slotField(state, 0, { x: 4, y: 6 }).dist !== b.dist)
 })
 
 test('a member whose stance was moved under it gets it back', () => {

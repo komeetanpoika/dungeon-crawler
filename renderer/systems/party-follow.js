@@ -2,7 +2,8 @@
 // behind the member the player drives, and the input record that walks it
 // there. Pure: no `state`. Each frame the caller takes the party's flow field
 // (systems/party.js partyField, a short field round the driven member), picks
-// each follower's slot with `slotTile`, asks `followInput` for the record, and
+// each follower's slot with `slotTile` and takes the field round it
+// (`slotFieldFor`, kept by party.js slotField), asks `followInput` for the record, and
 // either steps the follower through heroMove with it or, on `seat`, sets it
 // down beside the driven member (party.js seatFollower).
 //
@@ -11,7 +12,7 @@
 import { PARTY } from '../data/party.js'
 import { DIRS } from './entities.js'
 import { TILE_SIZE as S } from './movement.js'
-import { passable, fieldStep } from './nav.js'
+import { passable, fieldStep, buildFlowField } from './nav.js'
 import { neutralInput } from './hero-input.js'
 
 // The point `PARTY.slotBack` tiles behind the lead's facing. Of two
@@ -47,6 +48,14 @@ export function slotTile(nav, field, lead, i, n) {
   return t ? { x: t.x, y: t.y } : { x: lead.x, y: lead.y }
 }
 
+// The field round a follower's slot: path steps from `slot` (a tile, from
+// slotTile), out to PARTY.slotField. The follower walks down it the last
+// stretch, so every step it takes there brings it nearer its slot. `reuse`
+// is the field it replaces, on the same grid (nav.js buildFlowField).
+export function slotFieldFor(nav, slot, reuse = null) {
+  return buildFlowField(nav, slot.x, slot.y, 1, PARTY.slotField, reuse)
+}
+
 // The field's distance at tile (x, y), Infinity off the grid or out of reach.
 const fieldAt = (nav, field, x, y) =>
   x >= 0 && y >= 0 && x < nav.w && y < nav.h ? field.dist[y * nav.w + x] : Infinity
@@ -59,10 +68,11 @@ function standing(lead) {
 }
 
 // The record that walks `member` to `slot` (a tile, from slotTile) behind
-// `lead`, and whether it should be set down beside the lead instead. Its walk
-// state is `member.follow` (no leading underscore: the Wilds shift moves it
-// with the member); seatFollower clears it.
-export function followInput(member, lead, { nav, field, slot }, dt) {
+// `lead`, and whether it should be set down beside the lead instead.
+// `slotField` is the slot's own (slotFieldFor). Its walk state is
+// `member.follow` (no leading underscore: the Wilds shift moves it with the
+// member); seatFollower clears it.
+export function followInput(member, lead, { nav, field, slot, slotField }, dt) {
   const f = member.follow ??= { moving: false, stuckT: 0, lostT: 0, lastPx: member.px, lastPy: member.py }
   const fromLead = Math.hypot(member.px - lead.px, member.py - lead.py) / S
   // 1. too far behind
@@ -81,12 +91,16 @@ export function followInput(member, lead, { nav, field, slot }, dt) {
   if (!f.moving && toSlot > PARTY.startFollow) f.moving = true
   else if (f.moving && toSlot < PARTY.stopFollow) f.moving = false
   if (!f.moving) return { input: standing(lead), seat: false }
-  // 4. near the lead by path: straight for the slot; farther: down the field
+  // 4. within PARTY.slotField steps of its slot: down the slot's own field,
+  // and on the slot's tile straight for its middle; farther: down the lead's
+  // field, which brings it within them. Each step near the slot brings it
+  // nearer, so no two rules can hand it back and forth across a tile's edge.
+  // (Steered straight at a slot round a blocked tile, or one past where the
+  // lead's field is taken, it was sent back each frame and never stopped.)
   let tx = sx, ty = sy
-  if (here > PARTY.directRange) {
-    const next = fieldStep(field, nav, member.x, member.y, 1, 'down')
-    if (next) { tx = next.x * S + S / 2; ty = next.y * S + S / 2 }
-  }
+  const nearSlot = Number.isFinite(fieldAt(nav, slotField, member.x, member.y))
+  const next = fieldStep(nearSlot ? slotField : field, nav, member.x, member.y, 1, 'down')
+  if (next) { tx = next.x * S + S / 2; ty = next.y * S + S / 2 }
   // 5. the push toward that point
   const input = neutralInput()
   const { move, facing } = pushToward(member, tx, ty)

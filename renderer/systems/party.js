@@ -18,7 +18,7 @@ import { makePlayer, HERO_START } from './entities.js'
 import { classOf } from './inventory.js'
 import { buildNavGrid, buildFlowField } from './nav.js'
 import { TILE_SIZE } from './movement.js'
-import { slotTile } from './party-follow.js'
+import { slotTile, slotFieldFor } from './party-follow.js'
 import { applyTalents } from './talents.js'
 import { sfx } from './sfx.js'
 import { think } from './feedback.js'
@@ -200,6 +200,20 @@ export function partyField(state) {
   if (c && c.nav === nav && c.x === lead.x && c.y === lead.y) return c
   const field = buildFlowField(nav, lead.x, lead.y, 1, PARTY.fieldReach, c?.nav === nav ? c.field : null)
   return (state._partyField = { x: lead.x, y: lead.y, nav, field })
+}
+
+// The field round follower `i`'s slot (party-follow.js slotFieldFor), cached
+// on `state._slotFields[i]` and rebuilt only when the slot is another tile or
+// the map's grid changes; on the same grid it fills the old field's array
+// again, as partyField does.
+export function slotField(state, i, slot) {
+  const { nav } = partyField(state)
+  const cache = state._slotFields ??= []
+  const c = cache[i]
+  if (c && c.nav === nav && c.x === slot.x && c.y === slot.y) return c.field
+  const field = slotFieldFor(nav, slot, c?.nav === nav ? c.field : null)
+  cache[i] = { nav, x: slot.x, y: slot.y, field }
+  return field
 }
 
 // Sets follower `key` (index `i` of `n` followers) down in the middle of its

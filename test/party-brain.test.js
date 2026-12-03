@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { engaged, pickFoe, band, lined, faceToward, firingSpot, helperInput } from '../renderer/systems/party-brain.js'
 import { makeParty, joinMember, handTo, leadOf, followerKeys, partyField } from '../renderer/systems/party.js'
-import { slotTile, followInput, pushToward } from '../renderer/systems/party-follow.js'
+import { slotTile, followInput, pushToward, slotFieldFor } from '../renderer/systems/party-follow.js'
 import { stepFollowers } from '../renderer/systems/party-step.js'
 import { PARTY } from '../renderer/data/party.js'
 import { CHARGE } from '../renderer/systems/melee.js'
@@ -54,7 +54,8 @@ const wolf = (x, y, over = {}) => put({ type: 'npc', species: 'wolf', hostile: t
 function viewOf(state, member, foes) {
   const { nav, field } = partyField(state)
   const keys = followerKeys(state), i = keys.indexOf(member.attackMode)
-  return { nav, field, slot: slotTile(nav, field, leadOf(state), i, keys.length), foes, map: state.map }
+  const slot = slotTile(nav, field, leadOf(state), i, keys.length)
+  return { nav, field, slot, slotField: slotFieldFor(nav, slot), foes, map: state.map }
 }
 const think = (state, member, foes, dt = 1 / 60) => helperInput(member, leadOf(state), viewOf(state, member, foes), dt)
 
@@ -458,7 +459,7 @@ test('pushToward gives what followInput always gave', () => {
     [Object.assign(put({}, 4, 1), { px: centre(4) - 8, py: centre(1) + 3 }), centre(5), centre(1)], // 3 px off the row: no push on it
   ]
   for (const [member, tx, ty] of cases) {
-    const { input } = followInput(member, lead, { nav, field, slot }, 1 / 60)
+    const { input } = followInput(member, lead, { nav, field, slot, slotField: slotFieldFor(nav, slot) }, 1 / 60)
     const want = before(member, tx, ty)
     assert.deepEqual(input.move, want.move)
     assert.equal(input.facing, want.facing)

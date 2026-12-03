@@ -14,7 +14,7 @@
 // A follower down (fainted, or at 0 health until the faint pass) is not
 // stepped and its walk does not tick: it lies where it fell. It keeps its
 // place in the count, so the others' slots do not jump when it falls or wakes.
-import { followerKeys, leadOf, partyField, seatFollower, withHero, isConscious, eachBody } from './party.js'
+import { followerKeys, leadOf, partyField, slotField, seatFollower, withHero, isConscious, eachBody } from './party.js'
 import { slotTile } from './party-follow.js'
 import { engaged, helperInput } from './party-brain.js'
 import { heroPresses, heroMove, heroFight } from './hero-step.js'
@@ -46,7 +46,8 @@ export function stepFollowers(state, dt, hooks) {
     const m = state.party.members[k]
     if (!isConscious(m)) return
     const slot = slotTile(nav, field, lead, i, n)
-    const { input, seat } = helperInput(m, lead, { nav, field, slot, foes, map: state.map }, dt)
+    const view = { nav, field, slot, slotField: slotField(state, i, slot), foes, map: state.map }
+    const { input, seat } = helperInput(m, lead, view, dt)
     if (seat) seatFollower(state, k, i, n)
     else withHero(state, m, () => {
       heroPresses(state, m, input, hooks)

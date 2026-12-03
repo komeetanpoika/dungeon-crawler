@@ -9,7 +9,7 @@ export const PARTY = {
   slotReach: 3,      // path steps: a slot tile farther than this from the driven member by path is not taken (never one across a wall)
   startFollow: 1,    // a standing follower sets off once its slot is farther than this
   stopFollow: 0.35,  // a walking follower stops once its slot is nearer than this
-  directRange: 2,    // a follower this near the driven member by path heads straight for its slot instead of down the field
+  slotField: 6,      // path steps: a follower this near its slot by path walks down the slot's own field, not the driven member's
   sprintPast: 5,     // a follower farther than this from the driven member sprints
   seatPast: 16,      // a follower farther than this from the driven member is set down beside them
   seatLost: 3,       // seconds a follower may go stuck or without a path before it is set down
