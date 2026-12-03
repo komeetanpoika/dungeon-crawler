@@ -133,7 +133,7 @@ import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
-import { joinParty, joinByGarb, settleCaptive, tickCaptive } from './systems/party-join.js'
+import { joinParty, joinByGarb, riteJoin, JOIN_GARB, settleCaptive, tickCaptive } from './systems/party-join.js'
 import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
@@ -2191,6 +2191,7 @@ function update(delta) {
     tickTrance(state.player, delta)   // the trip drains away under the ceremony
     if (state.rite.t >= state.rite.dur) {
       const garb = state.rite.garb
+      const { cx, cy } = state.rite
       state.rite = null
       state.player.trance = 0
       state.player.tranceFade = 0
@@ -2199,8 +2200,10 @@ function update(delta) {
       // grantContents self-equips it (or sacks it); a full sack leaves it
       // floating on the ring for the next step.
       if (garb) {
-        if (!grantContents(makeGarbContents(garb))) spawnGarbDrop({ x: state.player.x, y: state.player.y }, garb)
+        const joined = garb === JOIN_GARB.magic && !state.party?.members.magic && riteJoin(state, cx, cy)
+        if (!joined && !grantContents(makeGarbContents(garb))) spawnGarbDrop({ x: state.player.x, y: state.player.y }, garb)
         persistIfSurface()
+        if (joined) updateHUD(state)
       }
     }
     tickFeedback(state.feedback, delta)

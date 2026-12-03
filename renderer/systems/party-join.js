@@ -2,10 +2,11 @@
 // wizard at the rite's end, a garb picked up, a start of a run, the `party`
 // cheat. No top-level calls into imported modules (import cycle elsewhere).
 import { ensureParty, joinMember, leadOf, followerKeys, seatFollower } from './party.js'
-import { makeGarbContents, makeRangedContents, TILE } from './entities.js'
+import { makeGarbContents, makeRangedContents, isWalkable, TILE } from './entities.js'
 import { TILE_SIZE } from './movement.js'
 import { handPayload } from './loadout.js'
 import { addAmmo, gearOf, removeItem } from './inventory.js'
+import { wizardSpots } from './rites.js'
 import { queueToast } from './feedback.js'
 import { PARTY } from '../data/party.js'
 
@@ -123,4 +124,19 @@ export function tickCaptive(state) {
   state.entities = state.entities.filter(e => e !== captive)
   announceJoin(state, 'ranged')
   return 'freed'
+}
+
+// The rite's end: one of the seven steps out of the ring and the Mage joins in
+// the robe where that wizard stood (the first spot on a walkable tile; none:
+// she is set down beside the lead). Null in a timewarp run.
+export function riteJoin(state, cx, cy) {
+  let at = null
+  for (const s of wizardSpots(cx, cy)) {
+    const x = Math.floor(s.px / TILE_SIZE), y = Math.floor(s.py / TILE_SIZE)
+    const cell = state.map[y]?.[x]
+    if (cell && isWalkable(cell.tile, cell)) { at = { x, y }; break }
+  }
+  const m = joinParty(state, 'magic', at ? { at } : {})
+  if (m) announceJoin(state, 'magic')
+  return m
 }

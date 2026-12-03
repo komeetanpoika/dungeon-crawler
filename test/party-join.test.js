@@ -2,10 +2,10 @@
 // Members and entities are compared by identity, never deep-equal.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinParty, announceJoin, joinByGarb } from '../renderer/systems/party-join.js'
+import { joinParty, announceJoin, joinByGarb, riteJoin } from '../renderer/systems/party-join.js'
 import { leadOf, followerKeys } from '../renderer/systems/party.js'
 import { gearOf } from '../renderer/systems/inventory.js'
-import { makeGarbContents, makeRangedContents } from '../renderer/systems/entities.js'
+import { makeGarbContents, makeRangedContents, TILE } from '../renderer/systems/entities.js'
 import { handPayload } from '../renderer/systems/loadout.js'
 import { PARTY } from '../renderer/data/party.js'
 import { mkHero, mkState } from './helpers/hero-state.js'
@@ -148,4 +148,60 @@ test('grantContents tries joinByGarb before autoEquipOnPickup', () => {
   const at = src.indexOf('function grantContents')
   const body = src.slice(at, src.indexOf('\n}\n', at))
   assert.ok(body.includes('joinByGarb(') && body.indexOf('joinByGarb(') < body.indexOf('autoEquipOnPickup('))
+})
+
+test('riteJoin: the Mage stands where the first wizard stood, in the robe, her wand hand empty', () => {
+  const state = mk()
+  const m = riteJoin(state, 80, 80)
+  assert.ok(m === state.party.members.magic)
+  assert.equal(m.x, 2)
+  assert.equal(m.y, 0)
+  const lead = leadOf(state)
+  assert.equal(gearOf(lead, 'magic').garb.garbType, 'robe')
+  assert.equal(lead.wand ?? null, null)
+})
+
+test('riteJoin: a wizard spot in a wall is passed over', () => {
+  const state = mk()
+  state.map[0][2].tile = TILE.WALL
+  const m = riteJoin(state, 80, 80)
+  // spot 1 is at angle -pi/2 + 2pi/7: px 80+80*cos, py 80+80*sin
+  const a = -Math.PI / 2 + (2 * Math.PI) / 7
+  assert.equal(m.x, Math.floor((80 + Math.cos(a) * 80) / 32))
+  assert.equal(m.y, Math.floor((80 + Math.sin(a) * 80) / 32))
+})
+
+test('riteJoin: a robe in the bag is the one put on', () => {
+  const state = mk()
+  const { type, ...bagPayload } = makeGarbContents('robe')
+  state.player.inventory.push({ kind: 'garb', payload: bagPayload })
+  riteJoin(state, 80, 80)
+  const lead = leadOf(state)
+  assert.ok(gearOf(lead, 'magic').garb === bagPayload)
+  assert.ok(!lead.inventory.some(i => i.kind === 'garb' && i.payload.garbType === 'robe'))
+})
+
+test('riteJoin with a full bag: the Mage joins in one robe, none dropped', () => {
+  const state = mk()
+  const hero = state.player
+  while (hero.inventory.length < hero.maxInventory) hero.inventory.push({ kind: 'junk', payload: {} })
+  const m = riteJoin(state, 80, 80)
+  assert.ok(m === state.party.members.magic)
+  const lead = leadOf(state)
+  assert.equal(gearOf(lead, 'magic').garb.garbType, 'robe')
+  assert.ok(!state.entities.some(e => e.type === 'floating_item'))
+  assert.ok(!lead.inventory.some(i => i.kind === 'garb'))
+})
+
+test('riteJoin in a timewarp run: nobody joins', () => {
+  const state = mk()
+  state.mode = 'timewarp'
+  assert.equal(riteJoin(state, 80, 80), null)
+})
+
+test('the rite ends in riteJoin for the robe when the Mage is missing, in grantContents otherwise', () => {
+  const src = readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
+  assert.ok(src.includes('riteJoin(state, cx, cy)'))
+  assert.ok(src.includes('garb === JOIN_GARB.magic && !state.party?.members.magic'))
+  assert.ok(src.includes('grantContents(makeGarbContents(garb))'))
 })
