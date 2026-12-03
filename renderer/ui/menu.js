@@ -1,5 +1,11 @@
 import { CHEAT_HOLD_MS, cheatStep } from '../systems/cheats.js'
 import { CLASS_HINTS } from '../data/pvp.js'
+import { startTitleScene } from './title-scene.js'
+import { registerPixelFont } from './pixfont.js'
+import { snapToPixels } from './pixel-snap.js'
+
+// The menu boxes that pixel-snap.js puts on whole device pixels (their text with them).
+const SNAP_BOXES = '.menu-panel, .menu-btn, .menu-input'
 
 // Overlay menu screens (title / pause / game over). DOM-only; receives callbacks.
 // Keep all document access inside functions so the pure helper stays importable
@@ -15,6 +21,8 @@ let cheatTimer = null
 // The current screen's title and subtitle nodes, for setSubtitle.
 let currentTitle = null
 let currentSubtitle = null
+// A screen drawn as a picture (the title's signpost): { highlight(i), stop() }.
+let currentScene = null
 
 function overlayEl() { return document.getElementById('menu-overlay') }
 
@@ -25,11 +33,6 @@ const NAV_ACTIONS = {
   ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right',   // a row with a value to turn up or down
 }
 export const navActionFor = key => NAV_ACTIONS[key] ?? null
-
-export function formatMetaSummary(meta) {
-  const treasure = meta.treasureStolen ? '✓' : '✗'
-  return `Deepest: Level ${meta.deepestReached} · Runs: ${meta.runsCompleted} · Treasure: ${treasure}`
-}
 
 function clearCheatTimer() {
   if (cheatTimer !== null) { clearTimeout(cheatTimer); cheatTimer = null }
@@ -42,6 +45,12 @@ function clearKeyHandler() {
 
 function highlight() {
   currentButtons.forEach((b, i) => b.classList.toggle('selected', i === selectedIndex))
+  currentScene?.highlight(selectedIndex)
+}
+
+function stopScene() {
+  currentScene?.stop()
+  currentScene = null
 }
 
 // The coin's picture with a count beside it.
@@ -58,13 +67,19 @@ function coinTag(className, count) {
   return tag
 }
 
-function renderScreen({ title, subtitle, lines = [], buttons, onCheat, onPvp, onNet, input, onEscape, selected = 0, compact = false, purse = null }) {
+// scene: draw the screen as a picture instead of the panel's look —
+// (panel, { select(i), pick(i) }) => { highlight(i), stop() }. The title and
+// the buttons are still built (hidden by index.html CSS), so the keys, the
+// cheats and the touch controls work as on every other screen.
+function renderScreen({ title, subtitle, lines = [], buttons, onCheat, onPvp, onNet, input, onEscape, selected = 0, compact = false, purse = null, scene = null }) {
+  registerPixelFont({ idle: !!scene })   // the menus are set in the game's pixel face (index.html CSS)
+  stopScene()
   const el = overlayEl()
   el.innerHTML = ''
   currentInput = null
 
   const panel = document.createElement('div')
-  panel.className = compact ? 'menu-panel compact' : 'menu-panel'
+  panel.className = scene ? 'menu-panel scene' : compact ? 'menu-panel compact' : 'menu-panel'
 
   const h = document.createElement('h1')
   h.className = 'menu-title'
@@ -133,10 +148,17 @@ function renderScreen({ title, subtitle, lines = [], buttons, onCheat, onPvp, on
   // an icon instead.
   document.body?.classList.toggle('menu-open', true)
   selectedIndex = Math.min(Math.max(0, selected), buttons.length - 1)
+  if (scene) {
+    currentScene = scene(panel, {
+      select: i => { selectedIndex = i; highlight() },
+      pick: i => buttons[i]?.onSelect(),
+    })
+  }
   cheatBuffer = ''
   clearCheatTimer()
   highlight()
   currentInput?.focus()
+  if (!scene) snapToPixels(el, SNAP_BOXES)
 
   clearKeyHandler()
   keyHandler = (e) => {
@@ -181,27 +203,30 @@ function renderScreen({ title, subtitle, lines = [], buttons, onCheat, onPvp, on
   window.addEventListener('keydown', keyHandler)
 }
 
-export function showTitle(meta, { onWilds, onRush, onPvpArena, onSettings, onOpenEditor, onQuit, onCheat, onPvp, onNet }) {
+export function showTitle(_meta, { onWilds, onRush, onPvpArena, onSettings, onOpenEditor, onQuit, onCheat, onPvp, onNet }) {
   // Adventure is the Wilds (2026-11-15): the old map-by-map Adventure and
   // Timewarp left the title, their maps still answer to the level<N> cheats.
-  // The web release has no tile editor and nothing to quit to.
+  // The web release has no tile editor and nothing to quit to. The title is
+  // the signpost by the campfire (ui/title-scene.js, 2026-12-02); the old
+  // runs-and-depth line under it went with the old Adventure.
   const isWeb = typeof window !== 'undefined' && window.saveAPI?.isWeb
+  const buttons = [
+    { label: 'Adventure', onSelect: onWilds },
+    { label: 'Dungeon Rush', onSelect: onRush },
+    { label: 'PvP arena', onSelect: onPvpArena },
+    ...(onSettings ? [{ label: 'Settings', onSelect: onSettings }] : []),
+    ...(isWeb ? [] : [
+      { label: 'Open Editor', onSelect: onOpenEditor },
+      { label: 'Quit', onSelect: onQuit },
+    ]),
+  ]
   renderScreen({
     title: 'DUNGEON CRAWLER',
-    subtitle: formatMetaSummary(meta),
-    buttons: [
-      { label: 'Adventure', onSelect: onWilds },
-      { label: 'Dungeon Rush', onSelect: onRush },
-      { label: 'PvP arena', onSelect: onPvpArena },
-      ...(onSettings ? [{ label: 'Settings', onSelect: onSettings }] : []),
-      ...(isWeb ? [] : [
-        { label: 'Open Editor', onSelect: onOpenEditor },
-        { label: 'Quit', onSelect: onQuit },
-      ]),
-    ],
+    buttons,
     onCheat,
     onPvp,
     onNet,
+    scene: (panel, { select, pick }) => startTitleScene(panel, { labels: buttons.map(b => b.label), onHover: select, onPick: pick }),
   })
 }
 
@@ -332,7 +357,7 @@ export function showControls({ rows, waiting = null, selected = 0 }, { onPick, o
 
 export function showGameOver({ won, deepestLevel }, { onPlayAgain, onQuitToTitle }) {
   renderScreen({
-    title: won ? '🏆 Victory!' : '💀 You Died',
+    title: won ? 'Victory!' : 'You died',
     subtitle: `Reached Level ${deepestLevel}`,
     buttons: [
       { label: 'Play Again', onSelect: onPlayAgain },
@@ -353,9 +378,11 @@ export function setSubtitle(text) {
     currentTitle.after(currentSubtitle)
   }
   currentSubtitle.textContent = text
+  snapToPixels(overlayEl(), SNAP_BOXES)   // the new line is centred afresh
 }
 
 export function hide() {
+  stopScene()
   clearKeyHandler()
   currentInput = null
   currentTitle = null

@@ -1,7 +1,8 @@
 # Dungeon Crawler
 
-A tile-based action RPG built with Electron and vanilla JavaScript: no bundler,
-no framework. It has three modes, picked on the title screen:
+A tile-based action RPG built with Electron and vanilla JavaScript: no
+framework, and no build step while you work on it (only the web image bundles
+its JS). It has three modes, picked on the title screen:
 
 - **Adventure**: a chain of open forest, mountain, desert and sea maps with
   villages, caves, house interiors, quests and a day/night cycle.
@@ -30,6 +31,7 @@ npm start               # the game (Electron)
 npm run editor          # the tile/level editor
 npm test                # the test suite (node:test)
 npm run web             # the browser build plus the PvP server, http://localhost:8080
+npm run web:bundled     # the same with the JS in one bundle, as deployed
 npm run monster-lab     # monster tuner and cutter, http://localhost:5180
 npm run bench -- <name> # one monster in an arena with a live tuning panel
 ```
@@ -70,6 +72,12 @@ node --test test/nav.test.js   # one suite
 `npm run web` (`tools/web-server.mjs`) serves `renderer/` and the PvP WebSocket
 on `/pvp` from one port (`PORT`, default 8080). Any static host can serve the
 single-player game on its own.
+
+The Docker image is faster to load: when it is built, the tiles are packed into
+one picture (`server/tile-sheet.js`) and the game's JS into one bundle
+(`tools/web-bundle.mjs`, esbuild), which the server sends gzipped and lets the
+browser keep. `npm run web:bundled` serves the same bundle locally. Without
+them (`npm run web`, a plain static host) every module and tile is its own file.
 
 The PvP server limits connections per IP address. Behind a proxy that appends
 the caller to `X-Forwarded-For` (Cloud Run, nginx, Caddy), start it with

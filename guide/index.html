@@ -151,7 +151,7 @@ td.wrap code { white-space: normal; }
   <h1>Dungeon Crawler Field Guide</h1>
   <p class="lede">How the game is put together: where the code lives, how its worlds are generated, how enemies find you, how a hit is decided, how a crayon drawing becomes a monster, and how the online arena stays in step. The stages on this page run the game's own algorithms and constants, ported from the source.</p>
   <ul class="facts">
-    <li>Electron + vanilla JS, no bundler</li>
+    <li>Electron + vanilla JS, bundled only for the web</li>
     <li>32 px tiles</li>
     <li>systems are DOM-free</li>
     <li>tests on node:test</li>
@@ -485,7 +485,7 @@ td.wrap code { white-space: normal; }
       <tr><td class="wrap"><code>node tools/perf/trace.mjs &lt;depth&gt;</code></td><td>Frame cost on a depth. <code>pvp-step.mjs</code> times the arena step and <code>tools/pvp-soak.mjs</code> soaks the server.</td></tr>
       <tr><td class="wrap"><code>node tools/map-shots/shoot.mjs</code></td><td>Photograph whole maps for review.</td></tr>
       <tr><td class="wrap"><code>node tools/trance-lab/serve.mjs</code></td><td>Tune the mushroom trip's visuals.</td></tr>
-      <tr><td class="wrap"><code>npm run web</code></td><td>The web build's server, with the <code>/pvp</code> WebSocket. <code>tools/deploy-web.sh</code> ships it to Cloud Run.</td></tr>
+      <tr><td class="wrap"><code>npm run web</code></td><td>The web build's server, with the <code>/pvp</code> WebSocket. <code>npm run web:bundled</code> serves the JS in one bundle and the tiles in one picture, as the Docker image does. <code>tools/deploy-web.sh</code> ships it to Cloud Run.</td></tr>
     </tbody>
   </table>
   </div>

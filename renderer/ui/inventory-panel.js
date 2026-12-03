@@ -9,6 +9,8 @@ import { gearOf } from '../systems/inventory.js'
 import { sfx } from '../systems/sfx.js'
 import { iconSrcFor } from '../render/icons.js'
 import { coinsOf, hasPurse } from '../systems/coin.js'
+import { registerPixelFont } from './pixfont.js'
+import { snapToPixels } from './pixel-snap.js'
 
 let keyHandler = null
 let keyUpHandler = null
@@ -129,12 +131,15 @@ export function refreshInventory(state) {
   const shown = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
   cols = shown > 0 ? shown : SACK_COLS
   root.querySelector('.inv-slot.selected')?.scrollIntoView?.({ block: 'nearest' })
+  // the panels, tiles and key caps on whole device pixels, and every word with them
+  snapToPixels(root, '.inv-gear, .inv-bag, .inv-what, .inv-chooser, .inv-tile, .inv-slot, kbd')
 }
 
 // `options`: { touch, keys: { red, green, blue, yellow, close }, buyer } — the
 // key names shown beside the labels where there is a keyboard, and the vendor
 // the bag is open beside ({ kind, name }: the blue button sells to them).
 export function showInventory(state, handlerSet, options = {}) {
+  registerPixelFont()   // the bag is set in the game's pixel face, as the menus are
   handlers = handlerSet
   document.body.classList.add('pad-panel')
   opts = options

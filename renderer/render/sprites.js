@@ -186,10 +186,41 @@ export async function loadSprites(extraNames = []) {
   return loaded
 }
 
+// The tile sheet the web server packs (server/tile-sheet.js): one request for
+// every 16×16 tile, where a file each cost the browser seconds. Null under
+// Electron (file://), from a static host that builds none, or when it fails to
+// load; every tile is then fetched as its own file. Asked for once a session.
+let sheetPromise = null
+export const tileSheet = () => sheetPromise ??= fetchTileSheet().catch(() => null)
+
+async function fetchTileSheet() {
+  if (typeof document === 'undefined' || typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return null
+  const r = await fetch('./assets/tile-sheet.json')
+  if (!r.ok) return null
+  const { version, size, columns, names } = await r.json()
+  const image = new Image()
+  await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = `./assets/tile-sheet.png?v=${version}` })
+  const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height })
+  return { image, size, columns, at: new Map(names.map((name, i) => [name, i])), makeCanvas }
+}
+
+// Give `key` its own canvas cut from the tile's cell of the sheet; false when the sheet lacks it.
+function cutFromSheet(loaded, key, name, sheet) {
+  const i = sheet.at.get(name)
+  if (i === undefined) return false
+  const s = sheet.size, canvas = sheet.makeCanvas(s, s)
+  canvas.getContext('2d').drawImage(sheet.image, (i % sheet.columns) * s, Math.floor(i / sheet.columns) * s, s, s, 0, 0, s, s)
+  loaded[key] = canvas
+  return true
+}
+
 // Pictures asked for at once. Electron over file:// refuses some of a burst of
 // thousands, so the loads go through a small pool instead.
 export const LOAD_AT_ONCE = 64
-export async function loadAll(loaded, pairs, makeImage) {
+// `sheet` is a tile sheet, a promise of one, or null for none (tests).
+export async function loadAll(loaded, pairs, makeImage, sheet = tileSheet()) {
+  const cut = await sheet
+  if (cut) pairs = pairs.filter(([key, name]) => !cutFromSheet(loaded, key, name, cut))
   let next = 0
   const worker = async () => {
     while (next < pairs.length) { const [key, name] = pairs[next++]; await loadOne(loaded, key, name, makeImage) }
@@ -220,7 +251,7 @@ export const missingSprites = (loaded, names) => [...new Set(names)].filter(name
 
 // Add tiles, by file name, to a set already loaded: a mode's own tiles when
 // that mode is first entered (the Wilds), so the title does not wait for them.
-export async function loadMoreSprites(loaded, names, makeImage) {
-  await loadAll(loaded, missingSprites(loaded, names).map(name => [name, name]), makeImage)
+export async function loadMoreSprites(loaded, names, makeImage, sheet) {
+  await loadAll(loaded, missingSprites(loaded, names).map(name => [name, name]), makeImage, sheet)
   return loaded
 }

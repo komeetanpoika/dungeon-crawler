@@ -36,7 +36,8 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       # --ignore-scripts skips Electron's ~100 MB binary download. The suite is
-      # pure node:test over the renderer modules — it imports nothing but node:
-      # builtins and never launches the app — so the binary is dead weight here.
+      # node:test over the renderer modules and never launches the app, so the
+      # binary is dead weight here. esbuild (test/web-bundle.test.js bundles the
+      # game) still installs: its binary comes as an optional dependency.
       - run: npm ci --ignore-scripts
       - run: npm test
