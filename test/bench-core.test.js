@@ -171,3 +171,9 @@ describe('gateKeys', () => {
     assert.equal(blurred, 1, 'picking an option hands the keyboard back to the game')
   })
 })
+
+describe('bench party', () => {
+  it('benchArenaConfig brings the whole party', () => {
+    assert.deepEqual(benchArenaConfig('glorp', 1).party, ['ranged', 'magic'])
+  })
+})

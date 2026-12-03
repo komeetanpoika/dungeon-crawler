@@ -140,3 +140,17 @@ export function riteJoin(state, cx, cy) {
   if (m) announceJoin(state, 'magic')
   return m
 }
+
+// A run that starts with members (Dungeon Rush: all three; an arena config's
+// `party`): joins each of `keys` that is a joinable class, in the party's
+// order, and returns the keys that joined. The Warrior and unknown keys are
+// skipped. Garb already worn stays; `kit` gives the Archer a bow and arrows.
+export function startingParty(state, keys, { kit = true } = {}) {
+  ensureParty(state)
+  const joined = []
+  for (const k of PARTY.order) {
+    if (!(k in JOIN_GARB) || !keys.includes(k)) continue
+    if (joinParty(state, k, { kit })) joined.push(k)
+  }
+  return joined
+}

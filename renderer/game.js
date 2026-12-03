@@ -133,7 +133,7 @@ import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
-import { joinParty, joinByGarb, riteJoin, JOIN_GARB, settleCaptive, tickCaptive } from './systems/party-join.js'
+import { joinParty, joinByGarb, riteJoin, startingParty, JOIN_GARB, settleCaptive, tickCaptive } from './systems/party-join.js'
 import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
@@ -1324,6 +1324,10 @@ function startNewRun(depth = 1, arenaCfg = null) {
     if (fresh) persistRun()
   }
   if (runMode === 'adventure' && OPEN_MAPS[depth]) recordVisit(activeSave.progress, OPEN_MAPS[depth].name)
+  // Dungeon Rush starts with all three (the coat and the robe are already on
+  // the shared gear); the test arena's config may name a party
+  if (runMode === 'rush') startingParty(state, ['ranged', 'magic'])
+  if (depth === 0 && Array.isArray(arenaCfg?.party)) startingParty(state, arenaCfg.party, { kit: false })
   // the party made above, set down on the map the hero stands on (in the
   // Wilds enterWilds has just put him there; nothing below moves him)
   if (state.party) seatFollowers(state)

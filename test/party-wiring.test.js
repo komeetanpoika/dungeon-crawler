@@ -266,3 +266,13 @@ test('update settles every member in one call, and game.js no longer ticks poiso
   assert.match(fn('update'), /eachBody\(state, h => stepKnockback\(h, delta/)
   assert.match(fn('update'), /tickRamCooldowns\(state\.entities, delta\)/)
 })
+
+test('startNewRun brings Rush\'s party and an arena\'s named party in before the followers are seated', () => {
+  const body = fn('startNewRun')
+  const seat = body.indexOf('if (state.party) seatFollowers(state)')
+  const rush = body.indexOf("startingParty(state, ['ranged', 'magic'])")
+  const arena = body.indexOf('startingParty(state, arenaCfg.party, { kit: false })')
+  assert.ok(rush > 0 && arena > 0 && seat > 0)
+  assert.ok(rush < seat && arena < seat)
+  assert.match(body, /if \(runMode === 'rush'\) startingParty\(/)
+})

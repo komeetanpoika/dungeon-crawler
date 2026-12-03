@@ -2,14 +2,14 @@
 // Members and entities are compared by identity, never deep-equal.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinParty, announceJoin, joinByGarb, riteJoin } from '../renderer/systems/party-join.js'
+import { joinParty, announceJoin, joinByGarb, riteJoin, startingParty } from '../renderer/systems/party-join.js'
 import { leadOf, followerKeys } from '../renderer/systems/party.js'
 import { gearOf } from '../renderer/systems/inventory.js'
 import { makeGarbContents, makeRangedContents, TILE } from '../renderer/systems/entities.js'
 import { handPayload } from '../renderer/systems/loadout.js'
 import { PARTY } from '../renderer/data/party.js'
 import { mkHero, mkState } from './helpers/hero-state.js'
-import { MAP_CLEAR_GARB } from '../renderer/systems/garb.js'
+import { MAP_CLEAR_GARB, RUSH_START_GARB, wearGarb } from '../renderer/systems/garb.js'
 import { plainGarbPayload } from './helpers/garb.js'
 import { readFileSync } from 'node:fs'
 
@@ -204,4 +204,27 @@ test('the rite ends in riteJoin for the robe when the Mage is missing, in grantC
   assert.ok(src.includes('riteJoin(state, cx, cy)'))
   assert.ok(src.includes('garb === JOIN_GARB.magic && !state.party?.members.magic'))
   assert.ok(src.includes('grantContents(makeGarbContents(garb))'))
+})
+
+test("startingParty: Rush's three, each in garb already worn, the Archer with a short bow", () => {
+  const state = mk()
+  const lead = leadOf(state)
+  for (const ot of RUSH_START_GARB) { const { type, ...payload } = makeGarbContents(ot); wearGarb(lead, payload) }
+  const before = { ranged: gearOf(lead, 'ranged').garb, magic: gearOf(lead, 'magic').garb }
+  assert.deepEqual(startingParty(state, ['ranged', 'magic']), ['ranged', 'magic'])
+  assert.equal(followerKeys(state).length, 2)
+  assert.ok(gearOf(lead, 'ranged').garb === before.ranged)
+  assert.ok(gearOf(lead, 'magic').garb === before.magic)
+  assert.equal(lead.ranged.weaponType, 'shortbow')
+})
+
+test("startingParty: an arena's list joins without a kit", () => {
+  const state = mk()
+  assert.deepEqual(startingParty(state, ['magic'], { kit: false }), ['magic'])
+  assert.ok(state.party.members.magic)
+  assert.equal(leadOf(state).ranged, null)
+})
+
+test('startingParty: the Warrior and unknown keys are skipped', () => {
+  assert.deepEqual(startingParty(mk(), ['melee', 'bogus', 'ranged']), ['ranged'])
 })
