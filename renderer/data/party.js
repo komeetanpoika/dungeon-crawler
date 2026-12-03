@@ -24,6 +24,8 @@ export const PARTY = {
     magic: { title: 'A wizard joins you', lines: ['"I saw what you saw. I walk with you."', 'Shift hands control on.'] },
   },
   captiveBound: 'Not while the beast still lives.',  // what the driven member thinks at a captive whose keeper still lives
+  captiveCue: 'Someone is bound here — free them.',  // a line of the boss-falls toast (or the banner) when the cave holds a captive (placeholder)
+  captiveWaiting: 'Someone is still bound here.',    // the banner on entering a cleared cave whose captive is still bound (placeholder)
   puff: { dur: 0.25, radius: 10, color: '#e5e7eb' },  // the puff where a follower is set down: seconds, px it grows to, colour
   aimSight: 9,       // tiles: an enemy picks among the members this near and in its line of sight
   aimDrop: 14,       // tiles: an enemy drops a target farther than this

@@ -172,3 +172,42 @@ test('update frees the captive on foot, after the floating-item pickup', () => {
   assert.ok(call > at)
   assert.match(SRC.slice(call - 40, call + 400), /if \(onFoot\)[\s\S]*throttledThink\('captive', PARTY\.captiveBound\)[\s\S]*persistRun\(\)/)
 })
+
+// ---- The final fix wave: the captive is pointed at ----
+test('holdsCaptive: a cave whose entities hold a captive, and one whose do not', async () => {
+  const { holdsCaptive } = await import('../renderer/systems/party-join.js')
+  const cap = { type: 'captive', x: 12, y: 3, px: 400, py: 112 }
+  assert.equal(holdsCaptive([boss(), cap]), true)
+  assert.equal(holdsCaptive([{ ...boss(), hp: 0 }, cap]), true, 'still bound once its boss is dead')
+  assert.equal(holdsCaptive([boss()]), false)
+  assert.equal(holdsCaptive([]), false)
+  // a cleared cave kept with its captive, the Archer still to join: the settled list holds it
+  const kept = [{ ...boss(), hp: 0 }, cap]
+  assert.equal(holdsCaptive(settleCaptive(kept, mapOf(), stairs, { wanted: true })), true)
+  assert.equal(holdsCaptive(settleCaptive(kept, mapOf(), stairs, { wanted: false })), false)
+})
+
+test('the captive\'s two lines are in PARTY', () => {
+  assert.equal(typeof PARTY.captiveCue, 'string')
+  assert.equal(typeof PARTY.captiveWaiting, 'string')
+  assert.ok(PARTY.captiveCue.length > 0 && PARTY.captiveWaiting.length > 0)
+})
+
+test('the boss falling points at a captive still bound: a line on the boss-falls toast, else the banner', () => {
+  const at = SRC.indexOf('} else if (state.lastBossTile && !state.dropSpawned) {')
+  assert.ok(at > 0, 'the boss-drop block is in game.js')
+  const block = SRC.slice(at, SRC.indexOf('// Garb falls where bosses fall', at))
+  assert.ok(block.includes('const cue = holdsCaptive(state.entities) ? PARTY.captiveCue : null'), 'the cue reads the cave\'s entities')
+  assert.ok(block.includes("lines: [isFinal ? 'Treasure gleams…' : 'It drops a key.', ...(cue ? [cue] : [])]"), 'a line of the toast')
+  assert.ok(block.includes("announce(state, cue ?? (isFinal ? 'The dragon falls — treasure gleams!' : 'The boss drops a key!'))"), 'the banner')
+  assert.ok(block.indexOf('const cue =') < block.indexOf('queueToast('))
+})
+
+test('a cleared cave entered again with its captive still in it says so', () => {
+  const at = SRC.indexOf('function enterCave(')
+  const body = SRC.slice(at, SRC.indexOf('\nfunction ', at + 1))
+  const stored = body.slice(0, body.indexOf('const depth = entrance.caveDepth'))
+  const said = stored.indexOf("announce(state, inst.cleared ? (holdsCaptive(state.entities) ? PARTY.captiveWaiting : 'The cave lies silent.') : 'You descend into the dark…')")
+  assert.ok(said > 0, 'the stored-instance path asks the settled entities')
+  assert.ok(stored.indexOf('state = buildCaveState(') < said, 'after state.entities are the settled ones')
+})

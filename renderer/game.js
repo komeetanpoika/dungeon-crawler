@@ -133,7 +133,7 @@ import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
-import { joinParty, joinByGarb, riteJoin, startingParty, JOIN_GARB, settleCaptive, tickCaptive } from './systems/party-join.js'
+import { joinParty, joinByGarb, riteJoin, startingParty, JOIN_GARB, settleCaptive, tickCaptive, holdsCaptive } from './systems/party-join.js'
 import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
@@ -2797,12 +2797,15 @@ function update(delta) {
     state.dropSpawned = true
     sfx(state, 'boss-death', { px: state.lastBossTile.x * TILE_SIZE + TILE_SIZE / 2, py: state.lastBossTile.y * TILE_SIZE + TILE_SIZE / 2 })
     const bossType = state.lastBossType
+    // a captive bound in this cave (systems/party-join.js) is pointed at: a
+    // line of the toast, or the banner in place of the key's (one line fits)
+    const cue = holdsCaptive(state.entities) ? PARTY.captiveCue : null
     if (bossType && !meta.bossToastsSeen.includes(bossType)) {
       meta.bossToastsSeen.push(bossType)
       window.saveAPI.saveMeta(meta)
-      queueToast(state, { title: isFinal ? 'The dragon falls!' : 'The boss falls!', lines: [isFinal ? 'Treasure gleams…' : 'It drops a key.'] })
+      queueToast(state, { title: isFinal ? 'The dragon falls!' : 'The boss falls!', lines: [isFinal ? 'Treasure gleams…' : 'It drops a key.', ...(cue ? [cue] : [])] })
     } else {
-      announce(state, isFinal ? 'The dragon falls — treasure gleams!' : 'The boss drops a key!')
+      announce(state, cue ?? (isFinal ? 'The dragon falls — treasure gleams!' : 'The boss drops a key!'))
     }
     // Garb falls where bosses fall: the cyclops always carries the plate,
     // and the first dungeon cleared on a map with a MAP_CLEAR_GARB entry
@@ -3070,7 +3073,8 @@ function enterCave(entrance) {
       map: inst.map, entities: settleCaptive(inst.entities, inst.map, inst.stairs, { wanted }), playerSpawn: inst.stairs, theme: inst.theme,
       dropSpawned: inst.dropSpawned, lastBossTile: inst.lastBossTile, hasKey: inst.hasKey,
     })
-    announce(state, inst.cleared ? 'The cave lies silent.' : 'You descend into the dark…')
+    // a cleared cave whose captive is still bound says so
+    announce(state, inst.cleared ? (holdsCaptive(state.entities) ? PARTY.captiveWaiting : 'The cave lies silent.') : 'You descend into the dark…')
     sfx(state, 'descend')
     return
   }

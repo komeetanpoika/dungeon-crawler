@@ -73,6 +73,9 @@ export function joinByGarb(state, payload) {
 // A boss that is still alive.
 export const liveBoss = entities => entities.some(e => e.isBoss && e.hp > 0)
 
+// A captive still bound among a cave's entities (its boss alive or not).
+export const holdsCaptive = entities => entities.some(e => e.type === 'captive')
+
 // A bound captive for a cave's boss room: on a floor tile 2 to 4 tiles (Chebyshev)
 // from the first live boss, in the boss's room, off the stairs `spawn` and off
 // any entity's tile, the one farthest from `spawn` (ties: smaller y, then x).
