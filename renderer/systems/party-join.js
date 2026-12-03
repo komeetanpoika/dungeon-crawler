@@ -76,21 +76,23 @@ export const liveBoss = entities => entities.some(e => e.isBoss && e.hp > 0)
 // A captive still bound among a cave's entities (its boss alive or not).
 export const holdsCaptive = entities => entities.some(e => e.type === 'captive')
 
-// A bound captive for a cave's boss room: on a floor tile 2 to 4 tiles (Chebyshev)
-// from the first live boss, in the boss's room, off the stairs `spawn` and off
-// any entity's tile, the one farthest from `spawn` (ties: smaller y, then x).
-// Null when there is no live boss or no such tile.
+// A bound captive for a cave's boss room: on a floor tile PARTY.captiveNear to
+// PARTY.captiveFar tiles (Chebyshev) from the first live boss, in the boss's
+// room, off the stairs `spawn` and off any entity's tile, the one farthest
+// from `spawn` (ties: smaller y, then x). Null when there is no live boss or
+// no such tile.
 export function placeCaptive(map, entities, spawn) {
   const boss = entities.find(e => e.isBoss && e.hp > 0)
   if (!boss) return null
   const room = map[boss.y]?.[boss.x]?.roomId
   const taken = new Set(entities.map(e => `${e.x},${e.y}`))
+  const near = PARTY.captiveNear, far = PARTY.captiveFar
   let best = null, bestD = -1
-  for (let y = boss.y - 4; y <= boss.y + 4; y++) {
-    for (let x = boss.x - 4; x <= boss.x + 4; x++) {
+  for (let y = boss.y - far; y <= boss.y + far; y++) {
+    for (let x = boss.x - far; x <= boss.x + far; x++) {
       const cell = map[y]?.[x]
       if (!cell || cell.tile !== TILE.FLOOR) continue
-      if (Math.max(Math.abs(x - boss.x), Math.abs(y - boss.y)) < 2) continue
+      if (Math.max(Math.abs(x - boss.x), Math.abs(y - boss.y)) < near) continue
       if (room !== undefined && cell.roomId !== room) continue
       if ((spawn && x === spawn.x && y === spawn.y) || taken.has(`${x},${y}`)) continue
       const d = spawn ? Math.hypot(x - spawn.x, y - spawn.y) : 0

@@ -211,3 +211,18 @@ test('a cleared cave entered again with its captive still in it says so', () => 
   assert.ok(said > 0, 'the stored-instance path asks the settled entities')
   assert.ok(stored.indexOf('state = buildCaveState(') < said, 'after state.entities are the settled ones')
 })
+
+test('placeCaptive reads its band from PARTY: 2 to 4 tiles, and a changed band moves the captive', () => {
+  assert.equal(PARTY.captiveNear, 2)
+  assert.equal(PARTY.captiveFar, 4)
+  const was = { near: PARTY.captiveNear, far: PARTY.captiveFar }
+  try {
+    PARTY.captiveNear = 1; PARTY.captiveFar = 1
+    // within one tile of the boss at (10, 5): x 11 is farthest from the stairs, the smaller y
+    assert.deepEqual([placeCaptive(mapOf(), [boss()], stairs)].map(c => [c.x, c.y])[0], [11, 4])
+    PARTY.captiveNear = 3; PARTY.captiveFar = 4
+    // at least three columns off (the room is five rows tall): x 7, the smaller y
+    assert.deepEqual([placeCaptive(mapOf(), [boss()], stairs)].map(c => [c.x, c.y])[0], [7, 3])
+  } finally { PARTY.captiveNear = was.near; PARTY.captiveFar = was.far }
+  assert.deepEqual([placeCaptive(mapOf(), [boss()], stairs)].map(c => [c.x, c.y])[0], [12, 3])
+})

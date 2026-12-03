@@ -23,6 +23,8 @@ export const PARTY = {
     ranged: { title: 'The ranger joins you', lines: ['"Free at last. My bow is yours."', 'Shift hands control on.'] },
     magic: { title: 'A wizard joins you', lines: ['"I saw what you saw. I walk with you."', 'Shift hands control on.'] },
   },
+  captiveNear: 2,    // tiles (Chebyshev) from the boss: the nearest a captive is bound
+  captiveFar: 4,     // tiles (Chebyshev) from the boss: the farthest a captive is bound
   captiveBound: 'Not while the beast still lives.',  // what the driven member thinks at a captive whose keeper still lives
   captiveCue: 'Someone is bound here — free them.',  // a line of the boss-falls toast (or the banner) when the cave holds a captive (placeholder)
   captiveWaiting: 'Someone is still bound here.',    // the banner on entering a cleared cave whose captive is still bound (placeholder)
