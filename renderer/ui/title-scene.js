@@ -10,6 +10,7 @@
 // `startTitleScene`.
 
 import { textCanvas1x, measure } from './pixfont.js'
+import { loadAll } from '../render/sprites.js'
 
 export const SCENE_ROWS = 180
 export const ARM_H = 13
@@ -67,19 +68,15 @@ export function armAt(layout, x, y) {
 
 // --- the art --------------------------------------------------------------
 
-const TILES = ['ow_grass_0', 'ow_grass_1', 'ow_grass_2', 'ow_tree_pine_top', 'ow_tree_pine_trunk', 'ow_bush_0', 'ow_bush_round', 'ow_stump', 'ow_mushroom',
+export const TITLE_TILES = ['ow_grass_0', 'ow_grass_1', 'ow_grass_2', 'ow_tree_pine_top', 'ow_tree_pine_trunk', 'ow_bush_0', 'ow_bush_round', 'ow_stump', 'ow_mushroom',
   'prop_campfire', 'tile_0097', 'tile_0112', 'tile_0084']
+// Through the game's sprite loader: on the web they are cut from the tile sheet
+// it has already fetched (no request), under Electron each is its own file. A
+// missing tile is left out of the picture. `makeImage` and `sheet` are for tests.
+export const loadTitleTiles = (loaded, makeImage, sheet) => loadAll(loaded, TITLE_TILES.map(name => [name, name]), makeImage, sheet)
 const tiles = {}
 let tilesReady = null
-function loadTiles() {
-  tilesReady ??= Promise.all(TILES.map(name => new Promise(res => {
-    const im = new Image()
-    im.onload = () => { tiles[name] = im; res() }
-    im.onerror = () => res()   // a missing tile is left out of the picture
-    im.src = `./assets/tiles/${name}.png`
-  })))
-  return tilesReady
-}
+const loadTiles = () => tilesReady ??= loadTitleTiles(tiles)
 
 // Moonlit wood for the post, the board and the planks not chosen; the chosen
 // plank is in the fire's colours.

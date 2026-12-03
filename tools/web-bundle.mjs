@@ -6,10 +6,11 @@
 //
 //   node tools/web-bundle.mjs <rendererDir> <outDir>
 //
-// writes index.html (its module tags replaced by one for the bundle),
-// bundle-<hash>.js and bundle-<hash>.js.gz; tools/web-server.mjs serves them
-// (BUNDLE_DIR). Fails on any esbuild warning, so a deploy never ships a bundle
-// that may behave unlike the files.
+// writes index.html (its module tags replaced by one for the bundle, and the
+// tile sheet's index preloaded), bundle-<hash>.js (minified) and
+// bundle-<hash>.js.gz; tools/web-server.mjs serves them (BUNDLE_DIR). Fails on
+// any esbuild warning, so a deploy never ships a bundle that may behave unlike
+// the files.
 import * as esbuild from 'esbuild'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -17,6 +18,9 @@ import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 
+// The tile sheet's index, which render/sprites.js fetches once the bundle runs:
+// asked for with the page, it comes in alongside the bundle instead of after it.
+const PRELOAD = '<link rel="preload" href="assets/tile-sheet.json" as="fetch" crossorigin>'
 const MODULE_TAG = /^[ \t]*<script type="module" src="([^"]+)"><\/script>[ \t]*\n?/gm
 // new URL('<relative>', import.meta.url): a picture found from the module's own
 // file (the monster rigs, the NPC sheets), so the monster lab and Studio, which
@@ -40,23 +44,61 @@ const assetUrlsFromRoot = root => ({
   },
 })
 
-// { files: { name: Buffer }, warnings: [string] }
+// The data web-shim.js would fetch before the title can show (rulesets, monster
+// defs, structures: 41 requests, each waiting on the one before), carried in the
+// bundle instead as JSON text, which the shim parses on each call as a fetch
+// would. A part whose file is absent is left out. A def the index lists that is
+// missing or not JSON is a warning, which fails the build: where the shim would
+// skip it at run time, a deploy should not ship without it unnoticed.
+// { data: { rulesets?, structures?, monsters?: [string] }, warnings: [string] }
+export function bakedData(rendererDir) {
+  const at = f => path.join(rendererDir, 'data', f)
+  const compact = f => JSON.stringify(JSON.parse(fs.readFileSync(at(f), 'utf8')))
+  const data = {}, warnings = []
+  for (const part of ['rulesets', 'structures']) if (fs.existsSync(at(`${part}.json`))) data[part] = compact(`${part}.json`)
+  if (fs.existsSync(at('monsters/index.json'))) {
+    data.monsters = []
+    for (const name of JSON.parse(fs.readFileSync(at('monsters/index.json'), 'utf8'))) {
+      // the shim's own rule for a def's name (web-shim.js loadMonsters)
+      if (typeof name !== 'string' || !/^[a-z0-9_]+$/.test(name)) { warnings.push(`data/monsters/index.json: ${JSON.stringify(name)} is not a def name`); continue }
+      try { data.monsters.push(compact(`monsters/${name}.json`)) } catch (e) { warnings.push(`data/monsters/${name}.json: ${e.code === 'ENOENT' ? 'missing' : e.message}`) }
+    }
+  }
+  return { data, warnings }
+}
+
+// The baked data as the bundle's first module, so it is set before any of the
+// page's scripts runs (game.js asks for the rulesets as it starts).
+const WEB_DATA = 'web-data'
+const webDataModule = data => ({
+  name: WEB_DATA,
+  setup(build) {
+    build.onResolve({ filter: new RegExp(`^${WEB_DATA}$`) }, () => ({ path: WEB_DATA, namespace: WEB_DATA }))
+    build.onLoad({ filter: /.*/, namespace: WEB_DATA }, () => ({ contents: `globalThis.__webData = ${JSON.stringify(data)}`, loader: 'js' }))
+  },
+})
+
+// { files: { name: Buffer }, warnings: [string], inputs: [string] }
 export async function bundleWeb(rendererDir) {
   const root = path.resolve(rendererDir)
   const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
   const entries = [...page.matchAll(MODULE_TAG)].map(m => m[1])
   if (!entries.length) throw new Error(`${root}/index.html has no module scripts`)
+  const baked = bakedData(root)
   // One entry importing the page's scripts in order: one module graph, run in
   // the order the browser runs the tags, so a module two scripts share is one module.
+  const imports = [WEB_DATA, ...entries.map(e => `./${e}`)]
   const result = await esbuild.build({
-    stdin: { contents: entries.map(e => `import ${JSON.stringify(`./${e}`)}`).join('\n'), resolveDir: root, sourcefile: 'index.html' },
+    stdin: { contents: imports.map(e => `import ${JSON.stringify(e)}`).join('\n'), resolveDir: root, sourcefile: 'index.html' },
     absWorkingDir: root,
     bundle: true,
     format: 'esm',
+    minify: true,
+    metafile: true,
     write: false,
     outfile: path.join(root, 'bundle.js'),
     external: ['../tools/*'],   // the monster bench, Electron-only
-    plugins: [assetUrlsFromRoot(root)],
+    plugins: [webDataModule(baked.data), assetUrlsFromRoot(root)],
     logLevel: 'silent',
   })
   const js = Buffer.from(result.outputFiles[0].contents)
@@ -70,9 +112,11 @@ export async function bundleWeb(rendererDir) {
     if (!first) return ''
     first = false
     return tag.replace(/src="[^"]+"/, `src="${name}" onerror="${fallback}"`)
-  })
-  const warnings = result.warnings.map(w => `${w.text}${w.location ? ` (${w.location.file}:${w.location.line})` : ''}`)
-  return { files: { 'index.html': Buffer.from(index), [name]: js, [`${name}.gz`]: gzipSync(js, { level: 9 }) }, warnings }
+  }).replace('</head>', `${PRELOAD}\n</head>`)
+  const warnings = [...baked.warnings, ...result.warnings.map(w => `${w.text}${w.location ? ` (${w.location.file}:${w.location.line})` : ''}`)]
+  // The files inside, relative to the renderer folder: minified, the bundle has no path comments to tell.
+  const inputs = Object.keys(result.metafile.inputs).filter(f => !f.startsWith('<') && !f.startsWith(`${WEB_DATA}:`))
+  return { files: { 'index.html': Buffer.from(index), [name]: js, [`${name}.gz`]: gzipSync(js, { level: 9 }) }, warnings, inputs }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

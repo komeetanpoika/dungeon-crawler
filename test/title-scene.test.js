@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { GLYPHS, measure, maskOf, CAP, FONT_H } from '../renderer/ui/pixfont.js'
-import { sceneScale, layoutFor, armAt, SCENE_ROWS, ARM_H } from '../renderer/ui/title-scene.js'
+import { sceneScale, layoutFor, armAt, SCENE_ROWS, ARM_H, TITLE_TILES, loadTitleTiles } from '../renderer/ui/title-scene.js'
 
 const DESKTOP = ['Adventure', 'Dungeon Rush', 'PvP arena', 'Settings', 'Open Editor', 'Quit']
 const WEB = ['Adventure', 'Dungeon Rush', 'PvP arena', 'Settings']
@@ -79,5 +79,24 @@ describe('the title scene layout', () => {
     L.arms.forEach((a, i) => assert.equal(armAt(L, a.x + a.w / 2, a.y + a.h / 2), i))
     assert.equal(armAt(L, L.fire.x, L.fire.y), -1)
     assert.equal(armAt(L, L.board.x + 5, L.board.y + 5), -1)
+  })
+})
+
+describe('the title scene\'s pictures', () => {
+  const makeCanvas = (width, height) => ({ width, height, getContext: () => ({ drawImage () {} }) })
+  const fileImages = asked => () => {
+    const img = {}
+    Object.defineProperty(img, 'src', { set (v) { asked.push(v); queueMicrotask(() => img.onload()) } })
+    return img
+  }
+
+  it('come from the tile sheet already loaded, and only a tile the sheet lacks is fetched', async () => {
+    const [lacking, ...inSheet] = TITLE_TILES
+    const sheet = { image: {}, size: 16, columns: 64, at: new Map(inSheet.map((n, i) => [n, i])), makeCanvas }
+    const asked = [], tiles = {}
+    await loadTitleTiles(tiles, fileImages(asked), sheet)
+    assert.deepEqual(asked, [`./assets/tiles/${lacking}.png`])
+    assert.deepEqual(Object.keys(tiles).sort(), [...TITLE_TILES].sort())
+    assert.ok(inSheet.every(n => tiles[n].width === 16 && typeof tiles[n].getContext === 'function'), 'cut into canvases')
   })
 })

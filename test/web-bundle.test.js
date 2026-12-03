@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
-import { bundleWeb } from '../tools/web-bundle.mjs'
+import { bundleWeb, bakedData } from '../tools/web-bundle.mjs'
 import { makeStaticHandler } from '../server/static.js'
 import { checkedBundle } from '../server/bundle-files.js'
 
@@ -61,18 +61,134 @@ describe('bundleWeb on a small page', () => {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('minifies the bundle, which still runs the same', async () => {
+    const dir = fixture({
+      'index.html': '<!doctype html><html><head></head><body>\n  <script type="module" src="one.js"></script>\n</body></html>\n',
+      'one.js': 'const aNameOnlyTheSourceHas = 41\nfunction addOneTo (value) {\n    return value + 1\n}\nglobalThis.__min = addOneTo(aNameOnlyTheSourceHas)\n',
+    })
+    try {
+      const { files, warnings } = await bundleWeb(dir)
+      assert.deepEqual(warnings, [])
+      const name = bundleName(files)
+      const js = String(files[name])
+      assert.ok(!js.includes('aNameOnlyTheSourceHas') && !js.includes('addOneTo'), js)
+      assert.ok(!js.includes('\n    '), 'no indentation left')
+      const out = path.join(dir, 'out')
+      fs.mkdirSync(out)
+      fs.writeFileSync(path.join(out, name), files[name])
+      await import(pathToFileURL(path.join(out, name)).href)
+      assert.equal(globalThis.__min, 42)
+    } finally {
+      delete globalThis.__min
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('preloads the tile sheet index on the page it rewrites, and leaves the source page alone', async () => {
+    const source = '<!doctype html><html><head>\n<title>t</title>\n</head><body>\n  <script type="module" src="one.js"></script>\n</body></html>\n'
+    const dir = fixture({ 'index.html': source, 'one.js': 'globalThis.__x = 1\n' })
+    try {
+      const { files } = await bundleWeb(dir)
+      const page = String(files['index.html'])
+      const preload = '<link rel="preload" href="assets/tile-sheet.json" as="fetch" crossorigin>'
+      assert.equal(page.split(preload).length - 1, 1, page)
+      assert.ok(page.indexOf(preload) < page.indexOf('</head>'), 'in the head')
+      assert.equal(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), source)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('bakedData: the data the web build carries inside the bundle', () => {
+  const RULES = { depth1: { tiles: ['a'] } }, STRUCT = { hut: [[1, 2]] }, A = { name: 'a', hp: 3 }, B = { name: 'b', hp: 4 }
+  const data = (extra = {}) => fixture({
+    'data/rulesets.json': JSON.stringify(RULES, null, 2), 'data/structures.json': JSON.stringify(STRUCT, null, 2),
+    'data/monsters/index.json': '["a", "b"]', 'data/monsters/a.json': JSON.stringify(A, null, 2), 'data/monsters/b.json': JSON.stringify(B), ...extra,
+  })
+
+  it('reads the rulesets, the structures and every monster def the index lists, in its order, as compact JSON text', () => {
+    const dir = data()
+    try {
+      const { data: baked, warnings } = bakedData(dir)
+      assert.deepEqual(warnings, [])
+      assert.deepEqual(JSON.parse(baked.rulesets), RULES)
+      assert.deepEqual(JSON.parse(baked.structures), STRUCT)
+      assert.deepEqual(baked.monsters.map(t => JSON.parse(t)), [A, B])
+      assert.ok(!baked.rulesets.includes('\n'), 'compact')
+    } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  for (const [what, b] of [['missing', undefined], ['not JSON', '{bad']]) {
+    it(`warns, naming it, when a def the index lists is ${what}`, () => {
+      const dir = data()
+      if (b === undefined) fs.rmSync(path.join(dir, 'data/monsters/b.json')); else fs.writeFileSync(path.join(dir, 'data/monsters/b.json'), b)
+      try {
+        const { data: baked, warnings } = bakedData(dir)
+        assert.equal(warnings.length, 1)
+        assert.match(warnings[0], /data\/monsters\/b\.json/)
+        assert.deepEqual(baked.monsters.map(t => JSON.parse(t)), [A])
+      } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+    })
+  }
+
+  it('carries nothing, and says nothing, for a folder without data', () => {
+    const dir = fixture({ 'index.html': '<p></p>' })
+    try {
+      assert.deepEqual(bakedData(dir), { data: {}, warnings: [] })
+    } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  it('sets the data before any of the page\'s scripts runs, and fails the bundle on a bad def', async () => {
+    const dir = data({
+      'index.html': '<!doctype html><html><head></head><body>\n  <script type="module" src="one.js"></script>\n</body></html>\n',
+      'one.js': 'globalThis.__seen = globalThis.__webData\n',
+    })
+    try {
+      const { files, warnings } = await bundleWeb(dir)
+      assert.deepEqual(warnings, [])
+      const name = bundleName(files)
+      const out = path.join(dir, 'out')
+      fs.mkdirSync(out)
+      fs.writeFileSync(path.join(out, name), files[name])
+      await import(pathToFileURL(path.join(out, name)).href)
+      assert.deepEqual(JSON.parse(globalThis.__seen.rulesets), RULES)
+      assert.equal(globalThis.__seen.monsters.length, 2)
+      fs.rmSync(path.join(dir, 'data/monsters/b.json'))
+      const broken = await bundleWeb(dir)
+      assert.equal(broken.warnings.length, 1)
+      assert.match(broken.warnings[0], /b\.json/)
+    } finally {
+      delete globalThis.__seen
+      delete globalThis.__webData
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('bundleWeb on the game', () => {
+  it('carries every monster the index lists, and the rulesets and structures as they are on disk', () => {
+    const R = path.resolve('renderer')
+    const { data: baked, warnings } = bakedData(R)
+    assert.deepEqual(warnings, [])
+    const read = f => JSON.parse(fs.readFileSync(path.join(R, f), 'utf8'))
+    const names = read('data/monsters/index.json')
+    assert.deepEqual(baked.monsters.map(t => JSON.parse(t)), names.map(n => read(`data/monsters/${n}.json`)))
+    assert.deepEqual(JSON.parse(baked.rulesets), read('data/rulesets.json'))
+    assert.deepEqual(JSON.parse(baked.structures), read('data/structures.json'))
+  })
+
   const RENDERER = path.resolve('renderer')
   it('bundles without a warning, with every monster rig and hook, and pictures found from the bundle', async () => {
-    const { files, warnings } = await bundleWeb(RENDERER)
+    const { files, warnings, inputs } = await bundleWeb(RENDERER)
     assert.deepEqual(warnings, [])
     const name = bundleName(files)
     const js = String(files[name])
     const lazy = [...fs.readdirSync(path.join(RENDERER, 'render/monster-rigs')).map(f => `render/monster-rigs/${f}`),
       ...fs.readdirSync(path.join(RENDERER, 'systems/monsters')).map(f => `systems/monsters/${f}`)].filter(f => f.endsWith('.js'))
-    const missing = lazy.filter(f => !js.includes(`// ${f}\n`))
+    assert.ok(Array.isArray(inputs) && inputs.includes('game.js'), 'bundleWeb lists the files it bundled')
+    const missing = lazy.filter(f => !inputs.includes(f))
     assert.deepEqual(missing, [], 'loaded by name at run time, so bundled from the folder')
     const urls = [...js.matchAll(/new URL\(\s*(["'])([^"']*)\1,\s*import\.meta\.url\s*\)/g)].map(m => m[2])
     assert.ok(urls.length >= 11, `found ${urls.length}`)
@@ -82,6 +198,7 @@ describe('bundleWeb on the game', () => {
       assert.ok(fs.existsSync(path.join(RENDERER, u)), `${u} exists`)
     }
     assert.ok(js.includes('"../tools/monster-bench/bench.js"'), 'the Electron-only bench stays outside')
+    assert.ok(js.includes('globalThis.__webData='), 'the data rides inside')
     assert.equal(String(files['index.html']).match(/<script type="module"/g).length, 1)
   })
 })
