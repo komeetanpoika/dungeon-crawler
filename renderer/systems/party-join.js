@@ -109,3 +109,18 @@ export function settleCaptive(entities, map, spawn, { wanted }) {
   const c = placeCaptive(map, entities, spawn)
   return c ? [...entities, c] : entities
 }
+
+// The driven member walking onto the bound captive: 'bound' while its boss
+// still lives (nothing changes), 'freed' when the Archer joins where it sat
+// (the captive leaves), null when no captive is under the driven member or
+// the join was refused.
+export function tickCaptive(state) {
+  const lead = leadOf(state)
+  const captive = state.entities.find(e => e.type === 'captive' && e.x === lead.x && e.y === lead.y)
+  if (!captive) return null
+  if (liveBoss(state.entities)) return 'bound'
+  if (!joinParty(state, 'ranged', { at: { x: captive.x, y: captive.y } })) return null
+  state.entities = state.entities.filter(e => e !== captive)
+  announceJoin(state, 'ranged')
+  return 'freed'
+}

@@ -133,7 +133,7 @@ import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
-import { joinParty, joinByGarb, settleCaptive } from './systems/party-join.js'
+import { joinParty, joinByGarb, settleCaptive, tickCaptive } from './systems/party-join.js'
 import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
@@ -2360,6 +2360,12 @@ function update(delta) {
       if (item.price) afterInventoryChange()   // (the price left the sack: the panel, the HUD and the save follow)
       else persistIfSurface()
     }
+  }
+  // A bound captive in a cave's boss room (systems/party-join.js): freed once the boss is dead.
+  if (onFoot) {
+    const c = tickCaptive(state)
+    if (c === 'bound') throttledThink('captive', PARTY.captiveBound)
+    else if (c === 'freed') { persistRun(); updateHUD(state) }
   }
 
   // Leap episodes: the Echo trails the player and speaks near a spot; the

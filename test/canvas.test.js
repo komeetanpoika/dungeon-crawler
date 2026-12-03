@@ -1464,3 +1464,17 @@ describe('Renderer.render: a follower is clipped by his own cell', () => {
     assert.ok(rects.some(a => a[3] > 0 && a[1] < -1e4 && a[1] + a[3] === Math.round(2 * 32 - r.camY)), 'cut at the wall face\'s top edge')
   })
 })
+
+describe('a captive', () => {
+  it('is drawn as a bound figure: the Archer\'s sprite and three rope strokes', () => {
+    const ops = []
+    const base = {
+      drawImage: (img) => ops.push({ name: 'drawImage', img }),
+      stroke: () => ops.push({ name: 'stroke' }),
+    }
+    const ctx = new Proxy(base, { get(t, p, r) { return p in t ? Reflect.get(t, p, r) : () => {} }, set() { return true } })
+    drawEntity(ctx, { type: 'captive', x: 1, y: 1, px: 48, py: 48 }, 32, 32, 32, { player_ranged: 'PLAYER', player_base: 'PLAYER' })
+    assert.ok(ops.some(o => o.name === 'drawImage' && o.img === 'PLAYER'))
+    assert.ok(ops.filter(o => o.name === 'stroke').length >= 3)
+  })
+})

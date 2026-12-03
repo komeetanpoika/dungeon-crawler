@@ -1,6 +1,6 @@
 import { visibleFollowers } from '../systems/party.js'
 import { drawSunbeam } from './sunbeam.js'
-import { FACING_ANGLE, isWalkable } from '../systems/entities.js'
+import { FACING_ANGLE, isWalkable, makeGarbContents } from '../systems/entities.js'
 import { heroPicture, lookParts, playerSpriteKey, SPRITE_BASE, SPRITE_TINT } from './hero-look.js'
 import { loadSprites, loadMoreSprites } from './sprites.js'
 import { walkTilt } from '../systems/walk.js'
@@ -257,6 +257,17 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
     ctx.globalAlpha = prevA * 0.55 * fade
     ctx.drawImage(s, px, py + bob, S, S)
     ctx.filter = prevF; ctx.globalAlpha = prevA
+    return
+  }
+  if (entity.type === 'captive') {
+    // A bound ranger (a placeholder look): the Archer in the coat, holding
+    // nothing (attackTimer 1 hides the held weapon), three ropes across.
+    const { type, ...coat } = makeGarbContents('ranger')
+    drawEntity(ctx, { type: 'player', attackMode: 'ranged', facing: 'south', gear: { ranged: { garb: coat } }, attackTimer: 1 }, px, py, S, sprites)
+    ctx.save()
+    ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = 2
+    for (const f of [0.3, 0.5, 0.7]) { ctx.beginPath(); ctx.moveTo(px + S * 0.15, py + S * f); ctx.lineTo(px + S * 0.85, py + S * f); ctx.stroke() }
+    ctx.restore()
     return
   }
   if (entity.type === 'floating_item') {
