@@ -18,6 +18,16 @@ async function fetchJSON(url, fallback) {
   }
 }
 
+// The web bundle carries the data as JSON text (tools/web-bundle.mjs sets it
+// before this file runs); parsed on each call, so every caller gets its own
+// copy, as from a fetch. Without the bundle (`npm run web`, or the bundle's
+// fallback to these files) the data is fetched.
+const baked = globalThis.__webData ?? {}
+function parseJSON(text, fallback) {
+  try { return JSON.parse(text) } catch { return fallback }
+}
+const bakedOr = (part, url, fallback) => part in baked ? parseJSON(baked[part], fallback) : fetchJSON(url, fallback)
+
 if (!window.saveAPI) {
   window.saveAPI = {
     isWeb: true,
@@ -38,18 +48,19 @@ if (!window.saveAPI) {
     loadWilds: async () => {
       try { return JSON.parse(localStorage.getItem(WILDS_KEY)) } catch { return null }
     },
-    loadRulesets: () => fetchJSON('./data/rulesets.json', {}),
+    loadRulesets: async () => bakedOr('rulesets', './data/rulesets.json', {}),
     // Mirrors main.cjs's load-monsters: the index lists names, each name is
     // its own JSON def. A missing or bad file is skipped, never fatal — the
     // game's registerMonsters warns per def and the spawn rolls fall back.
     loadMonsters: async () => {
+      if ('monsters' in baked) return baked.monsters.map(text => parseJSON(text, null)).filter(Boolean)
       const names = await fetchJSON('./data/monsters/index.json', [])
       if (!Array.isArray(names)) return []
       const defs = await Promise.all(names.map(n =>
         typeof n === 'string' && /^[a-z0-9_]+$/.test(n) ? fetchJSON(`./data/monsters/${n}.json`, null) : null))
       return defs.filter(Boolean)
     },
-    loadStructures: () => fetchJSON('./data/structures.json', {}),
+    loadStructures: async () => bakedOr('structures', './data/structures.json', {}),
     loadArenaConfig: async () => null,   // arena testing is a desktop/dev feature
     openEditor: async () => {},          // no editor in the web release
     quitApp: async () => {},
