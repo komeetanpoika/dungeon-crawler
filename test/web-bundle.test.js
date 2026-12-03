@@ -61,18 +61,57 @@ describe('bundleWeb on a small page', () => {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('minifies the bundle, which still runs the same', async () => {
+    const dir = fixture({
+      'index.html': '<!doctype html><html><head></head><body>\n  <script type="module" src="one.js"></script>\n</body></html>\n',
+      'one.js': 'const aNameOnlyTheSourceHas = 41\nfunction addOneTo (value) {\n    return value + 1\n}\nglobalThis.__min = addOneTo(aNameOnlyTheSourceHas)\n',
+    })
+    try {
+      const { files, warnings } = await bundleWeb(dir)
+      assert.deepEqual(warnings, [])
+      const name = bundleName(files)
+      const js = String(files[name])
+      assert.ok(!js.includes('aNameOnlyTheSourceHas') && !js.includes('addOneTo'), js)
+      assert.ok(!js.includes('\n    '), 'no indentation left')
+      const out = path.join(dir, 'out')
+      fs.mkdirSync(out)
+      fs.writeFileSync(path.join(out, name), files[name])
+      await import(pathToFileURL(path.join(out, name)).href)
+      assert.equal(globalThis.__min, 42)
+    } finally {
+      delete globalThis.__min
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('preloads the tile sheet index on the page it rewrites, and leaves the source page alone', async () => {
+    const source = '<!doctype html><html><head>\n<title>t</title>\n</head><body>\n  <script type="module" src="one.js"></script>\n</body></html>\n'
+    const dir = fixture({ 'index.html': source, 'one.js': 'globalThis.__x = 1\n' })
+    try {
+      const { files } = await bundleWeb(dir)
+      const page = String(files['index.html'])
+      const preload = '<link rel="preload" href="assets/tile-sheet.json" as="fetch" crossorigin>'
+      assert.equal(page.split(preload).length - 1, 1, page)
+      assert.ok(page.indexOf(preload) < page.indexOf('</head>'), 'in the head')
+      assert.equal(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), source)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('bundleWeb on the game', () => {
   const RENDERER = path.resolve('renderer')
   it('bundles without a warning, with every monster rig and hook, and pictures found from the bundle', async () => {
-    const { files, warnings } = await bundleWeb(RENDERER)
+    const { files, warnings, inputs } = await bundleWeb(RENDERER)
     assert.deepEqual(warnings, [])
     const name = bundleName(files)
     const js = String(files[name])
     const lazy = [...fs.readdirSync(path.join(RENDERER, 'render/monster-rigs')).map(f => `render/monster-rigs/${f}`),
       ...fs.readdirSync(path.join(RENDERER, 'systems/monsters')).map(f => `systems/monsters/${f}`)].filter(f => f.endsWith('.js'))
-    const missing = lazy.filter(f => !js.includes(`// ${f}\n`))
+    assert.ok(Array.isArray(inputs) && inputs.includes('game.js'), 'bundleWeb lists the files it bundled')
+    const missing = lazy.filter(f => !inputs.includes(f))
     assert.deepEqual(missing, [], 'loaded by name at run time, so bundled from the folder')
     const urls = [...js.matchAll(/new URL\(\s*(["'])([^"']*)\1,\s*import\.meta\.url\s*\)/g)].map(m => m[2])
     assert.ok(urls.length >= 11, `found ${urls.length}`)

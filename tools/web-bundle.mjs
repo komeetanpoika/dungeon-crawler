@@ -6,10 +6,11 @@
 //
 //   node tools/web-bundle.mjs <rendererDir> <outDir>
 //
-// writes index.html (its module tags replaced by one for the bundle),
-// bundle-<hash>.js and bundle-<hash>.js.gz; tools/web-server.mjs serves them
-// (BUNDLE_DIR). Fails on any esbuild warning, so a deploy never ships a bundle
-// that may behave unlike the files.
+// writes index.html (its module tags replaced by one for the bundle, and the
+// tile sheet's index preloaded), bundle-<hash>.js (minified) and
+// bundle-<hash>.js.gz; tools/web-server.mjs serves them (BUNDLE_DIR). Fails on
+// any esbuild warning, so a deploy never ships a bundle that may behave unlike
+// the files.
 import * as esbuild from 'esbuild'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -17,6 +18,9 @@ import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 
+// The tile sheet's index, which render/sprites.js fetches once the bundle runs:
+// asked for with the page, it comes in alongside the bundle instead of after it.
+const PRELOAD = '<link rel="preload" href="assets/tile-sheet.json" as="fetch" crossorigin>'
 const MODULE_TAG = /^[ \t]*<script type="module" src="([^"]+)"><\/script>[ \t]*\n?/gm
 // new URL('<relative>', import.meta.url): a picture found from the module's own
 // file (the monster rigs, the NPC sheets), so the monster lab and Studio, which
@@ -53,6 +57,8 @@ export async function bundleWeb(rendererDir) {
     absWorkingDir: root,
     bundle: true,
     format: 'esm',
+    minify: true,
+    metafile: true,
     write: false,
     outfile: path.join(root, 'bundle.js'),
     external: ['../tools/*'],   // the monster bench, Electron-only
@@ -70,9 +76,11 @@ export async function bundleWeb(rendererDir) {
     if (!first) return ''
     first = false
     return tag.replace(/src="[^"]+"/, `src="${name}" onerror="${fallback}"`)
-  })
+  }).replace('</head>', `${PRELOAD}\n</head>`)
   const warnings = result.warnings.map(w => `${w.text}${w.location ? ` (${w.location.file}:${w.location.line})` : ''}`)
-  return { files: { 'index.html': Buffer.from(index), [name]: js, [`${name}.gz`]: gzipSync(js, { level: 9 }) }, warnings }
+  // The files inside, relative to the renderer folder: minified, the bundle has no path comments to tell.
+  const inputs = Object.keys(result.metafile.inputs).filter(f => !f.startsWith('<'))
+  return { files: { 'index.html': Buffer.from(index), [name]: js, [`${name}.gz`]: gzipSync(js, { level: 9 }) }, warnings, inputs }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
