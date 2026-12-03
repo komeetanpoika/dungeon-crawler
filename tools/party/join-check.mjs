@@ -228,6 +228,12 @@ try {
   // stands paused through the walk)
   const fell = await waitFor(() => ev(() => !!window.__dc.state.dropSpawned), 4000)
   note(`the boss ${fell ? 'fell and dropped its key' : 'had dropped no key after 4 s'}`)
+  // a fresh profile has seen no boss of its kind: the boss-falls toast, with a
+  // line that points at the captive bound in its cave (PARTY.captiveCue)
+  const fallTitle = await waitFor(toastTitle, 1500)
+  const fallLines = fallTitle === null ? [] : await ev(() => [...document.querySelectorAll('#toast-overlay .sign-line')].map(l => l.textContent))
+  check(fallLines.includes(PARTY.captiveCue), 'the boss-falls toast points at the captive', `${JSON.stringify(fallTitle)}: ${JSON.stringify(fallLines)}`)
+  await shot('4-boss-falls')
   await clearToasts()
   await topUp()
   const side = (await freeSides())[0]   // again: whoever stood beside the captive has moved

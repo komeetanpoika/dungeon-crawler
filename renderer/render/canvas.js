@@ -180,8 +180,9 @@ function drawBootPuff(ctx, hero, hx, hy, S) {
 // The bound captive (a placeholder look): the share of its height the figure
 // keeps sitting on the floor, the rope and the dark edge that makes it show on
 // any floor (the edge 1 px wider each side), and the three turns: rows as
-// shares of the tile from its top, running from `from` to `to` across it.
-const CAPTIVE = { sit: 0.72, rope: '#e8d9a8', ropeEdge: '#3b2a1a', ropeWidth: 2, turns: [0.6, 0.75, 0.9], from: 0.18, to: 0.82 }
+// shares of the tile from its top (below the face of the sitting figure, so
+// it reads as someone tied up), running from `from` to `to` across it.
+const CAPTIVE = { sit: 0.72, rope: '#e8d9a8', ropeEdge: '#3b2a1a', ropeWidth: 2, turns: [0.72, 0.84, 0.96], from: 0.18, to: 0.82 }
 
 export function drawEntity(ctx, entity, px, py, S, sprites) {
   if (entity.type === 'door') {
