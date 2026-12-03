@@ -82,11 +82,20 @@ test('typing party brings in whoever is missing, with a kit, in any run but the 
   assert.match(cheat, /if \(pvp \|\| net\) return/)
   // made, and carried onto the surface when typed indoors (systems/party.js ensureParty)
   assert.match(cheat, /if \(pvp \|\| net\) return\n\s*ensureParty\(state\)/)
-  for (const s of ['joinParty(state, key)', "key === 'ranged'", "addAmmo(lead, 'arrow', PARTY.cheatArrows", 'seatFollowers(state)', 'updateHUD(state)',
+  for (const s of ['joinParty(state, key)', "key === 'ranged'", "addAmmo(lead, 'arrow', PARTY.cheatArrows", 'updateHUD(state)',
     "'The party falls in beside you. Shift hands control on.'", "'The party is all here.'"])
     assert.ok(cheat.includes(s), s)
   assert.ok(!cheat.includes('joinMember('), 'every join goes through joinParty')
-  assert.ok(cheat.indexOf('joinParty(state, key)') < cheat.indexOf('seatFollowers(state)'))
+  // (each joinParty sets its joiner down, with a puff: the cheat seats nobody again)
+  assert.ok(!cheat.includes('seatFollowers('), 'no second seating')
+})
+
+test('in a timewarp run the party cheat only thinks the switch key\'s line, and makes no party', () => {
+  const cheat = fn('partyCheat')
+  assert.match(cheat, /^function partyCheat\(\) \{\n(\s*\/\/[^\n]*\n)*\s*if \(state\.mode === 'timewarp'\) \{ think\(state, switchRefusal\(state\)\); return \}\n/)
+  const tw = cheat.indexOf("state.mode === 'timewarp'")
+  for (const s of ['ensureParty(', 'joinParty(', 'addAmmo(', 'announce('])
+    assert.ok(tw < cheat.indexOf(s), `the refusal comes before ${s}`)
 })
 
 test('the party is saved by persistRun, and a load builds it before anything persists the run', () => {

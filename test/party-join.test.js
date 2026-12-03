@@ -228,3 +228,28 @@ test("startingParty: an arena's list joins without a kit", () => {
 test('startingParty: the Warrior and unknown keys are skipped', () => {
   assert.deepEqual(startingParty(mk(), ['melee', 'bogus', 'ranged']), ['ranged'])
 })
+
+test('joinParty with seat: false sets the joiner down nowhere, with no puff; by default it is seated with one', () => {
+  const state = mk()
+  const m = joinParty(state, 'ranged', { seat: false })
+  assert.ok(m === state.party.members.ranged)
+  assert.equal(state.shockwaves.length, 0)
+  const lead = leadOf(state)
+  assert.equal(m.x, lead.x); assert.equal(m.y, lead.y)
+  const other = mk()
+  joinParty(other, 'ranged')
+  assert.equal(other.shockwaves.length, 1)
+})
+
+test('startingParty seats nobody (startNewRun sets the party down once the hero stands where he wakes)', () => {
+  const state = mk()
+  assert.deepEqual(startingParty(state, ['ranged', 'magic']), ['ranged', 'magic'])
+  assert.equal(state.shockwaves.length, 0)
+})
+
+test("the party cheat's line in a timewarp run (no party there) is the switch key's: I walk alone.", async () => {
+  const { switchRefusal } = await import('../renderer/systems/party.js')
+  const tw = mk(); tw.mode = 'timewarp'
+  assert.equal(joinParty(tw, 'ranged'), null)
+  assert.equal(switchRefusal(tw), 'I walk alone.')
+})

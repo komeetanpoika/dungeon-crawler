@@ -19,8 +19,9 @@ export const JOIN_GARB = { ranged: 'ranger', magic: 'robe' }
 // worn, else `garb` handed in, else one from the bag, else a new one); with
 // `kit` an Archer with an empty hand gets a short bow and an empty quiver
 // arrows. `at` ({x, y}, a tile) stands the member in its middle, else it is
-// set down beside the lead.
-export function joinParty(state, key, { at = null, kit = true, garb = null } = {}) {
+// set down beside the lead (with a puff); `seat: false` leaves it unseated,
+// for a caller that seats the whole party itself.
+export function joinParty(state, key, { at = null, kit = true, garb = null, seat = true } = {}) {
   const garbType = JOIN_GARB[key]
   if (!garbType || state.mode === 'timewarp') return null
   ensureParty(state)
@@ -43,7 +44,7 @@ export function joinParty(state, key, { at = null, kit = true, garb = null } = {
     m.px = at.x * TILE_SIZE + TILE_SIZE / 2; m.py = at.y * TILE_SIZE + TILE_SIZE / 2
     m._wpx = m.px; m._wpy = m.py
     m.facing = 'south'
-  } else {
+  } else if (seat) {
     const keys = followerKeys(state)
     seatFollower(state, key, keys.indexOf(key), keys.length)
   }
@@ -150,12 +151,14 @@ export function riteJoin(state, cx, cy) {
 // `party`): joins each of `keys` that is a joinable class, in the party's
 // order, and returns the keys that joined. The Warrior and unknown keys are
 // skipped. Garb already worn stays; `kit` gives the Archer a bow and arrows.
+// Nobody is seated here: the caller sets the party down once the hero stands
+// where he wakes.
 export function startingParty(state, keys, { kit = true } = {}) {
   ensureParty(state)
   const joined = []
   for (const k of PARTY.order) {
     if (!(k in JOIN_GARB) || !keys.includes(k)) continue
-    if (joinParty(state, k, { kit })) joined.push(k)
+    if (joinParty(state, k, { kit, seat: false })) joined.push(k)
   }
   return joined
 }

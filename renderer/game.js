@@ -132,7 +132,7 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
+import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, switchRefusal, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
 import { joinParty, joinByGarb, riteJoin, startingParty, JOIN_GARB, settleCaptive, tickCaptive, holdsCaptive } from './systems/party-join.js'
 import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
@@ -404,13 +404,16 @@ window.addEventListener('keydown', e => {
   }
 })
 
-// The `party` cheat, in any run but the arena and online: whoever of the
-// three is missing joins, set down beside the one driven. Each brings a
-// starting kit into the party's things, put there through the lead and only
-// where the party has none: the Archer the Ranger's Coat (on the Archer, by
-// its class), a short bow and a quiver of arrows; the Mage the robe (with an
-// empty wand hand she casts the Gust from her own tank); the Warrior nothing.
+// The `party` cheat, in any run but the arena, online and a timewarp run (no
+// party there: the cheat thinks the switch key's line and does nothing):
+// whoever of the three is missing joins, set down beside the one driven (by
+// joinParty, with a puff). Each brings a starting kit into the party's
+// things, put there through the lead and only where the party has none: the
+// Archer the Ranger's Coat (on the Archer, by its class), a short bow and a
+// quiver of arrows; the Mage the robe (with an empty wand hand she casts the
+// Gust from her own tank); the Warrior nothing.
 function partyCheat() {
+  if (state.mode === 'timewarp') { think(state, switchRefusal(state)); return }
   if (pvp || net) return
   ensureParty(state)   // (typed indoors, the surface outside gets it too)
   const lead = leadOf(state)
@@ -419,7 +422,6 @@ function partyCheat() {
     joinParty(state, key)
     if (key === 'ranged' && !(lead.ammo.arrow >= PARTY.cheatArrows)) addAmmo(lead, 'arrow', PARTY.cheatArrows - (lead.ammo.arrow ?? 0))
   }
-  seatFollowers(state)
   updateHUD(state)
   announce(state, missing.length ? 'The party falls in beside you. Shift hands control on.' : 'The party is all here.')
 }
