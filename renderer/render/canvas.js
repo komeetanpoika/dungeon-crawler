@@ -177,6 +177,12 @@ function drawBootPuff(ctx, hero, hx, hy, S) {
   ctx.restore()
 }
 
+// The bound captive (a placeholder look): the share of its height the figure
+// keeps sitting on the floor, the rope and the dark edge that makes it show on
+// any floor (the edge 1 px wider each side), and the three turns: rows as
+// shares of the tile from its top, running from `from` to `to` across it.
+const CAPTIVE = { sit: 0.72, rope: '#e8d9a8', ropeEdge: '#3b2a1a', ropeWidth: 2, turns: [0.6, 0.75, 0.9], from: 0.18, to: 0.82 }
+
 export function drawEntity(ctx, entity, px, py, S, sprites) {
   if (entity.type === 'door') {
     const s = sprites[`door_${entity.frame}`]
@@ -260,13 +266,25 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
     return
   }
   if (entity.type === 'captive') {
-    // A bound ranger (a placeholder look): the Archer in the coat, holding
-    // nothing (attackTimer 1 hides the held weapon), three ropes across.
+    // A bound ranger (a placeholder look, CAPTIVE above): the Archer in the
+    // coat, holding nothing (attackTimer 1 hides the held weapon), sat on the
+    // floor (drawn shorter, squashed from the feet), three light ropes across
+    // over a dark edge.
     const { type, ...coat } = makeGarbContents('ranger')
-    drawEntity(ctx, { type: 'player', attackMode: 'ranged', facing: 'south', gear: { ranged: { garb: coat } }, attackTimer: 1 }, px, py, S, sprites)
     ctx.save()
-    ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = 2
-    for (const f of [0.3, 0.5, 0.7]) { ctx.beginPath(); ctx.moveTo(px + S * 0.15, py + S * f); ctx.lineTo(px + S * 0.85, py + S * f); ctx.stroke() }
+    ctx.translate(0, py + S)
+    ctx.scale(1, CAPTIVE.sit)
+    ctx.translate(0, -(py + S))
+    drawEntity(ctx, { type: 'player', attackMode: 'ranged', facing: 'south', gear: { ranged: { garb: coat } }, attackTimer: 1 }, px, py, S, sprites)
+    ctx.restore()
+    ctx.save()
+    for (const [style, width] of [[CAPTIVE.ropeEdge, CAPTIVE.ropeWidth + 2], [CAPTIVE.rope, CAPTIVE.ropeWidth]]) {
+      ctx.strokeStyle = style; ctx.lineWidth = width
+      for (const f of CAPTIVE.turns) {
+        const y = Math.round(py + S * f)
+        ctx.beginPath(); ctx.moveTo(px + S * CAPTIVE.from, y); ctx.lineTo(px + S * CAPTIVE.to, y); ctx.stroke()
+      }
+    }
     ctx.restore()
     return
   }

@@ -1476,6 +1476,33 @@ describe('a captive', () => {
     const ctx = new Proxy(base, { get(t, p, r) { return p in t ? Reflect.get(t, p, r) : () => {} }, set(t, p, v) { if (p === 'strokeStyle') ss = v; return true } })
     drawEntity(ctx, { type: 'captive', x: 1, y: 1, px: 48, py: 48 }, 32, 32, 32, { player_ranged: 'PLAYER', player_base: 'PLAYER' })
     assert.ok(ops.some(o => o.name === 'drawImage' && o.img === 'PLAYER'))
-    assert.ok(ops.filter(o => o.name === 'stroke' && o.style === '#8b5a2b').length >= 3)
+    // a light rope that shows on any floor, three turns
+    assert.equal(ops.filter(o => o.name === 'stroke' && o.style === '#e8d9a8').length, 3)
+  })
+
+  it('sits: the figure is squashed from the feet, and each turn of rope lies over a wider dark outline', () => {
+    const ops = []
+    let ss = '', lw = 1
+    const base = {
+      drawImage: (img) => ops.push({ name: 'drawImage', img }),
+      stroke: () => ops.push({ name: 'stroke', style: ss, width: lw }),
+      translate: (x, y) => ops.push({ name: 'translate', x, y }),
+      scale: (x, y) => ops.push({ name: 'scale', x, y }),
+    }
+    const ctx = new Proxy(base, { get(t, p, r) { return p in t ? Reflect.get(t, p, r) : () => {} },
+      set(t, p, v) { if (p === 'strokeStyle') ss = v; if (p === 'lineWidth') lw = v; return true } })
+    drawEntity(ctx, { type: 'captive', x: 1, y: 1, px: 48, py: 48 }, 32, 32, 32, { player_ranged: 'PLAYER', player_base: 'PLAYER' })
+    const fig = ops.findIndex(o => o.name === 'drawImage' && o.img === 'PLAYER')
+    // the squash: a pivot on the tile's foot line (y 32 + 32), then a vertical scale below 1
+    const sq = ops.findIndex(o => o.name === 'scale' && o.x === 1 && o.y > 0 && o.y < 1)
+    assert.ok(sq >= 0 && sq < fig, `a squash (at ${sq}) before the figure (at ${fig})`)
+    assert.ok(ops.slice(0, sq).some(o => o.name === 'translate' && o.y === 64), 'pivoted on the foot line')
+    const edge = ops.filter(o => o.name === 'stroke' && o.style === '#3b2a1a')
+    const rope = ops.filter(o => o.name === 'stroke' && o.style === '#e8d9a8')
+    assert.equal(edge.length, 3)
+    assert.equal(rope.length, 3)
+    assert.ok(edge.every(e => rope.every(r => e.width === r.width + 2)), 'the outline shows 1 px each side of the rope')
+    assert.ok(ops.indexOf(edge.at(-1)) < ops.indexOf(rope[0]), 'the outlines go down first, the rope over them')
+    assert.ok(ops.indexOf(rope[0]) > fig, 'the ropes are drawn over the figure')
   })
 })
