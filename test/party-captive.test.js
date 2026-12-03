@@ -1,0 +1,114 @@
+// The bound captive each Wilds cave holds while the Archer has not joined
+// (systems/party-join.js; placed by enterCave in game.js).
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { liveBoss, placeCaptive, settleCaptive } from '../renderer/systems/party-join.js'
+import { TILE } from '../renderer/systems/entities.js'
+import { isEnemy, isHittable, isSpellTarget } from '../renderer/systems/factions.js'
+import { foeOfParty } from '../renderer/systems/party-aim.js'
+import { engaged } from '../renderer/systems/party-brain.js'
+import { restoreSurface } from '../renderer/systems/cave.js'
+
+const SRC = readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
+
+// 20 x 11: walls all round; room 1 floor x 5..12, y 3..7; a wall column at
+// x 13; room 2 floor x 14..16, y 3..7; stairs at (2, 5).
+function mapOf() {
+  const map = Array.from({ length: 11 }, () => Array.from({ length: 20 }, () => ({ tile: TILE.WALL })))
+  for (let y = 3; y <= 7; y++) {
+    for (let x = 5; x <= 12; x++) map[y][x] = { tile: TILE.FLOOR, roomId: 1 }
+    for (let x = 14; x <= 16; x++) map[y][x] = { tile: TILE.FLOOR, roomId: 2 }
+  }
+  map[5][2] = { tile: TILE.STAIRS_UP }
+  return map
+}
+const boss = () => ({ type: 'monster', x: 10, y: 5, isBoss: true, hp: 10, maxHp: 10 })
+const stairs = { x: 2, y: 5 }
+
+describe('placeCaptive', () => {
+  it("in the boss's room, 2 to 4 tiles from it, as far from the stairs as it can be", () => {
+    const map = mapOf()
+    const c = placeCaptive(map, [boss()], stairs)
+    // room 1 only; x 12 is farthest from the stairs; of (12,3) and (12,7) the smaller y
+    assert.deepEqual([c.type, c.x, c.y], ['captive', 12, 3])
+    assert.deepEqual([c.px, c.py], [12 * 32 + 16, 3 * 32 + 16])
+    assert.equal(map[c.y][c.x].roomId, 1)
+  })
+
+  it('a tile an entity stands on is not taken', () => {
+    const c = placeCaptive(mapOf(), [boss(), { type: 'chest', x: 12, y: 3 }], stairs)
+    assert.deepEqual([c.x, c.y], [12, 7])
+  })
+
+  it('no live boss, no captive', () => {
+    assert.equal(placeCaptive(mapOf(), [{ ...boss(), hp: 0 }], stairs), null)
+    assert.equal(placeCaptive(mapOf(), [{ type: 'monster', x: 10, y: 5, hp: 3 }], stairs), null)
+  })
+})
+
+describe('settleCaptive', () => {
+  it('wanted adds one, unwanted takes it away, a second is never added', () => {
+    const entities = [boss()]
+    const map = mapOf()
+    const added = settleCaptive(entities, map, stairs, { wanted: true })
+    assert.equal(added.filter(e => e.type === 'captive').length, 1)
+    assert.ok(settleCaptive(added, map, stairs, { wanted: true }) === added)
+    const gone = settleCaptive(added, map, stairs, { wanted: false })
+    assert.equal(gone.some(e => e.type === 'captive'), false)
+    assert.ok(settleCaptive(gone, map, stairs, { wanted: false }) === gone)
+    assert.ok(settleCaptive(entities, map, stairs, { wanted: false }) === entities)
+  })
+
+  it('a cave kept from before the ranger joined loses its captive', () => {
+    const entities = [boss(), { type: 'captive', x: 12, y: 3, px: 400, py: 112 }]
+    const out = settleCaptive(entities, mapOf(), stairs, { wanted: false })
+    assert.equal(out.some(e => e.type === 'captive'), false)
+    assert.ok(out.some(e => e.isBoss))
+  })
+
+  it('no live boss: nothing is added', () => {
+    const entities = [{ ...boss(), hp: 0 }]
+    assert.ok(settleCaptive(entities, mapOf(), stairs, { wanted: true }) === entities)
+    assert.equal(liveBoss(entities), false)
+    assert.equal(liveBoss([boss()]), true)
+  })
+})
+
+describe('the captive', () => {
+  const cap = { type: 'captive', x: 12, y: 3, px: 400, py: 112 }
+
+  it("is nobody's foe", () => {
+    assert.equal(isEnemy(cap), false)
+    assert.equal(isHittable(cap), false)
+    assert.equal(isSpellTarget(cap), false)
+    assert.equal(foeOfParty(cap), false)
+    assert.equal(!!engaged(cap), false)
+  })
+
+  it('a cave instance holding a captive serialises', () => {
+    const back = JSON.parse(JSON.stringify([boss(), cap]))
+    assert.deepEqual([back[1].type, back[1].x, back[1].y], ['captive', 12, 3])
+  })
+
+  it('a cave whose boss is gone counts as cleared with its captive in it', () => {
+    const caveState = {
+      cave: { surface: { caveInstances: {} }, mouth: { x: 1, y: 1 }, label: 'c', stairs: { x: 2, y: 5 }, spawn: { x: 2, y: 5 } },
+      map: mapOf(), entities: [cap], player: { x: 2, y: 5 },
+    }
+    assert.equal(restoreSurface(caveState).caveInstances.c.cleared, true)
+  })
+})
+
+describe('enterCave wiring', () => {
+  const at = SRC.indexOf('function enterCave(')
+  const body = SRC.slice(at, SRC.indexOf('\nfunction ', at + 1))
+  it('both buildCaveState calls pass entities through settleCaptive', () => {
+    assert.equal(body.match(/buildCaveState\(/g).length, 2)
+    assert.match(body, /entities: settleCaptive\(inst\.entities, inst\.map, inst\.stairs, \{ wanted \}\)/)
+    assert.match(body, /entities: settleCaptive\(buildEntities\(entitySpawns, map, depth\), map, playerSpawn, \{ wanted \}\)/)
+  })
+  it('wanted reads state.wilds and members.ranged', () => {
+    assert.match(body, /const wanted = !!state\.wilds && !state\.party\?\.members\.ranged/)
+  })
+})

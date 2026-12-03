@@ -133,7 +133,7 @@ import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
-import { joinParty, joinByGarb } from './systems/party-join.js'
+import { joinParty, joinByGarb, settleCaptive } from './systems/party-join.js'
 import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
@@ -3050,9 +3050,11 @@ function enterCave(entrance) {
   // enemies dead, loot looted; cleared instances vanish on their reset timer
   // (tickCaveInstances), so missing here means generate fresh.
   const inst = state.caveInstances?.[entrance.label]
+  // a bound captive waits in a Wilds cave's boss room until the Archer has joined
+  const wanted = !!state.wilds && !state.party?.members.ranged
   if (inst) {
     state = buildCaveState(state, entrance, {
-      map: inst.map, entities: inst.entities, playerSpawn: inst.stairs, theme: inst.theme,
+      map: inst.map, entities: settleCaptive(inst.entities, inst.map, inst.stairs, { wanted }), playerSpawn: inst.stairs, theme: inst.theme,
       dropSpawned: inst.dropSpawned, lastBossTile: inst.lastBossTile, hasKey: inst.hasKey,
     })
     announce(state, inst.cleared ? 'The cave lies silent.' : 'You descend into the dark…')
@@ -3066,7 +3068,7 @@ function enterCave(entrance) {
     generateLevel(depth, cfg.mapW, cfg.mapH, { skipProps: rulesetHasOverlays(rulesets[theme.ruleset]), structures })
   decorateMap(map, rulesets[theme.ruleset])
   state = buildCaveState(state, entrance, {
-    map, entities: buildEntities(entitySpawns, map, depth), playerSpawn, theme,
+    map, entities: settleCaptive(buildEntities(entitySpawns, map, depth), map, playerSpawn, { wanted }), playerSpawn, theme,
   })
   announce(state, 'You descend into the dark…')
   sfx(state, 'descend')

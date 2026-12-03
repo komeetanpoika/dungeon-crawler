@@ -2,7 +2,7 @@
 // wizard at the rite's end, a garb picked up, a start of a run, the `party`
 // cheat. No top-level calls into imported modules (import cycle elsewhere).
 import { ensureParty, joinMember, leadOf, followerKeys, seatFollower } from './party.js'
-import { makeGarbContents, makeRangedContents } from './entities.js'
+import { makeGarbContents, makeRangedContents, TILE } from './entities.js'
 import { TILE_SIZE } from './movement.js'
 import { handPayload } from './loadout.js'
 import { addAmmo, gearOf, removeItem } from './inventory.js'
@@ -67,4 +67,45 @@ export function joinByGarb(state, payload) {
   if (!m) return false
   announceJoin(state, key)
   return gearOf(leadOf(state), key).garb === payload
+}
+
+// A boss that is still alive.
+export const liveBoss = entities => entities.some(e => e.isBoss && e.hp > 0)
+
+// A bound captive for a cave's boss room: on a floor tile 2 to 4 tiles (Chebyshev)
+// from the first live boss, in the boss's room, off the stairs `spawn` and off
+// any entity's tile, the one farthest from `spawn` (ties: smaller y, then x).
+// Null when there is no live boss or no such tile.
+export function placeCaptive(map, entities, spawn) {
+  const boss = entities.find(e => e.isBoss && e.hp > 0)
+  if (!boss) return null
+  const room = map[boss.y]?.[boss.x]?.roomId
+  const taken = new Set(entities.map(e => `${e.x},${e.y}`))
+  let best = null, bestD = -1
+  for (let y = boss.y - 4; y <= boss.y + 4; y++) {
+    for (let x = boss.x - 4; x <= boss.x + 4; x++) {
+      const cell = map[y]?.[x]
+      if (!cell || cell.tile !== TILE.FLOOR) continue
+      if (Math.max(Math.abs(x - boss.x), Math.abs(y - boss.y)) < 2) continue
+      if (room !== undefined && cell.roomId !== room) continue
+      if ((spawn && x === spawn.x && y === spawn.y) || taken.has(`${x},${y}`)) continue
+      const d = spawn ? Math.hypot(x - spawn.x, y - spawn.y) : 0
+      if (d > bestD || (d === bestD && (y < best.y || (y === best.y && x < best.x)))) { best = { x, y }; bestD = d }
+    }
+  }
+  if (!best) return null
+  return {
+    type: 'captive', x: best.x, y: best.y,
+    px: best.x * TILE_SIZE + TILE_SIZE / 2, py: best.y * TILE_SIZE + TILE_SIZE / 2,
+  }
+}
+
+// A cave's entities with its captive as wanted: none when not `wanted`; one
+// when wanted, a live boss is there and none is yet. The same array when
+// nothing changes.
+export function settleCaptive(entities, map, spawn, { wanted }) {
+  if (!wanted) return entities.some(e => e.type === 'captive') ? entities.filter(e => e.type !== 'captive') : entities
+  if (entities.some(e => e.type === 'captive') || !liveBoss(entities)) return entities
+  const c = placeCaptive(map, entities, spawn)
+  return c ? [...entities, c] : entities
 }
