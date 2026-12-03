@@ -9,7 +9,7 @@ import { WAND_TYPES, RANGED_WEAPON_TYPES, makeWandContents, makeRangedContents, 
   GARB_TYPES, makeGarbContents, defaultGear, WEAPON_TYPES, weaponContents, SHIELD_TYPES, makeShieldContents, SACK_BASE,
   WORN_SLOTS, WORN_TYPES, makeWornContents } from './entities.js'
 import { itemFromContents, OFFHAND_KINDS, offhandItem, wornItem, misfitsToBag } from './inventory.js'
-import { migrateTalentsToGarb, migrateToWorn } from './garb.js'
+import { migrateTalentsToGarb, migrateToWorn, wearBaggedGarb, joinedFromGarb } from './garb.js'
 import { taughtBy } from './teach.js'
 import { normalizeParty } from './party.js'
 
@@ -179,6 +179,8 @@ export function nextMapDepth(depth) {
 // Fixed classes (2026-12-02) need no flag either: on every load the old
 // `outfit` names read as garb and what a class may not hold goes to the bag
 // (normalizeBody), and what the body holds teaches its talent (after v9).
+// v10 brings the Archer and the Mage into the party of a save that owns the
+// Ranger's Coat or the Mage's Robe, and puts a bagged coat or robe on (once).
 // Migration is additive — missing fields default.
 export function normalizeAdventureSave(raw) {
   const base = (raw && typeof raw === 'object' && raw.progress) ? { ...raw }
@@ -230,6 +232,13 @@ export function normalizeAdventureSave(raw) {
   if (taught.length) base.talents = [...base.talents, ...taught]
   // Who has joined the party (systems/party.js). Every load, no flag.
   base.party = normalizeParty(base.party)
+  // v10 (once): a save that owns the Ranger's Coat or the Mage's Robe brings
+  // the Archer or the Mage in, and a coat or robe in the bag is put on.
+  if (!base.v10) {
+    if (base.body) base.body = wearBaggedGarb(base.body)
+    base.party = normalizeParty(joinedFromGarb(base.body, base.party))
+    base.v10 = true
+  }
   return base
 }
 

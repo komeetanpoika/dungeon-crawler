@@ -109,8 +109,9 @@ describe('old names still read (saves, caves and kits on disk)', () => {
   it('an old bag outfit becomes a garb item', () => {
     const s = normalizeAdventureSave({ progress: freshProgress(), v6: true, v7: true, v8: true, v9: true,
       body: { inventory: [{ kind: 'outfit', name: "Mage's Robe", payload: { outfitType: 'robe', loadout: 'magic' } }] } })
-    assert.equal(s.body.inventory[0].kind, 'garb')
-    assert.equal(s.body.inventory[0].payload.garbType, 'robe')
+    // v10 puts a bagged robe on (the old outfit read as a garb item first)
+    assert.equal(s.body.gear.magic.garb.garbType, 'robe')
+    assert.equal(s.body.inventory.length, 0)
   })
   it('an old bag outfit of an unknown key is dropped', () => {
     const s = normalizeAdventureSave({ progress: freshProgress(), v6: true, v7: true, v8: true, v9: true,

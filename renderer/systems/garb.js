@@ -90,6 +90,35 @@ export function migrateToWorn(body, talents = []) {
   return { body: out, talents: skis ? talents.filter(t => t !== 'ski_legs') : talents }
 }
 
+// Save migration (adventure.js v10): a coat or robe in the bag is put on, onto
+// its class's garb slot when that slot is empty (and leaves the bag). Pure: the
+// same body comes back when there was nothing to put on.
+export function wearBaggedGarb(body) {
+  const bag = body?.inventory ?? []
+  const wearable = i => i.kind === 'garb' && (i.payload?.garbType === 'ranger' || i.payload?.garbType === 'robe')
+    && !body.gear?.[GARB_TYPES[i.payload.garbType].cls]?.garb
+  if (!bag.some(wearable)) return body
+  const out = { ...body, gear: structuredClone(body.gear), inventory: [...bag] }
+  for (const item of bag) {
+    if (!out.inventory.includes(item) || !wearable(item)) continue
+    const cls = GARB_TYPES[item.payload.garbType].cls
+    if (out.gear[cls].garb) continue
+    out.gear[cls].garb = { ...item.payload }
+    out.inventory.splice(out.inventory.indexOf(item), 1)
+  }
+  return out
+}
+
+// Save migration (adventure.js v10): who has joined, from what the body owns:
+// the Warrior, whoever the save already named, the Archer for a coat, the Mage
+// for a robe.
+export function joinedFromGarb(body, party) {
+  const joined = new Set(['melee', ...(party?.joined ?? [])])
+  if (ownsGarb(body, 'ranger')) joined.add('ranged')
+  if (ownsGarb(body, 'robe')) joined.add('magic')
+  return { joined: [...joined] }
+}
+
 export function garbToast(state, payload) {
   const line = GARB_TOAST_LINES[payload?.garbType]
   if (payload?.teaches || !line) return

@@ -10,6 +10,7 @@ import { ADVENTURE_DEPTH } from '../renderer/data/levels.js'
 import { DAY_START } from '../renderer/data/weather.js'
 import { makeRangedContents, emptyAmmo, defaultGear, makeGarbContents, weaponContents } from '../renderer/systems/entities.js'
 import { migrateTalentsToGarb } from '../renderer/systems/garb.js'
+import { normalizeTimewarpSave } from '../renderer/systems/timewarp.js'
 
 describe('the adventure map chain', () => {
   it('exports the adventure chain at depths 7..18 (leap maps at 8-10)', () => {
@@ -134,14 +135,14 @@ describe('v3 save shape', () => {
     g.magic.garb = robe
     assert.deepEqual(normalizeAdventureSave(v3), {
       ...v3, talents: [], body: { ...v3.body, wand: null, ammo: { arrow: 0, bolt: 0, stone: 0 }, gear: g, belt: null },
-      gates: {}, npcs: {}, felled: {}, leaps: {}, quests: {}, clock: DAY_START, v6: true, v7: true, v8: true, v9: true, party: null,
+      gates: {}, npcs: {}, felled: {}, leaps: {}, quests: {}, clock: DAY_START, v6: true, v7: true, v8: true, v9: true, v10: true, party: { joined: ['melee', 'magic'] },
     })
   })
 
   it('v4 saves keep their npcs and gain an empty felled map', () => {
     const v4 = { caves: {}, progress: { mapDepth: 7, cleared: {} }, talents: [], body: null,
       gates: {}, npcs: { 'forest-1-clearings': { dead: ['npc:forest-1-clearings:0'], hostile: false } } }
-    assert.deepEqual(normalizeAdventureSave(v4), { ...v4, felled: {}, leaps: {}, quests: {}, clock: DAY_START, v6: true, v7: true, v8: true, v9: true, party: null })
+    assert.deepEqual(normalizeAdventureSave(v4), { ...v4, felled: {}, leaps: {}, quests: {}, clock: DAY_START, v6: true, v7: true, v8: true, v9: true, v10: true, party: null })
   })
 
   it('a fresh save has no felled trees', () => {
@@ -455,5 +456,67 @@ describe('v8 save shape — gear and garb', () => {
     assert.equal(s.body, null)
     assert.equal(s.v8, true)
     assert.deepEqual(normalizeAdventureSave(s), s)
+  })
+})
+
+describe('v10: old saves bring the coat and robe wearers into the party', () => {
+  const payload = id => { const { type, ...p } = makeGarbContents(id); return p }
+  const v9 = (worn = [], bagged = [], extra = {}) => {
+    const gear = defaultGear()
+    for (const id of worn) gear[payload(id).cls].garb = payload(id)
+    return { caves: {}, progress: { mapDepth: 12, cleared: {}, visited: [] }, talents: [],
+      body: { weapon: null, ranged: null, wand: null, ammo: emptyAmmo(), gear, belt: null,
+        inventory: bagged.map(id => ({ kind: 'garb', payload: payload(id) })) },
+      gates: {}, npcs: {}, felled: {}, leaps: {}, quests: {}, clock: 0,
+      v6: true, v7: true, v8: true, v9: true, ...extra }
+  }
+  it('a v9 save that wears the coat has the Archer', () => {
+    const s = normalizeAdventureSave(v9(['ranger']))
+    assert.deepEqual(s.party.joined, ['melee', 'ranged'])
+    assert.equal(s.v10, true)
+  })
+  it('a coat in the bag is put on, and the Archer joins', () => {
+    const s = normalizeAdventureSave(v9([], ['ranger']))
+    assert.equal(s.body.gear.ranged.garb.garbType, 'ranger')
+    assert.ok(!s.body.inventory.some(i => i.kind === 'garb' && i.payload.garbType === 'ranger'))
+    assert.deepEqual(s.party.joined, ['melee', 'ranged'])
+  })
+  it('the robe brings the Mage, and both bring both', () => {
+    assert.deepEqual(normalizeAdventureSave(v9(['robe'])).party.joined, ['melee', 'magic'])
+    assert.deepEqual(normalizeAdventureSave(v9(['ranger'], ['robe'])).party.joined, ['melee', 'ranged', 'magic'])
+  })
+  it('a save with no coat or robe has no party', () => {
+    assert.equal(normalizeAdventureSave(v9()).party, null)
+  })
+  it('a party already saved is kept and widened', () => {
+    const s = normalizeAdventureSave(v9(['ranger'], [], { party: { joined: ['melee', 'magic'] } }))
+    assert.deepEqual(s.party.joined, ['melee', 'ranged', 'magic'])
+  })
+  it("a bow in the Archer's hand without the coat brings nobody, and the bow stays", () => {
+    const raw = v9()
+    raw.body.ranged = makeRangedContents('short_bow')
+    const type = raw.body.ranged.weaponType
+    const s = normalizeAdventureSave(raw)
+    assert.equal(s.party, null)
+    assert.equal(s.body.ranged.weaponType, type)
+  })
+  it('v10 runs once: a robe taken off afterwards stays in the bag', () => {
+    const once = normalizeAdventureSave(v9(['robe']))
+    const robe = once.body.gear.magic.garb
+    once.body.gear.magic.garb = null
+    once.body.inventory.push({ kind: 'garb', payload: robe })
+    const twice = normalizeAdventureSave(once)
+    assert.equal(twice.body.gear.magic.garb, null)
+    assert.ok(twice.body.inventory.some(i => i.kind === 'garb' && i.payload.garbType === 'robe'))
+  })
+  it('a timewarp mini-save goes through v10 harmlessly', () => {
+    const name = Object.values(OPEN_MAPS).find(m => m.leap).name
+    const tw = normalizeTimewarpSave({ episodes: { [name]: { resolved: false, save: v9(['ranger']) } } })
+    assert.equal(tw.episodes[name].save.body.gear.ranged.garb.garbType, 'ranger')
+  })
+  it('a fresh save (null) is v10 at once, with no party', () => {
+    const s = normalizeAdventureSave(null)
+    assert.equal(s.v10, true)
+    assert.equal(s.party, null)
   })
 })
