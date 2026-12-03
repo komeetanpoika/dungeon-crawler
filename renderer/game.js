@@ -133,6 +133,7 @@ import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
+import { joinParty } from './systems/party-join.js'
 import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
@@ -414,16 +415,9 @@ function partyCheat() {
   ensureParty(state)   // (typed indoors, the surface outside gets it too)
   const lead = leadOf(state)
   const missing = PARTY.order.filter(k => !state.party.members[k])
-  const wear = ot => { const { type, ...payload } = makeGarbContents(ot); wearGarb(lead, payload) }
   for (const key of missing) {
-    if (key === 'ranged') {
-      if (!ownsGarb(lead, 'ranger')) wear('ranger')
-      if (!lead.ranged) lead.ranged = handPayload(makeRangedContents('shortbow'))
-      if (!(lead.ammo.arrow > 0)) addAmmo(lead, 'arrow', PARTY.cheatArrows)
-    } else if (key === 'magic') {
-      if (!ownsGarb(lead, 'robe')) wear('robe')
-    }
-    joinMember(state, key)
+    joinParty(state, key)
+    if (key === 'ranged' && !(lead.ammo.arrow >= PARTY.cheatArrows)) addAmmo(lead, 'arrow', PARTY.cheatArrows - (lead.ammo.arrow ?? 0))
   }
   seatFollowers(state)
   updateHUD(state)

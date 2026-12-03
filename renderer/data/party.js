@@ -18,6 +18,12 @@ export const PARTY = {
   glide: 0.2,        // seconds the camera takes to glide onto the member the player switches to
   fieldReach: 20,    // path steps: how far from the driven member the followers' flow field reaches
   cheatArrows: 20,   // arrows the `party` cheat puts in an empty quiver
+  joinArrows: 10,    // arrows a joining Archer brings into an empty quiver
+  join: {            // the toast when a class joins: title and lines (placeholders)
+    ranged: { title: 'The ranger joins you', lines: ['"Free at last. My bow is yours."', 'Shift hands control on.'] },
+    magic: { title: 'A wizard joins you', lines: ['"I saw what you saw. I walk with you."', 'Shift hands control on.'] },
+  },
+  captiveBound: 'Not while the beast still lives.',  // what the driven member thinks at a captive whose keeper still lives
   puff: { dur: 0.25, radius: 10, color: '#e5e7eb' },  // the puff where a follower is set down: seconds, px it grows to, colour
   aimSight: 9,       // tiles: an enemy picks among the members this near and in its line of sight
   aimDrop: 14,       // tiles: an enemy drops a target farther than this

@@ -82,12 +82,11 @@ test('typing party brings in whoever is missing, with a kit, in any run but the 
   assert.match(cheat, /if \(pvp \|\| net\) return/)
   // made, and carried onto the surface when typed indoors (systems/party.js ensureParty)
   assert.match(cheat, /if \(pvp \|\| net\) return\n\s*ensureParty\(state\)/)
-  for (const s of ["!ownsGarb(lead, 'ranger')", '!lead.ranged', "handPayload(makeRangedContents('shortbow'))",
-    '!(lead.ammo.arrow > 0)', "addAmmo(lead, 'arrow', PARTY.cheatArrows)", "!ownsGarb(lead, 'robe')",
-    'joinMember(state, key)', 'seatFollowers(state)', 'updateHUD(state)',
+  for (const s of ['joinParty(state, key)', "key === 'ranged'", "addAmmo(lead, 'arrow', PARTY.cheatArrows", 'seatFollowers(state)', 'updateHUD(state)',
     "'The party falls in beside you. Shift hands control on.'", "'The party is all here.'"])
     assert.ok(cheat.includes(s), s)
-  assert.ok(cheat.indexOf('joinMember(state, key)') < cheat.indexOf('seatFollowers(state)'))
+  assert.ok(!cheat.includes('joinMember('), 'every join goes through joinParty')
+  assert.ok(cheat.indexOf('joinParty(state, key)') < cheat.indexOf('seatFollowers(state)'))
 })
 
 test('the party is saved by persistRun, and a load builds it before anything persists the run', () => {

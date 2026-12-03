@@ -1,0 +1,55 @@
+// The one way the Archer or the Mage joins the party: a captive freed, a
+// wizard at the rite's end, a garb picked up, a start of a run, the `party`
+// cheat. No top-level calls into imported modules (import cycle elsewhere).
+import { ensureParty, joinMember, leadOf, followerKeys, seatFollower } from './party.js'
+import { makeGarbContents, makeRangedContents } from './entities.js'
+import { TILE_SIZE } from './movement.js'
+import { handPayload } from './loadout.js'
+import { addAmmo, gearOf, removeItem } from './inventory.js'
+import { queueToast } from './feedback.js'
+import { PARTY } from '../data/party.js'
+
+// The garb each joiner comes in (the Warrior never joins: he is the start).
+export const JOIN_GARB = { ranged: 'ranger', magic: 'robe' }
+
+// Puts class `key` into the party and returns its member; null (nothing
+// changes) for the Warrior, an unknown key and a timewarp run. A key that has
+// joined returns its member. The class's garb ends up on its slot (kept if
+// worn, else `garb` handed in, else one from the bag, else a new one); with
+// `kit` an Archer with an empty hand gets a short bow and an empty quiver
+// arrows. `at` ({x, y}, a tile) stands the member in its middle, else it is
+// set down beside the lead.
+export function joinParty(state, key, { at = null, kit = true, garb = null } = {}) {
+  const garbType = JOIN_GARB[key]
+  if (!garbType || state.mode === 'timewarp') return null
+  ensureParty(state)
+  if (state.party.members[key]) return state.party.members[key]
+  const lead = leadOf(state)
+  const slot = gearOf(lead, key)
+  if (slot.garb?.garbType !== garbType) {
+    const bagAt = lead.inventory.findIndex(i => i.kind === 'garb' && i.payload?.garbType === garbType)
+    if (garb?.garbType === garbType) slot.garb = garb
+    else if (bagAt >= 0) slot.garb = removeItem(lead, bagAt).payload
+    else { const { type, ...payload } = makeGarbContents(garbType); slot.garb = payload }
+  }
+  if (kit && key === 'ranged') {
+    if (!lead.ranged) lead.ranged = handPayload(makeRangedContents('shortbow'))
+    if (!(lead.ammo.arrow > 0)) addAmmo(lead, 'arrow', PARTY.joinArrows)
+  }
+  const m = joinMember(state, key)
+  if (at) {
+    m.x = at.x; m.y = at.y
+    m.px = at.x * TILE_SIZE + TILE_SIZE / 2; m.py = at.y * TILE_SIZE + TILE_SIZE / 2
+    m._wpx = m.px; m._wpy = m.py
+    m.facing = 'south'
+  } else {
+    const keys = followerKeys(state)
+    seatFollower(state, key, keys.indexOf(key), keys.length)
+  }
+  return m
+}
+
+// The toast that says who joined (no sound).
+export function announceJoin(state, key) {
+  queueToast(state, PARTY.join[key])
+}
