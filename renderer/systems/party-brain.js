@@ -48,8 +48,7 @@ import { hasLineOfSight } from './entities.js'
 import { findPath, passable } from './nav.js'
 import { neutralInput } from './hero-input.js'
 import { followInput, pushToward } from './party-follow.js'
-import { foeOfParty } from './party-aim.js'
-import { noticed } from './brain.js'
+import { foeOfParty, awake } from './party-aim.js'
 import { CHARGE, isChargeWeapon } from './melee.js'
 import { DRAW_CHARGE } from './ranged.js'
 import { playerBound } from './player-bind.js'
@@ -73,7 +72,7 @@ const inside = () => PARTY.leash - PARTY.leashBack
 // peaceful, a story creature, the city or a villager: party-aim.js
 // foeOfParty) that has noticed the party or is in a fight with it (struck, or
 // striking). Helpers never start a fight.
-export const engaged = e => foeOfParty(e) && e.hp > 0 && (noticed(e) || e.inCombat === true)
+export const engaged = e => foeOfParty(e) && e.hp > 0 && awake(e)
 
 // The foe nearest `member` among those within `reach` tiles of the driven
 // member (PARTY.leash unless the caller says less), or null.

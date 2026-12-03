@@ -40,7 +40,7 @@ import { mkHero, mkState, heroHookSpies } from './helpers/hero-state.js'
 // would take their hp as a plain monster's.
 const defOf = name => JSON.parse(readFileSync(new URL(`../renderer/data/monsters/${name}.json`, import.meta.url), 'utf8'))
 const NO_RIG = { RIG_ID: 'none', PARAM_SCHEMA: [], drawMonster: () => {} }
-await registerMonsters(['hirvi', 'noita'].map(defOf), { loadRig: async () => NO_RIG, loadHooks: async () => ({}), warn: () => {} })
+await registerMonsters(['hirvi', 'noita', 'vuorenkuningas'].map(defOf),{ loadRig: async () => NO_RIG, loadHooks: async () => ({}), warn: () => {} })
 
 const S = 32
 const centre = t => t * S + S / 2
@@ -98,6 +98,50 @@ test('helperSpares: a helper spares all but the party\'s foe; the driven member 
   for (const e of [wolf(2, 3), monster(2, 3)]) assert.equal(helperSpares(state, archer, e), false, `a helper spares no ${nameOf(e)}`)
   const solo = mkHero(), alone = mkState(solo)
   for (const e of bystanders) assert.equal(helperSpares(alone, solo, e), false, `a lone hero spares no ${nameOf(e)}`)
+})
+
+// The user's answer after playtest 2 (2026-12-03): "spare unnoticed bosses".
+// A boss (a lair's, the dragon, a tribe's chief) that has not noticed the
+// party and is in no fight with it is spared by a helper, so no stray shot or
+// blast of a helper's wakes it; once it is after the party, it is fair game.
+// An ordinary foe that has not noticed the party is not spared.
+const lairBoss = (x, y, over = {}) => at({ ...makeMonster(x, y, 'strong'), hp: 30, maxHp: 30, isBoss: true, ...over }, x, y)
+const dragon = (x, y, over = {}) => at({ type: 'dragon_boss', hp: 60, maxHp: 60, inCombat: false, ...over }, x, y)
+const trollKing = (x, y) => at(makeMonsterFromDef('vuorenkuningas', x, y), x, y)
+
+test('helperSpares: a helper spares a boss that has not noticed the party, and only a boss', () => {
+  const { state, warrior, archer } = party('melee')
+  const asleep = [lairBoss(2, 3), lairBoss(2, 3, { ai: { mode: 'patrol' } }), dragon(2, 3), trollKing(2, 3)]
+  for (const e of asleep) {
+    assert.equal(helperSpares(state, archer, e), true, `a helper spares the unnoticed ${nameOf(e)}`)
+    assert.equal(helperSpares(state, warrior, e), false, `the driven Warrior spares no ${nameOf(e)}`)
+  }
+  const king = trollKing(2, 3)
+  king.ai = { ...king.ai, mode: 'chase' }
+  const awake = [lairBoss(2, 3, { inCombat: true }), lairBoss(2, 3, { ai: { mode: 'chase' } }),
+    lairBoss(2, 3, { ai: { mode: 'hunt', lastSeen: { x: 2, y: 2 } } }), dragon(2, 3, { inCombat: true }), king]
+  for (const e of awake) assert.equal(helperSpares(state, archer, e), false, `a helper spares no ${nameOf(e)} that is after the party`)
+  assert.equal(helperSpares(state, archer, monster(2, 3)), false, 'an ordinary foe that has not noticed the party is not spared')
+  const solo = mkHero(), alone = mkState(solo)
+  assert.equal(helperSpares(alone, solo, lairBoss(2, 3)), false, 'a lone hero spares no boss')
+})
+
+test('a helper\'s swing passes through an unnoticed boss and hits the wolf beside it; a boss after the party it hits', () => {
+  for (const inCombat of [false, true]) {
+    const { state, warrior } = party('ranged')
+    armWarrior(warrior)
+    const boss = lairBoss(2, 3, { inCombat })
+    state.entities = [boss, wolf(3, 3)]
+    const { hooks } = spies()
+    swing(state, warrior, hooks)
+    const bossNow = state.entities.find(e => e.isBoss)
+    assert.equal(one(state.entities, 'wolf').hp, 3 - weaponContents('sword').damage, 'the wolf is struck')
+    if (inCombat) assert.equal(bossNow.hp, 30 - weaponContents('sword').damage, 'the boss after the party is struck')
+    else {
+      assert.ok(bossNow === boss && boss.hp === 30 && !boss.inCombat, 'the unnoticed boss is untouched and still unaware')
+      assert.ok(!('struckBy' in boss), 'and not named')
+    }
+  }
 })
 
 test('a helper\'s swing passes through a villager, a watchman, a peaceful tribe member and the elk, and hits the wolf beside them', () => {

@@ -22,9 +22,9 @@
 // (seconds its target has been out of sight).
 //
 // No top-level calls into imported modules here: factions.js → monsters.js →
-// enemy-attack.js → this file is an import cycle, and so is this file →
-// crab.js → enemy-attack.js; both are safe only while bindings are read at
-// call time.
+// enemy-attack.js → this file is an import cycle, and so are this file →
+// crab.js → enemy-attack.js and this file → tribes.js → monsters.js; all are
+// safe only while bindings are read at call time.
 import { PARTY } from '../data/party.js'
 import { NPC_SPECIES } from '../data/npcs.js'
 import { isEnemy } from './factions.js'
@@ -32,6 +32,8 @@ import { hasLineOfSight } from './entities.js'
 import { TILE_SIZE as S } from './movement.js'
 import { leadOf, partyBodies, isDriven } from './party.js'
 import { letGo } from './crab.js'
+import { noticed } from './brain.js'
+import { roleOf } from './tribes.js'
 
 // Whether `e` goes only for the driven member and lands blows only on it.
 export function leadOnly(e) {
@@ -44,12 +46,24 @@ export function leadOnly(e) {
 // The party's foe: an enemy that fights the whole party.
 export const foeOfParty = e => isEnemy(e) && !leadOnly(e)
 
+// Whether `e` has noticed the party or is in a fight with it (struck, or
+// striking): brain.js noticed, or inCombat for one with no brain or that has
+// lost sight of the party since a blow. The helpers' brain takes on only such
+// a foe (systems/party-brain.js engaged).
+export const awake = e => noticed(e) || e.inCombat === true
+
+// A boss: a lair's (isBoss), the dragon, or a tribe's chief (systems/tribes.js roleOf).
+const isBoss = e => e.isBoss === true || e.type === 'dragon_boss' || roleOf(e) === 'boss'
+
 // Whether `hero`'s blow, shot, cone, fire, thorns or lightning passes through
 // `e`: a helper (a member the player does not drive) spares all but the
-// party's foe; the driven member and a body in no party spare nothing. Asked
-// with the member who made the thing (systems/hero-swing.js, magic.js, and
-// game.js's hooks for projectiles.js, fire.js, zones.js and lightning.js).
-export const helperSpares = (state, hero, e) => !!state.party && !isDriven(state, hero) && !foeOfParty(e)
+// party's foe, and a boss that is not yet `awake` (the user's call after
+// playtest 2: no stray shot or blast of a helper's wakes a boss); the driven
+// member and a body in no party spare nothing. Asked with the member who made
+// the thing (systems/hero-swing.js, magic.js, and game.js's hooks for
+// projectiles.js, fire.js, zones.js and lightning.js).
+export const helperSpares = (state, hero, e) => !!state.party && !isDriven(state, hero) &&
+  (!foeOfParty(e) || (isBoss(e) && !awake(e)))
 
 // The members `e`'s blows can land on.
 export const struckBodies = (state, e) => leadOnly(e) ? [leadOf(state)] : partyBodies(state)
