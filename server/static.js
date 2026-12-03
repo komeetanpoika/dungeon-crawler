@@ -17,8 +17,14 @@ const MIME = {
   '.ico': 'image/x-icon',
 }
 
+// The web bundle's name carries a hash of its content (tools/web-bundle.mjs),
+// so a browser may keep it: a new build is a new name.
+const KEEPABLE = /^bundle-[0-9A-Za-z]{8,}\.js$/
+
 // `files` maps a path under the root (no leading slash) to a function giving
-// the Buffer to serve from memory in place of the disk: the tile sheet.
+// the Buffer to serve from memory in place of the disk: the tile sheet, the
+// web bundle and its page. A held file with a `.gz` sibling goes gzipped to a
+// browser that accepts it.
 export function makeStaticHandler(root, { files = {} } = {}) {
   return function staticHandler(req, res) {
     let urlPath
@@ -32,8 +38,19 @@ export function makeStaticHandler(root, { files = {} } = {}) {
     if (urlPath.includes('\0')) { res.writeHead(400); res.end('bad request'); return }
     const rel = urlPath === '/' ? 'index.html' : urlPath.slice(1)
     if (Object.hasOwn(files, rel)) {
-      res.writeHead(200, { 'content-type': MIME[path.extname(rel)] ?? 'application/octet-stream' })
-      res.end(files[rel]()); return
+      const headers = { 'content-type': MIME[path.extname(rel)] ?? 'application/octet-stream' }
+      // the bundle may be kept; the page that names it must be asked for again
+      if (KEEPABLE.test(rel)) headers['cache-control'] = 'public, max-age=31536000, immutable'
+      else if (rel === 'index.html') headers['cache-control'] = 'no-cache'
+      let body = files[rel]
+      if (Object.hasOwn(files, `${rel}.gz`)) {
+        headers.vary = 'Accept-Encoding'
+        if (/\bgzip\b/.test(req.headers?.['accept-encoding'] ?? '')) { body = files[`${rel}.gz`]; headers['content-encoding'] = 'gzip' }
+      }
+      const buf = body()
+      headers['content-length'] = buf.length
+      res.writeHead(200, headers)
+      res.end(buf); return
     }
     const file = path.normalize(path.join(root, rel))
     if (!file.startsWith(root + path.sep) && file !== path.join(root, 'index.html')) {
