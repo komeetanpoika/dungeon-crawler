@@ -5,6 +5,7 @@
 // and the gate that keeps panel typing away from the game's keys.
 import { retuneMonster, makeMonsterFromDef } from '../../renderer/systems/monsters.js'
 import { liveBehavior } from './bench-state.js'
+import { partyBodies } from '../../renderer/systems/party.js'
 
 // No plate: a hit lands at face value, so the damage numbers read true.
 // The bench brings the whole party (benchArenaConfig's `party`), the Warrior
@@ -32,9 +33,11 @@ export function makeBenchCore(model) {
   const core = {
     tally: { taken: 0, deaths: 0 },
 
-    // setDamageObserver's callback (systems/player-damage.js).
+    // setDamageObserver's callback (systems/player-damage.js). Every body of
+    // the party (just the hero when there is none) is tallied and kept from
+    // harm: a follower caught in a blow meant for another member too.
     observe(state, player, amount) {
-      if (player !== state.player) return amount
+      if (!partyBodies(state).includes(player)) return amount
       core.tally.taken += amount
       if (sw.invulnerable) return 0
       if (amount >= player.hp) { core.tally.deaths++; player.hp = player.maxHp; return 0 }

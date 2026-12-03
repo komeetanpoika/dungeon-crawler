@@ -177,3 +177,32 @@ describe('bench party', () => {
     assert.deepEqual(benchArenaConfig('glorp', 1).party, ['ranged', 'magic'])
   })
 })
+
+describe('observe with the party', () => {
+  it('every party body is tallied and kept from harm; a body outside the party is not', async () => {
+    const { makeParty, joinMember } = await import('../renderer/systems/party.js')
+    const { makePlayer } = await import('../renderer/systems/entities.js')
+    const lead = makePlayer(5, 5)
+    const s = { player: lead, entities: [] }
+    s.party = makeParty(lead)
+    const archer = joinMember(s, 'ranged')
+    const m = makeBenchModel(def()); m.switches.invulnerable = true
+    const core = makeBenchCore(m)
+    // a follower caught in a swing aimed at another member takes nothing
+    assert.equal(core.observe(s, archer, 3, 'hit'), 0)
+    assert.deepEqual(core.tally, { taken: 3, deaths: 0 })
+    assert.equal(core.observe(s, lead, 2, 'hit'), 0)
+    assert.deepEqual(core.tally, { taken: 5, deaths: 0 })
+    // hurt on, a blow that would fell the follower refills it instead: no faint
+    m.switches.invulnerable = false
+    archer.hp = 2
+    assert.equal(core.observe(s, archer, 3, 'hit'), 0)
+    assert.ok(archer.hp === archer.maxHp)
+    assert.deepEqual(core.tally, { taken: 8, deaths: 1 })
+    assert.equal(core.observe(s, archer, 1, 'hit'), 1)
+    assert.deepEqual(core.tally, { taken: 9, deaths: 1 })
+    // someone not of the party is left alone
+    assert.equal(core.observe(s, { hp: 1, maxHp: 8 }, 3, 'hit'), 3)
+    assert.deepEqual(core.tally, { taken: 9, deaths: 1 })
+  })
+})
