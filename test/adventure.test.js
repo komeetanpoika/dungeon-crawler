@@ -494,7 +494,7 @@ describe('v10: old saves bring the coat and robe wearers into the party', () => 
   })
   it("a bow in the Archer's hand without the coat brings nobody, and the bow stays", () => {
     const raw = v9()
-    raw.body.ranged = makeRangedContents('short_bow')
+    raw.body.ranged = makeRangedContents('shortbow')
     const type = raw.body.ranged.weaponType
     const s = normalizeAdventureSave(raw)
     assert.equal(s.party, null)
