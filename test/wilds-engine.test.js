@@ -144,7 +144,7 @@ test('depth 20 is the Wilds', () => {
   assert.equal(LEVEL_CONFIG.filter(c => c.depth === 20).length, 1)
   assert.ok(DEPTH_THEMES.some(t => t.depths.includes(20) && !t.ruleset), 'a theme without a ruleset')
   assert.equal(weatherFor({ name: 'wilds' }).dayCycle, true)
-  assert.equal(MAP_CLEAR_GARB.wilds, 'ranger')
+  assert.equal(MAP_CLEAR_GARB.wilds, undefined)
 })
 
 // ---- the Wilds' tiles load when the Wilds is entered ----------------------------

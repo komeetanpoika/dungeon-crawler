@@ -9,8 +9,8 @@ import { sfx } from './sfx.js'
 // The stance talents of the 2026-08-22 design, now items. Ski-legs stays a talent.
 export const RETIRED_TALENT_GARB = { ranged_stance: 'ranger', magic_stance: 'robe', heavy_weapons: 'plate' }
 // A dungeon cleared on this map drops the garb at the boss's feet (once — see ownsGarb).
-// In the Wilds the first cave cleared anywhere is the one that drops it.
-export const MAP_CLEAR_GARB = { 'forest-1-clearings': 'ranger', wilds: 'ranger' }
+// The Wilds has the captive instead: systems/party-join.js.
+export const MAP_CLEAR_GARB = { 'forest-1-clearings': 'ranger' }
 // A boss of this type drops the garb wherever it dies (Rush depth 3, the Mountain Pass cave).
 export const BOSS_DROP_GARB = { cyclops: 'plate' }
 // Dungeon Rush wears everything from the first step.

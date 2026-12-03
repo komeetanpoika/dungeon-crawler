@@ -2,13 +2,16 @@
 // Members and entities are compared by identity, never deep-equal.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinParty, announceJoin } from '../renderer/systems/party-join.js'
+import { joinParty, announceJoin, joinByGarb } from '../renderer/systems/party-join.js'
 import { leadOf, followerKeys } from '../renderer/systems/party.js'
 import { gearOf } from '../renderer/systems/inventory.js'
 import { makeGarbContents, makeRangedContents } from '../renderer/systems/entities.js'
 import { handPayload } from '../renderer/systems/loadout.js'
 import { PARTY } from '../renderer/data/party.js'
 import { mkHero, mkState } from './helpers/hero-state.js'
+import { MAP_CLEAR_GARB } from '../renderer/systems/garb.js'
+import { plainGarbPayload } from './helpers/garb.js'
+import { readFileSync } from 'node:fs'
 
 const mk = () => { const s = mkState(mkHero()); s.mode = 'adventure'; return s }
 
@@ -91,4 +94,58 @@ test('announceJoin queues the join toast', () => {
   const state = mk()
   announceJoin(state, 'ranged')
   assert.equal(state.feedback.toasts.at(-1).title, PARTY.join.ranged.title)
+})
+
+const garbPayload = ot => { const { type, ...p } = makeGarbContents(ot); return p }
+
+test('joinByGarb: a coat gained without the Archer brings the Archer in, wearing that coat', () => {
+  const state = mk()
+  const payload = garbPayload('ranger')
+  assert.equal(joinByGarb(state, payload), true)
+  const lead = leadOf(state)
+  assert.ok(gearOf(lead, 'ranged').garb === payload)
+  assert.equal(lead.ranged.weaponType, 'shortbow')
+  assert.equal(state.feedback.toasts.at(-1).title, PARTY.join.ranged.title)
+})
+
+test('joinByGarb: a robe brings the Mage', () => {
+  const state = mk()
+  const payload = garbPayload('robe')
+  assert.equal(joinByGarb(state, payload), true)
+  assert.ok(state.party.members.magic)
+  assert.ok(gearOf(leadOf(state), 'magic').garb === payload)
+})
+
+test('joinByGarb: the tabard brings nobody', () => {
+  const state = mk()
+  assert.equal(joinByGarb(state, plainGarbPayload()), false)
+  assert.equal(state.party, undefined)
+})
+
+test('joinByGarb: a coat when the Archer has joined is an ordinary pickup', () => {
+  const state = mk()
+  joinParty(state, 'ranged')
+  const arrows = leadOf(state).ammo.arrow
+  assert.equal(joinByGarb(state, garbPayload('ranger')), false)
+  assert.equal(followerKeys(state).length, 1)
+  assert.equal(leadOf(state).ammo.arrow, arrows)
+})
+
+test('joinByGarb: in a timewarp run a coat is an ordinary pickup', () => {
+  const state = mk()
+  state.mode = 'timewarp'
+  assert.equal(joinByGarb(state, garbPayload('ranger')), false)
+  assert.equal(state.party, undefined)
+})
+
+test('MAP_CLEAR_GARB: the Wilds drops no coat; the forest clearings still do', () => {
+  assert.equal(MAP_CLEAR_GARB.wilds, undefined)
+  assert.equal(MAP_CLEAR_GARB['forest-1-clearings'], 'ranger')
+})
+
+test('grantContents tries joinByGarb before autoEquipOnPickup', () => {
+  const src = readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
+  const at = src.indexOf('function grantContents')
+  const body = src.slice(at, src.indexOf('\n}\n', at))
+  assert.ok(body.includes('joinByGarb(') && body.indexOf('joinByGarb(') < body.indexOf('autoEquipOnPickup('))
 })

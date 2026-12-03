@@ -53,3 +53,18 @@ export function joinParty(state, key, { at = null, kit = true, garb = null } = {
 export function announceJoin(state, key) {
   queueToast(state, PARTY.join[key])
 }
+
+// A garb gained (a payload with no `type` tag): when it is the coat or robe of
+// a class that has not joined, that member joins wearing this very payload and
+// the join toast is queued; true then, so the pickup is not also bagged. False
+// for the tabard, a member who has joined and a timewarp run; when the class's
+// slot was already dressed the member still joins but the payload goes on into
+// the bag as an ordinary pickup (false).
+export function joinByGarb(state, payload) {
+  const key = Object.keys(JOIN_GARB).find(k => JOIN_GARB[k] === payload?.garbType)
+  if (!key || state.mode === 'timewarp' || state.party?.members?.[key]) return false
+  const m = joinParty(state, key, { garb: payload })
+  if (!m) return false
+  announceJoin(state, key)
+  return gearOf(leadOf(state), key).garb === payload
+}

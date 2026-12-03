@@ -133,7 +133,7 @@ import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
-import { joinParty } from './systems/party-join.js'
+import { joinParty, joinByGarb } from './systems/party-join.js'
 import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
@@ -994,6 +994,8 @@ function grantContents(contents) {
   }
   const item = itemFromContents(contents)
   if (!item) return true
+  // A coat or robe the party does not yet have brings its member in (party-join.js).
+  if (item.kind === 'garb' && joinByGarb(state, item.payload)) { sfx(state, 'pickup'); updateHUD(state); return true }
   const r = autoEquipOnPickup(state.player, item)
   if (!r.ok) {
     throttledThink('pack', 'My pack is full.')
