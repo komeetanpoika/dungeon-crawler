@@ -253,3 +253,12 @@ test("the party cheat's line in a timewarp run (no party there) is the switch ke
   assert.equal(joinParty(tw, 'ranged'), null)
   assert.equal(switchRefusal(tw), 'I walk alone.')
 })
+
+test('joinNewsToast: the toast an old save gets once for whom its coat or robe brought in', async () => {
+  const { joinNewsToast } = await import('../renderer/systems/party-join.js')
+  const one = joinNewsToast(['ranged'])
+  assert.equal(one.title, PARTY.joinNews.title)
+  assert.deepEqual(one.lines, ['The Archer walks with you now.', 'Shift hands control on.'])
+  assert.deepEqual(joinNewsToast(['magic']).lines, ['The Mage walks with you now.', 'Shift hands control on.'])
+  assert.deepEqual(joinNewsToast(['ranged', 'magic']).lines, ['The Archer and the Mage walk with you now.', 'Shift hands control on.'])
+})

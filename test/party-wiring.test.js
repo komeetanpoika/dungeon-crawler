@@ -285,3 +285,13 @@ test('startNewRun brings Rush\'s party and an arena\'s named party in before the
   assert.ok(rush < seat && arena < seat)
   assert.match(body, /if \(runMode === 'rush'\) startingParty\(/)
 })
+
+test('a load whose save gained members through v10 queues the join news once, then forgets it', () => {
+  const run = fn('startNewRun')
+  assert.match(run, /\n\s*if \(state\.party && activeSave\.joinedNews\?\.length\) \{\n\s*queueToast\(state, joinNewsToast\(activeSave\.joinedNews\)\)\n\s*delete activeSave\.joinedNews\n\s*\}\n/)
+  const made = run.indexOf('state.party = makeParty(state.player)')
+  const news = run.indexOf('activeSave.joinedNews?.length')
+  // right after the load builds the party, before a fresh world's persistRun writes the save
+  assert.ok(made > 0 && news > made && run.indexOf('enterWilds(') > news && run.indexOf('if (fresh) persistRun()') > news, JSON.stringify({ made, news }))
+  assert.equal(run.split('joinNewsToast(').length - 1, 1)
+})

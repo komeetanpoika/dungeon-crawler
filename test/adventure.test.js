@@ -136,6 +136,7 @@ describe('v3 save shape', () => {
     assert.deepEqual(normalizeAdventureSave(v3), {
       ...v3, talents: [], body: { ...v3.body, wand: null, ammo: { arrow: 0, bolt: 0, stone: 0 }, gear: g, belt: null },
       gates: {}, npcs: {}, felled: {}, leaps: {}, quests: {}, clock: DAY_START, v6: true, v7: true, v8: true, v9: true, v10: true, party: { joined: ['melee', 'magic'] },
+      joinedNews: ['magic'],   // the robe brought the Mage in on this load
     })
   })
 
@@ -518,5 +519,28 @@ describe('v10: old saves bring the coat and robe wearers into the party', () => 
     const s = normalizeAdventureSave(null)
     assert.equal(s.v10, true)
     assert.equal(s.party, null)
+  })
+  // joinedNews: the keys v10 brought in, for the one toast on that load (game.js startNewRun)
+  it('joinedNews: a coat brings the Archer, and says so', () => {
+    assert.deepEqual(normalizeAdventureSave(v9(['ranger'])).joinedNews, ['ranged'])
+    assert.deepEqual(normalizeAdventureSave(v9([], ['ranger'])).joinedNews, ['ranged'])
+  })
+  it('joinedNews: the coat and the robe bring both, in the party\'s order', () => {
+    assert.deepEqual(normalizeAdventureSave(v9(['robe'], ['ranger'])).joinedNews, ['ranged', 'magic'])
+  })
+  it('joinedNews: a party already holding the Mage, plus a coat, names only the Archer', () => {
+    assert.deepEqual(normalizeAdventureSave(v9(['ranger', 'robe'], [], { party: { joined: ['melee', 'magic'] } })).joinedNews, ['ranged'])
+  })
+  it('joinedNews: no coat or robe, no key', () => {
+    assert.equal('joinedNews' in normalizeAdventureSave(v9()), false)
+    assert.equal('joinedNews' in normalizeAdventureSave(v9([], [], { party: { joined: ['melee', 'magic'] } })), false)
+    assert.equal('joinedNews' in normalizeAdventureSave(null), false)
+  })
+  it('joinedNews: a second normalise adds none (shown once, then gone)', () => {
+    const once = normalizeAdventureSave(v9(['ranger'], ['robe']))
+    delete once.joinedNews   // what startNewRun does once the toast is queued
+    const twice = normalizeAdventureSave(once)
+    assert.equal('joinedNews' in twice, false)
+    assert.deepEqual(twice.party.joined, ['melee', 'ranged', 'magic'])
   })
 })

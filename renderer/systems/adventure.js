@@ -233,10 +233,15 @@ export function normalizeAdventureSave(raw) {
   // Who has joined the party (systems/party.js). Every load, no flag.
   base.party = normalizeParty(base.party)
   // v10 (once): a save that owns the Ranger's Coat or the Mage's Robe brings
-  // the Archer or the Mage in, and a coat or robe in the bag is put on.
+  // the Archer or the Mage in, and a coat or robe in the bag is put on. The
+  // keys it brought in are kept as `joinedNews` (only when there are any),
+  // for the toast on that load (game.js startNewRun, which deletes it).
   if (!base.v10) {
     if (base.body) base.body = wearBaggedGarb(base.body)
+    const had = ['melee', ...(base.party?.joined ?? [])]
     base.party = normalizeParty(joinedFromGarb(base.body, base.party))
+    const news = (base.party?.joined ?? []).filter(k => !had.includes(k))
+    if (news.length) base.joinedNews = news
     base.v10 = true
   }
   return base

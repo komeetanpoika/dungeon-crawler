@@ -133,7 +133,7 @@ import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, switchRefusal, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
-import { joinParty, joinByGarb, riteJoin, startingParty, JOIN_GARB, settleCaptive, tickCaptive, holdsCaptive } from './systems/party-join.js'
+import { joinParty, joinByGarb, riteJoin, startingParty, JOIN_GARB, settleCaptive, tickCaptive, holdsCaptive, joinNewsToast } from './systems/party-join.js'
 import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
@@ -1311,6 +1311,12 @@ function startNewRun(depth = 1, arenaCfg = null) {
   if (openMap && runMode !== 'timewarp' && activeSave.party) {
     state.party = makeParty(state.player)
     for (const k of activeSave.party.joined) joinMember(state, k)
+  }
+  // An old save whose coat or robe brought members in on this load (v10,
+  // systems/adventure.js) says who, once: the next persistRun writes it away.
+  if (state.party && activeSave.joinedNews?.length) {
+    queueToast(state, joinNewsToast(activeSave.joinedNews))
+    delete activeSave.joinedNews
   }
   // The Wilds: load (or begin) the world and build the window around where
   // the player was — or the last village, or home on a fresh world.

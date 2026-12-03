@@ -56,6 +56,16 @@ export function announceJoin(state, key) {
   queueToast(state, PARTY.join[key])
 }
 
+// The toast, once, on the load where an old save's coat or robe brought
+// members in (v10's `joinedNews`, class keys): who walks with you now, and
+// the switch key.
+export function joinNewsToast(keys) {
+  const { title, one, many, after } = PARTY.joinNews
+  const who = keys.map(k => `the ${PARTY.names[k]}`).join(' and ')
+  const line = (keys.length > 1 ? many : one).replace('{who}', who.charAt(0).toUpperCase() + who.slice(1))
+  return { title, lines: [line, after] }
+}
+
 // A garb gained (a payload with no `type` tag): when it is the coat or robe of
 // a class that has not joined, that member joins wearing this very payload and
 // the join toast is queued; true then, so the pickup is not also bagged. False

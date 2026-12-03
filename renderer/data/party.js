@@ -23,6 +23,8 @@ export const PARTY = {
     ranged: { title: 'The ranger joins you', lines: ['"Free at last. My bow is yours."', 'Shift hands control on.'] },
     magic: { title: 'A wizard joins you', lines: ['"I saw what you saw. I walk with you."', 'Shift hands control on.'] },
   },
+  // the toast, once, on the load where an old save's coat or robe brought members in (v10's joinedNews; placeholders; {who}: "The Archer and the Mage")
+  joinNews: { title: 'Your companions are with you', one: '{who} walks with you now.', many: '{who} walk with you now.', after: 'Shift hands control on.' },
   captiveNear: 2,    // tiles (Chebyshev) from the boss: the nearest a captive is bound
   captiveFar: 4,     // tiles (Chebyshev) from the boss: the farthest a captive is bound
   captiveBound: 'Not while the beast still lives.',  // what the driven member thinks at a captive whose keeper still lives
