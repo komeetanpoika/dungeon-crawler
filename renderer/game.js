@@ -1,5 +1,5 @@
 import { generateLevel } from './systems/map.js'
-import { crown, stampShots, championDrops } from './systems/champion.js'
+import { crown, stampShots, championDrops, crownOne, parseChampionCheat } from './systems/champion.js'
 import { ROAD_TILES } from './systems/overworld.js'
 import { OPEN_MAPS, OPEN_MAP_SPRITES } from './data/open-maps.js'
 import { maybeComputeFOV, hasLineOfSight, makePlayer, HERO_START, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, GARB_TYPES, makeGarbContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
@@ -403,6 +403,11 @@ window.addEventListener('keydown', e => {
     gameCheatBuffer = ''
     partyCheat()
   }
+  // "champion": an ogre champion steps up a few tiles from whoever is driven
+  if (parseChampionCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    championCheat()
+  }
 })
 
 // The `party` cheat, in any run but the arena, online and a timewarp run (no
@@ -425,6 +430,25 @@ function partyCheat() {
   }
   updateHUD(state)
   announce(state, missing.length ? 'The party falls in beside you. Shift hands control on.' : 'The party is all here.')
+}
+
+// The `champion` cheat, for playtests and live checks: an ogre champion on a
+// free floor tile about four tiles from the one driven, homed where it stands.
+function championCheat() {
+  if (pvp || net || !state?.map) return
+  const { map } = state
+  const lead = leadOf(state)
+  const free = t => isWalkable(map[t.y]?.[t.x]?.tile, map[t.y]?.[t.x]) && !map[t.y][t.x].over
+    && !state.entities.some(e => e.x === t.x && e.y === t.y)
+  const ring = []
+  for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+    ring.push({ x: Math.round(lead.x) + dx, y: Math.round(lead.y) + dy, off: Math.abs(Math.hypot(dx, dy) - 4) })
+  }
+  const at = ring.sort((a, b) => a.off - b.off).find(free)
+  if (!at) { announce(state, 'No room for a champion here.'); return }
+  const built = buildEntities([{ kind: 'ogre', champion: true, home: { x: at.x, y: at.y }, x: at.x, y: at.y }], map, state.level)
+  state.entities.push(...built)
+  announce(state, 'A champion ogre steps out of the dark.')
 }
 
 // A cheat's haul into the bag: only what the hero does not hold already (in
@@ -1209,6 +1233,8 @@ function startNewRun(depth = 1, arenaCfg = null) {
     ? { map: [], entitySpawns: [], playerSpawn: { x: 0, y: 0 } }
     : generateLevel(depth, cfg.mapW, cfg.mapH, { skipProps: rulesetHasOverlays(rulesets[theme.ruleset]), structures, arena: arenaCfg,
       npcs: npcRecord, felled: felledRecord })
+  // Dungeon Rush: one monster on the floor, from the third, is a champion.
+  if (runMode === 'rush' && !arenaCfg) crownOne(entitySpawns, depth)
   // Timewarp is fully mode-independent of the rush meta: no unlocked
   // bonuses, no meta starting items — episodes run on their fixed kit only.
   const player = makePlayer(playerSpawn.x, playerSpawn.y, runMode === 'timewarp' ? [] : meta.unlockedBonuses)
@@ -3294,6 +3320,7 @@ function descendLevel() {
   const { map, entitySpawns, playerSpawn } =
     generateLevel(next, cfg.mapW, cfg.mapH, { skipProps: rulesetHasOverlays(rulesets[theme.ruleset]), structures })
   decorateMap(map, rulesets[theme.ruleset])
+  if (runMode === 'rush') crownOne(entitySpawns, next)
   state = {
     ...state,
     level: next,

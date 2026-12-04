@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { eligible, crown, numbers, scaleOf, lootDepthUp, championDrops } from '../renderer/systems/champion.js'
+import { eligible, crown, numbers, scaleOf, lootDepthUp, championDrops, crownOne, parseChampionCheat } from '../renderer/systems/champion.js'
 import { CHAMPION } from '../renderer/data/champion.js'
 import { PARTY } from '../renderer/data/party.js'
 import { TRIBE_KINDS } from '../renderer/wilds/tribes-cast.js'
@@ -243,4 +243,54 @@ test('plainFoes counts no champion, so fire credits a champion\'s kill once', ()
 test('both fire sites cull right after crediting, so a burned champion cannot act', () => {
   const sites = SRC.match(/creditBurned\(foesBefore\)\n\s*cullEntities\(\)/g) ?? []
   assert.ok(sites.length === 2)
+})
+
+test('crownOne marks one eligible spawn from floor 3, homed on its own tile, never a boss', () => {
+  const mk = () => [{ kind: 'ogre', x: 4, y: 7, isBoss: true }, { kind: 'klovni', x: 1, y: 1 }, { kind: 'guard', x: 5, y: 6 }]
+  const spawns = mk()
+  const out = crownOne(spawns, CHAMPION.rushFrom, () => 0)
+  assert.ok(out === spawns)
+  const marked = spawns.filter(s => s.champion)
+  assert.equal(marked.length, 1)
+  assert.ok(marked[0] === spawns[2])
+  assert.equal(marked[0].home.x, 5)
+  assert.equal(marked[0].home.y, 6)
+  assert.ok(!spawns[0].champion && !spawns[1].champion)
+})
+
+test('crownOne marks none on floors 1 and 2, nor when nothing is eligible', () => {
+  for (const depth of [1, 2]) {
+    const spawns = [{ kind: 'guard', x: 1, y: 1 }]
+    crownOne(spawns, depth, () => 0)
+    assert.ok(!spawns[0].champion, `floor ${depth}`)
+  }
+  const none = [{ kind: 'klovni', x: 1, y: 1 }, { kind: 'ogre', x: 2, y: 2, isBoss: true }]
+  crownOne(none, 5, () => 0)
+  assert.ok(!none.some(s => s.champion))
+})
+
+test('parseChampionCheat', () => {
+  assert.ok(parseChampionCheat('xxchampion'))
+  assert.ok(parseChampionCheat('CHAMPION'))
+  assert.ok(!parseChampionCheat('champions'))
+  assert.ok(!parseChampionCheat(''))
+})
+
+test('Rush floors are crowned before they are built', () => {
+  for (const name of ['startNewRun', 'descendLevel']) {
+    const body = fn(name)
+    const at = body.indexOf('crownOne(')
+    assert.ok(at >= 0, `${name} crowns`)
+    assert.ok(at < body.indexOf('buildEntities('), `${name} crowns before building`)
+    assert.match(body, /runMode === 'rush'/)
+  }
+  assert.match(fn('startNewRun'), /!arenaCfg/)
+})
+
+test('the champion cheat is typed like the party cheat', () => {
+  assert.match(SRC, /if \(parseChampionCheat\(gameCheatBuffer\)\) \{\s*gameCheatBuffer = ''\s*championCheat\(\)/)
+  const body = fn('championCheat')
+  assert.match(body, /kind: 'ogre', champion: true/)
+  assert.match(body, /home:/)
+  assert.match(body, /announce\(/)
 })

@@ -37,6 +37,21 @@ export function crown(e, spawn, depth) {
   return e
 }
 
+// Dungeon Rush: from floor `rushFrom` one eligible spawn on each floor is
+// marked, homed on its own tile (a boss never is: its room is its fight).
+// Mutates and returns `spawns`, so the caller builds from the same list.
+export function crownOne(spawns, depth, rng = Math.random) {
+  if (depth < CHAMPION.rushFrom) return spawns
+  const pool = spawns.filter(s => eligible(s) && !s.isBoss)
+  if (!pool.length) return spawns
+  const pick = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]
+  pick.champion = true
+  pick.home = { x: pick.x, y: pick.y }
+  return spawns
+}
+
+export const parseChampionCheat = buffer => /champion$/i.test(String(buffer))
+
 export const scaleOf = e => (e?.champion ? numbers(e).scale : 1)
 
 // A champion's shots hit as hard as its blows: stamps the hostile projectiles
