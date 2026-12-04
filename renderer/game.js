@@ -778,6 +778,7 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   }
   state.entities = burst.entities
   creditBurned(foesBefore)
+  cullEntities()   // a champion fire killed is still listed: credit and drop it now, before it can act
   npcsStruckSince(npcSnap)
   if (burst.playerBurned && !wornPower(state.player, 'ember')) damagePlayer(state, BURST_DAMAGE, 'hit')   // (the Ember Boots: fire does not burn the wearer)
   state.fireZones.push(makeFireZone(tiles, by))
@@ -2640,6 +2641,7 @@ function update(delta) {
     state.fireZones = fz.zones
     state.entities = fz.entities
     creditBurned(foesBefore)
+    cullEntities()   // as after a burst: a champion burned dead leaves the list before the enemy loop
     npcsStruckSince(snap)
     // (the Ember Boots: fire does not burn the wearer)
     for (const { hero, damage } of fz.burns) if (!wornPower(hero, 'ember')) damagePlayer(state, damage, 'dot', null, hero)

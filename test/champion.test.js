@@ -239,3 +239,8 @@ test('cullEntities adds a champion\'s drops', () => {
 test('plainFoes counts no champion, so fire credits a champion\'s kill once', () => {
   assert.match(SRC, /const plainFoes = \(\) => state\.entities\.filter\(e => e\.hp > 0 && !e\.champion/)
 })
+
+test('both fire sites cull right after crediting, so a burned champion cannot act', () => {
+  const sites = SRC.match(/creditBurned\(foesBefore\)\n\s*cullEntities\(\)/g) ?? []
+  assert.ok(sites.length === 2)
+})
