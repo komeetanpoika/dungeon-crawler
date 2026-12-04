@@ -35,4 +35,8 @@ export const LOOKS = {
   },
 }
 
+// Things picked up or bumped into for what they give: whatever look is on,
+// they are drawn after the scenery, so no crown ever hides one.
+export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
+
 export const DEFAULT_LOOK = 'today'

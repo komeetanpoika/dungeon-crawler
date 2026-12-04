@@ -23,3 +23,16 @@ export function itemBox(it, pictures) {
   const x0 = it.x - p.fx, y0 = it.y - p.fy
   return { x0, y0, x1: x0 + p.w, y1: y0 + p.h }
 }
+
+// The items that stand in front of someone: their foot lies south of the
+// person's (`footY`, art pixels) and their picture reaches into the person's
+// box ({ x0, y0, x1, y1 } in art pixels). What lies on the ground covers no one.
+export function coverItems(items, pictures, box, footY) {
+  const out = []
+  for (const it of items) {
+    if (it.under || it.y <= footY) continue
+    const b = itemBox(it, pictures)
+    if (b && b.x0 < box.x1 && b.x1 > box.x0 && b.y0 < box.y1 && b.y1 > box.y0) out.push(it)
+  }
+  return out
+}

@@ -38,6 +38,11 @@ import { drawCityGround, drawCityOver, drawCityAir, drawCityGlow, drawCartAt } f
 import { LOOKS, PICTURES } from '../data/scenery.js'
 import { activeLook } from '../scenery/look.js'
 import { buildPictures, ready } from '../scenery/pictures.js'
+import { itemsIn, BOX, CELL } from '../scenery/place.js'
+import { drawItems, coverItems } from '../scenery/draw.js'
+
+// how solid a crown is drawn over whoever stands behind it (a look with cover 'ghost')
+const COVER_ALPHA = 0.55
 
 const TILE_SIZE = 32
 
@@ -1544,6 +1549,34 @@ export class Renderer {
     return { look, pictures: this._pictures, offX: w?.offX ?? 0, offY: w?.offY ?? 0, seed: w?.seed ?? 0 }
   }
 
+  // Whoever stands behind a crown shows through it, in a look whose cover
+  // is 'ghost': the scenery whose foot lies south of theirs and reaches into
+  // their box is drawn over them again, see-through, cut to the box. (The
+  // baked crown round them is untouched: the same picture over itself.)
+  // (mx, my): the person's middle in map pixels. Returns how many pictures.
+  drawCover(ctx, map, mx, my) {
+    const sc = this.tileLayer.scenery
+    if (!sc || sc.look.cover !== 'ghost' || this.coverOff) return 0
+    const { S } = this, k = S / CELL
+    const col = Math.floor(mx / S), row = Math.floor(my / S)
+    const items = itemsIn(sc.look, (x, y) => map[y]?.[x]?.overlay ?? null,
+      col - 1 - BOX.side, row, col + 2 + BOX.side, row + 2 + BOX.up, sc.offX, sc.offY, sc.seed, (x, y) => !!map[y]?.[x]?.explored)
+    if (!items.length) return 0
+    const box = { x0: (mx - S / 2) / k - 1, y0: (my - S * 0.75) / k, x1: (mx + S / 2) / k + 1, y1: (my + S / 2) / k + 1 }
+    const over = coverItems(items, sc.pictures, box, (my + S / 2) / k - 1)
+    if (!over.length) return 0
+    // (the bakes sit on whole pixels: a chunk is blitted at round(-cam))
+    const ox = -Math.round(-this.camX), oy = -Math.round(-this.camY)
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(Math.round(box.x0 * k) - ox, Math.round(box.y0 * k) - oy, Math.round((box.x1 - box.x0) * k), Math.round((box.y1 - box.y0) * k))
+    ctx.clip()
+    ctx.globalAlpha = COVER_ALPHA
+    drawItems(ctx, over, sc.pictures, k, ox, oy)
+    ctx.restore()
+    return over.length
+  }
+
   // The Wilds window re-centred by (dxTiles, dyTiles): move the tile cache
   // along (tile-layer.js rekey) so the visible chunks are not baked again.
   rekeyTiles(oldMap, map, dxTiles, dyTiles) {
@@ -1655,6 +1688,8 @@ export class Renderer {
     const colour = fx?.colour ?? 0
     const worldHue = colour > 0 ? spriteHue('world', player.tranceHue ?? 0) : 0
     this.tileLayer.setScenery?.(this.sceneryNow())
+    // (in a trip the world is another colour than the pictures: no cover then)
+    this.coverOff = colour > 0
     this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
       worldHue, 1 + 0.6 * colour)
 
@@ -1697,6 +1732,7 @@ export class Renderer {
       if (e.shock) drawShockCloud(ctx, epx + S / 2, epy - 14, S, e.shock.tickT + e.shock.left)
       if (e.dots || e.asleep) drawAfflictions(ctx, e, epx + S / 2, epy, S)
       if (behind) ctx.restore()
+      if (!margin) this.drawCover(ctx, map, e.px ?? e.x * S + S / 2, e.py ?? e.y * S + S / 2)
     }
     const lift = Math.round(fx?.lift ?? 0)
     if (fx?.wizards?.length) {
@@ -1713,6 +1749,7 @@ export class Renderer {
         if (h.stunTimer > 0) drawStunStars(ctx, at.px + S / 2, at.py - 4, h.stunTimer)
         if (h.shock) drawShockCloud(ctx, at.px + S / 2, at.py - 14, S, h.shock.tickT + h.shock.left)
         drawHeroTag(ctx, h, at.px, at.py, S)
+        this.drawCover(ctx, map, h.px ?? h.x * S + S / 2, h.py ?? h.y * S + S / 2)
       }
     }
     // The blink ghosts belong with the player: behind him, in front of the floor.
@@ -1723,12 +1760,14 @@ export class Renderer {
       const behindM = this.clipBehind(map, m.x, m.y)
       drawHero(ctx, m, sprites, camX, camY, S, { trail: null })
       if (behindM) ctx.restore()
+      this.drawCover(ctx, map, m.px ?? m.x * S + S / 2, m.py ?? m.y * S + S / 2)
     }
     const heroBehind = this.clipBehind(map, player.x, player.y)
     if (state.coachRide) drawCoach(ctx, state.coachRide, player, sprites, camX, camY, S)
     else drawHero(ctx, player, sprites, camX, camY, S,
       { lift, trail: player.blinkTrail ?? state.blinkTrail, greenAlpha: fx?.greenAlpha ?? 0 })
     if (heroBehind) ctx.restore()
+    if (!state.coachRide) this.drawCover(ctx, map, player.px ?? player.x * S + S / 2, player.py ?? player.y * S + S / 2)
     drawMonsterFx(ctx, entities, map, camX, camY, S)
     const dragon = entities.find(e => e.type === 'dragon')
     if (dragon) drawDragonBreath(ctx, dragon, camX, camY)

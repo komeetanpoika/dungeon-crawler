@@ -35,9 +35,11 @@ function drawOverlay(ctx, tileObj, px, py, S, sprites, bare = false) {
 // ground, 'over' what stands on it; 'over' draws nothing of any other cell.
 // 'guess' draws a cell only guessed at (guessSkin), whatever it is.
 // 'bare' draws the whole cell but what stands on it (its overlay): scenery
-// stands there in its place (scenery/place.js hidesOverlay).
+// stands there in its place (scenery/place.js hidesOverlay), or the overlay
+// is drawn after the scenery, on its own, by 'overlay'.
 export function drawTile(ctx, tileId, px, py, S, sprites, tileObj = null, part = 'all') {
   if (part === 'guess') { const g = sprites[guessSkin(tileObj)]; if (g) ctx.drawImage(g, px, py, S, S); return }
+  if (part === 'overlay') { const o = sprites[tileObj?.overlay]; if (o) ctx.drawImage(o, px, py, S, S); return }
   const bare = part === 'bare'
   if (part !== 'all' && !bare) {
     if (part === 'over') { if (tileObj?.over) drawOverlay(ctx, tileObj, px, py, S, sprites); return }
