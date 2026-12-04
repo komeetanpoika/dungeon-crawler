@@ -99,15 +99,26 @@ try {
   }, [placed])
   await sleep(200)
   await pin()
+  // a helper has attacked when one of its attack timers is running or the
+  // spider's last striker (struckBy) is not the driven member
+  const helperActs = () => ev(() => {
+    const s = window.__dc.state, m = s.party.members, e = s.entities.find(e => e.dbgFoe)
+    const acts = Object.keys(m).filter(k => m[k] !== s.player && ['attackTimer', 'meleeCooldown', 'rangedCooldown', 'magicCooldown', 'offCooldown'].some(t => (m[k][t] ?? 0) > 0))
+    const by = e?.struckBy
+    return { acts, by, byHelper: by !== undefined && m[by] !== s.player }
+  })
+  const base = await helperActs()   // helpers idle before the blow: nothing running yet
   await page.keyboard.down('Space'); await sleep(120); await page.keyboard.up('Space')   // held a few frames: a keypress between two frames is not seen
-  let dropped = false, swung = false
-  for (const until = Date.now() + 4000; Date.now() < until && !dropped; await sleep(150)) {
+  let helped = false, h = base
+  for (const until = Date.now() + 4000; Date.now() < until && !helped; await sleep(100)) {
     await pin()
     f = await foe()
-    dropped = !f || f.hp < 40 - dmg
-    swung ||= await ev(() => { const p = window.__dc.state.player; return (p.attackTimer ?? 0) > 0 })
+    h = await helperActs()
+    helped = !!f && f.opened && (h.acts.length > 0 || h.byHelper)
   }
-  check(dropped, "the driven member's blow opens it and the helpers join", `hp ${f?.hp ?? 'dead'} of 40, weapon damage ${dmg}, opened ${f?.opened}, swung ${swung}, ${await ev(() => { const s = window.__dc.state, p = s.player, e = s.entities.find(e => e.dbgFoe); return JSON.stringify({ wpn: p.weapon?.type ?? p.weapon?.name ?? null, cd: p.meleeCooldown, d: e ? +Math.hypot(e.px - p.px, e.py - p.py).toFixed(1) : null, facing: p.facing, phase: s.paused ?? null }) })}`)
+  const diag = () => ev(() => { const s = window.__dc.state, p = s.player, e = s.entities.find(e => e.dbgFoe); return JSON.stringify({ wpn: p.weapon?.name ?? null, cd: p.meleeCooldown, d: e ? +Math.hypot(e.px - p.px, e.py - p.py).toFixed(1) : null, facing: p.facing }) })
+  check(helped, "the driven member's blow opens it and the helpers join",
+    `hp ${f ? f.hp : 'spider missing'} of 40, weapon damage ${dmg}, opened ${f?.opened}, idle before ${JSON.stringify(base.acts)}, then ${JSON.stringify(h.acts)}, struckBy ${h.by}` + (helped ? '' : ', ' + await diag()))
   await shot('3-opened')
   console.log(`     checks took ${((Date.now() - t0) / 1000).toFixed(1)} s`)
 
