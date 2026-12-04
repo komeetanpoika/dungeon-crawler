@@ -1,5 +1,5 @@
 import { generateLevel } from './systems/map.js'
-import { crown, stampShots } from './systems/champion.js'
+import { crown, stampShots, championDrops } from './systems/champion.js'
 import { ROAD_TILES } from './systems/overworld.js'
 import { OPEN_MAPS, OPEN_MAP_SPRITES } from './data/open-maps.js'
 import { maybeComputeFOV, hasLineOfSight, makePlayer, HERO_START, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, GARB_TYPES, makeGarbContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
@@ -644,7 +644,7 @@ function noteHeroKill(e) {
 // and drops them), so cullEntities never meets them: count the living plain
 // foes before a blast or a burn and credit what is missing after. A registry
 // monster burns through hurtEntity and dies in cullEntities like any other.
-const plainFoes = () => state.entities.filter(e => e.hp > 0 && e.maxHp !== undefined && !getMonsterDef(e.type) && (e.type !== 'npc' || e.hostile)).length
+const plainFoes = () => state.entities.filter(e => e.hp > 0 && !e.champion && e.maxHp !== undefined && !getMonsterDef(e.type) && (e.type !== 'npc' || e.hostile)).length
 function creditBurned(before) { for (let n = plainFoes(); n < before; n++) noteHeroKill({}) }
 
 // What the dead drop is the driven member's (leadOf): the cull runs inside a
@@ -657,6 +657,7 @@ function cullEntities() {
     const drops = [
       e.dropped ? null : deathDrop(e, def, depth => rollChestLoot(depth, Math.random, leadOf(state))),
       def ? carriedDrop(e) : null,
+      ...championDrops(e, { rollLoot: depth => rollChestLoot(depth, Math.random, leadOf(state)), wilds: runMode === 'wilds' }),
     ].filter(Boolean)
     // and in the Wilds, whoever carried a purse drops it (systems/coin.js purseOf)
     // (the Miser's Ring on the driven member makes it heavier: systems/worn.js)

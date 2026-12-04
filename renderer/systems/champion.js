@@ -2,6 +2,7 @@
 // is crowned as it is built (game.js buildEntities). Pure: the Wilds generator
 // imports `eligible` to decide where one may stand.
 import { CHAMPION } from '../data/champion.js'
+import { LEVEL_CONFIG } from '../data/levels.js'
 
 // An allowlist, so a story creature, a tribe member or a boss is never marked.
 export function eligible(spawn) {
@@ -48,4 +49,25 @@ export function stampShots(state, e, from) {
     const p = state.projectiles[i]
     if (!p.friendly && Number.isFinite(p.damage)) p.damage *= mul
   }
+}
+
+// A champion's chest rolls on the rung above where it stands, as a depth the
+// loot roll understands: tier 1 rolls like depth 3, 2 like 4, 3 and 4 like 5.
+export function lootDepthUp(depth) {
+  const rung = LEVEL_CONFIG.find(c => c.depth === depth)?.lootTier ?? 1
+  return [1, 3, 4, 5][Math.min(rung, 3)]
+}
+
+// What a fallen champion leaves, once: a chest roll a rung up and, in the
+// Wilds, a purse. `rollLoot` is game.js's roll, passed in to keep this pure.
+export function championDrops(e, { rollLoot, wilds, rng = Math.random }) {
+  if (!e.champion || !(e.hp <= 0) || e.crownDropped) return []
+  e.crownDropped = true
+  const drops = [{ kind: 'floating_pickup', contents: rollLoot(lootDepthUp(e.lootDepth ?? 1)), x: e.x, y: e.y }]
+  if (wilds) {
+    const [lo, hi] = CHAMPION.purse
+    const count = lo + Math.floor(rng() * (hi - lo + 1))
+    drops.push({ kind: 'floating_pickup', contents: { type: 'coins', count }, x: e.x, y: e.y })
+  }
+  return drops
 }

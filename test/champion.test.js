@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { eligible, crown, numbers, scaleOf } from '../renderer/systems/champion.js'
+import { eligible, crown, numbers, scaleOf, lootDepthUp, championDrops } from '../renderer/systems/champion.js'
 import { CHAMPION } from '../renderer/data/champion.js'
 import { PARTY } from '../renderer/data/party.js'
 import { TRIBE_KINDS } from '../renderer/wilds/tribes-cast.js'
@@ -182,4 +182,60 @@ test('stampShots does nothing for a plain monster', () => {
 test('the enemy loop stamps a champion\'s shots after its step', () => {
   assert.match(SRC, /stampShots\(state, e, shots\)/)
   assert.match(SRC, /import \{[^}]*\bstampShots\b[^}]*\} from '\.\/systems\/champion\.js'/)
+})
+
+// A champion's reward
+import { applyBurst } from '../renderer/systems/fire.js'
+
+test('lootDepthUp climbs one rung: 1→3, 3→4, 4→5, 5→5, the Wilds surface 20→3', () => {
+  assert.ok(lootDepthUp(1) === 3)
+  assert.ok(lootDepthUp(3) === 4)
+  assert.ok(lootDepthUp(4) === 5)
+  assert.ok(lootDepthUp(5) === 5)
+  assert.ok(lootDepthUp(20) === 3)
+})
+
+test('a dead champion leaves one chest roll a rung up and, in the Wilds, 10 to 20 coins', () => {
+  const asked = []
+  const rollLoot = d => { asked.push(d); return { type: 'potion' } }
+  const e = { champion: true, hp: 0, x: 4, y: 5, lootDepth: 3 }
+  const drops = championDrops(e, { rollLoot, wilds: true, rng: () => 0 })
+  assert.ok(asked.length === 1 && asked[0] === 4)
+  assert.ok(drops.length === 2)
+  assert.ok(drops[0].kind === 'floating_pickup' && drops[0].x === 4 && drops[0].y === 5)
+  assert.ok(drops[1].contents.type === 'coins' && drops[1].contents.count === 10)
+  const top = championDrops({ champion: true, hp: 0, x: 0, y: 0 }, { rollLoot, wilds: true, rng: () => 0.999999 })
+  assert.ok(top[1].contents.count === 20)
+  const cave = championDrops({ champion: true, hp: 0, x: 0, y: 0 }, { rollLoot, wilds: false })
+  assert.ok(cave.length === 1)
+})
+
+test('it drops once', () => {
+  const e = { champion: true, hp: 0, x: 0, y: 0 }
+  const rollLoot = () => ({ type: 'potion' })
+  assert.ok(championDrops(e, { rollLoot, wilds: true }).length === 2)
+  assert.ok(championDrops(e, { rollLoot, wilds: true }).length === 0)
+})
+
+test('a living champion or a dead plain monster drops nothing', () => {
+  const rollLoot = () => { throw new Error('rolled') }
+  assert.ok(championDrops({ champion: true, hp: 3 }, { rollLoot, wilds: true }).length === 0)
+  assert.ok(championDrops({ hp: 0 }, { rollLoot, wilds: true }).length === 0)
+})
+
+test('fire leaves a dead champion for the frame\'s cull, still marked', () => {
+  const c = { type: 'monster', px: 48, py: 48, hp: 1, champion: true }
+  const plain = { type: 'monster', px: 48, py: 48, hp: 1 }
+  const { entities } = applyBurst([c, plain], { px: 48, py: 48 }, [{ x: 1, y: 1 }])
+  assert.ok(entities.length === 1)
+  assert.ok(entities[0].champion === true && entities[0].hp <= 0)
+})
+
+test('cullEntities adds a champion\'s drops', () => {
+  const body = fn('cullEntities')
+  assert.match(body, /championDrops\(e, \{ rollLoot: depth => rollChestLoot\(depth, Math\.random, leadOf\(state\)\), wilds: runMode === 'wilds' \}\)/)
+})
+
+test('plainFoes counts no champion, so fire credits a champion\'s kill once', () => {
+  assert.match(SRC, /const plainFoes = \(\) => state\.entities\.filter\(e => e\.hp > 0 && !e\.champion/)
 })

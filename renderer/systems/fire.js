@@ -56,7 +56,9 @@ const keySet = tiles => new Set(tiles.map(t => `${t.x},${t.y}`))
 // state.player carries no type.
 const burns = (e, keys) => overlapsTiles(e, keys)
 const playerBurns = (player, keys) => overlapsTiles(player, keys, PLAYER_SHAPE)
-const cullDead = entities => entities.filter(e => !BURNABLE.has(e.type) || e.hp > 0)
+// A dead champion stays, still marked, for the frame's cull: that is where its
+// kill is credited and its reward dropped (game.js cullEntities).
+const cullDead = entities => entities.filter(e => !BURNABLE.has(e.type) || e.hp > 0 || e.champion)
 
 // Initial detonation damage to everything standing on a blast tile. The
 // wizard's shield does NOT protect — the fireball is the counter-tool.
