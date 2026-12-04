@@ -24,6 +24,8 @@ import { updateBrain } from './systems/brain.js'
 import { act } from './systems/act.js'
 import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
+import { wantsPictures } from './scenery/look.js'
+import { pictureTiles } from './data/scenery.js'
 import { makeFeedback, tickFeedback, addFloat, speak, speakFrom, speakAt, think, announce, queueToast, drainToasts, ageHitEffects } from './systems/feedback.js'
 import { makeSfx, sfx, drainSfx } from './systems/sfx.js'
 import { makeAudio, playCues, setVolume } from './render/audio.js'
@@ -1632,7 +1634,8 @@ function netFrame() {
 let wildsSprites = null
 // Furniture gets its lit and shaded edges and shadows once its tiles are in.
 const shadeInterior = () => { try { shadeSprites(renderer.sprites, { makeCanvas: (width, height) => Object.assign(document.createElement('canvas'), { width, height }) }) } catch (e) { console.warn('Furniture shading failed', e) } }
-const loadWildsSprites = () => wildsSprites ??= renderer.addSprites([...WILDS_SKINS, ...INTERIOR_SKINS]).then(shadeInterior)
+// (the scenery's own tiles are fetched only when a look that draws them is on: the default look draws none)
+const loadWildsSprites = () => wildsSprites ??= renderer.addSprites([...WILDS_SKINS, ...INTERIOR_SKINS, ...(wantsPictures() ? pictureTiles() : [])]).then(shadeInterior)
 let interiorSprites = null
 const loadInteriorSprites = () => interiorSprites ??= renderer.addSprites(INTERIOR_SKINS).then(shadeInterior)
 let beginning = false

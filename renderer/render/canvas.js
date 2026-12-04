@@ -38,11 +38,11 @@ import { drawCityGround, drawCityOver, drawCityAir, drawCityGlow, drawCartAt } f
 import { LOOKS, PICTURES } from '../data/scenery.js'
 import { activeLook } from '../scenery/look.js'
 import { buildPictures, ready } from '../scenery/pictures.js'
-import { itemsIn, BOX, CELL } from '../scenery/place.js'
+import { itemsIn, artOf, BOX, CELL } from '../scenery/place.js'
 import { drawItems, coverItems } from '../scenery/draw.js'
 
 // how solid a crown is drawn over whoever stands behind it (a look with cover 'ghost')
-const COVER_ALPHA = 0.55
+const COVER_ALPHA = 0.5
 
 const TILE_SIZE = 32
 
@@ -1559,7 +1559,7 @@ export class Renderer {
     if (!sc || sc.look.cover !== 'ghost' || this.coverOff) return 0
     const { S } = this, k = S / CELL
     const col = Math.floor(mx / S), row = Math.floor(my / S)
-    const items = itemsIn(sc.look, (x, y) => map[y]?.[x]?.overlay ?? null,
+    const items = itemsIn(sc.look, artOf(map),
       col - 1 - BOX.side, row, col + 2 + BOX.side, row + 2 + BOX.up, sc.offX, sc.offY, sc.seed, (x, y) => !!map[y]?.[x]?.explored)
     if (!items.length) return 0
     const box = { x0: (mx - S / 2) / k - 1, y0: (my - S * 0.75) / k, x1: (mx + S / 2) / k + 1, y1: (my + S / 2) / k + 1 }
@@ -1567,9 +1567,27 @@ export class Renderer {
     if (!over.length) return 0
     // (the bakes sit on whole pixels: a chunk is blitted at round(-cam))
     const ox = -Math.round(-this.camX), oy = -Math.round(-this.camY)
+    const bx = Math.round(box.x0 * k) - ox, by = Math.round(box.y0 * k) - oy
+    const bw = Math.round((box.x1 - box.x0) * k), bh = Math.round((box.y1 - box.y0) * k)
+    const scratch = this.coverScratch ??= typeof document !== 'undefined' ? document.createElement('canvas') : null
+    if (scratch) {
+      // the crowns drawn solid on a scrap, the scrap laid on once: two
+      // crowns over one person are no thicker than one
+      if (scratch.width < bw || scratch.height < bh) { scratch.width = bw; scratch.height = bh }
+      const g = scratch.getContext('2d')
+      g.imageSmoothingEnabled = false
+      g.clearRect(0, 0, bw, bh)
+      drawItems(g, over, sc.pictures, k, ox + bx, oy + by)
+      const was = ctx.globalAlpha
+      ctx.globalAlpha = COVER_ALPHA
+      ctx.drawImage(scratch, 0, 0, bw, bh, bx, by, bw, bh)
+      ctx.globalAlpha = was
+      return over.length
+    }
+    // (no document: the node tests) straight on, cut to the box
     ctx.save()
     ctx.beginPath()
-    ctx.rect(Math.round(box.x0 * k) - ox, Math.round(box.y0 * k) - oy, Math.round((box.x1 - box.x0) * k), Math.round((box.y1 - box.y0) * k))
+    ctx.rect(bx, by, bw, bh)
     ctx.clip()
     ctx.globalAlpha = COVER_ALPHA
     drawItems(ctx, over, sc.pictures, k, ox, oy)
@@ -1732,7 +1750,8 @@ export class Renderer {
       if (e.shock) drawShockCloud(ctx, epx + S / 2, epy - 14, S, e.shock.tickT + e.shock.left)
       if (e.dots || e.asleep) drawAfflictions(ctx, e, epx + S / 2, epy, S)
       if (behind) ctx.restore()
-      if (!margin) this.drawCover(ctx, map, e.px ?? e.x * S + S / 2, e.py ?? e.y * S + S / 2)
+      // (only the living are behind a crown: a chest or a thing lying about is drawn in front, in plain sight)
+      if (!margin && e.hp !== undefined) this.drawCover(ctx, map, e.px ?? e.x * S + S / 2, e.py ?? e.y * S + S / 2)
     }
     const lift = Math.round(fx?.lift ?? 0)
     if (fx?.wizards?.length) {

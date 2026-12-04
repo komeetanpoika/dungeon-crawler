@@ -24,6 +24,11 @@ export const lookAsked = () => fromAddress() !== null
 
 export const activeLook = () => chosen ?? fromAddress() ?? DEFAULT_LOOK
 
+// Are the scenery's own tiles wanted at all? Not while the default look
+// draws none and no other look was asked for: the game then fetches nothing
+// it did not fetch before.
+export const wantsPictures = () => lookAsked() || Object.keys(LOOKS[DEFAULT_LOOK].recipes).length > 0
+
 export function setLook(name) {
   chosen = LOOKS[name] ? name : null
   return activeLook()

@@ -25,6 +25,8 @@ function fakeCanvas() {
 const S = 32, CS = CHUNK * S
 const SPR = { floor: 'FLOOR', grass: 'GRASS', ow_tree_pine_top: 'TOP', ow_tree_pine_trunk: 'TRUNK' }
 const PICS = { pine: { canvas: 'PINE', w: 16, h: 32, fx: 8, fy: 31 }, 'pine#flip': { canvas: 'PINE<', w: 16, h: 32, fx: 7, fy: 31 } }
+// the title's wood with its pictures: every pine one stand-in canvas
+const MENU_PICS = Object.fromEntries(LOOKS.menu.pictures.flatMap(n => [[n, { canvas: 'PINE', w: 16, h: 32, fx: 8, fy: 31 }], [`${n}#flip`, { canvas: 'PINE<', w: 16, h: 32, fx: 7, fy: 31 }]]))
 // one pine exactly where the tiles stood: no chance in it, so a test can say where
 const PLAIN = { cover: 'front', recipes: { ow_tree_pine_trunk: { items: [{ pics: ['pine'] }] }, ow_tree_pine_top: { partOf: 'ow_tree_pine_trunk' } } }
 
@@ -112,7 +114,7 @@ describe('the tile layer bakes scenery', () => {
     const west = land(48, 16), east = land(128, 16, false)
     for (let x = 2; x < 14; x += 2) pine(west, x, 9)
     for (let y = 0; y < 16; y++) for (let x = 0; x < 48; x++) east[y][x + 80] = west[y][x]
-    const pictures = PICS
+    const pictures = MENU_PICS
     const layer = makeTileLayer(fakeCanvas)
     layer.setScenery({ look: LOOKS.menu, pictures, offX: 400, offY: 80, seed: 7 })
     const first = chunkAt(draw(layer, west, 0, 0, CS, CS), 0, 0)
@@ -129,7 +131,7 @@ describe('the tile layer bakes scenery', () => {
   it('a map with no world bakes, and scenery taken away bakes as before', () => {
     const map = land(); pine(map, 3, 5)
     const layer = makeTileLayer(fakeCanvas)
-    layer.setScenery({ look: LOOKS.menu, pictures: PICS })
+    layer.setScenery({ look: LOOKS.menu, pictures: MENU_PICS })
     assert.ok(pines(chunkAt(draw(layer, map), 0, 0).baked).length >= 2)
     layer.setScenery(null)
     const plain = chunkAt(draw(layer, map), 0, 0)

@@ -15,9 +15,10 @@
 
 // How far a recipe may look at its neighbours (cells), and how far a
 // picture may stand out of its root cell: BOX.up cells up, BOX.side to
-// either side, none down. The tile layer bakes that margin round every chunk.
+// either side, BOX.down down (the floor of a wood spreads round its tree).
+// The tile layer bakes that margin round every chunk.
 export const REACH = 2
-export const BOX = { up: 3, side: 1, down: 0 }
+export const BOX = { up: 3, side: 1, down: 1 }
 export const CELL = 16
 
 function rnd(X, Y, seed, salt) {
@@ -29,6 +30,14 @@ function rnd(X, Y, seed, salt) {
 }
 const between = (r, [lo, hi]) => lo + Math.floor(r * (hi - lo + 1))
 const listOf = v => (Array.isArray(v) ? v : [v])
+
+// What a map's cells are called, for the recipes: f(x, y) is what stands on
+// the cell (its overlay), f.ground(x, y) what it is made of (its skin).
+export function artOf(map) {
+  const f = (x, y) => map[y]?.[x]?.overlay ?? null
+  f.ground = (x, y) => map[y]?.[x]?.skin ?? null
+  return f
+}
 
 // The item specs that apply at (x, y): null when the cell draws as today,
 // [] when the cell is drawn by another cell's recipe.
@@ -44,7 +53,10 @@ function specsAt(look, nameAt, x, y) {
     if (!e.alone) return null
     e = e.alone
   }
+  // what a recipe may read: the names within REACH of its cell
   const near = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt(x + dx, y + dy) ?? null : null)
+  near.ground = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.ground?.(x + dx, y + dy) ?? null : null)
+  if (typeof e === 'function') return e(near, name) ?? null
   for (const v of listOf(e)) if (!v.when || v.when(near, name)) return v.items
   return null
 }
@@ -101,11 +113,14 @@ export function itemsIn(look, nameAt, x0, y0, x1, y1, offX = 0, offY = 0, seed =
   return out.sort(backToFront)
 }
 
-// Every picture a look's recipes name.
+// Every picture a look's recipes name. A look whose recipes are functions
+// lists its pictures itself (`look.pictures`).
 export function picturesOf(look) {
+  if (look.pictures) return look.pictures
   const names = new Set()
   const take = v => { for (const s of v.items ?? []) for (const p of s.pics) names.add(p) }
   for (const e of Object.values(look.recipes)) {
+    if (typeof e === 'function') continue
     if (e.partOf) { if (e.alone) listOf(e.alone).forEach(take) }
     else listOf(e).forEach(take)
   }

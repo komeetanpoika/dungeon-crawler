@@ -28,9 +28,9 @@ test('placement follows the world tile, not the window', () => {
 })
 
 test('a foot never leaves the recipe\'s room round its root cell', () => {
-  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) for (const it of sceneryOf(LOOKS.menu, wood, x, y, x + 900, y - 40, 3)) {
+  for (const look of Object.values(LOOKS)) for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) for (const it of sceneryOf(look, wood, x, y, x + 900, y - 40, 3)) {
     assert.ok(Math.abs(it.x - (x * CELL + 8)) <= CELL, `x of ${JSON.stringify(it)}`)
-    assert.ok(it.y <= y * CELL + 15 && it.y >= y * CELL - 1, `y of ${JSON.stringify(it)}`)
+    assert.ok(it.y <= y * CELL + 15 + 3 && it.y >= y * CELL - 1, `y of ${JSON.stringify(it)}`)
   }
   assert.ok(REACH >= 1)
 })
@@ -63,6 +63,6 @@ test('only rooted cells are drawn', () => {
 })
 
 test('picturesOf lists what a look draws', () => {
-  assert.deepEqual(picturesOf(LOOKS.menu), ['pine'])
+  assert.ok(picturesOf(LOOKS.menu).includes('pine_a'))
   assert.deepEqual(picturesOf(LOOKS.today), [])
 })

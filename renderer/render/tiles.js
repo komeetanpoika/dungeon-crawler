@@ -39,7 +39,13 @@ function drawOverlay(ctx, tileObj, px, py, S, sprites, bare = false) {
 // is drawn after the scenery, on its own, by 'overlay'.
 export function drawTile(ctx, tileId, px, py, S, sprites, tileObj = null, part = 'all') {
   if (part === 'guess') { const g = sprites[guessSkin(tileObj)]; if (g) ctx.drawImage(g, px, py, S, S); return }
-  if (part === 'overlay') { const o = sprites[tileObj?.overlay]; if (o) ctx.drawImage(o, px, py, S, S); return }
+  if (part === 'overlay') {
+    if (!tileObj?.overlay) return
+    const cast = sprites[`${tileObj.overlay}#cast`], o = sprites[tileObj.overlay]
+    if (cast) ctx.drawImage(cast, px, py, S, S)
+    if (o) ctx.drawImage(o, px, py, S, S)
+    return
+  }
   const bare = part === 'bare'
   if (part !== 'all' && !bare) {
     if (part === 'over') { if (tileObj?.over) drawOverlay(ctx, tileObj, px, py, S, sprites); return }

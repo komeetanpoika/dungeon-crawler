@@ -4,39 +4,146 @@
 // A picture is rows of 16x16 tiles, top row first (null for an empty
 // square), and the art pixel of it that stands on the ground. Composing
 // pictures from tiles keeps every file on disk one size, so the web build's
-// tile sheet carries them all.
+// tile sheet carries them all. The sc_* tiles are drawn by
+// tools/make-scenery-tiles.mjs.
 //
-// A look is { cover, recipes }. recipes[tileName] is
+// A look is { cover, recipes, pictures? }. recipes[tileName] is
 //   { items: [spec, ...], when?: (near, name) => bool }   or an array of
 //     those, the first whose `when` holds being used (none: today's tile);
+//   (near, name) => [spec, ...] | null   the same worked out in code;
 //   { partOf: tileName, alone?: recipe }   a tile drawn by the recipe of the
 //     cell below it when that cell holds `partOf` (a tall tree's top), and
 //     standing alone drawn by `alone`, or as today.
+// near(dx, dy) is what stands on a neighbour (its overlay tile), and
+// near.ground(dx, dy) what it is made of (its skin), out to place.js REACH.
 // A spec is { pics, n: [min, max], dx: [lo, hi], dy: [lo, hi], flip?,
 // chance?, under? }: how many pictures, which, and how far (art pixels) the
 // foot may stand from the middle of the cell's bottom row. `under` lays the
 // picture on the ground, below everything else.
 // cover: 'front' draws people over all scenery; 'ghost' lets whoever stands
 // behind a crown show through it.
+// `pictures` lists what a look with recipes in code draws.
+
+const one = name => ({ tiles: [[name]], foot: [8, 15] })
+const pair = (top, trunk) => ({ tiles: [[top], [trunk]], foot: [8, 31] })
+const grid = (name, cols, rows, foot) => ({ tiles: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => `${name}_${c}_${r}`)), foot })
+const TONES = ['a', 'b', 'c']
+
 export const PICTURES = {
-  pine: { tiles: [['ow_tree_pine_top'], ['ow_tree_pine_trunk']], foot: [8, 31] },
+  // the pack's own trees (tone a) and their deeper tones
+  pine_a: pair('ow_tree_pine_top', 'ow_tree_pine_trunk'),
+  small_a: one('ow_tree_small'),
+  round_a: one('ow_bush_round'),
+  apine_a: pair('ow_tree_autumn_top', 'ow_tree_autumn_trunk'),
+  asmall_a: one('ow_tree_small_autumn'),
+  atop_a: one('ow_tree_autumn_top'),
+  ...Object.fromEntries(['b', 'c'].flatMap(t => [
+    [`pine_${t}`, pair(`sc_pine_${t}_top`, `sc_pine_${t}_trunk`)],
+    [`small_${t}`, one(`sc_small_${t}`)],
+    [`round_${t}`, one(`sc_round_${t}`)],
+    [`apine_${t}`, pair(`sc_autumn_${t}_top`, `sc_autumn_${t}_trunk`)],
+    [`asmall_${t}`, one(`sc_asmall_${t}`)],
+    [`atop_${t}`, one(`sc_autumn_${t}_top`)],
+  ])),
+  // the great fir, two cells wide and three tall
+  ...Object.fromEntries(TONES.flatMap(t => [[`fir_${t}`, grid(`sc_fir_${t}`, 2, 3, [16, 46])], [`afir_${t}`, grid(`sc_afir_${t}`, 2, 3, [16, 46])]])),
+  // the floor of a wood: a patch of darker ground, its middle on the cell's
+  ...Object.fromEntries([0, 1].flatMap(v => [[`floor_${v}`, grid(`sc_floor_${v}`, 2, 2, [16, 23])], [`afloor_${v}`, grid(`sc_afloor_${v}`, 2, 2, [16, 23])]])),
+  fern_0: one('sc_fern_0'),
+  fern_1: one('sc_fern_1'),
+  dead_0: one('ow_deadtree_0'),
+  dead_1: one('ow_deadtree_1'),
+}
+
+const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
+// ground a crown must never lie on, whatever the look: a way, or water
+const isKeptClear = g => typeof g === 'string' && /^ow_(dirt|path|road|pave|city_pave|cobble|patch|water|pond|bank|shore|pier|mud)/.test(g)
+// the only ground the floor of a wood is painted for
+const isGrass = g => typeof g === 'string' && g.startsWith('ow_grass')
+
+// One kind of wood (the pines, or the autumn trees): its tile names and the
+// pictures that stand for them.
+const GREEN = { pairTrunk: 'ow_tree_pine_trunk', pairTop: 'ow_tree_pine_top', small: ['ow_tree_small'], tall: 'pine', low: 'small', fir: 'fir', floor: ['floor_0', 'floor_1'] }
+const AUTUMN = { pairTrunk: 'ow_tree_autumn_trunk', pairTop: 'ow_tree_autumn_top', small: ['ow_tree_small_autumn'], tall: 'apine', low: 'asmall', fir: 'afir', floor: ['afloor_0', 'afloor_1'], topAlone: true }
+
+// The recipes of a wood.
+//   tones    which tones of each tree are mixed in
+//   gaps     'open': a crown rises only where a tree stands north of it, and
+//            keeps to its own cell at an open side, so the ground one can
+//            walk stays in sight; 'closed': crowns lie over the gaps too
+//            (never over a way or water)
+//   count    tall trees to a tree cell, [min, max]
+//   fir      the chance of a great fir on a tall tree's cell (0: none)
+//   floor    darker ground under the trees
+function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
+  const closed = gaps === 'closed'
+  const recipes = {}, pictures = new Set()
+  const use = names => { names.forEach(n => pictures.add(n)); return names }
+  for (const f of [GREEN, AUTUMN]) {
+    const tall = use(tones.map(t => `${f.tall}_${t}`)), low = use(tones.map(t => `${f.low}_${t}`))
+    const firs = fir ? use(tones.map(t => `${f.fir}_${t}`)) : []
+    // The floor spreads half a cell round its tree: only where all of that
+    // is grass, and none under a tree that stands by itself (a wood has a
+    // floor, a tree in a meadow has grass).
+    const patch = floor ? [{ pics: use(f.floor), under: true, dx: [-3, 3], dy: [-3, 3] }] : []
+    const under = near => {
+      let trees = 0
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!isGrass(near.ground(dx, dy))) return []
+        if ((dx || dy) && isTree(near(dx, dy))) trees++
+      }
+      return trees >= 3 ? patch : []
+    }
+    const side = near => (closed ? [-jitter, jitter] : [isTree(near(-1, 0)) ? -jitter : -2, isTree(near(1, 0)) ? jitter : 2])
+    // may a crown lie on the cell `up` cells north of this one?
+    const free = (near, up) => (isTree(near(0, -up)) ? true : closed && !isKeptClear(near.ground(0, -up)))
+    // a great fir is two cells wide: none where a way or water runs beside it
+    const room = near => [-1, 1].every(dx => [0, -1, -2].every(dy => !isKeptClear(near.ground(dx, dy))))
+    const single = near => [...under(near), free(near, 1)
+      ? { pics: [...tall, ...low], n: [1, 2], dx: side(near), dy: [-4, 0], flip: true }
+      : { pics: low, n: [1, 2], dx: side(near), dy: [-3, 0], flip: true }]
+    recipes[f.pairTrunk] = near => [...under(near),
+      ...(firs.length && free(near, 2) && room(near) ? [{ pics: firs, chance: fir, dx: [-3, 3], dy: [-2, 0] }] : []),
+      { pics: tall, n: count, dx: side(near), dy: [-5, 0], flip: true }]
+    recipes[f.pairTop] = f.topAlone ? { partOf: f.pairTrunk, alone: single } : { partOf: f.pairTrunk }
+    for (const name of f.small) recipes[name] = single
+  }
+  const rounds = use(tones.map(t => `round_${t}`)), ferns = floor ? use(['fern_0', 'fern_1']) : []
+  recipes.ow_bush_round = [{ items: [
+    { pics: rounds, n: [1, 1], dx: [-3, 3], dy: [-2, 0], flip: true },
+    ...(ferns.length ? [{ pics: ferns, chance: 0.5, dx: [-7, 7], dy: [-1, 0] }] : []),
+  ] }]
+  // a dead tree leans where it likes, and in a thick wood has company
+  for (const i of [0, 1]) recipes[`ow_deadtree_${i}`] = { items: [{ pics: use([`dead_${i}`, `dead_${1 - i}`]), n: closed ? [1, 2] : [1, 1], dx: [-4, 4], dy: [-3, 0], flip: true }] }
+  return { recipes, pictures: [...pictures] }
 }
 
 export const LOOKS = {
   // the game as it was: no recipe, every cell its own tile
   today: { cover: 'front', recipes: {} },
-  // the title screen's wood: the same pine, two or three to a tree cell, off the grid
-  menu: {
-    cover: 'front',
-    recipes: {
-      ow_tree_pine_trunk: { items: [{ pics: ['pine'], n: [2, 3], dx: [-6, 6], dy: [-5, 0] }] },
-      ow_tree_pine_top: { partOf: 'ow_tree_pine_trunk' },
-    },
-  },
+  // The title screen's wood, as it is there: the pack's own trees, two or
+  // three to a tree cell, off the grid and overlapping. Crowns lie over the
+  // gaps one can walk, and people are drawn in front of everything.
+  menu: { cover: 'front', ...wood({ tones: ['a'], gaps: 'closed', count: [2, 3] }) },
+  // An old wood with room in it: trees of two tones and three sizes, great
+  // firs where the wood is deep, darker ground under them. A crown rises
+  // only over other trees, so every gap one can walk stays in sight.
+  oldwood: { cover: 'ghost', ...wood({ tones: ['a', 'b'], gaps: 'open', count: [1, 2], fir: 0.3, floor: true }) },
+  // A deep, dark wood: the deeper tones, crowns closed over the gaps, great
+  // firs, dark ground. Whoever walks under the crowns shows through them.
+  deepwood: { cover: 'ghost', ...wood({ tones: ['b', 'c'], gaps: 'closed', count: [2, 3], fir: 0.35, floor: true }) },
 }
+
+// Trees no look touches, each for a reason: the hermit's grey trees and
+// Lalli's pine are found by their look, the apple and the palms have no
+// thicker picture yet.
+export const LEFT_AS_TODAY = ['ow_greytree_0', 'ow_greytree_1', 'ow_tree_apple', 'ow_tree_palm', 'ow_tree_palm_top', 'ow_tree_palm_small', 'ow_lalli_pine_top', 'ow_lalli_pine_trunk']
 
 // Things picked up or bumped into for what they give: whatever look is on,
 // they are drawn after the scenery, so no crown ever hides one.
 export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
+
+// every tile the pictures are made of (the game loads them with the Wilds' own)
+export const pictureTiles = () => [...new Set(Object.values(PICTURES).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
 export const DEFAULT_LOOK = 'today'

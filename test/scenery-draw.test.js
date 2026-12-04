@@ -15,14 +15,16 @@ export function fakeCanvas() {
   }
   return { width: 0, height: 0, calls, getContext: () => ctx }
 }
+const DEFS = { pine: PICTURES.pine_a }
+const PLAIN = { cover: 'front', recipes: { ow_tree_pine_trunk: { items: [{ pics: ['pine'] }] } } }
 const sprites = { ow_tree_pine_top: { n: 'top' }, ow_tree_pine_trunk: { n: 'trunk' } }
 
 test('a pine is 16 by 32 and stands on its trunk', () => {
-  assert.deepEqual(pictureBox(PICTURES.pine), { w: 16, h: 32, fx: 8, fy: 31 })
+  assert.deepEqual(pictureBox(PICTURES.pine_a), { w: 16, h: 32, fx: 8, fy: 31 })
 })
 
 test('a picture is its tiles, top row first, and has a mirror image', () => {
-  const pics = buildPictures(sprites, fakeCanvas)
+  const pics = buildPictures(sprites, fakeCanvas, DEFS)
   assert.equal(pics.pine.canvas.width, 16)
   assert.equal(pics.pine.canvas.height, 32)
   assert.deepEqual(pics.pine.canvas.calls, [['drawImage', sprites.ow_tree_pine_top, 0, 0, 16, 16], ['drawImage', sprites.ow_tree_pine_trunk, 0, 16, 16, 16]])
@@ -31,7 +33,7 @@ test('a picture is its tiles, top row first, and has a mirror image', () => {
 })
 
 test('a picture stands with its foot on the item\'s point', () => {
-  const pics = buildPictures(sprites, fakeCanvas)
+  const pics = buildPictures(sprites, fakeCanvas, DEFS)
   const out = fakeCanvas()
   const n = drawItems(out.getContext(), [{ pic: 'pine', x: 40, y: 64, flip: false }], pics, 2, 0, 0)
   assert.equal(n, 1)
@@ -40,18 +42,18 @@ test('a picture stands with its foot on the item\'s point', () => {
 })
 
 test('a flipped item draws the mirror image', () => {
-  const pics = buildPictures(sprites, fakeCanvas)
+  const pics = buildPictures(sprites, fakeCanvas, DEFS)
   const out = fakeCanvas()
   drawItems(out.getContext(), [{ pic: 'pine', x: 40, y: 64, flip: true }], pics, 2, 10, 4)
   assert.deepEqual(out.calls, [['drawImage', pics['pine#flip'].canvas, 56, 62, 32, 64]])
 })
 
 test('a tile that is not loaded leaves the picture out and the look not ready', () => {
-  const pics = buildPictures({ ow_tree_pine_top: sprites.ow_tree_pine_top }, fakeCanvas)
+  const pics = buildPictures({ ow_tree_pine_top: sprites.ow_tree_pine_top }, fakeCanvas, DEFS)
   assert.equal(pics.pine, undefined)
-  assert.equal(ready(LOOKS.menu, pics), false)
+  assert.equal(ready(PLAIN, pics), false)
   assert.equal(ready(LOOKS.today, pics), true)
-  assert.equal(ready(LOOKS.menu, buildPictures(sprites, fakeCanvas)), true)
+  assert.equal(ready(PLAIN, buildPictures(sprites, fakeCanvas, DEFS)), true)
   const out = fakeCanvas()
   assert.equal(drawItems(out.getContext(), [{ pic: 'pine', x: 0, y: 0, flip: false }], pics, 2), 0)
   assert.equal(out.calls.length, 0)

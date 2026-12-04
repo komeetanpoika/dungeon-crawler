@@ -40,7 +40,7 @@
 import { TILE } from '../systems/entities.js'
 import { takeDirtyTiles } from '../systems/tile-dirty.js'
 import { drawTile } from './tiles.js'
-import { itemsIn, rootOf, BOX, REACH, CELL } from '../scenery/place.js'
+import { itemsIn, rootOf, artOf, BOX, REACH, CELL } from '../scenery/place.js'
 import { drawItems } from '../scenery/draw.js'
 import { ready } from '../scenery/pictures.js'
 import { KEEP_SEEN } from '../data/scenery.js'
@@ -54,8 +54,22 @@ function useScenery(sc) {
   if (!any || !ready(sc.look, sc.pictures)) return null
   return { look: sc.look, pictures: sc.pictures, offX: sc.offX ?? 0, offY: sc.offY ?? 0, seed: sc.seed ?? 0 }
 }
-const overlayAt = map => (x, y) => map[y]?.[x]?.overlay ?? null
 const exploredAt = map => (x, y) => !!map[y]?.[x]?.explored
+// With scenery the things of a bake go down in this order, over the cells'
+// bare ground: what lies on the ground (the floor of a wood), what stands on
+// the cells no recipe replaces (a rock, a stump, a house: `stand`, as
+// [px, py, cell, ...]), the scenery that stands, back to front, and last the
+// things kept in sight (`late`; data/scenery.js KEEP_SEEN). `items` come from
+// itemsIn, the ones on the ground first.
+function drawOverGround(ctx, sc, items, stand, late, S, sprites, ox, oy) {
+  let n = 0
+  while (n < items.length && items[n].under) n++
+  drawItems(ctx, n ? items.slice(0, n) : [], sc.pictures, S / CELL, ox, oy)
+  if (stand) for (let i = 0; i < stand.length; i += 3) drawTile(ctx, stand[i + 2].tile, stand[i], stand[i + 1], S, sprites, stand[i + 2], 'overlay')
+  drawItems(ctx, n ? items.slice(n) : items, sc.pictures, S / CELL, ox, oy)
+  if (late) for (let i = 0; i < late.length; i += 3) drawTile(ctx, late[i + 2].tile, late[i], late[i + 1], S, sprites, late[i + 2], 'overlay')
+}
+
 // Is the cell's overlay left out, scenery standing there instead? Only when
 // the cell that draws it (itself, or the trunk under a tree's top) is seen.
 function bareAt(sc, map, nameAt, x, y) {
@@ -120,8 +134,8 @@ function bake(chunk, map, cx, cy, S, sprites, createCanvas, sc = null) {
   const ctx = chunk.ctx
   ctx.imageSmoothingEnabled = false
   ctx.clearRect(0, 0, CHUNK * S, CHUNK * S)
-  let marks = 0, tops = null, late = null
-  const nameAt = sc ? overlayAt(map) : null
+  let marks = 0, tops = null, late = null, stand = null
+  const nameAt = sc ? artOf(map) : null
   for (let r = 0; r < CHUNK; r++) {
     const cells = map[cy * CHUNK + r]
     if (!cells) break
@@ -134,19 +148,20 @@ function bake(chunk, map, cx, cy, S, sprites, createCanvas, sc = null) {
         if (t.guessed) drawTile(ctx, t.tile, c * S, r * S, S, sprites, t, 'guess')
         continue
       }
-      // (a thing to be kept in sight waits until the scenery is down)
-      const seen = sc && KEEP_SEEN.has(t.overlay) && !t.over
-      const bare = seen || (sc && t.overlay && !t.over && bareAt(sc, map, nameAt, cx * CHUNK + c, cy * CHUNK + r))
-      drawTile(ctx, t.tile, c * S, r * S, S, sprites, t, bare ? 'bare' : 'under')
-      if (seen) (late ??= []).push(c, r, t)
+      // with scenery, what stands on a cell waits for its turn (drawOverGround)
+      const waits = sc && t.overlay && !t.over
+      drawTile(ctx, t.tile, c * S, r * S, S, sprites, t, waits ? 'bare' : 'under')
+      if (waits) {
+        if (KEEP_SEEN.has(t.overlay)) (late ??= []).push(c * S, r * S, t)
+        else if (!bareAt(sc, map, nameAt, cx * CHUNK + c, cy * CHUNK + r)) (stand ??= []).push(c * S, r * S, t)
+      }
       if (t.over) (tops ??= []).push(c, r, t)
     }
   }
   if (sc) {
     const x0 = cx * CHUNK, y0 = cy * CHUNK
-    const items = itemsIn(sc.look, nameAt, x0 - BOX.side, y0, x0 + CHUNK + BOX.side, y0 + CHUNK + BOX.up, sc.offX, sc.offY, sc.seed, exploredAt(map))
-    drawItems(ctx, items, sc.pictures, S / CELL, x0 * S, y0 * S)
-    if (late) for (let i = 0; i < late.length; i += 3) drawTile(ctx, late[i + 2].tile, late[i] * S, late[i + 1] * S, S, sprites, late[i + 2], 'overlay')
+    const items = itemsIn(sc.look, nameAt, x0 - BOX.side, y0 - BOX.down, x0 + CHUNK + BOX.side, y0 + CHUNK + BOX.up, sc.offX, sc.offY, sc.seed, exploredAt(map))
+    drawOverGround(ctx, sc, items, stand, late, S, sprites, x0 * S, y0 * S)
     marks += marginMarks(map, cx, cy)
   }
   chunk.marks = marks
@@ -179,16 +194,16 @@ function bakeTop(chunk, tops, S, sprites, createCanvas) {
   top.huedAt = -1
 }
 
-// The explored cells of the margin a chunk's scenery is drawn from: a column
-// to either side and BOX.up rows below (a root cell seen there puts its
-// crown into this chunk).
+// The explored cells of the margin a chunk's scenery is drawn from: BOX.side
+// columns to either side, BOX.up rows below (a root cell seen there puts its
+// crown into this chunk) and BOX.down rows above.
 function marginMarks(map, cx, cy) {
   let n = 0
-  const x0 = cx * CHUNK - BOX.side, x1 = (cx + 1) * CHUNK + BOX.side, y0 = cy * CHUNK, y1 = (cy + 1) * CHUNK + BOX.up
-  for (let y = y0; y < y1; y++) {
+  const x0 = cx * CHUNK - BOX.side, x1 = (cx + 1) * CHUNK + BOX.side, top = cy * CHUNK, bottom = (cy + 1) * CHUNK
+  for (let y = top - BOX.down; y < bottom + BOX.up; y++) {
     const cells = map[y]
-    if (!cells) break
-    if (y >= (cy + 1) * CHUNK) { for (let x = x0; x < x1; x++) if (cells[x]?.explored) n++ }
+    if (!cells) continue
+    if (y < top || y >= bottom) { for (let x = x0; x < x1; x++) if (cells[x]?.explored) n++ }
     else for (let i = 0; i < BOX.side; i++) { if (cells[x0 + i]?.explored) n++; if (cells[x1 - 1 - i]?.explored) n++ }
   }
   return n
@@ -383,22 +398,24 @@ export function makeDirectTileLayer() {
     setScenery(given) { layer.scenery = useScenery(given) },
     draw(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1) {
       const cells = viewCells(map, S, camX, camY, W, H)
-      const sc = layer.scenery, nameAt = sc ? overlayAt(map) : null
-      let late = null
+      const sc = layer.scenery, nameAt = sc ? artOf(map) : null
+      let late = null, stand = null
       for (let row = cells.r0; row < cells.r1; row++) {
         for (let col = cells.c0; col < cells.c1; col++) {
           const t = map[row][col]
           let part = t.explored || isStair(t.tile) ? 'under' : t.guessed ? 'guess' : null
-          const seen = part === 'under' && sc && t.explored && KEEP_SEEN.has(t.overlay) && !t.over
-          if (seen) (late ??= []).push(col, row, t)
-          if (seen || (part === 'under' && sc && t.explored && t.overlay && !t.over && bareAt(sc, map, nameAt, col, row))) part = 'bare'
-          if (part) drawTile(ctx, t.tile, Math.round(col * S - camX), Math.round(row * S - camY), S, sprites, t, part)
+          const px = Math.round(col * S - camX), py = Math.round(row * S - camY)
+          if (part === 'under' && sc && t.explored && t.overlay && !t.over) {
+            part = 'bare'
+            if (KEEP_SEEN.has(t.overlay)) (late ??= []).push(px, py, t)
+            else if (!bareAt(sc, map, nameAt, col, row)) (stand ??= []).push(px, py, t)
+          }
+          if (part) drawTile(ctx, t.tile, px, py, S, sprites, t, part)
         }
       }
       if (sc) {
-        const items = itemsIn(sc.look, nameAt, cells.c0 - BOX.side, cells.r0, cells.c1 + BOX.side, cells.r1 + BOX.up, sc.offX, sc.offY, sc.seed, exploredAt(map))
-        drawItems(ctx, items, sc.pictures, S / CELL, Math.round(camX), Math.round(camY))
-        if (late) for (let i = 0; i < late.length; i += 3) drawTile(ctx, late[i + 2].tile, Math.round(late[i] * S - camX), Math.round(late[i + 1] * S - camY), S, sprites, late[i + 2], 'overlay')
+        const items = itemsIn(sc.look, nameAt, cells.c0 - BOX.side, cells.r0 - BOX.down, cells.c1 + BOX.side, cells.r1 + BOX.up, sc.offX, sc.offY, sc.seed, exploredAt(map))
+        drawOverGround(ctx, sc, items, stand, late, S, sprites, Math.round(camX), Math.round(camY))
       }
       drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha)
     },
