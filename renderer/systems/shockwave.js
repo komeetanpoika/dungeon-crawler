@@ -28,5 +28,6 @@ export function applyShockwave(entities, cx, cy, exclude = new Set(), spares = n
     startKnockback(hit, hit.px - cx, hit.py - cy, SHOCK_KNOCKBACK)
     return hit
   })
-  return { entities: updated.filter(e => !SPLASHABLE.has(e.type) || e.hp > 0), hitCount }
+  // a dead champion stays, marked, for the frame cull that credits its kill and drops its reward
+  return { entities: updated.filter(e => !SPLASHABLE.has(e.type) || e.hp > 0 || e.champion), hitCount }
 }

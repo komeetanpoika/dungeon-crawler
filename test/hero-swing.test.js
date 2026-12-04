@@ -227,3 +227,17 @@ test('two small blades alternate hands', () => {
   const cd = getAttack('dagger').cooldown
   assert.deepEqual(cooldowns, [cd, cd * OFFHAND_COOLDOWN_MUL, cd])
 })
+
+test('a Maunonmiekka swing culls again after its shockwave, so a splash-killed champion is credited and dropped', () => {
+  const hero = armed('maunonmiekka')
+  const state = mkState(hero)
+  const struck = monsterAt(2, 3)
+  const neighbour = { ...monsterAt(3, 3), champion: true, hp: 2, maxHp: 16 }   // beside the struck one, outside the wedge
+  state.entities.push(struck, neighbour)
+  const { calls, hooks } = spies()
+  heroSwing(state, hero, resolveCharge('maunonmiekka', 0), null, hooks)
+  assert.equal(calls.filter(c => c === 'cullEntities').length, 2)
+  assert.equal(calls[calls.length - 1], 'cullEntities')
+  const kept = state.entities.find(e => e.champion)
+  assert.ok(kept && kept.hp <= 0, 'the splash-killed champion is still there for that cull')
+})

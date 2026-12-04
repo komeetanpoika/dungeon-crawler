@@ -202,6 +202,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
       state.shockwaves.push({ px: s.px, py: s.py, t: 0, dur: 0.35, maxRadius: SHOCK_RADIUS })
       sfx(state, 'shockwave', { px: s.px, py: s.py })
     }
+    hooks.cullEntities()   // a champion the splash finished is credited and dropped here
   }
   // Ukonvasara: a full swing shocks what it struck (three strokes over
   // three seconds); an overcharge is the thunderclap and the chain. The
