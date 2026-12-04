@@ -48,6 +48,21 @@ describe('busy: while it attacks one member the others can hurt its neck', () =>
     }
     assert.equal(busyFor(mkBoss({ state: 'bite_wind' }), 'ranged'), false, 'with no target named nobody is')
   })
+  it('and for busyGrace seconds after the attack, so a shot in the air still counts; never mid-roar', () => {
+    assert.equal(busyFor(mkBoss({ state: 'recover', aimKey: 'melee', busyT: 0.3 }), 'ranged'), true)
+    assert.equal(busyFor(mkBoss({ state: 'recover', aimKey: 'melee', busyT: 0.3 }), 'melee'), false)
+    assert.equal(busyFor(mkBoss({ state: 'recover', aimKey: 'melee', busyT: 0 }), 'ranged'), false)
+    const e = mkBoss({ state: 'bite', stateTimer: DT / 2, stateDur: DRAGON.bite.strike, aimKey: 'melee', landed: true })
+    const state = mkState(e, put(mkPlayer(0, 0), e.px - 8 * T, e.py))
+    updateDragonBoss(e, state, DT, () => 0.9)
+    assert.equal(e.state, 'recover')
+    assert.equal(e.busyT, DRAGON.busyGrace, 'the grace is full as the attack ends')
+    for (let i = 0; i < Math.ceil(DRAGON.busyGrace / DT) + 1; i++) updateDragonBoss(e, state, DT, () => 0.9)
+    assert.equal(busyFor(e, 'ranged'), false, 'and runs out')
+    const roar = mkBoss({ state: 'roar', aimKey: 'melee', busyT: 0.4 })
+    const n = neckAt(roar)
+    assert.equal(shotAtDragon(roar, n.x, n.y, 2, 'ranged').mult, 0)
+  })
   it('a blade on the neck: a hit for the one it is not attacking, a glance for its target', () => {
     const e = mkBoss({ state: 'bite_wind', aimKey: 'melee' })
     const n = neckAt(e)

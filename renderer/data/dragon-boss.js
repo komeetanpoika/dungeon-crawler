@@ -9,7 +9,8 @@ export const DRAGON = {
   // (Measured over twelve seeded fights in a lair-sized room: a scripted hero
   // who dodges everything and wastes no opening kills it in about 37 s, taking
   // under one damage; one who never dodges does it no harm at all.)
-  hp: 60,
+  // (60 alone; 80 since the party of three can all hurt it: a guess, to be played)
+  hp: 80,
   // The share of its life at which the second and the third phase begin.
   phaseAt: [0.65, 0.3],
 
@@ -51,6 +52,9 @@ export const DRAGON = {
     roar: { head: 0, neck: 0, core: 0, tail: 0 },
     busy: { head: 0, neck: 1, core: 0, tail: 0 },
   },
+  // Seconds the neck stays bare to the others after an attack on its target
+  // ends, so a shot already in the air when it ended still counts.
+  busyGrace: 0.5,
 
   // An attack that connects leaves no opening: a bite or a charge that reached
   // the hero (even one his shield turned), or fire that burned him for

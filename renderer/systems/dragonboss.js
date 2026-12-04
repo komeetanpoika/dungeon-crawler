@@ -82,11 +82,12 @@ export function makeDragonBoss(x, y, opts = {}) {
 // --- what a blade does to it ------------------------------------------------
 
 // It can only watch one of you: mid-attack, the attack aimed at its target
-// (`aimKey`, systems/party-aim.js aimFor), a member of the party who is not
-// that target strikes by DRAGON.strike.busy wherever that beats the guard's
-// own row. Alone (no key) nobody is busy-struck, and nobody with no target named.
+// (`aimKey`, systems/party-aim.js aimFor), and DRAGON.busyGrace seconds after
+// (`busyT`), a member of the party who is not that target strikes by
+// DRAGON.strike.busy wherever that beats the guard's own row. Alone (no key)
+// nobody is busy-struck, and nobody with no target named.
 const BUSY = new Set(['bite_wind', 'bite', 'swipe_wind', 'swipe', 'breath_wind', 'breath', 'lash_wind', 'lash', 'charge_wind', 'charge'])
-export const busyFor = (e, by) => by !== undefined && e.aimKey !== undefined && by !== e.aimKey && BUSY.has(e.state)
+export const busyFor = (e, by) => by !== undefined && e.aimKey !== undefined && by !== e.aimKey && (BUSY.has(e.state) || (e.busyT ?? 0) > 0)
 
 // What a blow by the member keyed `by` is worth on each part just now, or
 // null when the dragon is in the air (out of reach).
@@ -94,7 +95,7 @@ function rowFor(e, by) {
   const guard = guardOf(e)
   if (guard === 'air') return null
   const row = DRAGON.strike[guard]
-  if (!busyFor(e, by)) return row
+  if (guard === 'roar' || !busyFor(e, by)) return row   // (nothing bites mid-roar)
   const out = {}
   for (const part in row) out[part] = Math.max(row[part], DRAGON.strike.busy[part] ?? 0)
   return out
@@ -311,6 +312,8 @@ export function updateDragonBoss(e, state, delta, rng = Math.random) {
   e.attackCooldown = Math.max(0, e.attackCooldown - delta)
   e.flightTimer    = Math.max(0, (e.flightTimer ?? 0) - delta)
 
+  // (the grace of busyFor: full while it attacks, running out after)
+  e.busyT = BUSY.has(e.state) ? DRAGON.busyGrace : Math.max(0, (e.busyT ?? 0) - delta)
   if (!e.inCombat) {
     relax(e, delta)
   } else {
