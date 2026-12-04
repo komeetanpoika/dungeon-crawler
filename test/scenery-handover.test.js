@@ -10,7 +10,7 @@ import { readPatch } from '../tools/scenery-lab/read-patch.mjs'
 import { SEED, spotById } from '../tools/scenery-lab/spots.mjs'
 import { PIECE } from '../renderer/wilds/layout.js'
 
-const { makeMapFiles, caseNameFrom } = createRequire(import.meta.url)('../tools/tile-editor/map-files.cjs')
+const { makeMapFiles, caseNameFrom, caseAsked } = createRequire(import.meta.url)('../tools/tile-editor/map-files.cjs')
 
 // a piece of 5x4 cells, each named by where it is; a tree on every other cell
 const cells = Array.from({ length: 4 }, (_, y) => Array.from({ length: 5 }, (_, x) => ({
@@ -122,6 +122,11 @@ test('the case is named after --case, and only with --editor', () => {
   assert.equal(caseNameFrom(['electron', '.', '--case', 'deep']), null)
   assert.equal(caseNameFrom(['electron', '.', '--editor', '--case']), null)
   assert.equal(caseNameFrom(['electron', '.', '--editor', '--case', '../x']), null)
+  // a case asked for by a bad name is known as such: main.cjs stops instead of opening the painter's maps
+  assert.equal(caseAsked(['electron', '.', '--editor', '--case', '../x']), true)
+  assert.equal(caseAsked(['electron', '.', '--editor', '--case']), true)
+  assert.equal(caseAsked(['electron', '.', '--editor']), false)
+  assert.equal(caseAsked(['electron', '.', '--case', 'deep']), false)
 })
 
 // --- the command ---
@@ -166,6 +171,8 @@ test('a size is WxH cells, within what the Build tab holds', () => {
   assert.equal(parseSize('wide'), null)
 })
 
-test('the repository\'s cases file holds no case', () => {
-  assert.deepEqual(JSON.parse(fs.readFileSync(new URL('../renderer/data/scenery-cases.json', import.meta.url), 'utf8')), {})
+test('the repository\'s cases file reads as cases', () => {
+  // (the user's to fill with handover.mjs: whatever it holds must be an object of records)
+  const json = JSON.parse(fs.readFileSync(new URL('../renderer/data/scenery-cases.json', import.meta.url), 'utf8'))
+  assert.ok(json && typeof json === 'object' && !Array.isArray(json))
 })

@@ -81,11 +81,12 @@ test('a picture from the file is built from its pieces like any other', () => {
   assert.deepEqual(buildPictures({}, fakeCanvas, defs), {})
 })
 
-test('the file in the repository holds no picture, so the game gains nothing from it', () => {
+test('an empty file gains the game nothing, and the repository\'s file reads as pictures or as nothing', () => {
+  assert.equal(withFilePictures({}), PICTURES)
+  assert.deepEqual(pictureTiles(pictureDefsFromFile({})), [])
+  // (the file is the user's to fill from the editor: whatever it holds must read)
   const json = JSON.parse(fs.readFileSync(FILE, 'utf8'))
-  assert.deepEqual(json, {})
-  assert.equal(withFilePictures(json), PICTURES)
-  assert.deepEqual(pictureTiles(pictureDefsFromFile(json)), [])
+  assert.equal(Object.keys(pictureDefsFromFile(json)).length, Object.keys(json).length, 'an entry in the file is not a picture')
   // and the default look still draws no picture at all
   assert.deepEqual(LOOKS[DEFAULT_LOOK].recipes, {})
 })

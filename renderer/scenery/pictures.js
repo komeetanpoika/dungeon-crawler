@@ -2,7 +2,7 @@
 // (data/scenery.js PICTURES; pictures drawn in the editor come as defs of
 // the same shape from data/scenery-pictures.json).
 import { PICTURES } from '../data/scenery.js'
-import { picturesOf, CELL } from './place.js'
+import { picturesOf, CELL, fitsBox } from './place.js'
 
 // A picture drawn in the editor is kept as 16x16 pieces, one tile each.
 export const pieceTile = (name, col, row) => `sc_${name}_${col}_${row}`
@@ -19,6 +19,8 @@ export function pictureDefsFromFile(json) {
     const { w, h, foot } = e
     if (!Number.isInteger(w) || !Number.isInteger(h) || w < CELL || h < CELL || w % CELL || h % CELL) continue
     if (!Array.isArray(foot) || !Number.isInteger(foot[0]) || !Number.isInteger(foot[1]) || foot[0] < 0 || foot[0] >= w || foot[1] < 0 || foot[1] >= h) continue
+    // (a picture too large for the room the tile layer bakes would be cut at a chunk's edge)
+    if (!fitsBox({ w, h, fx: foot[0], fy: foot[1] })) continue
     const empty = new Set((Array.isArray(e.empty) ? e.empty : []).map(p => `${p?.[0]},${p?.[1]}`))
     defs[name] = {
       tiles: Array.from({ length: h / CELL }, (_, r) => Array.from({ length: w / CELL }, (_, c) => (empty.has(`${c},${r}`) ? null : pieceTile(name, c, r)))),

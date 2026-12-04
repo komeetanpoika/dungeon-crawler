@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LOOKS, PICTURES, DEFAULT_LOOK, LEFT_AS_TODAY, KEEP_SEEN, pictureTiles } from '../renderer/data/scenery.js'
-import { itemsIn, picturesOf, hidesOverlay, artOf, BOX, CELL, REACH } from '../renderer/scenery/place.js'
+import { itemsIn, picturesOf, hidesOverlay, sceneryOf, fitsBox, artOf, BOX, CELL, REACH, JITTER } from '../renderer/scenery/place.js'
 import { pictureBox } from '../renderer/scenery/pictures.js'
 import { generatePiece } from '../renderer/wilds/piece.js'
 import { PIECE } from '../renderer/wilds/layout.js'
@@ -35,13 +35,31 @@ test('every picture a look names exists, and every tile of every picture is on d
   }
 })
 
-test('no picture is larger than the room the tile layer bakes for it', () => {
-  // a foot may stand up to a cell from its cell's middle to either side, and BOX.down... below
-  for (const [name, def] of Object.entries(PICTURES)) {
-    const b = pictureBox(def)
-    assert.ok(b.fy <= (BOX.up + 1) * CELL - 1, `${name} is too tall: ${b.fy}`)
-    assert.ok(b.h - 1 - b.fy <= BOX.down * CELL, `${name} hangs too low`)
-    assert.ok(Math.max(b.fx, b.w - b.fx) <= (BOX.side + 1) * CELL, `${name} is too wide`)
+test('no picture is larger than the room the tile layer bakes for it, wherever a recipe may stand it', () => {
+  for (const [name, def] of Object.entries(PICTURES)) assert.ok(fitsBox(pictureBox(def)), `${name} does not fit`)
+  // the largest the editor draws, on its default foot, fits too; a foot in a corner does not
+  assert.ok(fitsBox({ w: 48, h: 64, fx: 24, fy: 63 }))
+  assert.ok(!fitsBox({ w: 48, h: 64, fx: 0, fy: 0 }))
+  assert.ok(JITTER >= 8)
+})
+
+test('on real land every picture stays in that room, and no hidden tree is left undrawn', () => {
+  for (const name of NEW) for (const p of pieces) {
+    const nameAt = artOf(p.cells), look = LOOKS[name]
+    for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) {
+      const items = sceneryOf(look, nameAt, x, y, p.spot.wx * PIECE + x, p.spot.wy * PIECE + y, SEED)
+      for (const it of items) {
+        const b = pictureBox(PICTURES[it.pic]), x0 = it.x - b.fx, y0 = it.y - b.fy
+        const ok = x0 >= (x - BOX.side) * CELL && x0 + b.w <= (x + 1 + BOX.side) * CELL && y0 >= (y - BOX.up) * CELL && y0 + b.h <= (y + 1 + BOX.down) * CELL
+        if (!ok) assert.fail(`${name} at ${p.spot.id} ${x},${y}: ${it.pic} reaches out of the room`)
+      }
+      // a cell whose tile a look takes away shows something in its place:
+      // the cell's own pictures, or (a tall tree's top) those of the cell below
+      if (hidesOverlay(look, nameAt, x, y) && !items.some(it => !it.under)) {
+        const below = sceneryOf(look, nameAt, x, y + 1, p.spot.wx * PIECE + x, p.spot.wy * PIECE + y + 1, SEED)
+        if (!below.some(it => !it.under)) assert.fail(`${name} at ${p.spot.id} ${x},${y}: ${nameAt(x, y)} hidden and nothing drawn`)
+      }
+    }
   }
 })
 

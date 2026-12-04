@@ -16,7 +16,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const LAB = '/tools/scenery-lab/'
 
 http.createServer((req, res) => {
-  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+  let p
+  try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname) } catch { res.writeHead(400); res.end(); return }
   if (p === '/') { res.writeHead(302, { location: LAB }); res.end(); return }
   if (p === LAB) p += 'index.html'
   // the game loads its tiles from ./assets/ beside the page

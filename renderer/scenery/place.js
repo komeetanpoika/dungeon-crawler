@@ -18,7 +18,19 @@
 // either side, BOX.down down (the floor of a wood spreads round its tree).
 // The tile layer bakes that margin round every chunk.
 export const REACH = 2
-export const BOX = { up: 3, side: 1, down: 1 }
+export const BOX = { up: 4, side: 2, down: 1 }
+// How far a recipe may set a foot from the middle of its cell's bottom row,
+// art pixels either way, with any picture that fits (fitsBox).
+export const JITTER = 8
+
+// Does a picture ({ w, h, fx, fy }, art pixels) stay inside the room the
+// tile layer bakes for it, wherever a recipe may stand it? One that does not
+// would be cut where two chunks meet.
+export function fitsBox(b, jitter = JITTER) {
+  const side = CELL / 2 + BOX.side * CELL
+  return b.fx + jitter <= side && b.w - b.fx + jitter <= side
+    && b.fy + jitter <= CELL - 1 + BOX.up * CELL && b.h - 1 - b.fy + jitter <= BOX.down * CELL
+}
 export const CELL = 16
 
 function rnd(X, Y, seed, salt) {
@@ -56,7 +68,9 @@ function specsAt(look, nameAt, x, y) {
   // what a recipe may read: the names within REACH of its cell
   const near = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt(x + dx, y + dy) ?? null : null)
   near.ground = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.ground?.(x + dx, y + dy) ?? null : null)
-  if (typeof e === 'function') return e(near, name) ?? null
+  // (a recipe that puts nothing there leaves the cell its tile: never a
+  // tree that stands in the way and is not drawn)
+  if (typeof e === 'function') { const got = e(near, name); return got?.length ? got : null }
   for (const v of listOf(e)) if (!v.when || v.when(near, name)) return v.items
   return null
 }

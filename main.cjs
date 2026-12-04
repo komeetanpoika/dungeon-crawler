@@ -6,7 +6,7 @@ const { benchNameFrom, benchQuery } = require('./tools/monster-bench/argv.cjs')
 const { shouldReload } = require('./tools/monster-bench/watch-filter.cjs')
 const { watchTree } = require('./tools/monster-bench/watcher.cjs')
 const { tilePng } = require('./tools/tile-editor/tile-files.cjs')
-const { caseNameFrom, makeMapFiles } = require('./tools/tile-editor/map-files.cjs')
+const { caseNameFrom, caseAsked, makeMapFiles } = require('./tools/tile-editor/map-files.cjs')
 
 // WSL2/WSLg: the hardware GPU process fails to initialize and can hang the
 // app before any window appears — always use software rendering.
@@ -27,6 +27,12 @@ const SCENERY_CASES_FILE = path.join(__dirname, 'renderer', 'data', 'scenery-cas
 // (tools/scenery-lab/handover.mjs). In that session painter-maps.json is
 // neither read nor written (tools/tile-editor/map-files.cjs).
 const CASE = caseNameFrom(process.argv)
+// A case asked for by a name that cannot be one: stop here. Going on would
+// open the painter's own maps, which a case session must never touch.
+if (caseAsked(process.argv) && !CASE) {
+  console.error('--case needs a name of small letters, digits, - and _ (see tools/scenery-lab/handover.mjs)')
+  app.exit(2)
+}
 const mapFiles = makeMapFiles({ painterFile: PAINTER_MAPS_FILE, casesFile: SCENERY_CASES_FILE, caseName: CASE })
 const ARENA_CONFIG_FILE = path.join(__dirname, 'arena-config.json')
 const TILES_DIR = path.join(__dirname, 'renderer', 'assets', 'tiles')

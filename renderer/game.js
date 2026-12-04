@@ -3060,8 +3060,10 @@ function render() {
   // where the map lies in the world, for the scenery (scenery/place.js):
   // out of doors in the Wilds a tree stands by its world tile, so it stays
   // put when the window re-centres
-  renderer.sceneryWorld = surface && state.wilds && wildsWorld?.origin
-    ? { offX: wildsWorld.origin.wx * PIECE, offY: wildsWorld.origin.wy * PIECE, seed: wildsWorld.seed } : null
+  if (surface && state.wilds && wildsWorld?.origin) {
+    const w = renderer.sceneryWorld ??= { offX: 0, offY: 0, seed: 0 }
+    w.offX = wildsWorld.origin.wx * PIECE; w.offY = wildsWorld.origin.wy * PIECE; w.seed = wildsWorld.seed
+  } else renderer.sceneryWorld = null
   if (surface && !bench && state.wilds && wildsWorld?.origin) {
     // The Wilds out of doors see by the dune rule: the whole radius but what
     // lies behind a dune crest, further in desert country, and the landmarks

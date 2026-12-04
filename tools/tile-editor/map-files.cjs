@@ -18,6 +18,10 @@ function caseNameFrom(argv) {
   return name
 }
 
+// Was a case asked for at all? (`--case` with a name that could not be one
+// must stop the editor, not open the painter's own maps: main.cjs)
+const caseAsked = argv => argv.includes('--editor') && argv.includes('--case')
+
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return {} } }
 const writeJson = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2))
 
@@ -31,4 +35,4 @@ function makeMapFiles({ painterFile, casesFile, caseName = null }) {
   }
 }
 
-module.exports = { caseNameFrom, makeMapFiles }
+module.exports = { caseNameFrom, makeMapFiles, caseAsked }

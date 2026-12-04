@@ -14,7 +14,7 @@ function fromAddress() {
   asked = null
   try {
     const name = new URLSearchParams(globalThis.location?.search ?? '').get('look')
-    if (name && LOOKS[name]) asked = name
+    if (name && Object.hasOwn(LOOKS, name)) asked = name
   } catch { /* no address: node */ }
   return asked
 }
@@ -30,7 +30,7 @@ export const activeLook = () => chosen ?? fromAddress() ?? DEFAULT_LOOK
 export const wantsPictures = () => lookAsked() || Object.keys(LOOKS[DEFAULT_LOOK].recipes).length > 0
 
 export function setLook(name) {
-  chosen = LOOKS[name] ? name : null
+  chosen = Object.hasOwn(LOOKS, name) ? name : null
   return activeLook()
 }
 

@@ -7,6 +7,7 @@ import {
 } from './lib.js'
 import { PICTURES } from '../../renderer/data/scenery.js'
 import { pictureDefsFromFile, withFilePictures, pictureBox, pieceTile } from '../../renderer/scenery/pictures.js'
+import { fitsBox } from '../../renderer/scenery/place.js'
 import { initRulesUI } from './rules-ui.js'
 import { renderSample } from './sample-preview.js'
 import { textPrompt } from './text-prompt.js'
@@ -264,8 +265,10 @@ let pictureInHand = null   // the picture last opened or saved: saving it again 
 
 function updatePictureHint() {
   const name = sanitizePictureName(picName.value)
+  const { w, h, foot } = pixelEditor
+  // (the game bakes a picture into a fixed room round its cell: one that reaches further would be cut where chunks meet)
   const problem = pictureNameProblem(name, [...tileImageData.keys()])
-  const { w, h } = pixelEditor
+    ?? (fitsBox({ w, h, fx: foot[0], fy: foot[1] }) ? null : 'the foot is too far from the middle of the bottom for a picture this size')
   picHint.textContent = problem ? `⚠ ${problem}` : `saves as: ${pieceTile(name, 0, 0)}.png${w > SIZE || h > SIZE ? ` … ${pieceTile(name, w / SIZE - 1, h / SIZE - 1)}.png` : ''}`
   picHint.style.color = problem ? '#c66' : '#7a7'
   savePictureBtn.disabled = !!problem

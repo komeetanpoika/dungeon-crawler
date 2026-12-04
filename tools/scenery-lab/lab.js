@@ -121,7 +121,7 @@ function drawView(canvas, spot, lookName, size, withCast) {
 const caption = name => `<b>${name}</b> — ${LOOKS[name].about ?? ''}`
 
 const lookList = () => {
-  const asked = (q.get('look') ?? '').split(',').filter(n => LOOKS[n])
+  const asked = (q.get('look') ?? '').split(',').filter(n => Object.hasOwn(LOOKS, n))
   return asked.length ? asked : Object.keys(LOOKS)
 }
 

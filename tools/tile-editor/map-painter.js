@@ -145,7 +145,7 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs, caseN
     // a case says where it lies in the world and which look to show it under
     mapExtra = structuredClone(extraOf(map))
     Object.assign(world, { offX: 0, offY: 0, seed: 0 }, mapExtra.world)
-    if (LOOKS[mapExtra.look]) setLook(mapExtra.look)
+    if (Object.hasOwn(LOOKS, mapExtra.look ?? '')) setLook(mapExtra.look)
     wInput.value = map.w
     hInput.value = map.h
     sizeCanvas(); render()
@@ -224,7 +224,7 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs, caseN
   for (const name of Object.keys(LOOKS)) lookSel.add(new Option(name === DEFAULT_LOOK ? 'off (as today)' : name, name))
   lookSel.value = lookName
   function setLook(name) {
-    lookName = LOOKS[name] ? name : DEFAULT_LOOK
+    lookName = Object.hasOwn(LOOKS, name ?? '') ? name : DEFAULT_LOOK
     lookSel.value = lookName
     if (lookName !== DEFAULT_LOOK) ensurePictures()
     render()

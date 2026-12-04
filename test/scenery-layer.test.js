@@ -149,24 +149,24 @@ describe('the tile layer bakes scenery', () => {
 
   it('ground seen for the first time is baked a chunk a frame, a changed cell at once', () => {
     const map = land(64, 16)
-    for (const cx of [0, 1, 2]) { pine(map, cx * CHUNK + 3, 5); map[9][cx * CHUNK + 1].explored = false }
+    for (const cx of [0, 1, 2]) { pine(map, cx * CHUNK + 8, 5); map[9][cx * CHUNK + 8].explored = false }
     const layer = makeTileLayer(fakeCanvas)
     layer.setScenery({ look: PLAIN, pictures: PICS })
     const W = 3 * CS, look = () => { const ctx = draw(layer, map, 0, 0, W, CS); return [0, 1, 2].map(cx => chunkAt(ctx, cx * CS, 0).bakes) }
     assert.deepEqual(look(), [1, 1, 1])   // first sight: every chunk needs its image
-    for (const cx of [0, 1, 2]) map[9][cx * CHUNK + 1].explored = true
+    for (const cx of [0, 1, 2]) map[9][cx * CHUNK + 8].explored = true
     const sum = bakes => bakes.reduce((a, b) => a + b, 0)
     assert.equal(sum(look()), 4, 'one chunk the first frame')
     assert.equal(sum(look()), 5)
     assert.deepEqual(look(), [2, 2, 2], 'all of them within three frames')
     assert.deepEqual(look(), [2, 2, 2])
     // more seen in two chunks and a tree felled in the third: the felled one is not kept waiting
-    for (const cx of [0, 1]) map[10][cx * CHUNK + 1].explored = false
+    for (const cx of [0, 1]) map[10][cx * CHUNK + 8].explored = false
     look(); look(); look()
     const before = look()
-    for (const cx of [0, 1]) map[10][cx * CHUNK + 1].explored = true
-    map[5][2 * CHUNK + 3].overlay = null; map[4][2 * CHUNK + 3].overlay = null
-    markTileDirty(map, 2 * CHUNK + 3, 5)
+    for (const cx of [0, 1]) map[10][cx * CHUNK + 8].explored = true
+    map[5][2 * CHUNK + 8].overlay = null; map[4][2 * CHUNK + 8].overlay = null
+    markTileDirty(map, 2 * CHUNK + 8, 5)   // (mid-chunk: what the change reaches stays in its own chunk)
     const after = look()
     assert.equal(after[2], before[2] + 1, 'the felled tree shows the same frame')
     assert.equal(sum(after), sum(before) + 2)
