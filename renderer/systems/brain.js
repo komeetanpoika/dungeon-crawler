@@ -32,6 +32,10 @@ export const stormReach = state => state.sightCap == null ? Infinity : (state.si
 // has since lost the player knows better.) The coachman asks it before he
 // drives (wilds/coach.js refusal), and the party before its fainted wake
 // (systems/party-faint.js inFight).
+// A champion walking home to its camp (see walkHome): it pays the party no
+// mind, so nothing it does (a blow, a shot, a laser, a sting) is aimed at it.
+export const homing = e => e.ai?.mode === 'return'
+
 export const noticed = e => (typeof e.ai?.mode === 'string'
   ? e.ai.mode === 'chase' || (e.ai.mode === 'hunt' && !!e.ai.lastSeen)
   : e.inCombat === true)

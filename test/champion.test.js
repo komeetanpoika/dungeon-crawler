@@ -126,3 +126,9 @@ test('a champion walking home winds up no blow at a hero in reach', () => {
   assert.ok(e.attack == null)
   assert.ok(player.hp === 10)
 })
+
+test('the medium spider spits only when it is not walking home', () => {
+  const body = fn('stepFoe')
+  assert.ok(/shootCooldown <= 0 && !homing\(e\)/.test(body), 'the spit asks homing(e)')
+  assert.ok(/import \{[^}]*\bhoming\b[^}]*\} from '\.\/systems\/brain\.js'/.test(SRC))
+})

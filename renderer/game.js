@@ -21,7 +21,7 @@ import { damagePlayer } from './systems/player-damage.js'
 import { stepKnockback } from './systems/knockback.js'
 import { tryStartEnemyAttack, stepEnemyAttack } from './systems/enemy-attack.js'
 import { coreBlocks } from './systems/capsules.js'
-import { updateBrain } from './systems/brain.js'
+import { updateBrain, homing } from './systems/brain.js'
 import { act } from './systems/act.js'
 import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
@@ -3011,7 +3011,7 @@ function stepFoe(e, delta) {
   const isShooter = e.type === 'monster' && e.variant === 'medium'
   if (isShooter && e.shootCooldown !== undefined) {
     e.shootCooldown = Math.max(0, e.shootCooldown - delta)
-    if (e.shootCooldown <= 0 && dist < SPIDER_SHOOT_RANGE && dist > CONTACT_RANGE && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
+    if (e.shootCooldown <= 0 && !homing(e) && dist < SPIDER_SHOOT_RANGE && dist > CONTACT_RANGE && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
       e.shootCooldown = SPIDER_SHOOT_COOLDOWN
       const len = dist || 1
       const speed = 150

@@ -32,7 +32,7 @@ import { hasLineOfSight } from './entities.js'
 import { TILE_SIZE as S } from './movement.js'
 import { leadOf, partyBodies, isDriven } from './party.js'
 import { letGo } from './crab.js'
-import { noticed } from './brain.js'
+import { noticed, homing } from './brain.js'
 import { roleOf } from './tribes.js'
 
 // Whether `e` goes only for the driven member and lands blows only on it.
@@ -52,7 +52,7 @@ export const foeOfParty = e => isEnemy(e) && !leadOnly(e)
 // a foe (systems/party-brain.js engaged).
 // A champion walking home (ai.mode 'return') is no part of a fight, whatever
 // blow it took: helpers do not wear it down on the way.
-export const awake = e => e.ai?.mode !== 'return' && (noticed(e) || e.inCombat === true)
+export const awake = e => !homing(e) && (noticed(e) || e.inCombat === true)
 
 // A boss: a lair's (isBoss), the dragon, or a tribe's chief (systems/tribes.js roleOf).
 const isBoss = e => e.isBoss === true || e.type === 'dragon_boss' || roleOf(e) === 'boss'

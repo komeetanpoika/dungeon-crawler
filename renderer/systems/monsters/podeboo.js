@@ -11,7 +11,7 @@ import { hasLineOfSight } from '../entities.js'
 import { damagePlayer } from '../player-damage.js'
 import { getMonsterDef, eyeOffsets } from '../monsters.js'
 import { PLAYER_SHAPE } from '../hitbox.js'
-import { stormReach } from '../brain.js'
+import { stormReach, homing } from '../brain.js'
 
 export const LASER = {
   range: 260,          // px: how close the player must be to trigger
@@ -57,6 +57,10 @@ export function update(e, state, delta) {
   const { player, map } = state
   if (!e.pose) return
   const l = e.laser ?? (e.laser = { state: 'idle', t: 0, cd: 0 })
+
+  // walking home to its camp it fires at nobody, and a charge in flight is
+  // dropped (charge and fire pin the body, so it would never get home)
+  if (homing(e)) { if (l.state !== 'idle') end(e, l); return }
 
   if (l.state === 'idle') {
     l.cd = Math.max(0, l.cd - delta)
