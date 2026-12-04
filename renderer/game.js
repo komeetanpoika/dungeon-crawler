@@ -403,7 +403,7 @@ window.addEventListener('keydown', e => {
     gameCheatBuffer = ''
     partyCheat()
   }
-  // "champion": an ogre champion steps up a few tiles from whoever is driven
+  // "crown": an ogre champion steps up a few tiles from whoever is driven
   if (parseChampionCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
     championCheat()
@@ -432,7 +432,7 @@ function partyCheat() {
   announce(state, missing.length ? 'The party falls in beside you. Shift hands control on.' : 'The party is all here.')
 }
 
-// The `champion` cheat, for playtests and live checks: an ogre champion on a
+// The `crown` cheat, for playtests and live checks: an ogre champion on a
 // free floor tile about four tiles from the one driven, homed where it stands.
 function championCheat() {
   if (pvp || net || !state?.map) return

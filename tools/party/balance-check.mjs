@@ -125,13 +125,7 @@ try {
   // champions: the cheat calls an ogre champion; hurt, drawn out past its leash while it
   // chases, it must walk home and heal. Found each poll by its mark (a struck monster is replaced).
   await ev(() => { window.__dc.state.entities = window.__dc.state.entities.filter(e => !e.dbgFoe) })
-  // "champion" holds two panel keys, m (map) and i (bag): each opens its panel, which drops the key from
-  // the cheat buffer, and is then pressed again to close it, which adds it. So m and i are pressed twice.
-  for (const ch of 'champion') {
-    await page.keyboard.press(ch)
-    await sleep(80)
-    if (ch === 'm' || ch === 'i') { await page.keyboard.press(ch); await sleep(120) }
-  }
+  await page.keyboard.type('crown', { delay: 60 })
   await sleep(800)
   const champ = () => ev(() => {
     const e = window.__dc.state.entities.find(e => e.champion === true && /ogre/i.test(e.kind ?? e.type ?? e.name ?? ''))
@@ -151,6 +145,7 @@ try {
   // hurt it, then put it 12 tiles from home on a clear line with the driven member three tiles from it,
   // so it notices the party and chases past its leash
   const moved = await ev(() => {
+    let hpBefore = null
     const s = window.__dc.state, p = s.player
     const e = s.entities.find(e => e.champion === true)
     const ok = (x, y) => s.map[y]?.[x]?.tile === 1 && !s.map[y][x].over
@@ -164,15 +159,16 @@ try {
       for (const [qx, qy] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
         if (!ok(x + qx, y + qy)) continue
         e.hp = Math.round(e.maxHp / 2)
+        hpBefore = e.hp
         e.x = x; e.y = y; e.px = x * 32 + 16; e.py = y * 32 + 16
         if (e.ai) { e.ai.path = undefined; e.ai.pathTarget = null; e.ai.repath = 0 }   // a set-down body has no path from where it stood
         p.x = x + qx; p.y = y + qy; p.px = p.x * 32 + 16; p.py = p.y * 32 + 16
-        return { x, y, dx, dy }
+        return { x, y, dx, dy, hpBefore, maxHp: e.maxHp }
       }
     }
     return null
   })
-  check(!!moved, 'the champion is hurt and set down 12 tiles from home with the party beside it', JSON.stringify(moved))
+  check(!!moved && moved.hpBefore < moved.maxHp, 'the champion is hurt and set down 12 tiles from home with the party beside it', JSON.stringify(moved))
   if (!moved) throw STOP
   const seen = []
   let sawReturn = false, healed = false

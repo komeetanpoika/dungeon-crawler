@@ -50,7 +50,7 @@ export function crownOne(spawns, depth, rng = Math.random) {
   return spawns
 }
 
-export const parseChampionCheat = buffer => /champion$/i.test(String(buffer))
+export const parseChampionCheat = buffer => /crown$/i.test(String(buffer))
 
 export const scaleOf = e => (e?.champion ? numbers(e).scale : 1)
 

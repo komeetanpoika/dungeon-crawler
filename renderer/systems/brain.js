@@ -10,6 +10,7 @@ import { CHAMPION } from '../data/champion.js'
 
 const S = 32
 export const HUNT_PAUSE = 1.5        // s spent looking around where the trail ends
+export const RETURN_STALL = 6  // s a champion's walk home may go without gaining half a tile before home is given up
 export const UNREACHABLE_GIVEUP = 3  // s steering at an unpathable target before quitting
 const DWELL = 1.2                    // s paused at each patrol point
 
@@ -95,7 +96,7 @@ export function ensureAI(e, state, cfg) {
 // becomes where it stands, so it never stays frozen in its walk home.
 function healAtHome(e, ai) {
   e.hp = e.maxHp
-  ai.mode = 'patrol'; ai.lastSeen = null; ai.giveUp = 0
+  ai.mode = 'patrol'; ai.lastSeen = null; ai.giveUp = 0; ai.homeBest = undefined; ai.homeStall = 0
   ai.path = undefined; ai.pathTarget = null
 }
 
@@ -107,9 +108,19 @@ function walkHome(e, ai, delta) {
     if ((ai.mode === 'chase' || ai.mode === 'hunt') && tiles > e.leash) {
       ai.mode = 'return'; ai.lastSeen = null; ai.giveUp = 0
       ai.path = undefined; ai.pathTarget = null
+      ai.homeBest = tiles; ai.homeStall = 0
     } else return null
   }
   if (tiles <= CHAMPION.leashBack) { healAtHome(e, ai); return null }
+  // A walk that gains no ground (a path the body cannot follow, wedged on a
+  // wall) is given up like an unreachable home, whatever the path says.
+  if (ai.homeBest === undefined || tiles < ai.homeBest - 0.5) { ai.homeBest = tiles; ai.homeStall = 0 }
+  else ai.homeStall = (ai.homeStall ?? 0) + delta
+  if (ai.homeStall >= RETURN_STALL) {
+    e.home = { x: e.x, y: e.y }
+    healAtHome(e, ai)
+    return { mode: 'hold' }
+  }
   if (ai.path === null && ai.pathTarget && ai.pathTarget.x === h.x && ai.pathTarget.y === h.y) {
     ai.giveUp += delta
     if (ai.giveUp >= UNREACHABLE_GIVEUP) {

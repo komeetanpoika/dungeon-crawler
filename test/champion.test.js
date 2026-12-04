@@ -270,9 +270,9 @@ test('crownOne marks none on floors 1 and 2, nor when nothing is eligible', () =
 })
 
 test('parseChampionCheat', () => {
-  assert.ok(parseChampionCheat('xxchampion'))
-  assert.ok(parseChampionCheat('CHAMPION'))
-  assert.ok(!parseChampionCheat('champions'))
+  assert.ok(parseChampionCheat('xxcrown'))
+  assert.ok(parseChampionCheat('CROWN'))
+  assert.ok(!parseChampionCheat('crowns'))
   assert.ok(!parseChampionCheat(''))
 })
 
@@ -293,4 +293,36 @@ test('the champion cheat is typed like the party cheat', () => {
   assert.match(body, /kind: 'ogre', champion: true/)
   assert.match(body, /home:/)
   assert.match(body, /announce\(/)
+})
+
+test('a champion whose walk home gains no ground gives up after RETURN_STALL, one that gains is left alone', async () => {
+  const { updateBrain, RETURN_STALL } = await import('../renderer/systems/brain.js')
+  const { createMap } = await import('../renderer/systems/map.js')
+  const { TILE } = await import('../renderer/systems/entities.js')
+  const S = 32
+  const map = createMap(40, 12)
+  for (let y = 1; y < 11; y++) for (let x = 1; x < 39; x++) map[y][x].tile = TILE.FLOOR
+  const mk = () => {
+    const e = { ...makeNpc('guard', 20, 5), type: 'guard', x: 20, y: 5, px: 20 * S + 16, py: 5 * S + 16, hp: 2, maxHp: 16, champion: true, home: { x: 8, y: 5 }, leash: 10 }
+    return { e, state: { map, player: { x: 21, y: 5, px: 21 * S + 16, py: 5 * S + 16, hp: 10, maxHp: 10 }, entities: [e], party: undefined } }
+  }
+  const stuck = mk()
+  const dt = 1 / 10
+  let t = 0
+  for (; t < RETURN_STALL - 0.5; t += dt) updateBrain(stuck.e, stuck.state, dt)
+  assert.equal(stuck.e.ai.mode, 'return')
+  assert.equal(stuck.e.hp, 2)
+  
+  for (; t < RETURN_STALL + 1.5 && stuck.e.ai.mode === 'return'; t += dt) updateBrain(stuck.e, stuck.state, dt)
+  assert.equal(stuck.e.ai.mode, 'patrol')
+  assert.equal(stuck.e.hp, 16)
+  assert.deepEqual(stuck.e.home, { x: 20, y: 5 })
+
+  const walker = mk()
+  for (let i = 0; i < 12 * 20 && walker.e.ai?.mode !== 'patrol'; i++) {
+    updateBrain(walker.e, walker.state, dt)
+    if (walker.e.ai.mode === 'return') { walker.e.px -= 3; walker.e.x = Math.round((walker.e.px - 16) / S) }
+  }
+  assert.equal(walker.e.ai.mode, 'patrol')
+  assert.deepEqual(walker.e.home, { x: 8, y: 5 })
 })
