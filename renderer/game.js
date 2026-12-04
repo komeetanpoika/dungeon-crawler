@@ -910,9 +910,9 @@ const projectileHooks = {
   // 1; the bow's, the wand's and the draw's own damage are not counted, as a
   // blade's are not). Fire and lightning still do nothing to it (hurtEntity).
   dragonShot: (e, p, pad) => {
-    const judged = shotAtDragon(e, p.px, p.py, pad)
-    if (!judged) return null
     const by = keyOf(state, state.player)
+    const judged = shotAtDragon(e, p.px, p.py, pad, by)
+    if (!judged) return null
     const mark = { ...(by !== undefined && { struckBy: by }), ...(isDriven(state, state.player) && { opened: true }) }
     return landOnDragon(state, e, judged, { dmg: Math.max(1, Math.round(judged.mult)), mark, blade: false, cue: 'projectile-hit' })
   },

@@ -36,7 +36,11 @@ export const DRAGON = {
   //   open  spent after an attack the hero got out of the way of: head and neck are soft
   //   down  stunned at a wall or winded from a landing: all of it is soft
   //   roar  mid-roar: nothing bites
-  // So damage is only ever done in the moments the hero earned by dodging.
+  //   busy  mid-attack on another member of the party: its neck is bare to
+  //         whoever it is not attacking (merged into the row above by the
+  //         larger number; systems/dragonboss.js busyFor)
+  // So alone, damage is only ever done in the moments the hero earned by
+  // dodging; in the party, also while it is busy with someone else.
   // (Measured with a scripted hero who stands at the mouth and swings without
   // ever moving: with head: 1 on guard he won in 21 s on two potions.)
   strike: {
@@ -45,6 +49,7 @@ export const DRAGON = {
     open: { head: 2, neck: 2, core: 0, tail: 0 },
     down: { head: 2, neck: 2, core: 1, tail: 1 },
     roar: { head: 0, neck: 0, core: 0, tail: 0 },
+    busy: { head: 0, neck: 1, core: 0, tail: 0 },
   },
 
   // An attack that connects leaves no opening: a bite or a charge that reached

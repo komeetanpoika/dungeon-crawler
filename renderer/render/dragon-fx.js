@@ -146,9 +146,10 @@ export function drawOverlays(ctx, e, pose, S, block = 0) {
   const hx = pose.head.x * k, hy = pose.head.y * k
   const glow = e.state === 'breath' || e.state === 'strafe' ? 0 : (e.glow ?? 0)
   // what is soft just now: head and neck when it is spent or down, the neck
-  // alone while it breathes (the head is in its own fire)
+  // alone while it breathes (the head is in its own fire) or, for the driven
+  // member, while it is busy with another (`softFor`, systems/dragonboss.js)
   const softHead = guard === 'open' || guard === 'down'
-  const soft = softHead || guard === 'fire'
+  const soft = softHead || guard === 'fire' || (!!e.softFor && guard !== 'air')
   const hurt = Math.max(0, e.hurtT ?? 0)
   if (glow <= 0.05 && !soft && hurt <= 0 && e.state !== 'stunned') return
   // the skull's middle, a little ahead of the joint it hangs from

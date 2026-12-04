@@ -160,6 +160,19 @@ export function aimFor(state, e, dt) {
     if (e.aimKey === undefined) e.aimKey = keyOf(state, lead)
     return cur ?? lead
   }
+  // a foe that names whom it turns on (the dragon, at the end of an attack:
+  // the member who hurt it most) goes for them at once, if it can see them
+  if (e.turnOn !== undefined) {
+    const want = state.party.members[e.turnOn]
+    e.turnOn = undefined
+    if (want && want !== cur && bodies.includes(want) && sees(state, e, want)) {
+      e.aimKey = keyOf(state, want)
+      e.aimT = PARTY.aimEvery
+      e.aimLostT = 0
+      forgetAim(e)
+      return want
+    }
+  }
   e.aimT = (e.aimT ?? 0) - dt
   if (e.aimT > 0) return cur ?? lead
   e.aimT = PARTY.aimEvery

@@ -27,6 +27,7 @@ import { makeFireZone } from './fire.js'
 import { sfx } from './sfx.js'
 import { addFloat, think } from './feedback.js'
 import { DRAGON } from '../data/dragon-boss.js'
+import { keyOf, leadOf } from './party.js'
 
 export const BOSS_HP = DRAGON.hp
 export const PIXEL_SKIN = 'pixel'
@@ -78,17 +79,42 @@ export function makeDragonBoss(x, y, opts = {}) {
 
 // --- what a blade does to it ------------------------------------------------
 
+// It can only watch one of you: mid-attack, the attack aimed at its target
+// (`aimKey`, systems/party-aim.js aimFor), a member of the party who is not
+// that target strikes by DRAGON.strike.busy wherever that beats the guard's
+// own row. Alone (no key) nobody is busy-struck, and nobody with no target named.
+const BUSY = new Set(['bite_wind', 'bite', 'swipe_wind', 'swipe', 'breath_wind', 'breath', 'lash_wind', 'lash', 'charge_wind', 'charge'])
+export const busyFor = (e, by) => by !== undefined && e.aimKey !== undefined && by !== e.aimKey && BUSY.has(e.state)
+
+// What a blow by the member keyed `by` is worth on each part just now, or
+// null when the dragon is in the air (out of reach).
+function rowFor(e, by) {
+  const guard = guardOf(e)
+  if (guard === 'air') return null
+  const row = DRAGON.strike[guard]
+  if (!busyFor(e, by)) return row
+  const out = {}
+  for (const part in row) out[part] = Math.max(row[part], DRAGON.strike.busy[part] ?? 0)
+  return out
+}
+
+// Whether a blow on the neck by the member keyed `by` would bite just now:
+// the shimmer the driven member sees (`e.softFor`, render/dragon-fx.js).
+export function softNeckFor(e, by) {
+  return (rowFor(e, by)?.neck ?? 0) > 0
+}
+
 // A melee swing against the dragon. swingHit(x, y) says whether the swing
 // covers a world point. Null when the swing meets nothing; otherwise
 // { part, mult, at }: the part struck that takes the blow best, what the blow
 // is worth there, and where on it the blade lands. mult 0 is a glance off the
 // scales.
-export function strikeDragon(player, e, swingHit) {
-  const guard = guardOf(e)
-  if (guard === 'air') return null
+export function strikeDragon(player, e, swingHit, by) {
+  const row = rowFor(e, by)
+  if (!row) return null
   let best = null
   for (const [part, at] of partsStruck(player, e, swingHit)) {
-    const mult = DRAGON.strike[guard][part]
+    const mult = row[part]
     if (!best || mult > best.mult) best = { part, mult, at }
   }
   return best
@@ -97,12 +123,12 @@ export function strikeDragon(player, e, swingHit) {
 // A friendly shot or bolt at world (px,py), judged as a blade is: by the part
 // it touches and how the dragon holds itself. null: it touches no part, or
 // the dragon is in the air, and it flies on.
-export function shotAtDragon(e, px, py, pad = 0) {
-  const guard = guardOf(e)
-  if (guard === 'air') return null
+export function shotAtDragon(e, px, py, pad = 0, by) {
+  const row = rowFor(e, by)
+  if (!row) return null
   let best = null
   for (const part of partsAt(px, py, e, pad)) {
-    const mult = DRAGON.strike[guard][part]
+    const mult = row[part]
     if (!best || mult > best.mult) best = { part, mult, at: { x: px, y: py } }
   }
   return best
@@ -130,6 +156,9 @@ export function landOnDragon(state, e, blow, { dmg = 1, mark = null, blade = tru
     return e
   }
   const hit = { ...e, hp: e.hp - dmg, hurtT: 0.15, notHero: false, ...mark }
+  // the hp is counted against the member who took it off (endAttack turns it on the most)
+  const by = mark?.struckBy
+  if (by !== undefined) hit.wrath = { ...e.wrath, [by]: (e.wrath?.[by] ?? 0) + dmg }
   addFloat(state.feedback, { px: at.x, py: at.y - 10, text: `-${dmg}`, kind: 'dealt' })
   sfx(state, cue, { px: at.x, py: at.y })
   state.hitEffects?.push(tile)
@@ -158,6 +187,12 @@ function endAttack(e, rng, pause = null) {
   const [lo, hi] = DRAGON.phases[e.phase].cooldown
   e.state = 'idle'; e.stateTimer = 0; e.stateDur = 0; e.dmgAcc = 0
   e.attackCooldown = pause ?? lo + (hi - lo) * rng()
+  // it turns on the member who hurt it most since the last time it chose
+  // (systems/party-aim.js aimFor reads `turnOn`), and the count starts over
+  let top, most = 0
+  for (const k in e.wrath ?? {}) if (e.wrath[k] > most) { most = e.wrath[k]; top = k }
+  if (top !== undefined && top !== e.aimKey) e.turnOn = top
+  e.wrath = null
 }
 
 // The floor shakes for a hero near enough to feel it, not for one who has
@@ -259,6 +294,8 @@ export function updateDragonBoss(e, state, delta, rng = Math.random) {
     if (want > e.phase && !AIR_STATES.has(e.state) && e.state !== 'charge') { e.phase = want; startRoar(e, state) }
     STATES[e.state]?.(e, state, delta, rng)
   }
+  // the neck shimmers for the driven member whenever a blow from them would bite it
+  e.softFor = softNeckFor(e, keyOf(state, leadOf(state)))
 
   // the tail trails a turning body
   const turnVel = delta > 0 ? wrap(e.facing - prevFacing) / delta : 0

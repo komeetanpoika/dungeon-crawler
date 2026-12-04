@@ -138,7 +138,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
         // the charge); what the wearer's gear adds rides on a hit, never on
         // a glance.
         const swingHit = (cx, cy) => hitAt(cx - hero.px, cy - hero.py)
-        const judged = strikeDragon(hero, e, swingHit)
+        const judged = strikeDragon(hero, e, swingHit, by)
         if (!judged) return e
         met = true
         const bossDmg = Math.max(1, Math.round(judged.mult * mods.dmgMul)) + extra + dealtBonus(hero, e, 0)
