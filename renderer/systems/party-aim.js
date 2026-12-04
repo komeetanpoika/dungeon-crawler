@@ -50,7 +50,9 @@ export const foeOfParty = e => isEnemy(e) && !leadOnly(e)
 // striking): brain.js noticed, or inCombat for one with no brain or that has
 // lost sight of the party since a blow. The helpers' brain takes on only such
 // a foe (systems/party-brain.js engaged).
-export const awake = e => noticed(e) || e.inCombat === true
+// A champion walking home (ai.mode 'return') is no part of a fight, whatever
+// blow it took: helpers do not wear it down on the way.
+export const awake = e => e.ai?.mode !== 'return' && (noticed(e) || e.inCombat === true)
 
 // A boss: a lair's (isBoss), the dragon, or a tribe's chief (systems/tribes.js roleOf).
 const isBoss = e => e.isBoss === true || e.type === 'dragon_boss' || roleOf(e) === 'boss'

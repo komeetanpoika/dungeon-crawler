@@ -216,3 +216,78 @@ describe('generatePatrol avoid zone', () => {
     }
   })
 })
+
+describe('the leash (champions keep to their camp)', () => {
+  const open = (w, h) => {
+    const map = createMap(w, h)
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) map[y][x].tile = TILE.FLOOR
+    return map
+  }
+  const champ = (x, y, home) => ({ ...guardAt(x, y), champion: true, hp: 2, maxHp: 16, home, leash: 10 })
+
+  it('a leashed champion past its leash turns for home and pays the hero no mind', () => {
+    const map = open(40, 12)
+    const e = champ(20, 5, { x: 8, y: 5 })
+    const state = makeState(map, { x: 21, y: 5 }, [e])
+    const a = updateBrain(e, state, 1 / 60)
+    assert.equal(e.ai.mode, 'chase')               // first sight: not yet past the leash
+    const b = updateBrain(e, state, 1 / 60)
+    assert.equal(b.mode, 'approach')
+    assert.equal(b.target.x, 8)
+    assert.equal(e.ai.mode, 'return')
+    const c = updateBrain(e, state, 1 / 60)
+    assert.equal(c.mode, 'approach')
+    assert.equal(e.ai.mode, 'return')
+    assert.ok(a)
+  })
+
+  it('back within leashBack of home it heals to full and patrols again', () => {
+    const map = open(40, 12)
+    const e = champ(20, 5, { x: 8, y: 5 })
+    const state = makeState(map, { x: 21, y: 5 }, [e])
+    updateBrain(e, state, 1 / 60); updateBrain(e, state, 1 / 60)
+    assert.equal(e.ai.mode, 'return')
+    e.x = 10; e.px = 10 * S + S / 2
+    state.player.x = 30; state.player.px = 30 * S + S / 2
+    updateBrain(e, state, 1 / 60)
+    assert.equal(e.hp, e.maxHp)
+    assert.equal(e.ai.mode, 'patrol')
+    assert.equal(e.ai.lastSeen, null)
+  })
+
+  it('a monster with no leash chases however far it is from where it began', () => {
+    const map = open(40, 12)
+    const e = { ...guardAt(20, 5), home: { x: 8, y: 5 } }
+    const state = makeState(map, { x: 21, y: 5 }, [e])
+    updateBrain(e, state, 1 / 60)
+    const b = updateBrain(e, state, 1 / 60)
+    assert.equal(e.ai.mode, 'chase')
+    assert.equal(b.target, undefined)
+  })
+
+  it('a champion whose way home cannot be found gives up after UNREACHABLE_GIVEUP: home becomes where it stands, it heals, it patrols', () => {
+    const map = open(40, 12)
+    for (let y = 0; y < 12; y++) map[y][14].tile = TILE.WALL   // a wall across the map
+    const e = champ(20, 5, { x: 8, y: 5 })
+    const state = makeState(map, { x: 21, y: 5 }, [e])
+    updateBrain(e, state, 1 / 60)
+    let got
+    for (let i = 0; i < 200 && e.ai.mode !== 'patrol'; i++) {
+      got = updateBrain(e, state, 0.1)
+      act(e, state, 0.1, got)
+    }
+    assert.equal(e.ai.mode, 'patrol')
+    assert.equal(e.hp, e.maxHp)
+    assert.equal(e.home.x, e.x)
+    assert.equal(e.home.y, e.y)
+  })
+
+  it('a wanderer\'s patrol reaches past 8 tiles, up to its wanderPatrol', () => {
+    const map = open(40, 40)
+    const e = { ...guardAt(20, 20), champion: true, wanderPatrol: 16 }
+    const state = makeState(map, { x: 2, y: 2 }, [e])
+    const ai = ensureAI(e, state, getAIConfig(e))
+    const far = Math.max(...ai.patrolPoints.map(p => Math.hypot(p.x - 20, p.y - 20)))
+    assert.ok(far > 8 && far <= 16, `farthest point ${far}`)
+  })
+})

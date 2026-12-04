@@ -52,6 +52,8 @@ export function getEnemyWeapon(e) {
 export function tryStartEnemyAttack(e, state) {
   if (e.attack) return false
   if ((e.damageCooldown ?? 0) > 0) return false
+  // a champion walking home to its camp swings at nobody on the way
+  if (e.ai?.mode === 'return') return false
   const w = getEnemyWeapon(e)
   if (!w) return false
   const { player } = state
@@ -126,6 +128,7 @@ function strike(e, state) {
 export function stepEnemyAttack(e, state, delta) {
   const a = e.attack
   if (!a) return
+  if (a.phase === 'windup' && e.ai?.mode === 'return') { e.attack = null; return }
   if (a.phase === 'windup' && e.stunTimer > 0) return
   a.timer = Math.max(0, a.timer - delta)
   if (a.timer > 0) return

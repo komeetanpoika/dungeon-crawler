@@ -109,3 +109,20 @@ test('a per-kind override wins over the defaults', () => {
 test('buildEntities crowns every foe built from a champion spawn', () => {
   assert.match(fn('buildEntities'), /crown\(/)
 })
+
+import { awake } from '../renderer/systems/party-aim.js'
+import { tryStartEnemyAttack } from '../renderer/systems/enemy-attack.js'
+
+test('awake is false while a champion walks home, even after a blow', () => {
+  const e = { inCombat: true, ai: { mode: 'return' } }
+  assert.ok(awake(e) === false)
+  assert.ok(awake({ inCombat: true, ai: { mode: 'chase' } }) === true)
+})
+
+test('a champion walking home winds up no blow at a hero in reach', () => {
+  const e = { type: 'guard', px: 100, py: 100, x: 3, y: 3, hp: 5, maxHp: 5, damageCooldown: 0, champion: true, ai: { mode: 'return' } }
+  const player = { px: 105, py: 100, hp: 10 }
+  assert.ok(tryStartEnemyAttack(e, { player }) === false)
+  assert.ok(e.attack == null)
+  assert.ok(player.hp === 10)
+})

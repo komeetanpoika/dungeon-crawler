@@ -6,6 +6,7 @@ import { buildNavGrid, findPath, clearanceFor, passable } from './nav.js'
 import { isWarded } from './ward.js'
 import { getAIConfig } from '../data/enemy-ai.js'
 import { shadowMul } from './worn.js'
+import { CHAMPION } from '../data/champion.js'
 
 const S = 32
 export const HUNT_PAUSE = 1.5        // s spent looking around where the trail ends
@@ -44,15 +45,16 @@ const FEATURE_TILES = new Set([TILE.DOOR, TILE.TREASURE, TILE.SHRINE, TILE.STAIR
 // `avoid` ({px, py, r} in pixels) excludes candidates near a known threat —
 // used when a routed enemy re-anchors its patrol at its refuge.
 export function generatePatrol(nav, map, x, y, cfg = {}, avoid = null) {
+  const R = cfg.patrolRadius ?? PATROL_RADIUS
   const clearance = clearanceFor(cfg.half ?? 4)
   const cands = []
-  for (let dy = -PATROL_RADIUS; dy <= PATROL_RADIUS; dy++) {
-    for (let dx = -PATROL_RADIUS; dx <= PATROL_RADIUS; dx++) {
+  for (let dy = -R; dy <= R; dy++) {
+    for (let dx = -R; dx <= R; dx++) {
       const tx = x + dx, ty = y + dy
       const t = map[ty]?.[tx]
       if (!t || !passable(nav, tx, ty, clearance)) continue
       const d = Math.hypot(dx, dy)
-      if (d < 2 || d > PATROL_RADIUS) continue
+      if (d < 2 || d > R) continue
       if (avoid && Math.hypot(tx * S + S / 2 - avoid.px, ty * S + S / 2 - avoid.py) < avoid.r) continue
       cands.push({ x: tx, y: ty, feature: FEATURE_TILES.has(t.tile) ? 1 : 0, d })
     }
@@ -74,16 +76,53 @@ export function ensureAI(e, state, cfg) {
   e.ai = {
     ...(e.ai ?? {}),
     mode: 'patrol', lastSeen: null, huntWait: 0, dwell: 0, giveUp: 0, patrolIdx: 0, fleeing: false,
-    patrolPoints: generatePatrol(buildNavGrid(state.map, { ward: isWarded(e) }), state.map, e.x, e.y, cfg),
+    patrolPoints: generatePatrol(buildNavGrid(state.map, { ward: isWarded(e) }), state.map, e.x, e.y,
+      e.wanderPatrol ? { ...cfg, patrolRadius: e.wanderPatrol } : cfg),
     path: undefined, pathTarget: null, repath: 0,
   }
   return e.ai
+}
+
+// A champion with a camp (e.home, e.leash; systems/champion.js) keeps to it:
+// one that has chased or hunted past its leash walks home without looking at
+// the hero (this runs before perception, or the first sight of him would
+// turn it back into a chase), and heals once it is within leashBack tiles.
+// A home it cannot reach is given up like an unreachable hunt target: home
+// becomes where it stands, so it never stays frozen in its walk home.
+function healAtHome(e, ai) {
+  e.hp = e.maxHp
+  ai.mode = 'patrol'; ai.lastSeen = null; ai.giveUp = 0
+  ai.path = undefined; ai.pathTarget = null
+}
+
+function walkHome(e, ai, delta) {
+  if (!e.leash || !e.home) return null
+  const h = e.home
+  const tiles = Math.hypot(h.x * S + S / 2 - e.px, h.y * S + S / 2 - e.py) / S
+  if (ai.mode !== 'return') {
+    if ((ai.mode === 'chase' || ai.mode === 'hunt') && tiles > e.leash) {
+      ai.mode = 'return'; ai.lastSeen = null; ai.giveUp = 0
+      ai.path = undefined; ai.pathTarget = null
+    } else return null
+  }
+  if (tiles <= CHAMPION.leashBack) { healAtHome(e, ai); return null }
+  if (ai.path === null && ai.pathTarget && ai.pathTarget.x === h.x && ai.pathTarget.y === h.y) {
+    ai.giveUp += delta
+    if (ai.giveUp >= UNREACHABLE_GIVEUP) {
+      e.home = { x: e.x, y: e.y }
+      healAtHome(e, ai)
+      return { mode: 'hold' }
+    }
+  }
+  return { mode: 'approach', target: { x: h.x, y: h.y }, speed: getAIConfig(e).speed }
 }
 
 export function updateBrain(e, state, delta) {
   const cfg = getAIConfig(e)
   const ai = ensureAI(e, state, cfg)
   const { player, map } = state
+  const homeOut = walkHome(e, ai, delta)
+  if (homeOut) return homeOut
   const dist = Math.hypot(player.px - e.px, player.py - e.py)
   // acquisition needs the base sight range; an already-engaged chaser keeps
   // perception out to the wider drop radius (hysteresis, see CHASE_DROP)
