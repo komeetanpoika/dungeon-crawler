@@ -681,6 +681,17 @@ describe('Renderer.render: champions', () => {
     assert.ok(!('shadowBlur' in ctx) && ctx.filter === 'none')
     assert.equal(ops.filter(o => o.name === 'scale' && o.args[0] === 1.4).length, 1, 'only the champion is scaled')
   })
+
+  it('a frozen champion is tinted, and leaves the filter off for the next entity and the next frame', () => {
+    const champ = { type: 'crab', x: 1, y: 1, px: 48, py: 48, hp: 8, maxHp: 8, champion: true, frozen: true }
+    const next = { type: 'crab', x: 2, y: 1, px: 80, py: 48, hp: 2, maxHp: 2 }
+    const { ops, ctx } = renderScene(null, { entities: [champ, next], sprites: { crab: 'CRAB' } })
+    const crabs = ops.filter(o => o.name === 'drawImage' && o.img === 'CRAB')
+    assert.equal(crabs.length, 2)
+    assert.match(crabs[0].filter, /saturate\(0\.4\)/, 'the champion is tinted')
+    assert.equal(crabs[1].filter, 'none', 'the next entity is not')
+    assert.equal(ctx.filter, 'none')
+  })
 })
 
 describe('Renderer.render behind a building', () => {

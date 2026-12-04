@@ -1691,8 +1691,6 @@ export class Renderer {
       // Rime's freeze tints whatever the enemy is drawn by, so it wraps the
       // whole draw rather than living inside drawEntity.
       const behind = this.clipBehind(map, e.x, e.y)
-      const prevFilter = e.frozen ? ctx.filter : null
-      if (e.frozen) ctx.filter = FROZEN_FILTER
       // A champion is drawn bigger about its feet, with everything its draw
       // holds (a rig's weapon, its swing) inside the one transform.
       if (grown !== 1) {
@@ -1703,6 +1701,10 @@ export class Renderer {
         ctx.scale(grown, grown)
         ctx.translate(-fx, -fy)
       }
+      // The tint goes on after the champion's save, glow and transform: set
+      // before them, the restore below would put it back for every later draw.
+      const prevFilter = e.frozen ? ctx.filter : null
+      if (e.frozen) ctx.filter = FROZEN_FILTER
       if (getMonsterDef(e.type)) {
         drawGeneratedMonster(ctx, e, epx + S / 2, epy + S / 2, S, state)
         if (e.state === 'erupting') drawEruptRing(ctx, e, camX, camY)
