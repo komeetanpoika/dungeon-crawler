@@ -423,7 +423,7 @@ const STATES = {
 
   // --- head swipe ---
   swipe_wind(e, state, delta) {
-    e.headAim = approach(e.headAim, -e.swipeDir * DRAGON.swipe.cock, 4 * delta)
+    e.headAim = approach(e.headAim, swipeEnd(e, -DRAGON.swipe.cock), 4 * delta)
     e.neckRear = approach(e.neckRear, 0.25, 3 * delta)
     e.lunge = approach(e.lunge, 0, 4 * delta)
     if (e.stateTimer > 0) return
@@ -434,13 +434,12 @@ const STATES = {
   swipe(e, state, delta) {
     const k = progress(e), s = 1 - (1 - k) * (1 - k)
     const from = e.headAim
-    const to = e.swipeFrom + (e.swipeDir * DRAGON.swipe.through - e.swipeFrom) * s
+    const to = e.swipeFrom + (swipeEnd(e, DRAGON.swipe.through) - e.swipeFrom) * s
     e.neckRear = approach(e.neckRear, 0, 6 * delta)
-    e.lunge = approach(e.lunge, 0.35, 6 * delta)
     // the head moves far in a frame: test along the way
     for (let i = 1; i <= 4; i++) {
       e.headAim = from + (to - from) * i / 4
-      eachCaught(state, b => touches(e, b, ['head', 'neck'], PLAYER_HALF + DRAGON.swipe.pad) && firstMeet(e, state, b), b => {
+      eachCaught(state, b => swipeTouches(e, b) && firstMeet(e, state, b), b => {
         e.landed = true
         const { head } = headWorld(e)
         if (damagePlayer(state, DRAGON.swipe.damage, 'hit', { px: head.x, py: head.y })) shove(e, b, e.px, e.py, DRAGON.swipe.knock)
@@ -722,12 +721,26 @@ function startBite(e, state, rng = Math.random) {
   e.snaps = 0
   enter(e, 'bite_wind', DRAGON.bite.wind * DRAGON.phases[e.phase].wind * (lo + (hi - lo) * rng()))
 }
-// The swipe comes through on the hero's side: it cocks to the other.
+// The swipe comes through on the hero's side: it cocks past him to the
+// other. `swipeAt` is where he stood (the head's angle off the body's line)
+// and `swipeDir` the side he is on.
 function startSwipe(e, state) {
   const { player } = state
   const from = toWorld(0, -BH * 0.46, e)
-  e.swipeDir = wrap(Math.atan2(player.py - from.y, player.px - from.x) - e.facing) >= 0 ? 1 : -1
+  const rel = wrap(Math.atan2(player.py - from.y, player.px - from.x) - e.facing)
+  e.swipeDir = rel >= 0 ? 1 : -1
+  e.swipeAt = clamp(rel, -DRAGON.headYaw, DRAGON.headYaw)
   enter(e, 'swipe_wind', DRAGON.swipe.wind * DRAGON.phases[e.phase].wind)
+}
+// The head's angle `by` radians past where the hero stood, toward his side
+// (negative: toward the far side), within what the neck allows.
+export const swipeEnd = (e, by) => clamp((e.swipeAt ?? 0) + (e.swipeDir ?? 1) * by, -DRAGON.headYaw - 0.3, DRAGON.headYaw + 0.3)
+// Whether the swinging head, or the end of the neck it swings on, meets `b`.
+function swipeTouches(e, b) {
+  const caps = dragonCapsules(e), necks = caps.filter(c => c.part === 'neck')
+  const pad = PLAYER_HALF + DRAGON.swipe.pad
+  return [...caps.filter(c => c.part === 'head'), necks[necks.length - 1]]
+    .some(c => c && pointInCapsule(b.px, b.py, c.ax, c.ay, c.bx, c.by, c.radius + pad))
 }
 function startBreath(e, state, rng) {
   e.sweepDir = e.phase >= 2 && rng() < DRAGON.breath.sweepChance ? (rng() < 0.5 ? 1 : -1) : 0

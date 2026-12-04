@@ -150,3 +150,22 @@ test('the Warrior helper makes for the side of the neck, not the body', () => {
   e.state = 'bite_wind'; e.stateDur = 0.5; e.stateTimer = 0.45; e.aimKey = 'ranged'
   assert.equal(think(state, warrior, [e]).input.attack, true)
 })
+
+test('a Mage with only the Gust walks clear of the body rather than stand against it', () => {
+  const { state, mage, e } = scene({ state: 'idle' })
+  put(mage, e.px, e.py + 3 * S)                    // beside the body, under the wings
+  const r = think(state, mage, [e]).input
+  assert.equal(r.attack, false)
+  assert.equal(r.move.y, 1, 'away from the body')
+  put(mage, e.px - 1 * S, e.py + 6 * S)            // well off its side, out of the bite
+  const still = think(state, mage, [e]).input
+  assert.equal(still.move.x, 0); assert.equal(still.move.y, 0)
+})
+
+test('the one it goes for may stand within its bite to shoot (it is attacked wherever it stands)', () => {
+  const e = dragon({ aimKey: 'ranged' })
+  const { mouth } = headWorld(e)
+  const tile = [Math.floor((mouth.x + S) / S), Math.floor(mouth.y / S)]
+  assert.equal(safeFrom(e, { attackMode: 'ranged' })(...tile), true)
+  assert.equal(safeFrom(dragon({ aimKey: 'melee' }), { attackMode: 'ranged' })(...tile), false)
+})

@@ -410,7 +410,7 @@ function aimPoint(foe, goal) {
 // in its band of the neck's point and lined up on it, and there the attack
 // only when a blow from it would bite (busy with another member, or open).
 // A Mage with no bolt in either hand (the Gust, the Ward…) does it no harm:
-// she keeps by the driven member and only steps out of its way.
+// she keeps clear of it (`keepClear`) and only steps out of its way.
 function fightDragon(member, lead, dragon, view, dt, f, closing) {
   const key = member.attackMode
   const aim = neckAim(dragon)
@@ -428,8 +428,8 @@ function fightDragon(member, lead, dragon, view, dt, f, closing) {
   const bolt = !mage || spellFor(member).primitive === 'bolt'
   const offBolt = wand?.spell.primitive === 'bolt'
   const b = bolt ? band(member) : null
-  if (!b && !offBolt) return followAtWalk(member, lead, view, dt, aim)
   const safe = safeFrom(dragon, member)
+  if (!b && !offBolt) return keepClear(member, lead, aim, view, dt, safe)
   const d = tilesApart(member, aim)
   const here = safe(member.x, member.y)
   const offIn = offBolt && here && d >= wand.band.min && d <= wand.band.max && lined(member, aim, view.map, wand.spell)
@@ -440,4 +440,30 @@ function fightDragon(member, lead, dragon, view, dt, f, closing) {
     return input
   }
   return walkTo(member, lead, aim, b ?? wand.band, view, dt, f, safe)
+}
+
+// Out of the dragon's way: on a tile `safe` allows she stands and watches its
+// neck; off one, she walks to the nearest such tile within PARTY.leash steps
+// of the driven member by path (the party's field), or keeps by the driven
+// member when there is none.
+function keepClear(member, lead, aim, view, dt, safe) {
+  const { nav, field } = view
+  if (safe(member.x, member.y)) {
+    const input = neutralInput()
+    input.facing = faceToward(member, aim)
+    return input
+  }
+  let best = null, bestD = Infinity
+  for (let y = member.y - 5; y <= member.y + 5; y++) {
+    for (let x = member.x - 5; x <= member.x + 5; x++) {
+      if (!passable(nav, x, y, 1) || !safe(x, y) || !(fieldAt(nav, field, x, y) <= inside())) continue
+      const d = Math.hypot(x - member.x, y - member.y)
+      if (d < bestD) { bestD = d; best = { x, y } }
+    }
+  }
+  if (!best) return followAtWalk(member, lead, view, dt, aim)
+  const input = neutralInput()
+  input.move = pushToward(member, centre(best.x), centre(best.y)).move
+  input.facing = faceToward(member, aim)
+  return input
 }

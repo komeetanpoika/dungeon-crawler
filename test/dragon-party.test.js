@@ -216,10 +216,24 @@ describe('up close it does more than bite', () => {
     updateDragonBoss(e, state, DT, seq(0))
     assert.equal(e.state, 'swipe_wind')
     for (let i = 0; i < 20; i++) updateDragonBoss(e, state, DT, seq(0.5))
-    assert.ok(e.headAim < -0.5, `cocked away from him (${e.headAim.toFixed(2)})`)
+    assert.ok(e.headAim < -0.2, `cocked past him to the far side (${e.headAim.toFixed(2)})`)
     run(e, state, 1.2, x => x.state !== 'swipe_wind' && x.state !== 'swipe')
     assert.equal(hero.hp, 30 - DRAGON.swipe.damage, 'a step aside does not get clear of it')
     assert.equal(e.state, 'recover', 'it landed: no opening')
+  })
+  it('a member off to the far side of the head is not swept (a short arc round its target)', () => {
+    const lead = mkHero({ hp: 30, maxHp: 30 })
+    const state = { ...mkHeroState(lead), map: openMap(), fireZones: [] }
+    state.party = makeParty(lead)
+    const archer = joinMember(state, 'ranged'); Object.assign(archer, { hp: 30, maxHp: 30 })
+    const e = mkBoss({ aimKey: 'melee' }); state.entities = [e]
+    put(lead, ...besideHead(e))
+    put(archer, e.px + 5 * T, e.py - 4.5 * T)      // in front, well round to the other side
+    updateDragonBoss(e, state, DT, seq(0))
+    assert.equal(e.state, 'swipe_wind')
+    run(e, state, 1.2, x => x.state !== 'swipe_wind' && x.state !== 'swipe')
+    assert.equal(lead.hp, 30 - DRAGON.swipe.damage)
+    assert.equal(archer.hp, 30)
   })
   it('backing off out of the head\'s reach gets clear of a swipe, and it lies open', () => {
     const e = mkBoss()

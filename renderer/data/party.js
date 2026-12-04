@@ -53,7 +53,7 @@ export const PARTY = {
   // against the dragon boss (systems/party-dragon.js)
   dodgeReact: 0.2,   // seconds a dragon's wind-up has run before a helper steps out of it
   dodgeMargin: 0.6,  // tiles past an attack's reach a helper still counts itself in it
-  dragonKeep: 1,     // tiles an Archer or a Mage keeps beyond the dragon's wings and its bite
+  dragonKeep: 0.75,  // tiles an Archer or a Mage keeps beyond the dragon's wings and its bite
   struggleEvery: 0.15, // seconds between a held helper's struggles
   freeShot: { damage: 1, cooldown: 1.2, speed: 200, color: '#a8a29e', shape: 'stone' },  // the helpers' shot that needs no ammo: damage, seconds between shots, px per second, colour, shape
   helperPace: 0.5,   // how fast a helper's attack timers count down, against real time: half, so the driven member lands more of every fight

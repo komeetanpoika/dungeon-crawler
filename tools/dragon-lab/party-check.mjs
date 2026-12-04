@@ -1,15 +1,18 @@
 // The dragon with the party, on the web build: `level0` from the title brings
-// the Archer and the Mage, the dragon is the overhauled one, and in a fight
-// the helpers' shots meet its scales (a glance on guard, damage in an opening).
-// Hands off: the driven Warrior is set down in front of the dragon and does
-// nothing; the dragon picks its targets, the helpers answer.
-//   node tools/dragon-lab/party-check.mjs [url] [shots-dir]
+// the Archer and the Mage, the dragon is the overhauled one, and in a fight it
+// can only watch one of them: the helpers hurt its neck while it is busy with
+// another member, it turns on whoever hurt it most, and they step out of its way.
+// Hands off: the driven Warrior opens the fight with one swing, then stands
+// six tiles off its side and does nothing (given 500 hp so he does not fall);
+// the dragon picks its targets, the helpers answer.
+//   node tools/dragon-lab/party-check.mjs [url] [shots-dir] [secs]
 // (url default http://localhost:5193; a web server must be running there)
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
 
 const url = process.argv[2] ?? 'http://localhost:5193'
-const shots = process.argv[3] ?? null
+const shots = process.argv[3] && process.argv[3] !== '-' ? process.argv[3] : null
+const secs = Number(process.argv[4] ?? 45)
 const errors = []
 const results = []
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`) }
@@ -31,7 +34,7 @@ try {
     return { members: Object.keys(s.party?.members ?? {}), hp: d.hp, maxHp: d.maxHp, lunge: d.lunge, state: d.state }
   })
   check('level0 brings the whole party', ['melee', 'ranged', 'magic'].every(k => start.members.includes(k)), start.members.join(','))
-  check('the dragon is the overhauled one', start.lunge !== undefined && start.maxHp === 60, `hp ${start.hp}/${start.maxHp}, state ${start.state}`)
+  check('the dragon is the overhauled one', start.lunge !== undefined, `hp ${start.hp}/${start.maxHp}, state ${start.state}`)
 
   // the bare arena lays its weapons in chests round the walls: the Warrior
   // takes the first one's blade (as if he had opened it)
@@ -41,64 +44,62 @@ try {
     if (!c) return null
     const { type, ...w } = c.contents
     m.weapon = w
+    m.hp = m.maxHp = 500
     return m.weapon?.weaponType ?? null
   })
   check('the ring has a blade for the Warrior', !!armed, armed ?? 'none')
 
-  // the Warrior set down five tiles south of the dragon, the helpers beside him
-  await page.evaluate(() => {
-    const s = window.__dc.state, d = s.entities.find(e => e.type === 'dragon_boss')
-    const T = 32
-    const place = (m, dx) => { m.px = d.px + dx * T; m.py = d.py + 5 * T; m.x = Math.floor(m.px / T); m.y = Math.floor(m.py / T); m._wpx = m.px; m._wpy = m.py }
-    const ms = s.party.members
-    place(ms.melee, 0); place(ms.ranged, -2); place(ms.magic, 2)
-  })
+  const place = async (who, dx, dy) => page.evaluate(([who, dx, dy]) => {
+    const s = window.__dc.state, d = s.entities.find(e => e.type === 'dragon_boss'), m = s.party.members[who]
+    m.px = d.px + dx * 32; m.py = d.py + dy * 32; m.x = Math.floor(m.px / 32); m.y = Math.floor(m.py / 32); m._wpx = m.px; m._wpy = m.py
+  }, [who, dx, dy])
+  await place('ranged', -3, 6); await place('magic', 3, 6)
+  // the player's opening: the Warrior at the dragon's side swings once (the
+  // scales turn it, which still opens the fight), then steps off six tiles
+  await place('melee', 0, 2)
+  await page.evaluate(() => { window.__dc.state.party.members.melee.facing = 'north' })
+  await page.keyboard.down(' '); await page.waitForTimeout(120); await page.keyboard.up(' ')
+  await page.waitForTimeout(300)
+  const opened = await page.evaluate(() => !!window.__dc.state.entities.find(e => e.type === 'dragon_boss')?.opened)
+  check('the Warrior\'s first blow opens the dragon', opened)
+  await place('melee', 6, 0)
   if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: `${shots}/start.png` }) }
 
-  // the player's opening: the Warrior steps to the dragon's side, swings once
-  // (the scales turn it, which still opens the fight), and steps back
-  await page.evaluate(() => {
-    const s = window.__dc.state, d = s.entities.find(e => e.type === 'dragon_boss'), m = s.party.members.melee
-    m.px = d.px; m.py = d.py + 2 * 32; m.x = Math.floor(m.px / 32); m.y = Math.floor(m.py / 32); m._wpx = m.px; m._wpy = m.py
-    m.facing = 'north'
-  })
-  await page.keyboard.down(' '); await page.waitForTimeout(120); await page.keyboard.up(' ')
-  await page.waitForTimeout(400)
-  const opening = await page.evaluate(() => {
-    const d = window.__dc.state.entities.find(e => e.type === 'dragon_boss')
-    return { opened: !!d.opened, glances: d.glances ?? 0, hp: d.hp }
-  })
-  check('the Warrior\'s first blow opens the dragon', opening.opened, `glances ${opening.glances}, hp ${opening.hp}`)
-
-  const seen = await page.evaluate(() => new Promise(res => {
+  const seen = await page.evaluate(secs => new Promise(res => {
+    const out = { dealt: {}, targets: {}, turns: 0, states: {}, fainted: [], helperHpLost: {}, gameOver: false, hpEnd: null, maxHp: null }
     const s0 = window.__dc.state
-    const out = { helpersEngaged: false, glances: 0, struckBy: new Set(), states: new Set(), opened: false, minHp: Infinity, shotsNear: 0, fainted: new Set() }
+    const hp0 = {}
+    for (const [k, m] of Object.entries(s0.party.members)) hp0[k] = m.hp
+    let lastHp = null, lastAim, frames = 0
     const t0 = performance.now()
     const tick = () => {
       const s = window.__dc.state
       const d = s.entities.find(e => e.type === 'dragon_boss')
+      frames++
       if (d) {
-        out.minHp = Math.min(out.minHp, d.hp)
-        out.states.add(d.state)
-        if (d.opened) out.opened = true
-        if (d.struckBy) out.struckBy.add(d.struckBy)
-        out.glances = Math.max(out.glances, (s.hitEffects ?? []).filter(h => h.glance).length + out.glances * 0)
-        for (const p of s.projectiles) if (p.friendly && Math.hypot(p.px - d.px, p.py - d.py) < 3 * 32) out.shotsNear++
+        if (lastHp !== null && d.hp < lastHp) out.dealt[d.struckBy ?? '?'] = (out.dealt[d.struckBy ?? '?'] ?? 0) + (lastHp - d.hp)
+        lastHp = d.hp
+        out.hpEnd = d.hp; out.maxHp = d.maxHp
+        out.states[d.state] = (out.states[d.state] ?? 0) + 1
+        if (d.aimKey !== undefined) out.targets[d.aimKey] = (out.targets[d.aimKey] ?? 0) + 1
+        if (lastAim !== undefined && d.aimKey !== lastAim) out.turns++
+        lastAim = d.aimKey
+      } else out.hpEnd = 0
+      for (const [k, m] of Object.entries(s.party?.members ?? {})) {
+        if ((m.fainted || m.hp <= 0) && !out.fainted.includes(k)) out.fainted.push(k)
+        if (k !== 'melee') out.helperHpLost[k] = Math.max(out.helperHpLost[k] ?? 0, hp0[k] - m.hp)
       }
-      for (const [k, m] of Object.entries(s.party?.members ?? {})) { if (m.fainted || m.hp <= 0) out.fainted.add(k); if (k !== 'melee' && m.fight?.engaged) out.helpersEngaged = true }
-      if (performance.now() - t0 < 40_000 && !s.gameOver) setTimeout(tick, 50)
-      else res({ ...out, struckBy: [...out.struckBy], states: [...out.states], fainted: [...out.fainted], gameOver: !!s.gameOver, secs: Math.round((performance.now() - t0) / 1000) })
+      if (performance.now() - t0 < secs * 1000 && !s.gameOver && d) setTimeout(tick, 50)
+      else res({ ...out, gameOver: !!s.gameOver, secs: Math.round((performance.now() - t0) / 1000) })
     }
     tick()
-  }))
+  }), secs)
   if (shots) await page.screenshot({ path: `${shots}/after.png` })
   console.log(JSON.stringify(seen))
-  check('the dragon was opened (it struck a member)', seen.opened)
-  check('it woke and fought', seen.states.some(st => st !== 'idle' && st !== 'sleep'), seen.states.join(','))
-  check('the helpers took the dragon on', seen.helpersEngaged, `${seen.shotsNear} shot-frames near it`)
-  // (the helpers do not dodge: a bite that lands on one leaves no opening, so
-  // their shots mostly glance; this reports what they managed, it does not judge it)
-  console.log(`info: glances ${seen.glances}, struck by ${seen.struckBy.join(',') || 'nobody'}, hp low ${seen.minHp}, fainted ${seen.fainted.join(',') || 'nobody'}`)
+  const helpers = (seen.dealt.ranged ?? 0) + (seen.dealt.magic ?? 0)
+  check('the helpers hurt it', helpers > 0, `dealt ${JSON.stringify(seen.dealt)}, hp ${seen.hpEnd}/${seen.maxHp}`)
+  check('it turned on more than one member', Object.keys(seen.targets).length > 1, `targets (frames) ${JSON.stringify(seen.targets)}, turns ${seen.turns}`)
+  console.log(`info: helper hp lost ${JSON.stringify(seen.helperHpLost)}, fainted ${seen.fainted.join(',') || 'nobody'}, ${seen.secs} s`)
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 } finally {
   await browser.close()

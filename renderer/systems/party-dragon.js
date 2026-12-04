@@ -7,15 +7,16 @@
 // - Aim: the neck's fourth joint (`neckAim`), not the body's centre: the
 //   body turns every blow, and the joint sits past the wings' reach.
 // - Stand (`safeFrom`): an Archer or a Mage off the body by the wings' throw
-//   and out of the head's bite, each with PARTY.dragonKeep tiles to spare;
-//   the Warrior beside the neck, just outside where the wings are roused.
+//   and, unless it is the one the dragon goes for (who is attacked wherever
+//   it stands), out of the head's bite, each with PARTY.dragonKeep tiles to
+//   spare; the Warrior beside the neck, just outside where the wings are roused.
 // - Press only when a blow from it would bite (`wouldBite`: the neck is
 //   soft to it), so it does not spend its shots on the scales.
 // - Step out (`dodgeFrom`) of a bite, a swipe, the fire, the charge's lane,
 //   the tail, the wings and the landing ring, once a wind-up has run
 //   PARTY.dodgeReact seconds: a helper is late to read a tell, as a person is.
 import { rigPose, headWorld, toWorld, toLocal, BREATH, BH, TILE } from './dragon-rig.js'
-import { softNeckFor } from './dragonboss.js'
+import { softNeckFor, swipeEnd } from './dragonboss.js'
 import { DRAGON } from '../data/dragon-boss.js'
 import { PARTY } from '../data/party.js'
 
@@ -30,7 +31,7 @@ export function neckAim(e) {
 
 // Whether `member` may stand on tile (x, y) to fight the dragon.
 export function safeFrom(e, member) {
-  const melee = member.attackMode === 'melee'
+  const melee = member.attackMode === 'melee' || e.aimKey === member.attackMode
   const { head, mouth } = headWorld(e)
   const body = melee ? DRAGON.buffet.crowdRadius + 0.25 * TILE : DRAGON.buffet.radius + PARTY.dragonKeep * TILE
   const bite = DRAGON.bite.reach + PARTY.dragonKeep * TILE
@@ -66,9 +67,14 @@ export function dodgeFrom(member, e, key) {
       return across(head.x, head.y, fx, fy)
     }
     case 'swipe_wind': case 'swipe': {
-      // the head sweeps an arc round the shoulders: back off out of its radius
+      // the head sweeps a short arc round the shoulders, through its target:
+      // inside that arc and within the head's reach, back off out of it
       const sh = toWorld(0, -BH * 0.46, e)
-      if (dist(mx, my, sh.x, sh.y) < dist(head.x, head.y, sh.x, sh.y) + DRAGON.bite.reach + m) return unit(mx - sh.x, my - sh.y)
+      const rel = Math.atan2(my - sh.y, mx - sh.x) - e.facing
+      const a = Math.atan2(Math.sin(rel), Math.cos(rel))
+      const a0 = swipeEnd(e, -DRAGON.swipe.cock), a1 = swipeEnd(e, DRAGON.swipe.through)
+      if (a < Math.min(a0, a1) - 0.35 || a > Math.max(a0, a1) + 0.35) return null
+      if (dist(mx, my, sh.x, sh.y) < dist(mouth.x, mouth.y, sh.x, sh.y) + TILE + m) return unit(mx - sh.x, my - sh.y)
       return null
     }
     case 'breath_wind': case 'breath': {
