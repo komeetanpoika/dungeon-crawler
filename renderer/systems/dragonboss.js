@@ -7,7 +7,9 @@
 // does nothing, and the wings throw off a hero who leans on the body.
 //
 //   idle         turns to face the hero, walks to bring the head in reach, picks an attack
-//   bite         a fast snap at a hero near the head            -> spent (head and neck open)
+//   bite         a fast snap at a hero near the head, at different
+//                speeds; a miss may be followed by a second    -> spent (head and neck open)
+//   swipe        up close, the head swept sideways through him  -> spent
 //   breath       a cone of fire from the mouth; from phase 2
 //                it may sweep and leave the floor burning       -> spent
 //   lash         the tail, through wherever the tail really is  -> recover
@@ -365,7 +367,11 @@ const STATES = {
     if (rel > DRAGON.rearArc && dist < DRAGON.lash.reach && lashReaches(e, player)) { startLash(e, state); return }
     if (rel >= DRAGON.frontArc) return   // beside it, or where the tail cannot come: it keeps turning
     if (e.forceCharge) { startCharge(e, state); return }
-    if (Math.min(dHead, dMouth) < DRAGON.bite.reach) { startBite(e, state); return }
+    if (Math.min(dHead, dMouth) < DRAGON.bite.reach) {
+      if (rng() < DRAGON.swipe.chance) startSwipe(e, state)
+      else startBite(e, state, rng)
+      return
+    }
     if (e.phase >= 2 && dist > DRAGON.charge.minDist && rng() < DRAGON.charge.chance) { startCharge(e, state); return }
     if (dMouth < BREATH.len + 1.5 * TILE) { startBreath(e, state, rng); return }
     if (e.phase >= 2) startCharge(e, state)   // too far for the fire: it closes the gap
@@ -374,12 +380,13 @@ const STATES = {
   // --- bite ---
   bite_wind(e, state, delta) {
     e.neckRear = approach(e.neckRear, 1, 5 * delta)
+    e.lunge = approach(e.lunge, 0, 6 * delta)   // (a second snap draws back from the first)
     // the head follows him for the first part of the wind-up and is then
     // committed: a step aside after that is a bite dodged
     if (e.stateTimer > e.stateDur * DRAGON.bite.commit) trackHead(e, state.player, 4 * delta)
     if (e.stateTimer <= 0) { enter(e, 'bite', DRAGON.bite.strike); cue(state, 'dragon-bite', e) }
   },
-  bite(e, state, delta) {
+  bite(e, state, delta, rng) {
     const k = progress(e)
     e.neckRear = 1 - k
     e.lunge = k
@@ -391,9 +398,13 @@ const STATES = {
     })
     if (e.stateTimer > 0) return
     e.neckRear = 0; e.lunge = 1
-    // a bite that bit leaves no opening; one that snapped on air leaves the head lying out
+    // a bite that bit leaves no opening; one that snapped on air may snap
+    // again, quicker, once; after that the head lies out
     if (e.landed) enter(e, 'recover', DRAGON.bite.recover)
-    else enter(e, 'spent', DRAGON.bite.spent)
+    else if (!e.snaps && rng() < DRAGON.bite.again[e.phase]) {
+      e.snaps = 1
+      enter(e, 'bite_wind', DRAGON.bite.againWind * DRAGON.phases[e.phase].wind)
+    } else enter(e, 'spent', DRAGON.bite.spent)
   },
 
   // The moment after an attack: the head lies where the attack left it, and
@@ -408,6 +419,37 @@ const STATES = {
   recover(e, state, delta, rng) {
     relax(e, delta)
     if (e.stateTimer <= 0) endAttack(e, rng)
+  },
+
+  // --- head swipe ---
+  swipe_wind(e, state, delta) {
+    e.headAim = approach(e.headAim, -e.swipeDir * DRAGON.swipe.cock, 4 * delta)
+    e.neckRear = approach(e.neckRear, 0.25, 3 * delta)
+    e.lunge = approach(e.lunge, 0, 4 * delta)
+    if (e.stateTimer > 0) return
+    e.swipeFrom = e.headAim
+    enter(e, 'swipe', DRAGON.swipe.swing)
+    cue(state, 'whirl', e)
+  },
+  swipe(e, state, delta) {
+    const k = progress(e), s = 1 - (1 - k) * (1 - k)
+    const from = e.headAim
+    const to = e.swipeFrom + (e.swipeDir * DRAGON.swipe.through - e.swipeFrom) * s
+    e.neckRear = approach(e.neckRear, 0, 6 * delta)
+    e.lunge = approach(e.lunge, 0.35, 6 * delta)
+    // the head moves far in a frame: test along the way
+    for (let i = 1; i <= 4; i++) {
+      e.headAim = from + (to - from) * i / 4
+      eachCaught(state, b => touches(e, b, ['head', 'neck'], PLAYER_HALF + DRAGON.swipe.pad) && firstMeet(e, state, b), b => {
+        e.landed = true
+        const { head } = headWorld(e)
+        if (damagePlayer(state, DRAGON.swipe.damage, 'hit', { px: head.x, py: head.y })) shove(e, b, e.px, e.py, DRAGON.swipe.knock)
+      })
+    }
+    e.headAim = to
+    if (e.stateTimer > 0) return
+    if (e.landed) enter(e, 'recover', DRAGON.swipe.recover)
+    else enter(e, 'spent', DRAGON.swipe.spent)
   },
 
   // --- breath ---
@@ -675,8 +717,17 @@ const STATES = {
   },
 }
 
-function startBite(e, state) {
-  enter(e, 'bite_wind', DRAGON.bite.wind * DRAGON.phases[e.phase].wind)
+function startBite(e, state, rng = Math.random) {
+  const [lo, hi] = DRAGON.bite.vary
+  e.snaps = 0
+  enter(e, 'bite_wind', DRAGON.bite.wind * DRAGON.phases[e.phase].wind * (lo + (hi - lo) * rng()))
+}
+// The swipe comes through on the hero's side: it cocks to the other.
+function startSwipe(e, state) {
+  const { player } = state
+  const from = toWorld(0, -BH * 0.46, e)
+  e.swipeDir = wrap(Math.atan2(player.py - from.y, player.px - from.x) - e.facing) >= 0 ? 1 : -1
+  enter(e, 'swipe_wind', DRAGON.swipe.wind * DRAGON.phases[e.phase].wind)
 }
 function startBreath(e, state, rng) {
   e.sweepDir = e.phase >= 2 && rng() < DRAGON.breath.sweepChance ? (rng() < 0.5 ? 1 : -1) : 0

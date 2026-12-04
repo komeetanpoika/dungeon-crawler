@@ -58,7 +58,16 @@ export const DRAGON = {
   // (`knock` is what systems/knockback.js is asked for; at 60 frames a second
   // its slide runs about 1.37 times that, so 3 tiles asked is 4 thrown.)
   // (commit: the share of the wind-up, counted from its end, in which the head no longer follows the hero)
-  bite:   { reach: 2.2 * T, wind: 0.5, commit: 0.6, strike: 0.14, pad: 0.25 * T, damage: 3, knock: 1.6 * T, spent: 0.95, recover: 0.5 },
+  // (vary: the wind-up is this many times `wind`, picked between the two
+  // each bite; again: by phase, the chance a bite that missed snaps again
+  // after a quicker `againWind`: the opening comes after the second)
+  bite:   { reach: 2.2 * T, wind: 0.5, commit: 0.6, strike: 0.14, pad: 0.25 * T, damage: 3, knock: 1.6 * T, spent: 0.95, recover: 0.5,
+            vary: [0.75, 1.25], again: { 1: 0.35, 2: 0.5, 3: 0.65 }, againWind: 0.3 },
+  // The head swipe: up close it may sweep the head sideways instead of
+  // biting (`chance`). The head cocks `cock` to the side away from the hero,
+  // then swings through his side to `through`; head and neck strike whoever
+  // they pass. A step aside does not clear it: backing off does.
+  swipe:  { chance: 0.4, wind: 0.5, swing: 0.28, cock: 1.0, through: 1.3, pad: 0.2 * T, damage: 3, knock: 2 * T, spent: 0.9, recover: 0.5 },
   breath: { wind: 0.8, cone: 1.2, sweep: 1.7, sweepArc: 0.85, dps: 3, track: 0.55, spent: 1.2,
             sweepChance: 0.6, scorchEvery: 0.15, denyAt: 2, recover: 0.6 },
   lash:   { reach: 7.2 * T, wind: 0.45, swing: 0.36, cock: 1.2, through: 2.4, damage: 3, knock: 2.2 * T, recover: 0.5 },

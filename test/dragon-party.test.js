@@ -176,3 +176,68 @@ describe('what it does reaches every member in its way', () => {
     assert.equal(out.burns.length, 2)
   })
 })
+
+// rng values handed out in order, then 0.5
+const seq = (...v) => () => (v.length ? v.shift() : 0.5)
+// a hero beside the head of a dragon at (20,20) facing east: within the
+// bite's reach of the head, off its line to the south
+const besideHead = e => [e.px + 5 * T, e.py + 2 * T]
+
+describe('up close it does more than bite', () => {
+  it('the bite comes at different speeds', () => {
+    const fast = mkBoss(), slow = mkBoss()
+    const s1 = mkState(fast, put(mkPlayer(0, 0), ...besideHead(fast)))
+    const s2 = mkState(slow, put(mkPlayer(0, 0), ...besideHead(slow)))
+    updateDragonBoss(fast, s1, DT, seq(0.99, 0))
+    updateDragonBoss(slow, s2, DT, seq(0.99, 0.999))
+    assert.equal(fast.state, 'bite_wind'); assert.equal(slow.state, 'bite_wind')
+    const [lo, hi] = DRAGON.bite.vary
+    assert.ok(Math.abs(fast.stateDur - DRAGON.bite.wind * lo) < 0.01, `${fast.stateDur}`)
+    assert.ok(Math.abs(slow.stateDur - DRAGON.bite.wind * hi) < 0.01, `${slow.stateDur}`)
+  })
+  it('a bite that missed may snap again, quicker; the opening comes after the last', () => {
+    const e = mkBoss({ state: 'bite', stateTimer: DT / 2, stateDur: DRAGON.bite.strike, snaps: 0 })
+    const state = mkState(e, put(mkPlayer(0, 0), e.px - 8 * T, e.py))   // nowhere near the head
+    updateDragonBoss(e, state, DT, seq(0))
+    assert.equal(e.state, 'bite_wind', 'it coils again')
+    assert.ok(Math.abs(e.stateDur - DRAGON.bite.againWind) < 0.01)
+    e.state = 'bite'; e.stateTimer = DT / 2; e.stateDur = DRAGON.bite.strike
+    updateDragonBoss(e, state, DT, seq(0))
+    assert.equal(e.state, 'spent', 'never a third')
+    const once = mkBoss({ state: 'bite', stateTimer: DT / 2, stateDur: DRAGON.bite.strike, snaps: 0 })
+    updateDragonBoss(once, mkState(once, put(mkPlayer(0, 0), e.px - 8 * T, e.py)), DT, seq(0.99))
+    assert.equal(once.state, 'spent', 'or no second at all')
+    assert.ok(DRAGON.bite.again[1] < DRAGON.bite.again[3], 'more often as it tires')
+  })
+  it('the swipe: the head cocks to the far side and sweeps through the near one', () => {
+    const e = mkBoss()
+    const hero = put(mkPlayer(0, 0), ...besideHead(e))
+    const state = mkState(e, hero)
+    updateDragonBoss(e, state, DT, seq(0))
+    assert.equal(e.state, 'swipe_wind')
+    for (let i = 0; i < 20; i++) updateDragonBoss(e, state, DT, seq(0.5))
+    assert.ok(e.headAim < -0.5, `cocked away from him (${e.headAim.toFixed(2)})`)
+    run(e, state, 1.2, x => x.state !== 'swipe_wind' && x.state !== 'swipe')
+    assert.equal(hero.hp, 30 - DRAGON.swipe.damage, 'a step aside does not get clear of it')
+    assert.equal(e.state, 'recover', 'it landed: no opening')
+  })
+  it('backing off out of the head\'s reach gets clear of a swipe, and it lies open', () => {
+    const e = mkBoss()
+    const hero = put(mkPlayer(0, 0), ...besideHead(e))
+    const state = mkState(e, hero)
+    updateDragonBoss(e, state, DT, seq(0))
+    assert.equal(e.state, 'swipe_wind')
+    put(hero, e.px + 9 * T, e.py + 4 * T)
+    run(e, state, 1.2, x => x.state !== 'swipe_wind' && x.state !== 'swipe')
+    assert.equal(hero.hp, 30)
+    assert.equal(e.state, 'spent')
+  })
+})
+
+function run(e, state, secs, until) {
+  for (let i = 0; i < Math.round(secs / DT); i++) {
+    state.player.invulnTimer = 0
+    updateDragonBoss(e, state, DT, () => 0.5)
+    if (until(e)) return
+  }
+}
