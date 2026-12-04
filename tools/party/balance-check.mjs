@@ -163,7 +163,7 @@ try {
         e.x = x; e.y = y; e.px = x * 32 + 16; e.py = y * 32 + 16
         if (e.ai) { e.ai.path = undefined; e.ai.pathTarget = null; e.ai.repath = 0 }   // a set-down body has no path from where it stood
         p.x = x + qx; p.y = y + qy; p.px = p.x * 32 + 16; p.py = p.y * 32 + 16
-        return { x, y, dx, dy, hpBefore, maxHp: e.maxHp }
+        return { x, y, dx, dy, hpBefore, maxHp: e.maxHp, home: { x: h.x, y: h.y } }
       }
     }
     return null
@@ -171,16 +171,18 @@ try {
   check(!!moved && moved.hpBefore < moved.maxHp, 'the champion is hurt and set down 12 tiles from home with the party beside it', JSON.stringify(moved))
   if (!moved) throw STOP
   const seen = []
-  let sawReturn = false, healed = false
+  let sawReturn = false, healed = false, homeKept = true
   const tw = Date.now()
   for (const until = Date.now() + 10_000; Date.now() < until && !healed; await sleep(50)) {
     c = await champ()
     if (!c) continue
     if (seen[seen.length - 1] !== c.mode) seen.push(c.mode)
     if (c.mode === 'return') sawReturn = true
-    healed = sawReturn && c.tiles <= 3 && c.hp === c.maxHp
+    // a home moved to where the body stands (a give-up) would also read as healed within 3 tiles: it must be the home it was set down from
+    homeKept = c.home?.x === moved.home.x && c.home?.y === moved.home.y
+    healed = sawReturn && homeKept && c.tiles <= 3 && c.hp === c.maxHp
   }
-  check(healed, 'past its leash it walks home and heals', `modes ${JSON.stringify(seen)}, last ${JSON.stringify(c)}, ${((Date.now() - tw) / 1000).toFixed(1)} s` + (healed ? '' : ', ' + await ev(() => { const e = window.__dc.state.entities.find(e => e.champion); return e ? JSON.stringify({ px: Math.round(e.px), py: Math.round(e.py), path: e.ai?.path === undefined ? 'undef' : e.ai.path === null ? 'null' : e.ai.path.length, giveUp: e.ai?.giveUp, inCombat: e.inCombat }) : 'gone' })))
+  check(healed, 'past its leash it walks home (home unchanged) and heals', `home kept ${homeKept}, modes ${JSON.stringify(seen)}, last ${JSON.stringify(c)}, ${((Date.now() - tw) / 1000).toFixed(1)} s` + (healed ? '' : ', ' + await ev(() => { const e = window.__dc.state.entities.find(e => e.champion); return e ? JSON.stringify({ px: Math.round(e.px), py: Math.round(e.py), path: e.ai?.path === undefined ? 'undef' : e.ai.path === null ? 'null' : e.ai.path.length, giveUp: e.ai?.giveUp, inCombat: e.inCombat }) : 'gone' })))
 
   check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '))
 } catch (e) {
