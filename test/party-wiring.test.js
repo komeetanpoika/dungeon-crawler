@@ -125,7 +125,7 @@ test('each enemy steps as the member it goes for: stepFoe under the lens, the sl
   const loop = update.slice(update.indexOf('for (const e of [...state.entities]) {'), update.indexOf('// Footfall screenshake'))
   assert.ok(loop.length > 0, 'the enemy loop is in update')
   assert.ok(loop.includes('asleep(e, player)'), 'asleep reads the driven member')
-  assert.match(loop, /const aim = aimFor\(state, e, delta\)\n(\s*\/\/[^\n]*\n)*\s*const shots = state\.projectiles\.length\n(\s*\/\/[^\n]*\n)*\s*state\.striker = e\n\s*if \(aim === state\.player\) stepFoe\(e, delta\)\n\s*else withHero\(state, aim, \(\) => stepFoe\(e, delta\)\)\n\s*state\.striker = null\n\s*markLeadOnlyShots\(state, e, shots\)\n\s*openOnShots\(state, e, shots\)\n\s*\}\s*$/)
+  assert.match(loop, /const aim = aimFor\(state, e, delta\)\n(\s*\/\/[^\n]*\n)*\s*const shots = state\.projectiles\.length\n(\s*\/\/[^\n]*\n)*\s*state\.striker = e\n\s*if \(aim === state\.player\) stepFoe\(e, delta\)\n\s*else withHero\(state, aim, \(\) => stepFoe\(e, delta\)\)\n\s*state\.striker = null\n\s*markLeadOnlyShots\(state, e, shots\)\n\s*openOnShots\(state, e, shots\)\n\s*stampShots\(state, e, shots\)\n\s*\}\s*$/)
   assert.ok(loop.indexOf('tickAfflictions(') < loop.indexOf('aimFor('), 'the afflictions tick before the aim')
   for (const s of ['updateNpc(', 'tryStartEnemyAttack(', 'updateBrain(', 'DRAGON_SHOOT_RANGE'])
     assert.ok(!loop.includes(s), `${s} moved out of the loop`)

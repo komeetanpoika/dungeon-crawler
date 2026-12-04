@@ -37,3 +37,15 @@ export function crown(e, spawn, depth) {
 }
 
 export const scaleOf = e => (e?.champion ? numbers(e).scale : 1)
+
+// A champion's shots hit as hard as its blows: stamps the hostile projectiles
+// its step launched (index `from` on) with its damage multiplier. A friendly
+// shot is the party's, and the ones before `from` are somebody else's.
+export function stampShots(state, e, from) {
+  if (!e.champion) return
+  const mul = numbers(e).damage
+  for (let i = from; i < state.projectiles.length; i++) {
+    const p = state.projectiles[i]
+    if (!p.friendly && Number.isFinite(p.damage)) p.damage *= mul
+  }
+}

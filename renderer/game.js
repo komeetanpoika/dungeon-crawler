@@ -1,5 +1,5 @@
 import { generateLevel } from './systems/map.js'
-import { crown } from './systems/champion.js'
+import { crown, stampShots } from './systems/champion.js'
 import { ROAD_TILES } from './systems/overworld.js'
 import { OPEN_MAPS, OPEN_MAP_SPRITES } from './data/open-maps.js'
 import { maybeComputeFOV, hasLineOfSight, makePlayer, HERO_START, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, GARB_TYPES, makeGarbContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
@@ -2706,6 +2706,7 @@ function update(delta) {
     state.striker = null
     markLeadOnlyShots(state, e, shots)
     openOnShots(state, e, shots)
+    stampShots(state, e, shots)
   }
 
   // Footfall screenshake — dragon boss stomps

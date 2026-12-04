@@ -38,6 +38,7 @@ import { strikerOf, reprise } from './reprisal.js'
 import { hasTalent } from './talents.js'
 import { PARTY } from '../data/party.js'
 import { openFoe } from './party-aim.js'
+import { numbers } from './champion.js'
 
 export const INVULN_DURATION = 0.8
 // A blow the Fool's Cap or the shell turned grants this much, enough that the
@@ -78,7 +79,10 @@ export function damagePlayer(state, amount, kind, from = null, hero = state.play
   const player = hero
   // a foe's own attack on any member opens the fight, whether the blow lands
   // or is turned (systems/party-aim.js: helpers fight only an opened foe)
-  openFoe(attackerOf(state, from, hero))
+  const striker = attackerOf(state, from, hero)
+  openFoe(striker)
+  // a champion hits twice as hard, whichever way its blow names it; once, before any soak or armour
+  if (striker?.champion) amount *= numbers(striker).damage
   // a fainted body takes nothing more
   if (player.fainted) return false
   // a blow at a member of the party, landed or turned, keeps the party in a

@@ -132,3 +132,54 @@ test('the medium spider spits only when it is not walking home', () => {
   assert.ok(/shootCooldown <= 0 && !homing\(e\)/.test(body), 'the spit asks homing(e)')
   assert.ok(/import \{[^}]*\bhoming\b[^}]*\} from '\.\/systems\/brain\.js'/.test(SRC))
 })
+
+import { damagePlayer } from '../renderer/systems/player-damage.js'
+import { makeFeedback } from '../renderer/systems/feedback.js'
+import { stampShots } from '../renderer/systems/champion.js'
+
+const foe = extra => ({ type: 'guard', hp: 5, maxHp: 5, px: 0, py: 0, ...extra })
+const hero = () => ({ player: { px: 40, py: 60, hp: 10 }, feedback: makeFeedback() })
+
+test('a champion\'s blow named as its source lands doubled', () => {
+  const plain = hero()
+  damagePlayer(plain, 2, 'hit', foe())
+  assert.ok(plain.player.hp === 8)
+  const s = hero()
+  damagePlayer(s, 2, 'hit', foe({ champion: true }))
+  assert.ok(s.player.hp === 6)
+})
+
+test('a blow during a champion\'s step that names only a position lands doubled', () => {
+  const s = hero()
+  s.striker = foe({ champion: true })
+  damagePlayer(s, 2, 'hit', { px: 1, py: 1 })
+  assert.ok(s.player.hp === 6)
+})
+
+test('a champion named both ways is doubled once', () => {
+  const s = hero()
+  const c = foe({ champion: true })
+  s.striker = c
+  damagePlayer(s, 2, 'hit', c)
+  assert.ok(s.player.hp === 6)
+})
+
+test('stampShots doubles the hostile shots a champion\'s step launched, and leaves friendly and earlier ones', () => {
+  const state = { projectiles: [{ damage: 1 }, { damage: 1 }, { damage: 1, friendly: true }, { damage: 3 }] }
+  stampShots(state, foe({ champion: true }), 1)
+  assert.ok(state.projectiles[0].damage === 1)
+  assert.ok(state.projectiles[1].damage === 2)
+  assert.ok(state.projectiles[2].damage === 1)
+  assert.ok(state.projectiles[3].damage === 6)
+})
+
+test('stampShots does nothing for a plain monster', () => {
+  const state = { projectiles: [{ damage: 1 }] }
+  stampShots(state, foe(), 0)
+  assert.ok(state.projectiles[0].damage === 1)
+})
+
+test('the enemy loop stamps a champion\'s shots after its step', () => {
+  assert.match(SRC, /stampShots\(state, e, shots\)/)
+  assert.match(SRC, /import \{[^}]*\bstampShots\b[^}]*\} from '\.\/systems\/champion\.js'/)
+})
