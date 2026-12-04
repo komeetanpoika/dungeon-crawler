@@ -4,6 +4,45 @@
 import { PICTURES } from '../data/scenery.js'
 import { picturesOf, CELL } from './place.js'
 
+// A picture drawn in the editor is kept as 16x16 pieces, one tile each.
+export const pieceTile = (name, col, row) => `sc_${name}_${col}_${row}`
+
+// data/scenery-pictures.json as defs. An entry is { w, h, foot: [x, y],
+// empty?: [[col, row], ...] }: the size in art pixels (whole tiles), the
+// pixel that stands on the ground, and the pieces nothing is drawn on
+// (those have no file). An entry that is not that is left out.
+export function pictureDefsFromFile(json) {
+  const defs = {}
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return defs
+  for (const [name, e] of Object.entries(json)) {
+    if (!/^[a-z0-9_]+$/.test(name) || !e || typeof e !== 'object') continue
+    const { w, h, foot } = e
+    if (!Number.isInteger(w) || !Number.isInteger(h) || w < CELL || h < CELL || w % CELL || h % CELL) continue
+    if (!Array.isArray(foot) || !Number.isInteger(foot[0]) || !Number.isInteger(foot[1]) || foot[0] < 0 || foot[0] >= w || foot[1] < 0 || foot[1] >= h) continue
+    const empty = new Set((Array.isArray(e.empty) ? e.empty : []).map(p => `${p?.[0]},${p?.[1]}`))
+    defs[name] = {
+      tiles: Array.from({ length: h / CELL }, (_, r) => Array.from({ length: w / CELL }, (_, c) => (empty.has(`${c},${r}`) ? null : pieceTile(name, c, r)))),
+      foot: [foot[0], foot[1]],
+    }
+  }
+  return defs
+}
+
+// The built-in pictures with the file's: a picture of the same name takes
+// the built-in one's place (that is how one is redrawn). With nothing in the
+// file it is PICTURES itself.
+export function withFilePictures(json) {
+  const defs = pictureDefsFromFile(json)
+  for (const _ in defs) return { ...PICTURES, ...defs }
+  return PICTURES
+}
+
+// The defs whose tiles are all among `sprites`. A picture from the file is
+// taken in only whole, so a half-saved redrawing (a piece missing on disk)
+// never takes a whole built-in picture away.
+export const wholeDefs = (defs, sprites) =>
+  Object.fromEntries(Object.entries(defs).filter(([, def]) => def.tiles.every(row => row.every(t => !t || sprites[t]))))
+
 // A picture's size and foot, in art pixels. Pure.
 export function pictureBox(def) {
   const cols = Math.max(...def.tiles.map(row => row.length))

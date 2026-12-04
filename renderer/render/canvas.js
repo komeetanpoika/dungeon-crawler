@@ -35,9 +35,9 @@ import { drawComboFx, drawArrowTrail, drawBuffSpot, drawBuffUnder, drawBuffOver 
 import { BUFF_COLORS } from '../data/pvp.js'
 import { arrestFade } from '../wilds/city/crime.js'
 import { drawCityGround, drawCityOver, drawCityAir, drawCityGlow, drawCartAt } from './city-fx.js'
-import { LOOKS, PICTURES } from '../data/scenery.js'
+import { LOOKS, PICTURES, pictureTiles } from '../data/scenery.js'
 import { activeLook } from '../scenery/look.js'
-import { buildPictures, ready } from '../scenery/pictures.js'
+import { buildPictures, ready, pictureDefsFromFile, wholeDefs } from '../scenery/pictures.js'
 import { itemsIn, artOf, BOX, CELL } from '../scenery/place.js'
 import { drawItems, coverItems } from '../scenery/draw.js'
 
@@ -1540,6 +1540,7 @@ export class Renderer {
     let any = false
     for (const _ in look.recipes) { any = true; break }
     if (!any) return null
+    this._filePictures ??= this.loadFilePictures()
     if (this._picturesOf !== this.sprites || (!ready(look, this._pictures) && --this._picturesWait <= 0)) {
       this._pictures = buildPictures(this.sprites, () => document.createElement('canvas'), this.pictureDefs ?? PICTURES)
       this._picturesOf = this.sprites
@@ -1547,6 +1548,22 @@ export class Renderer {
     }
     const w = this.sceneryWorld
     return { look, pictures: this._pictures, offX: w?.offX ?? 0, offY: w?.offY ?? 0, seed: w?.seed ?? 0 }
+  }
+
+  // The pictures drawn in the editor (data/scenery-pictures.json) join the
+  // built-in ones, a picture of the same name taking the built-in one's
+  // place, and their pieces are loaded. Asked for once, the first frame a
+  // look that draws scenery is on: the default look never asks. A picture
+  // whose pieces do not all load is left out (pictures.js wholeDefs).
+  async loadFilePictures() {
+    try {
+      const defs = pictureDefsFromFile(await globalThis.saveAPI?.loadSceneryPictures?.())
+      const tiles = pictureTiles(defs)
+      if (!tiles.length) return
+      await this.addSprites(tiles)
+      this.pictureDefs = { ...(this.pictureDefs ?? PICTURES), ...wholeDefs(defs, this.sprites) }
+      this._picturesOf = null   // (built again, with them)
+    } catch (e) { console.warn('Scenery pictures failed to load', e) }
   }
 
   // Whoever stands behind a crown shows through it, in a look whose cover

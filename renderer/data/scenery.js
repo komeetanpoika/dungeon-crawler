@@ -145,6 +145,6 @@ export const LEFT_AS_TODAY = ['ow_greytree_0', 'ow_greytree_1', 'ow_tree_apple',
 export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 
 // every tile the pictures are made of (the game loads them with the Wilds' own)
-export const pictureTiles = () => [...new Set(Object.values(PICTURES).flatMap(p => p.tiles.flat()).filter(Boolean))]
+export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
 export const DEFAULT_LOOK = 'today'

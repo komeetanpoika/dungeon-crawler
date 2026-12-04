@@ -11,8 +11,8 @@ import { PIECE } from '../../renderer/wilds/layout.js'
 import { Renderer } from '../../renderer/render/canvas.js'
 import { makeTileLayer } from '../../renderer/render/tile-layer.js'
 import { loadMoreSprites } from '../../renderer/render/sprites.js'
-import { LOOKS, pictureTiles } from '../../renderer/data/scenery.js'
-import { buildPictures } from '../../renderer/scenery/pictures.js'
+import { LOOKS, PICTURES, pictureTiles } from '../../renderer/data/scenery.js'
+import { buildPictures, pictureDefsFromFile, wholeDefs } from '../../renderer/scenery/pictures.js'
 import { isWalkable } from '../../renderer/systems/entities.js'
 
 const S = 32
@@ -21,6 +21,9 @@ const $ = id => document.getElementById(id)
 const sprites = {}
 const pieces = new Map()
 let pictures = null
+// the pictures drawn in the editor (renderer/data/scenery-pictures.json), asked for once
+let fileDefs = null
+const filePictures = () => fileDefs ??= fetch('../../renderer/data/scenery-pictures.json').then(r => (r.ok ? r.json() : {})).catch(() => ({})).then(pictureDefsFromFile)
 
 // who and what stands in every view, to judge whether a look hides them
 const CAST = [
@@ -79,10 +82,12 @@ function pieceOf(spot) {
 async function loadFor(cells) {
   const names = new Set(CAST.map(c => c.tile ?? c.overlay))
   for (const row of cells) for (const c of row) for (const n of [c.skin, c.overlay, c.deco]) if (n) names.add(n)
-  for (const t of pictureTiles()) names.add(t)
+  // as in the game: the built-in pictures and the editor's, one of the same name taking the place
+  const mine = await filePictures()
+  for (const t of [...pictureTiles(), ...pictureTiles(mine)]) names.add(t)
   const before = Object.keys(sprites).length
   await loadMoreSprites(sprites, [...names])
-  if (Object.keys(sprites).length !== before || !pictures) pictures = buildPictures(sprites, () => document.createElement('canvas'))
+  if (Object.keys(sprites).length !== before || !pictures) pictures = buildPictures(sprites, () => document.createElement('canvas'), { ...PICTURES, ...wholeDefs(mine, sprites) })
 }
 
 // one renderer for every view: only its camera, its tile layer and its cover pass are used

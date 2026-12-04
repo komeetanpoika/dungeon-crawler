@@ -1,7 +1,12 @@
-import { PixelEditor } from './pixel-editor.js'
+import { PixelEditor, gridCanvas } from './pixel-editor.js'
 import { dataURLToImageData, extractPalette } from './palette.js'
 import { buildLibrary } from './library.js'
-import { sanitizeTileName, tileNameHint } from './lib.js'
+import {
+  SIZE, sanitizeTileName, tileNameHint, canWrap, validSize, imageDataToGrid,
+  splitPieces, joinPieces, pictureEntry, sanitizePictureName, pictureNameProblem,
+} from './lib.js'
+import { PICTURES } from '../../renderer/data/scenery.js'
+import { pictureDefsFromFile, pictureBox, pieceTile } from '../../renderer/scenery/pictures.js'
 import { initRulesUI } from './rules-ui.js'
 import { renderSample } from './sample-preview.js'
 import { textPrompt } from './text-prompt.js'
@@ -42,20 +47,33 @@ showTab('draw')
 const preview1x = document.getElementById('preview-1x')
 const preview3x = document.getElementById('preview-3x')
 
+const preview3xCap = document.getElementById('preview-3x-cap')
+
 function renderPreviews() {
   const tile = pixelEditor.toCanvas()
-  const c1 = preview1x.getContext('2d')
-  c1.clearRect(0, 0, 16, 16)
-  c1.drawImage(tile, 0, 0)
+  preview1x.width = tile.width
+  preview1x.height = tile.height
+  preview1x.getContext('2d').drawImage(tile, 0, 0)
   const c3 = preview3x.getContext('2d')
-  c3.imageSmoothingEnabled = false
-  c3.clearRect(0, 0, 96, 96)
-  for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++)
-    c3.drawImage(tile, x * 32, y * 32, 32, 32)
+  if (canWrap(tile.width, tile.height)) {
+    // a tile repeats: show it meeting itself
+    preview3x.width = preview3x.height = 96
+    c3.imageSmoothingEnabled = false
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++)
+      c3.drawImage(tile, x * 32, y * 32, 32, 32)
+    preview3xCap.textContent = '3×3 seamless'
+  } else {
+    // a picture stands alone: show it at the game's size (two screen pixels to one)
+    preview3x.width = tile.width * 2
+    preview3x.height = tile.height * 2
+    c3.imageSmoothingEnabled = false
+    c3.drawImage(tile, 0, 0, tile.width * 2, tile.height * 2)
+    preview3xCap.textContent = 'as in the game'
+  }
 }
 
 const pixelEditor = new PixelEditor(document.getElementById('pixel-canvas'), {
-  onChange: renderPreviews,
+  onChange: () => { renderPreviews(); syncDrawing() },
   onPickColor: (hex) => setActiveColor(hex),
 })
 
@@ -73,15 +91,21 @@ document.querySelectorAll('#toolbar [data-tool]').forEach(btn => {
     pixelEditor.tool = btn.dataset.tool
     document.querySelectorAll('#toolbar [data-tool]').forEach(b =>
       b.classList.toggle('active', b === btn))
+    pixelEditor.render()   // the foot marker shows while the foot tool is held
   })
 })
 document.getElementById('undo').addEventListener('click', () => pixelEditor.undo())
 document.getElementById('redo').addEventListener('click', () => pixelEditor.redo())
 const wrapBtn = document.getElementById('wrap-toggle')
+function syncWrap() {
+  // only a single tile wraps; a picture larger than that never does
+  wrapBtn.disabled = !canWrap(pixelEditor.w, pixelEditor.h)
+  wrapBtn.textContent = pixelEditor.wrapping ? '⟳ wrap ON' : '⟳ wrap OFF'
+  wrapBtn.classList.toggle('on', pixelEditor.wrapping)
+}
 wrapBtn.addEventListener('click', () => {
   pixelEditor.wrap = !pixelEditor.wrap
-  wrapBtn.textContent = pixelEditor.wrap ? '⟳ wrap ON' : '⟳ wrap OFF'
-  wrapBtn.classList.toggle('on', pixelEditor.wrap)
+  syncWrap()
 })
 document.getElementById('custom-color').addEventListener('input', e =>
   setActiveColor(e.target.value))
@@ -92,7 +116,10 @@ renderPreviews()
 const tileNameInput = document.getElementById('tile-name')
 const tileNameHintEl = document.getElementById('tile-name-hint')
 function updateTileNameHint() {
-  const { valid, text } = tileNameHint(tileNameInput.value)
+  // a tile is 16x16: a larger drawing is saved as a picture (below)
+  const { valid, text } = canWrap(pixelEditor.w, pixelEditor.h)
+    ? tileNameHint(tileNameInput.value)
+    : { valid: false, text: 'a picture: saved below' }
   tileNameHintEl.textContent = text
   tileNameHintEl.style.color = valid ? '#7a7' : '#c66'
   saveTileBtn.disabled = !valid
@@ -216,6 +243,131 @@ document.getElementById('save-tile').addEventListener('click', async () => {
     toast(`Save failed: ${err?.message ?? err}`, 'error')
   }
 })
+
+// --- Pictures larger than a tile (scenery pictures) ---
+// Drawn as one grid, saved as 16x16 pieces sc_<name>_<col>_<row>.png and an
+// entry { w, h, foot, empty? } in renderer/data/scenery-pictures.json.
+const picW = document.getElementById('pic-w')
+const picH = document.getElementById('pic-h')
+const picFoot = document.getElementById('pic-foot')
+const picOpen = document.getElementById('picture-open')
+const picName = document.getElementById('picture-name')
+const picHint = document.getElementById('picture-hint')
+const savePictureBtn = document.getElementById('save-picture')
+// scenery-pictures.json as last read or saved; the Build tab draws from it too
+const pictures = { file: {} }
+let pictureInHand = null   // the picture last opened or saved: saving it again asks nothing
+
+function updatePictureHint() {
+  const name = sanitizePictureName(picName.value)
+  const problem = pictureNameProblem(name, [...tileImageData.keys()])
+  const { w, h } = pixelEditor
+  picHint.textContent = problem ? `⚠ ${problem}` : `saves as: ${pieceTile(name, 0, 0)}.png${w > SIZE || h > SIZE ? ` … ${pieceTile(name, w / SIZE - 1, h / SIZE - 1)}.png` : ''}`
+  picHint.style.color = problem ? '#c66' : '#7a7'
+  savePictureBtn.disabled = !!problem
+}
+picName.addEventListener('input', updatePictureHint)
+
+// Everything beside the drawing that follows its size and foot.
+function syncDrawing() {
+  picW.value = String(pixelEditor.w)
+  picH.value = String(pixelEditor.h)
+  picFoot.textContent = pixelEditor.foot.join(', ')
+  syncWrap()
+  updateTileNameHint()
+  updatePictureHint()
+}
+for (const sel of [picW, picH]) sel.addEventListener('change', () => {
+  if (!pixelEditor.setSize(Number(picW.value), Number(picH.value))) syncDrawing()
+})
+
+// The pictures that can be opened: the ones drawn here, then the built-in
+// ones (opened, redrawn and saved under its own name, one takes the built-in
+// picture's place in every look).
+function renderPictureOpen() {
+  picOpen.innerHTML = ''
+  picOpen.add(new Option('choose…', ''))
+  const group = (label, names) => {
+    if (!names.length) return
+    const g = document.createElement('optgroup')
+    g.label = label
+    for (const n of names) g.appendChild(new Option(n, n))
+    picOpen.appendChild(g)
+  }
+  const mine = Object.keys(pictureDefsFromFile(pictures.file)).sort()
+  group('drawn here', mine)
+  group('built in', Object.keys(PICTURES).filter(n => !mine.includes(n)).sort())
+}
+
+function openPicture(name) {
+  const def = pictureDefsFromFile(pictures.file)[name] ?? PICTURES[name]
+  if (!def) return
+  const { w, h, fx, fy } = pictureBox(def)
+  if (!validSize(w, h)) { toast(`${name} is ${w}×${h}: too large to draw here.`, 'error'); return }
+  // every tile on disk is in tileImageData; a piece with no file reads as empty
+  const pieces = def.tiles.flatMap((row, r) => row.map((tile, c) => {
+    const data = tile && tileImageData.get(tile)
+    return { col: c, row: r, grid: data ? imageDataToGrid(data.data, SIZE * SIZE) : null }
+  }))
+  pixelEditor.load(joinPieces(pieces, w, h), w, h, [fx, fy])
+  picName.value = name
+  pictureInHand = name
+  updatePictureHint()
+}
+picOpen.addEventListener('change', () => {
+  const name = picOpen.value
+  picOpen.value = ''   // the name field says what is open; the list is only for choosing
+  if (name) openPicture(name)
+})
+
+picOpen.disabled = true
+tilesReady.then(async () => {
+  try {
+    pictures.file = (await window.editorAPI.loadSceneryPictures()) ?? {}
+  } catch (err) {
+    console.error('[tile-editor] scenery pictures load failed:', err)
+    toast('Could not load scenery pictures: ' + (err?.message ?? err), 'error')
+  }
+  renderPictureOpen()
+  picOpen.disabled = false
+  updatePictureHint()
+  document.dispatchEvent(new CustomEvent('pictures-changed', { detail: {} }))
+}).catch(() => {})
+
+savePictureBtn.addEventListener('click', async () => {
+  const name = sanitizePictureName(picName.value)
+  const problem = pictureNameProblem(name, [...tileImageData.keys()])
+  if (problem) { toast(problem, 'error'); return }
+  const { w, h, grid, foot } = pixelEditor
+  const pieces = splitPieces(grid, w, h)
+  const drawn = pieces.filter(p => p.grid)
+  if (!drawn.length) { toast('Nothing is drawn yet.', 'error'); return }
+  try {
+    // the file as it is on disk now, so a picture saved meanwhile is kept
+    const file = (await window.editorAPI.loadSceneryPictures()) ?? {}
+    if ((file[name] || PICTURES[name]) && name !== pictureInHand && !confirm(`Picture "${name}" already exists. Replace it?`)) return
+    // the pieces first: an entry is only ever written for pieces that are on disk
+    for (const p of drawn) {
+      const tile = pieceTile(name, p.col, p.row)
+      const dataURL = gridCanvas(p.grid, SIZE, SIZE).toDataURL('image/png')
+      await window.editorAPI.saveTile(tile, dataURL)
+      tileImageData.set(tile, await dataURLToImageData(dataURL))
+      tileImages.delete(tile)
+      if (library) library.add(tile, dataURL)
+    }
+    file[name] = pictureEntry(w, h, foot, pieces)
+    await window.editorAPI.saveSceneryPictures(file)
+    pictures.file = file
+    pictureInHand = name
+    renderPictureOpen()
+    updatePictureHint()
+    document.dispatchEvent(new CustomEvent('pictures-changed', { detail: { name } }))
+    toast(`Saved picture ${name}: ${drawn.length} piece${drawn.length === 1 ? '' : 's'}, foot at ${foot.join(', ')}.`, 'ok')
+  } catch (err) {
+    toast(`Save failed: ${err?.message ?? err}`, 'error')
+  }
+})
+syncDrawing()
 
 initRulesUI(state, {
   pickTile: (prompt, handler) => {
