@@ -6,7 +6,7 @@ import {
   splitPieces, joinPieces, pictureEntry, sanitizePictureName, pictureNameProblem,
 } from './lib.js'
 import { PICTURES } from '../../renderer/data/scenery.js'
-import { pictureDefsFromFile, pictureBox, pieceTile } from '../../renderer/scenery/pictures.js'
+import { pictureDefsFromFile, withFilePictures, pictureBox, pieceTile } from '../../renderer/scenery/pictures.js'
 import { initRulesUI } from './rules-ui.js'
 import { renderSample } from './sample-preview.js'
 import { textPrompt } from './text-prompt.js'
@@ -411,4 +411,4 @@ document.addEventListener('rules-edited', refreshSample)
 document.addEventListener('ruleset-changed', refreshSample)
 document.getElementById('reroll').addEventListener('click', refreshSample)
 
-initMapPainter({ state, imageFor, tilesReady })
+initMapPainter({ state, imageFor, tilesReady, pictureDefs: () => withFilePictures(pictures.file) })

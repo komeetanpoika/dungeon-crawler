@@ -213,6 +213,24 @@
         <button id="layer-base" class="on" style="flex:1">base</button>
         <button id="layer-overlay" style="flex:1">overlay</button>
         <button id="layer-properties" style="flex:1">props</button>
+        <button id="layer-scenery" style="flex:1" title="Place scenery pictures by hand, off the grid">scenery</button>
+      </div>
+      <!-- The scenery layer: pictures larger than a cell, placed at free positions. -->
+      <div id="scenery-controls" style="display:none">
+        <div class="row">
+          <span class="rlab">picture</span>
+          <select id="paint-picture" style="flex:1; min-width:0"></select>
+        </div>
+        <div class="row">
+          <span class="rlab"></span>
+          <label style="display:flex; gap:5px; align-items:center"><input type="checkbox" id="paint-flip"> mirrored</label>
+        </div>
+        <div class="cap rind">click: its foot at the pointer · right-click: remove the nearest</div>
+        <div class="cap rind" id="scenery-count"></div>
+      </div>
+      <div class="row" title="Draw what stands on the cells as the game would under this look">
+        <span class="rlab">look</span>
+        <select id="paint-look" style="flex:1; min-width:0"></select>
       </div>
       <div id="prop-controls" style="display:none">
         <div class="row" id="prop-mode">
