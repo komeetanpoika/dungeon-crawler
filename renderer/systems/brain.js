@@ -94,13 +94,28 @@ export function ensureAI(e, state, cfg) {
 // turn it back into a chase), and heals once it is within leashBack tiles.
 // A home it cannot reach is given up like an unreachable hunt target: home
 // becomes where it stands, so it never stays frozen in its walk home.
+// Healing ends the fight: it forgets the blows it traded, the opening a hero's
+// blow made and any flight, so the party's helpers leave it alone until it
+// notices them again or is struck (party-aim.js awake / opened).
 function healAtHome(e, ai) {
   e.hp = e.maxHp
+  e.inCombat = false; e.opened = false; ai.fleeing = false
   ai.mode = 'patrol'; ai.lastSeen = null; ai.giveUp = 0; ai.homeBest = undefined; ai.homeStall = 0
   ai.path = undefined; ai.pathTarget = null
 }
 
-function walkHome(e, ai, delta) {
+// A home it cannot reach becomes where it stands, and its patrol is rebuilt
+// round it: points left at the old camp would walk it back there, and any
+// chase from them past the leash would turn it round again.
+function reanchor(e, ai, state) {
+  e.home = { x: e.x, y: e.y }
+  const cfg = getAIConfig(e)
+  ai.patrolPoints = generatePatrol(buildNavGrid(state.map, { ward: isWarded(e) }), state.map, e.x, e.y,
+    e.wanderPatrol ? { ...cfg, patrolRadius: e.wanderPatrol } : cfg)
+  ai.patrolIdx = 0; ai.dwell = 0
+}
+
+function walkHome(e, ai, delta, state) {
   if (!e.leash || !e.home) return null
   const h = e.home
   const tiles = Math.hypot(h.x * S + S / 2 - e.px, h.y * S + S / 2 - e.py) / S
@@ -115,16 +130,16 @@ function walkHome(e, ai, delta) {
   // A walk that gains no ground (a path the body cannot follow, wedged on a
   // wall) is given up like an unreachable home, whatever the path says.
   if (ai.homeBest === undefined || tiles < ai.homeBest - 0.5) { ai.homeBest = tiles; ai.homeStall = 0 }
-  else ai.homeStall = (ai.homeStall ?? 0) + delta
+  else if (!(e.rootTimer > 0 || e.stunTimer > 0)) ai.homeStall = (ai.homeStall ?? 0) + delta   // held in place is not a stalled walk
   if (ai.homeStall >= RETURN_STALL) {
-    e.home = { x: e.x, y: e.y }
+    reanchor(e, ai, state)
     healAtHome(e, ai)
     return { mode: 'hold' }
   }
   if (ai.path === null && ai.pathTarget && ai.pathTarget.x === h.x && ai.pathTarget.y === h.y) {
     ai.giveUp += delta
     if (ai.giveUp >= UNREACHABLE_GIVEUP) {
-      e.home = { x: e.x, y: e.y }
+      reanchor(e, ai, state)
       healAtHome(e, ai)
       return { mode: 'hold' }
     }
@@ -136,7 +151,7 @@ export function updateBrain(e, state, delta) {
   const cfg = getAIConfig(e)
   const ai = ensureAI(e, state, cfg)
   const { player, map } = state
-  const homeOut = walkHome(e, ai, delta)
+  const homeOut = walkHome(e, ai, delta, state)
   if (homeOut) return homeOut
   const dist = Math.hypot(player.px - e.px, player.py - e.py)
   // acquisition needs the base sight range; an already-engaged chaser keeps

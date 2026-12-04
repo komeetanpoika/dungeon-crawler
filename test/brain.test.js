@@ -6,6 +6,8 @@ import { updateBrain, HUNT_PAUSE, generatePatrol, ensureAI } from '../renderer/s
 import { buildNavGrid, findPath } from '../renderer/systems/nav.js'
 import { act } from '../renderer/systems/act.js'
 import { getAIConfig } from '../renderer/data/enemy-ai.js'
+import { awake } from '../renderer/systems/party-aim.js'
+import { engaged } from '../renderer/systems/party-brain.js'
 
 const S = 32
 // 14x9: floor interior with a wall spur at x=7, y=1..5 (LOS blocker to hide behind)
@@ -280,6 +282,50 @@ describe('the leash (champions keep to their camp)', () => {
     assert.equal(e.hp, e.maxHp)
     assert.equal(e.home.x, e.x)
     assert.equal(e.home.y, e.y)
+  })
+
+  it('healing at home resets the fight: a healed champion is neither awake nor engaged until it notices the party again', () => {
+    const map = open(40, 12)
+    const e = { ...champ(20, 5, { x: 8, y: 5 }), opened: true, inCombat: true }
+    const state = makeState(map, { x: 21, y: 5 }, [e])
+    updateBrain(e, state, 1 / 60); updateBrain(e, state, 1 / 60)
+    e.ai.fleeing = true
+    e.x = 10; e.px = 10 * S + S / 2
+    state.player.x = 30; state.player.px = 30 * S + S / 2
+    updateBrain(e, state, 1 / 60)
+    assert.equal(e.hp, e.maxHp)
+    assert.equal(e.inCombat, false)
+    assert.equal(e.opened, false)
+    assert.equal(e.ai.fleeing, false)
+    assert.equal(awake(e), false)
+    assert.equal(!!engaged(e), false)
+  })
+
+  it('a champion that gives up its way home patrols round the new home, not the old camp', () => {
+    const map = open(40, 12)
+    for (let y = 0; y < 12; y++) map[y][14].tile = TILE.WALL
+    const e = champ(20, 5, { x: 8, y: 5 })
+    const state = makeState(map, { x: 21, y: 5 }, [e])
+    updateBrain(e, state, 1 / 60)
+    e.ai.patrolPoints = [{ x: 30, y: 10 }]   // the old camp's round
+    for (let i = 0; i < 200 && e.ai.mode !== 'patrol'; i++) act(e, state, 0.1, updateBrain(e, state, 0.1))
+    assert.equal(e.home.x, e.x)
+    assert.ok(e.ai.patrolPoints.length > 0)
+    for (const p of e.ai.patrolPoints) assert.ok(Math.hypot(p.x - e.home.x, p.y - e.home.y) <= 8, `point ${p.x},${p.y}`)
+  })
+
+  it('time held by a root is not a stalled walk: home stays where it was', () => {
+    const map = open(40, 12)
+    const e = champ(20, 5, { x: 8, y: 5 })
+    const state = makeState(map, { x: 21, y: 5 }, [e])
+    updateBrain(e, state, 1 / 60); updateBrain(e, state, 1 / 60)
+    assert.equal(e.ai.mode, 'return')
+    e.rootTimer = 100
+    for (let i = 0; i < 100; i++) act(e, state, 0.1, updateBrain(e, state, 0.1))
+    assert.equal(e.ai.mode, 'return')
+    assert.equal(e.home.x, 8)
+    assert.equal(e.home.y, 5)
+    assert.ok(e.hp < e.maxHp)
   })
 
   it('a wanderer\'s patrol reaches past 8 tiles, up to its wanderPatrol', () => {
