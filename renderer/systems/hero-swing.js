@@ -196,7 +196,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
     const exclude = new Set(struck)
     for (const s of struck) {
       const snap = hooks.npcSnapshot()
-      const res = applyShockwave(state.entities, s.px, s.py, exclude, spares)
+      const res = applyShockwave(state.entities, s.px, s.py, exclude, spares, isDriven(state, hero))
       state.entities = res.entities
       hooks.npcsStruckSince(snap)
       state.shockwaves.push({ px: s.px, py: s.py, t: 0, dur: 0.35, maxRadius: SHOCK_RADIUS })

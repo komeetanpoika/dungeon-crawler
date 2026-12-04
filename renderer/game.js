@@ -786,7 +786,7 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   const before = state.entities
   const npcSnap = npcSnapshot()
   const foesBefore = plainFoes()
-  const burst = applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity, spares: e => helperSpares(state, state.player, e) })
+  const burst = applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity, spares: e => helperSpares(state, state.player, e), opens: isDriven(state, state.player) })
   // applyBurst hands back a fresh copy for everything it burned and culls the
   // dead, so positional indices shift the moment one entity dies. Diff by
   // identity instead, the way npcsStruckSince does: an entity from the before
@@ -830,6 +830,9 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
 // A party member's own blow names them on what it struck (`struckBy`, their
 // key: systems/party.js keyOf), for the kill and for the shock and venom it
 // leaves (the enemy loop). A shot's hit runs as its maker (projectileHooks.as).
+// The sources whose blow, from the driven member, opens a fight: a swing, shot
+// or spell ('player'), lightning (Call Lightning, the hammer) and fire.
+const OPENING_SOURCES = new Set(['player', 'lightning', 'fire'])
 function hurtEntity(e, damage, meta) {
   const source = meta?.source ?? 'player'
   if (meta?.friendly && !meta.tribe) noteBlow(state, e)
@@ -840,8 +843,9 @@ function hurtEntity(e, damage, meta) {
   if (by !== undefined) e.struckBy = by
   // a blow the party dealt keeps it in a fight a while: its fainted do not wake (systems/party-faint.js)
   if (state.party && source === 'player' && !e.notHero) state.party.blowT = PARTY.blowMemory
-  // the driven member's blow opens the fight (a helper's, a burn or a trap's does not)
-  if (source === 'player' && !e.notHero && isDriven(state, state.player)) openFoe(e)
+  // the driven member's blow opens the fight (a helper's does not, nor a
+  // creature's lightning: its mark names its owner)
+  if (OPENING_SOURCES.has(source) && (source === 'player' || meta?.owner === undefined) && !e.notHero && isDriven(state, state.player)) openFoe(e)
   if (CREATURE_HIT[e.type] && getMonsterDef(e.type)) {
     const r = hurtCreature(state, e, damage, { source, ...(meta?.via && { via: meta.via }) })
     e.absorbedHit = !!r.absorbed
@@ -2663,7 +2667,7 @@ function update(delta) {
   if (state.fireZones?.length) {
     const snap = npcSnapshot()
     const foesBefore = plainFoes()
-    const fz = updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy })
+    const fz = updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker, opens: z => isDriven(state, memberOf(state, z.by)) })
     state.fireZones = fz.zones
     state.entities = fz.entities
     creditBurned(foesBefore)

@@ -14,6 +14,8 @@ import { damagePlayer, attackerOf } from '../renderer/systems/player-damage.js'
 import { makeFeedback } from '../renderer/systems/feedback.js'
 import { makeSfx } from '../renderer/systems/sfx.js'
 import { readFileSync } from 'node:fs'
+import { applyBurst, updateFireZones, makeFireZone, FIRE_TICK_INTERVAL } from '../renderer/systems/fire.js'
+import { applyShockwave } from '../renderer/systems/shockwave.js'
 import { openOnShots, helperSpares, opened, openFoe, awake } from '../renderer/systems/party-aim.js'
 import { engaged, helperInput } from '../renderer/systems/party-brain.js'
 import { heroSwing } from '../renderer/systems/hero-swing.js'
@@ -242,4 +244,50 @@ test('the enemy loop names the striking foe round its step, clears it, and opens
   const last = src.indexOf('stepFoe(e, delta)', step + 1)
   const clear = src.indexOf('state.striker = null', last), shots = src.indexOf('openOnShots(state, e, shots)', clear)
   assert.ok(set > 0 && step > set && last > step && clear > last && shots > clear)
+})
+
+// Every kind of blow of the driven member opens its foe: a swing, a shot, a
+// spell, a zone, lightning, a burst, a splash. A helper's opens nothing.
+const plainFoe = (extra = {}) => ({ type: 'monster', x: 2, y: 2, px: 80, py: 80, hp: 99, maxHp: 99, ...extra })
+const blast = [{ x: 2, y: 2 }]
+
+test("a fireball's burst copies a plain monster with the opening when the driven member lit it, and not when a helper did", () => {
+  const driven = applyBurst([plainFoe()], {}, blast, { opens: true })
+  assert.equal(driven.entities[0].opened, true)
+  const helper = applyBurst([plainFoe()], {}, blast, { opens: false })
+  assert.ok(!helper.entities[0].opened)
+  const had = applyBurst([plainFoe({ opened: true })], {}, blast, { opens: false })
+  assert.equal(had.entities[0].opened, true, 'a copy keeps the opening the original had')
+})
+
+test("a fire patch opens a plain monster for the driven member's zone only", () => {
+  const opens = zone => zone.by === 1
+  const a = updateFireZones([makeFireZone(blast, 1)], [plainFoe()], null, FIRE_TICK_INTERVAL, { opens })
+  assert.equal(a.entities[0].opened, true)
+  const b = updateFireZones([makeFireZone(blast, 2)], [plainFoe()], null, FIRE_TICK_INTERVAL, { opens })
+  assert.ok(!b.entities[0].opened)
+})
+
+test("a zone's burn on a foe runs as the zone's maker", () => {
+  const ran = []
+  const as = (zone, fn) => { ran.push(zone.by); return fn() }
+  updateFireZones([makeFireZone(blast, 2)], [plainFoe()], null, FIRE_TICK_INTERVAL, { as })
+  assert.ok(ran.length > 0 && ran.every(k => k === 2))
+})
+
+test('a splash copy carries the opening when the driven member struck, and not for a helper', () => {
+  const near = () => plainFoe({ px: 100, py: 100 })
+  const a = applyShockwave([near()], 100, 100, new Set(), null, true)
+  assert.equal(a.entities[0].opened, true)
+  const b = applyShockwave([near()], 100, 100, new Set(), null, false)
+  assert.ok(!b.entities[0].opened)
+  const c = applyShockwave([near()], 100, 100, new Set())
+  assert.ok(!c.entities[0].opened)
+})
+
+test("game.js opens for the driven member's lightning, fire and splash, and runs a zone's tick as its maker", () => {
+  assert.match(SRC, /OPENING_SOURCES = new Set\(\['player', 'lightning', 'fire'\]\)/)
+  assert.match(fn('hurtEntity'), /OPENING_SOURCES\.has\(source\)[^\n]*meta\?\.owner === undefined[^\n]*isDriven\(state, state\.player\)\) openFoe\(e\)/)
+  assert.match(SRC, /updateFireZones\([^\n]*as: asMaker[^\n]*opens:/)
+  assert.match(fn('detonateFireball'), /applyBurst\([^\n]*opens: isDriven\(state, state\.player\)/)
 })

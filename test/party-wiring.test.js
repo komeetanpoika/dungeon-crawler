@@ -187,7 +187,7 @@ test('fire burns its maker: the fireball\'s own zone and its burst, and the ling
   assert.ok(det.includes('const by = keyOf(state, state.player)'))
   assert.equal(det.split('makeFireZone(tiles, by)').length - 1, 2, 'a tarred arrow\'s patch and a fireball\'s')
   const update = fn('update')
-  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy })'))
+  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker, opens: z => isDriven(state, memberOf(state, z.by)) })'))
   assert.match(update, /for \(const \{ hero, damage \} of fz\.burns\) if \(!wornPower\(hero, 'ember'\)\) damagePlayer\(state, damage, 'dot', null, hero\)/)
   assert.ok(!update.includes('fz.playerDamage'), 'every burn is its own body\'s')
 })

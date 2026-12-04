@@ -64,7 +64,9 @@ const cullDead = entities => entities.filter(e => !BURNABLE.has(e.type) || e.hp 
 // wizard's shield does NOT protect — the fireball is the counter-tool.
 // `spares(e)` (optional) is true for whoever the burst's maker spares (game.js:
 // a helper of the party spares all but the party's foe), left as it was.
-export function applyBurst(entities, player, tiles, { hurt, spares } = {}) {
+// `opens` is true when the burst's maker is the driven member: the copy that
+// replaces a burned plain monster then carries the opening (party-aim.js openFoe).
+export function applyBurst(entities, player, tiles, { hurt, spares, opens = false } = {}) {
   const keys = keySet(tiles)
   let hitCount = 0
   const updated = entities.map(e => {
@@ -72,7 +74,7 @@ export function applyBurst(entities, player, tiles, { hurt, spares } = {}) {
     if (hurt && hookBurnable(e)) { hitCount++; hurt(e, BURST_DAMAGE, { source: 'fire' }); return e }
     if (!BURNABLE.has(e.type)) return e
     hitCount++
-    return { ...e, hp: e.hp - BURST_DAMAGE, inCombat: true }
+    return { ...e, hp: e.hp - BURST_DAMAGE, inCombat: true, ...(opens && { opened: true }) }
   })
   return { entities: cullDead(updated), playerBurned: playerBurns(player, keys), hitCount }
 }
@@ -93,7 +95,10 @@ export function makeFireZone(tiles, by) {
 // updated entity list (tick kills removed), what each body took (`burns`:
 // [{ hero, damage }], once a body) and the total of it (`playerDamage`);
 // game.js applies each burn via damagePlayer 'dot'.
-export function updateFireZones(zones, entities, burnsWho, delta, { hurt, spares } = {}) {
+// `as(zone, fn)` (optional) runs a zone's tick as the member who lit it, and
+// `opens(zone)` says whether that member is the driven one, whose fire opens a
+// foe as a blow does (the copy of a plain monster carries it).
+export function updateFireZones(zones, entities, burnsWho, delta, { hurt, spares, as, opens } = {}) {
   const whom = typeof burnsWho === 'function' ? burnsWho : () => burnsWho
   const burned = new Map()
   let updated = entities
@@ -103,12 +108,14 @@ export function updateFireZones(zones, entities, burnsWho, delta, { hurt, spares
     while (zone.tickTimer <= 0) {
       zone.tickTimer += FIRE_TICK_INTERVAL
       const keys = keySet(zone.tiles)
-      updated = updated.map(e => {
+      const opening = !!opens?.(zone)
+      const tick = () => updated.map(e => {
         if (e.px === undefined || !burns(e, keys) || spares?.(zone, e)) return e
         if (hurt && hookBurnable(e)) { hurt(e, FIRE_TICK_DAMAGE, { source: 'fire' }); return e }
         if (!BURNABLE.has(e.type)) return e
-        return { ...e, hp: e.hp - FIRE_TICK_DAMAGE, inCombat: true }
+        return { ...e, hp: e.hp - FIRE_TICK_DAMAGE, inCombat: true, ...(opening && { opened: true }) }
       })
+      updated = as ? as(zone, tick) : tick()
       const body = whom(zone)
       if (body && playerBurns(body, keys)) burned.set(body, (burned.get(body) ?? 0) + FIRE_TICK_DAMAGE)
     }
