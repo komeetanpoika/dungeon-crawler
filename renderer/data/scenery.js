@@ -7,7 +7,8 @@
 // tile sheet carries them all. The sc_* tiles are drawn by
 // tools/make-scenery-tiles.mjs.
 //
-// A look is { cover, recipes, pictures? }. recipes[tileName] is
+// A look is { about, cover, recipes, pictures? }: `about` says what it is in a
+// line (the gallery's caption). recipes[tileName] is
 //   { items: [spec, ...], when?: (near, name) => bool }   or an array of
 //     those, the first whose `when` holds being used (none: today's tile);
 //   (near, name) => [spec, ...] | null   the same worked out in code;
@@ -120,18 +121,18 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
 
 export const LOOKS = {
   // the game as it was: no recipe, every cell its own tile
-  today: { cover: 'front', recipes: {} },
+  today: { about: 'The game as it is: one thing to a cell.', cover: 'front', recipes: {} },
   // The title screen's wood, as it is there: the pack's own trees, two or
   // three to a tree cell, off the grid and overlapping. Crowns lie over the
   // gaps one can walk, and people are drawn in front of everything.
-  menu: { cover: 'front', ...wood({ tones: ['a'], gaps: 'closed', count: [2, 3] }) },
+  menu: { about: 'The title screen\'s wood: the same trees, two or three to a cell, overlapping. People in front of everything.', cover: 'front', ...wood({ tones: ['a'], gaps: 'closed', count: [2, 3] }) },
   // An old wood with room in it: trees of two tones and three sizes, great
   // firs where the wood is deep, darker ground under them. A crown rises
   // only over other trees, so every gap one can walk stays in sight.
-  oldwood: { cover: 'ghost', ...wood({ tones: ['a', 'b'], gaps: 'open', count: [1, 2], fir: 0.3, floor: true }) },
+  oldwood: { about: 'An old wood with room in it: two tones, three sizes, great firs, darker ground. Gaps you can walk stay in sight.', cover: 'ghost', ...wood({ tones: ['a', 'b'], gaps: 'open', count: [1, 2], fir: 0.3, floor: true }) },
   // A deep, dark wood: the deeper tones, crowns closed over the gaps, great
   // firs, dark ground. Whoever walks under the crowns shows through them.
-  deepwood: { cover: 'ghost', ...wood({ tones: ['b', 'c'], gaps: 'closed', count: [2, 3], fir: 0.35, floor: true }) },
+  deepwood: { about: 'A deep, dark wood: deeper greens, crowns closed over the gaps, great firs. You show through the crowns you walk under.', cover: 'ghost', ...wood({ tones: ['b', 'c'], gaps: 'closed', count: [2, 3], fir: 0.35, floor: true }) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and

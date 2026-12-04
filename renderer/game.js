@@ -24,7 +24,7 @@ import { updateBrain } from './systems/brain.js'
 import { act } from './systems/act.js'
 import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
-import { wantsPictures } from './scenery/look.js'
+import { wantsPictures, lookAsked, nextLook } from './scenery/look.js'
 import { pictureTiles } from './data/scenery.js'
 import { makeFeedback, tickFeedback, addFloat, speak, speakFrom, speakAt, think, announce, queueToast, drainToasts, ageHitEffects } from './systems/feedback.js'
 import { makeSfx, sfx, drainSfx } from './systems/sfx.js'
@@ -361,6 +361,23 @@ window.addEventListener('keydown', e => {
   if (e.key !== 'Shift' || e.repeat) return
   if (phase !== PHASE.PLAYING || !state) return
   pulses.swap = true
+})
+
+// F6: the next scenery look (scenery/look.js), in a game that was opened
+// with ?look= (a playtest comparing looks). Without it the key does nothing,
+// and the game draws its default look. The look's name shows for a moment.
+let lookLabel = null
+window.addEventListener('keydown', e => {
+  if (e.key !== 'F6' || e.repeat || !lookAsked()) return
+  e.preventDefault()
+  const name = nextLook()
+  lookLabel ??= document.body.appendChild(Object.assign(document.createElement('div'), {
+    style: 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99;padding:4px 10px;background:#000a;color:#fff;font:14px monospace;border-radius:4px;pointer-events:none',
+  }))
+  lookLabel.textContent = `look: ${name}  (F6: next)`
+  lookLabel.hidden = false
+  clearTimeout(lookLabel.timer)
+  lookLabel.timer = setTimeout(() => { lookLabel.hidden = true }, 1800)
 })
 
 // In-game weapon cheat: type "mauno" during a run to wield the Maunonmiekka.

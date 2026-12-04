@@ -11,7 +11,7 @@ import { PIECE } from '../../renderer/wilds/layout.js'
 import { Renderer } from '../../renderer/render/canvas.js'
 import { makeTileLayer } from '../../renderer/render/tile-layer.js'
 import { loadMoreSprites } from '../../renderer/render/sprites.js'
-import { LOOKS, DEFAULT_LOOK, pictureTiles } from '../../renderer/data/scenery.js'
+import { LOOKS, pictureTiles } from '../../renderer/data/scenery.js'
 import { buildPictures } from '../../renderer/scenery/pictures.js'
 import { isWalkable } from '../../renderer/systems/entities.js'
 
@@ -113,6 +113,8 @@ function drawView(canvas, spot, lookName, size, withCast) {
   }
 }
 
+const caption = name => `<b>${name}</b> — ${LOOKS[name].about ?? ''}`
+
 const lookList = () => {
   const asked = (q.get('look') ?? '').split(',').filter(n => LOOKS[n])
   return asked.length ? asked : Object.keys(LOOKS)
@@ -137,7 +139,7 @@ async function show() {
     row.className = 'row'
     const figure = name => {
       const fig = document.createElement('figure'), cap = document.createElement('figcaption'), canvas = document.createElement('canvas')
-      cap.innerHTML = `<b>${name}</b>${name === DEFAULT_LOOK ? ' — the game as it is' : ''}`
+      cap.innerHTML = caption(name)
       drawView(canvas, spot, name, size, withCast)
       fig.append(cap, canvas)
       return { fig, cap, canvas }
@@ -147,7 +149,7 @@ async function show() {
       const f = figure(looks[0])
       f.canvas.addEventListener('click', () => {
         i = (i + 1) % looks.length
-        f.cap.innerHTML = `<b>${looks[i]}</b>${looks[i] === DEFAULT_LOOK ? ' — the game as it is' : ''}`
+        f.cap.innerHTML = caption(looks[i])
         drawView(f.canvas, spot, looks[i], size, withCast)
       })
       row.append(f.fig)
