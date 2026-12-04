@@ -28,6 +28,9 @@
 // overcharge), a longbow drawn full only at a foe that is not closing. It
 // keeps a share of its tank back from the blade and the Blowpipe, raises a
 // shield against a blow wound up in front of it, and struggles in a grip.
+// The dragon boss is fought by its own rule (`fightDragon`, with
+// systems/party-dragon.js): aimed at its neck from where it may stand,
+// struck only when a blow would bite, and stepped away from.
 //
 // Its memory is plain data on the member, `member.fight` = { engaged, path,
 // goal, repathT, struggleT, lastFoeDist }: whether it was in the fight last
@@ -57,6 +60,7 @@ import { heldShield, inBlockArc, BLOCK_HALF_ARC } from './shield.js'
 import { spellFor } from './spells.js'
 import { offhand } from './inventory.js'
 import { GUST } from './magic.js'
+import { neckAim, safeFrom, wouldBite, dodgeFrom } from './party-dragon.js'
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const tilesApart = (a, b) => Math.hypot(b.px - a.px, b.py - a.py) / S
@@ -75,13 +79,19 @@ const inside = () => PARTY.leash - PARTY.leashBack
 // party). A helper never opens a fight.
 export const engaged = e => foeOfParty(e) && e.hp > 0 && awake(e) && opened(e)
 
+// Where a foe is measured from: its own point, but the dragon boss (seven
+// tiles from snout to tail) from its neck, where the helpers fight it.
+const foeAt = e => e.type === 'dragon_boss' ? neckAim(e) : e
+
 // The foe nearest `member` among those within `reach` tiles of the driven
-// member (PARTY.leash unless the caller says less), or null.
+// member (PARTY.leash unless the caller says less), or null. (The dragon by
+// its neck: foeAt.)
 export function pickFoe(member, lead, foes, reach = PARTY.leash) {
   let best = null, bestD = Infinity
   for (const e of foes) {
-    if (tilesApart(e, lead) > reach) continue
-    const d = tilesApart(member, e)
+    const at = foeAt(e)
+    if (tilesApart(at, lead) > reach) continue
+    const d = tilesApart(member, at)
     if (d < bestD) { bestD = d; best = e }
   }
   return best
@@ -169,8 +179,11 @@ export function faceToward(member, foe) {
 //   helper can walk to, and where it stands inside the leash wherever the
 //   driven member stands in its tile (else it would walk out past the
 //   leash, be called back, and walk out again).
-export function firingSpot(nav, member, foe, b, { map = null, field = null } = {}) {
-  if (member.attackMode === 'melee') return field && !(fieldAt(nav, field, foe.x, foe.y) <= inside()) ? null : { x: foe.x, y: foe.y }
+export function firingSpot(nav, member, foe, b, { map = null, field = null, safe = null } = {}) {
+  if (member.attackMode === 'melee') {
+    if (!safe) return field && !(fieldAt(nav, field, foe.x, foe.y) <= inside()) ? null : { x: foe.x, y: foe.y }
+    return meleeSpot(nav, member, foe, b, field, safe)
+  }
   const slack = PARTY.align / S
   let best = null, bestD = Infinity
   for (const [dx, dy] of STEPS) {
@@ -180,7 +193,26 @@ export function firingSpot(nav, member, foe, b, { map = null, field = null } = {
       const along = Math.abs(dx ? centre(x) - foe.px : centre(y) - foe.py) / S
       if (along < b.min + slack || along > b.max - slack) continue
       if (field && !(fieldAt(nav, field, x, y) <= inside())) continue
+      if (safe && !safe(x, y)) continue
       if (map && !hasLineOfSight(map, y, x, foe.y, foe.x)) continue
+      const d = Math.hypot(x - member.x, y - member.y)
+      if (d < bestD) { bestD = d; best = { x, y } }
+    }
+  }
+  return best
+}
+
+// With `safe` (the dragon: party-dragon.js safeFrom), the Warrior's spot is
+// the passable tile within his reach of the foe's point that `safe` allows,
+// nearest him (inside the party's field, as above), or null.
+function meleeSpot(nav, member, foe, b, field, safe) {
+  const r = Math.ceil(b.max)
+  let best = null, bestD = Infinity
+  for (let y = foe.y - r; y <= foe.y + r; y++) {
+    for (let x = foe.x - r; x <= foe.x + r; x++) {
+      if (!passable(nav, x, y, 1) || !safe(x, y)) continue
+      if (Math.hypot(centre(x) - foe.px, centre(y) - foe.py) / S > b.max) continue
+      if (field && !(fieldAt(nav, field, x, y) <= inside())) continue
       const d = Math.hypot(x - member.x, y - member.y)
       if (d < bestD) { bestD = d; best = { x, y } }
     }
@@ -217,7 +249,7 @@ export function helperInput(member, lead, view, dt) {
     standDown(member)
     const { input, seat } = followInput(member, lead, view, dt)
     // still no sprint while a foe of the party is inside the leash: it is a fight yet
-    if (foes.some(e => tilesApart(e, lead) <= PARTY.leash)) input.sprint = false
+    if (foes.some(e => tilesApart(foeAt(e), lead) <= PARTY.leash)) input.sprint = false
     return { input, seat, engaged: false }
   }
   // 3. the fight. The set-down rules sleep (the leash brings it back instead).
@@ -228,6 +260,7 @@ export function helperInput(member, lead, view, dt) {
   const closing = f.lastFoeDist != null && d < f.lastFoeDist
   f.lastFoeDist = d
   const busy = input => ({ input, seat: false, engaged: true })
+  if (foe.type === 'dragon_boss') return busy(fightDragon(member, lead, foe, view, dt, f, closing))
   // a blow wound up in front of it: the shield, facing the blow, and nothing else
   const shield = heldShield(member)
   const blow = shield ? windUpInFront(member, foes, shield) : null
@@ -334,9 +367,9 @@ function pressed(member, closing) {
 // PARTY.leashBack steps from the driven member (or than where the helper
 // stands, if that is farther), which would take it past the leash, call it
 // back and send it out again.
-function walkTo(member, lead, foe, b, view, dt, f) {
+function walkTo(member, lead, foe, b, view, dt, f, safe = null) {
   const { nav, field, map } = view
-  const goal = firingSpot(nav, member, foe, b, { map, field })
+  const goal = firingSpot(nav, member, foe, b, { map, field, safe })
   if (!goal) return followAtWalk(member, lead, view, dt, foe)
   if (f.goal && Math.max(Math.abs(f.goal.x - goal.x), Math.abs(f.goal.y - goal.y)) > 1) { f.path = []; f.goal = goal }
   if (f.repathT <= 0) {
@@ -369,4 +402,42 @@ function aimPoint(foe, goal) {
   if (goal.y === foe.y) return [centre(goal.x), foe.py]
   if (goal.x === foe.x) return [foe.px, centre(goal.y)]
   return [centre(goal.x), centre(goal.y)]
+}
+
+// The dragon boss (systems/party-dragon.js). Out of its way first: a step
+// across a bite or the fire, back from a swipe, out of the lane, the tail,
+// the wings or the landing ring (at a run). Then to a spot it may stand on,
+// in its band of the neck's point and lined up on it, and there the attack
+// only when a blow from it would bite (busy with another member, or open).
+// A Mage with no bolt in either hand (the Gust, the Ward…) does it no harm:
+// she keeps by the driven member and only steps out of its way.
+function fightDragon(member, lead, dragon, view, dt, f, closing) {
+  const key = member.attackMode
+  const aim = neckAim(dragon)
+  const away = dodgeFrom(member, dragon, key)
+  if (away) {
+    const input = neutralInput()
+    input.move = pushToward(member, member.px + away.x * 2 * S, member.py + away.y * 2 * S).move
+    input.facing = faceToward(member, aim)
+    input.sprint = true
+    f.path = null
+    return input
+  }
+  const mage = member.attackMode === 'magic'
+  const wand = mage ? offWand(member) : null
+  const bolt = !mage || spellFor(member).primitive === 'bolt'
+  const offBolt = wand?.spell.primitive === 'bolt'
+  const b = bolt ? band(member) : null
+  if (!b && !offBolt) return followAtWalk(member, lead, view, dt, aim)
+  const safe = safeFrom(dragon, member)
+  const d = tilesApart(member, aim)
+  const here = safe(member.x, member.y)
+  const offIn = offBolt && here && d >= wand.band.min && d <= wand.band.max && lined(member, aim, view.map, wand.spell)
+  const mainIn = !!b && here && d >= b.min && d <= b.max && lined(member, aim, view.map)
+  if (mainIn || offIn) {
+    const input = strike(member, aim, closing, offIn, mainIn)
+    if (!wouldBite(dragon, key)) { input.attack = false; input.offPress = 0 }
+    return input
+  }
+  return walkTo(member, lead, aim, b ?? wand.band, view, dt, f, safe)
 }
