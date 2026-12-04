@@ -122,6 +122,70 @@ try {
   await shot('3-opened')
   console.log(`     checks took ${((Date.now() - t0) / 1000).toFixed(1)} s`)
 
+  // champions: the cheat calls an ogre champion; hurt, drawn out past its leash while it
+  // chases, it must walk home and heal. Found each poll by its mark (a struck monster is replaced).
+  await ev(() => { window.__dc.state.entities = window.__dc.state.entities.filter(e => !e.dbgFoe) })
+  // "champion" holds two panel keys, m (map) and i (bag): each opens its panel, which drops the key from
+  // the cheat buffer, and is then pressed again to close it, which adds it. So m and i are pressed twice.
+  for (const ch of 'champion') {
+    await page.keyboard.press(ch)
+    await sleep(80)
+    if (ch === 'm' || ch === 'i') { await page.keyboard.press(ch); await sleep(120) }
+  }
+  await sleep(800)
+  const champ = () => ev(() => {
+    const e = window.__dc.state.entities.find(e => e.champion === true && /ogre/i.test(e.kind ?? e.type ?? e.name ?? ''))
+      ?? window.__dc.state.entities.find(e => e.champion === true)
+    if (!e) return null
+    const h = e.home
+    return { kind: e.kind ?? e.type ?? e.name, hp: e.hp, maxHp: e.maxHp, mode: e.ai?.mode ?? null, home: h, leash: e.leash,
+      tiles: h ? +(Math.hypot(h.x * 32 + 16 - e.px, h.y * 32 + 16 - e.py) / 32).toFixed(1) : null, x: e.x, y: e.y }
+  })
+  const ogreHp = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'renderer/data/monsters/ogre.json'), 'utf8')).stats.hp
+  let c = await champ()
+  check(!!c && c.maxHp === 4 * ogreHp && c.hp === c.maxHp && c.leash === 10, "the cheat calls a champion ogre with four times an ogre's health",
+    JSON.stringify(c) + `, ogre def hp ${ogreHp}`)
+  if (!c) throw STOP
+  await shot('champion')
+
+  // hurt it, then put it 12 tiles from home on a clear line with the driven member three tiles from it,
+  // so it notices the party and chases past its leash
+  const moved = await ev(() => {
+    const s = window.__dc.state, p = s.player
+    const e = s.entities.find(e => e.champion === true)
+    const ok = (x, y) => s.map[y]?.[x]?.tile === 1 && !s.map[y][x].over
+    const line = (x0, y0, x1, y1) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) if (!ok(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n))) return false; return true }
+    const h = e.home
+    const dirs = []
+    for (const r of [12, 13, 11.5]) for (let a = 0; a < 360; a += 15) dirs.push([Math.round(r * Math.cos(a * Math.PI / 180)), Math.round(r * Math.sin(a * Math.PI / 180))])
+    for (const [dx, dy] of dirs) {
+      const x = h.x + dx, y = h.y + dy
+      if (!ok(x, y) || !line(h.x, h.y, x, y)) continue
+      for (const [qx, qy] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
+        if (!ok(x + qx, y + qy)) continue
+        e.hp = Math.round(e.maxHp / 2)
+        e.x = x; e.y = y; e.px = x * 32 + 16; e.py = y * 32 + 16
+        if (e.ai) { e.ai.path = undefined; e.ai.pathTarget = null; e.ai.repath = 0 }   // a set-down body has no path from where it stood
+        p.x = x + qx; p.y = y + qy; p.px = p.x * 32 + 16; p.py = p.y * 32 + 16
+        return { x, y, dx, dy }
+      }
+    }
+    return null
+  })
+  check(!!moved, 'the champion is hurt and set down 12 tiles from home with the party beside it', JSON.stringify(moved))
+  if (!moved) throw STOP
+  const seen = []
+  let sawReturn = false, healed = false
+  const tw = Date.now()
+  for (const until = Date.now() + 10_000; Date.now() < until && !healed; await sleep(50)) {
+    c = await champ()
+    if (!c) continue
+    if (seen[seen.length - 1] !== c.mode) seen.push(c.mode)
+    if (c.mode === 'return') sawReturn = true
+    healed = sawReturn && c.tiles <= 3 && c.hp === c.maxHp
+  }
+  check(healed, 'past its leash it walks home and heals', `modes ${JSON.stringify(seen)}, last ${JSON.stringify(c)}, ${((Date.now() - tw) / 1000).toFixed(1)} s` + (healed ? '' : ', ' + await ev(() => { const e = window.__dc.state.entities.find(e => e.champion); return e ? JSON.stringify({ px: Math.round(e.px), py: Math.round(e.py), path: e.ai?.path === undefined ? 'undef' : e.ai.path === null ? 'null' : e.ai.path.length, giveUp: e.ai?.giveUp, inCombat: e.inCombat }) : 'gone' })))
+
   check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '))
 } catch (e) {
   if (e !== STOP) check(false, 'the run finished', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))
