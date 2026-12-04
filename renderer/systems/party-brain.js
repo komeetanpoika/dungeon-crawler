@@ -8,8 +8,8 @@
 // record does not press: no consumable, no Blink, no swap, no talk, and no
 // sprint in a fight.
 //
-// Whom: only a foe of the party that has noticed it or been struck
-// (`engaged`): a helper never starts a fight, and story creatures, the city
+// Whom: only a foe of the party that has noticed it or been struck and is
+// opened (`engaged`): a helper never opens a fight, and story creatures, the city
 // and villagers are the driven member's. Of those within PARTY.leash tiles of
 // the driven member, the one nearest the helper, picked again every frame and
 // never kept (a struck plain monster is replaced by a copy). A helper farther
@@ -48,7 +48,7 @@ import { hasLineOfSight } from './entities.js'
 import { findPath, passable } from './nav.js'
 import { neutralInput } from './hero-input.js'
 import { followInput, pushToward } from './party-follow.js'
-import { foeOfParty, awake } from './party-aim.js'
+import { foeOfParty, awake, opened } from './party-aim.js'
 import { CHARGE, isChargeWeapon } from './melee.js'
 import { DRAW_CHARGE } from './ranged.js'
 import { playerBound } from './player-bind.js'
@@ -71,8 +71,9 @@ const inside = () => PARTY.leash - PARTY.leashBack
 // Whether helpers may take `e` on: a living foe of the party (not the
 // peaceful, a story creature, the city or a villager: party-aim.js
 // foeOfParty) that has noticed the party or is in a fight with it (struck, or
-// striking). Helpers never start a fight.
-export const engaged = e => foeOfParty(e) && e.hp > 0 && awake(e)
+// striking) and is opened (the driven member struck it, or it struck the
+// party). A helper never opens a fight.
+export const engaged = e => foeOfParty(e) && e.hp > 0 && awake(e) && opened(e)
 
 // The foe nearest `member` among those within `reach` tiles of the driven
 // member (PARTY.leash unless the caller says less), or null.

@@ -55,15 +55,26 @@ export const awake = e => noticed(e) || e.inCombat === true
 // A boss: a lair's (isBoss), the dragon, or a tribe's chief (systems/tribes.js roleOf).
 const isBoss = e => e.isBoss === true || e.type === 'dragon_boss' || roleOf(e) === 'boss'
 
+// Whether the party is already fighting `e`: the driven member's blow or its
+// own attack on the party sets the flag (`openFoe`). A helper never opens a
+// fight: it neither strikes nor takes on a foe that is not opened.
+export const opened = e => e?.opened === true
+
+// Marks `e` opened. Does nothing for null or anything with no numeric hp.
+export function openFoe(e) {
+  if (e && typeof e.hp === 'number') e.opened = true
+}
+
 // Whether `hero`'s blow, shot, cone, fire, thorns or lightning passes through
 // `e`: a helper (a member the player does not drive) spares all but the
-// party's foe, and a boss that is not yet `awake` (the user's call after
-// playtest 2: no stray shot or blast of a helper's wakes a boss); the driven
-// member and a body in no party spare nothing. Asked with the member who made
-// the thing (systems/hero-swing.js, magic.js, and game.js's hooks for
-// projectiles.js, fire.js, zones.js and lightning.js).
+// party's foe that is opened (a helper never opens a fight), and a boss that
+// is not yet `awake` (the user's call after playtest 2: no stray shot or
+// blast of a helper's wakes a boss); the driven member and a body in no party
+// spare nothing. Asked with the member who made the thing
+// (systems/hero-swing.js, magic.js, and game.js's hooks for projectiles.js,
+// fire.js, zones.js and lightning.js).
 export const helperSpares = (state, hero, e) => !!state.party && !isDriven(state, hero) &&
-  (!foeOfParty(e) || (isBoss(e) && !awake(e)))
+  (!foeOfParty(e) || (isBoss(e) && !awake(e)) || !opened(e))
 
 // The members `e`'s blows can land on.
 export const struckBodies = (state, e) => leadOnly(e) ? [leadOf(state)] : partyBodies(state)

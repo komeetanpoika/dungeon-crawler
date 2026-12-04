@@ -59,3 +59,71 @@ test('a hero in no party counts at full speed', () => {
   tick(state, hero)
   assert.ok(reads(hero, 0.8))
 })
+
+// Stage 2: helpers take on only an opened foe, one the party is already
+// fighting (the driven member struck it, or it struck the party).
+import { helperSpares, opened, openFoe, awake } from '../renderer/systems/party-aim.js'
+import { engaged, helperInput } from '../renderer/systems/party-brain.js'
+import { heroSwing } from '../renderer/systems/hero-swing.js'
+import { resolveCharge } from '../renderer/systems/melee.js'
+import { weaponContents } from '../renderer/systems/entities.js'
+import { leadOf, followerKeys, partyField } from '../renderer/systems/party.js'
+import { slotTile, slotFieldFor } from '../renderer/systems/party-follow.js'
+
+const SZ = 32
+const at = (e, x, y) => Object.assign(e, { x, y, px: x * SZ + SZ / 2, py: y * SZ + SZ / 2 })
+const wolf = (x, y, over = {}) => at({ type: 'npc', species: 'wolf', hostile: true, hp: 3, maxHp: 3, ...over }, x, y)
+
+test('helperSpares: a helper spares a foe nobody opened; the driven member does not; once opened the helper does not', () => {
+  const { state, warrior, archer } = party('melee')
+  const w = wolf(2, 3)
+  assert.equal(helperSpares(state, archer, w), true)
+  assert.equal(helperSpares(state, warrior, w), false)
+  openFoe(w)
+  assert.equal(w.opened, true)
+  assert.equal(helperSpares(state, archer, w), false)
+  assert.equal(helperSpares(state, warrior, w), false)
+  openFoe(null)
+  openFoe({ type: 'x' })
+  assert.equal(opened(null), false)
+})
+
+test("a helper's swing passes through an unopened wolf and lands on an opened one beside it", () => {
+  const { state, warrior } = party('ranged')
+  warrior.weapon = weaponContents('sword')
+  Object.assign(warrior, { meleeCooldown: 0, attackTimer: 0, stamina: 100 })
+  const unopened = wolf(2, 3), beside = wolf(3, 3, { opened: true })
+  state.entities = [unopened, beside]
+  const { hooks } = heroHookSpies()
+  withHero(state, warrior, () => heroSwing(state, warrior, resolveCharge(warrior.weapon.weaponType, 0), null, hooks))
+  assert.ok(state.entities.includes(unopened) && unopened.hp === 3)
+  const now = state.entities.find(e => e !== unopened)
+  assert.ok(now.hp < 3)
+})
+
+test('a helper takes on only an opened foe: an awake wolf in reach is let be until it is opened', () => {
+  const { state, warrior } = party('magic')
+  warrior.weapon = weaponContents('sword')
+  Object.assign(warrior, { meleeCooldown: 0, attackTimer: 0, stamina: 100 })
+  for (const m of [warrior, state.party.members.ranged, state.party.members.magic]) at(m, 2, 2)
+  const w = wolf(2, 3, { inCombat: true })
+  const think = () => {
+    const { nav, field } = partyField(state)
+    const keys = followerKeys(state), i = keys.indexOf(warrior.attackMode)
+    const slot = slotTile(nav, field, leadOf(state), i, keys.length)
+    return helperInput(warrior, leadOf(state), { nav, field, slot, slotField: slotFieldFor(nav, slot), foes: [w].filter(engaged), map: state.map }, 1 / 60)
+  }
+  assert.ok(!think().input.attack)
+  w.opened = true
+  assert.ok(think().input.attack)
+})
+
+test('engaged needs the foe opened and awake', () => {
+  const quietOpened = wolf(2, 2, { opened: true })
+  const awakeUnopened = wolf(2, 2, { inCombat: true })
+  const both = wolf(2, 2, { inCombat: true, opened: true })
+  assert.ok(!awake(quietOpened))
+  assert.equal(engaged(quietOpened), false)
+  assert.equal(engaged(awakeUnopened), false)
+  assert.equal(engaged(both), true)
+})
