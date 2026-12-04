@@ -28,9 +28,39 @@
 // chunk, and a blit of the whole see-through image cost a street of houses a
 // fifth of its frames on the software canvas.
 // Their fog is laid in drawOver too, once over ground and top together.
+//
+// Scenery (setScenery; scenery/place.js) is baked with the ground: a cell
+// whose overlay a look's recipe replaces is drawn bare, and after the cells
+// come the pictures, back to front, of every explored root cell in the chunk
+// and in the margin a picture can reach in from (a column to either side,
+// BOX.up rows below). So a crown that crosses a chunk border is in both
+// bakes, cut by each canvas, and the marks and the dirty cells that force a
+// rebake reach that margin too. With no scenery set, or the look `today`,
+// nothing here differs from before.
 import { TILE } from '../systems/entities.js'
 import { takeDirtyTiles } from '../systems/tile-dirty.js'
 import { drawTile } from './tiles.js'
+import { itemsIn, rootOf, BOX, REACH, CELL } from '../scenery/place.js'
+import { drawItems } from '../scenery/draw.js'
+import { ready } from '../scenery/pictures.js'
+
+// What the layer is given (setScenery) made ready for use: null when there
+// is nothing to draw (no look, the look `today`, or pictures not built yet).
+function useScenery(sc) {
+  if (!sc?.look || !sc.pictures) return null
+  let any = false
+  for (const _ in sc.look.recipes) { any = true; break }
+  if (!any || !ready(sc.look, sc.pictures)) return null
+  return { look: sc.look, pictures: sc.pictures, offX: sc.offX ?? 0, offY: sc.offY ?? 0, seed: sc.seed ?? 0 }
+}
+const overlayAt = map => (x, y) => map[y]?.[x]?.overlay ?? null
+const exploredAt = map => (x, y) => !!map[y]?.[x]?.explored
+// Is the cell's overlay left out, scenery standing there instead? Only when
+// the cell that draws it (itself, or the trunk under a tree's top) is seen.
+function bareAt(sc, map, nameAt, x, y) {
+  const root = rootOf(sc.look, nameAt, x, y)
+  return !!root && !!map[root.y]?.[root.x]?.explored
+}
 
 export const CHUNK = 16   // cells per chunk side; 512 px at S = 32
 // A baked chunk is a megabyte of canvas. Every map before the Wilds had at
@@ -85,11 +115,12 @@ function drawFogRuns(ctx, map, S, camX, camY, { c0, c1, r0, r1 }, fogAlpha, over
 // coordinates over a cleared, transparent canvas so the theme background
 // shows through unexplored cells, and the cells only guessed at as plain
 // desert. Keeps the marks it was baked at on the chunk.
-function bake(chunk, map, cx, cy, S, sprites, createCanvas) {
+function bake(chunk, map, cx, cy, S, sprites, createCanvas, sc = null) {
   const ctx = chunk.ctx
   ctx.imageSmoothingEnabled = false
   ctx.clearRect(0, 0, CHUNK * S, CHUNK * S)
   let marks = 0, tops = null
+  const nameAt = sc ? overlayAt(map) : null
   for (let r = 0; r < CHUNK; r++) {
     const cells = map[cy * CHUNK + r]
     if (!cells) break
@@ -102,9 +133,16 @@ function bake(chunk, map, cx, cy, S, sprites, createCanvas) {
         if (t.guessed) drawTile(ctx, t.tile, c * S, r * S, S, sprites, t, 'guess')
         continue
       }
-      drawTile(ctx, t.tile, c * S, r * S, S, sprites, t, 'under')
+      const bare = sc && t.overlay && !t.over && bareAt(sc, map, nameAt, cx * CHUNK + c, cy * CHUNK + r)
+      drawTile(ctx, t.tile, c * S, r * S, S, sprites, t, bare ? 'bare' : 'under')
       if (t.over) (tops ??= []).push(c, r, t)
     }
+  }
+  if (sc) {
+    const x0 = cx * CHUNK, y0 = cy * CHUNK
+    const items = itemsIn(sc.look, nameAt, x0 - BOX.side, y0, x0 + CHUNK + BOX.side, y0 + CHUNK + BOX.up, sc.offX, sc.offY, sc.seed, exploredAt(map))
+    drawItems(ctx, items, sc.pictures, S / CELL, x0 * S, y0 * S)
+    marks += marginMarks(map, cx, cy)
   }
   chunk.marks = marks
   chunk.huedAt = -1   // any trip colour over this bake is now stale
@@ -134,6 +172,21 @@ function bakeTop(chunk, tops, S, sprites, createCanvas) {
   }
   top.marks = chunk.marks   // (what its trip colour is checked against)
   top.huedAt = -1
+}
+
+// The explored cells of the margin a chunk's scenery is drawn from: a column
+// to either side and BOX.up rows below (a root cell seen there puts its
+// crown into this chunk).
+function marginMarks(map, cx, cy) {
+  let n = 0
+  const x0 = cx * CHUNK - BOX.side, x1 = (cx + 1) * CHUNK + BOX.side, y0 = cy * CHUNK, y1 = (cy + 1) * CHUNK + BOX.up
+  for (let y = y0; y < y1; y++) {
+    const cells = map[y]
+    if (!cells) break
+    if (y >= (cy + 1) * CHUNK) { for (let x = x0; x < x1; x++) if (cells[x]?.explored) n++ }
+    else for (let i = 0; i < BOX.side; i++) { if (cells[x0 + i]?.explored) n++; if (cells[x1 - 1 - i]?.explored) n++ }
+  }
+  return n
 }
 
 // explored cells plus guessed cells: a cell guessed and then seen counts twice
@@ -188,6 +241,17 @@ export function makeTileLayer(createCanvas) {
   const layer = {
     map: null,
     chunks: new Map(),   // "cx,cy" -> { canvas, ctx, marks }
+    scenery: null,
+    // What scenery to bake: null, or { look, pictures, offX, offY, seed }
+    // ((offX, offY) the world tile of map cell (0, 0)). Another look, seed
+    // or set of pictures drops every bake; another offset alone does not:
+    // the Wilds window re-centring moves the chunks along (rekey) and their
+    // pictures, worked out from world tiles, are still right.
+    setScenery(given) {
+      const sc = useScenery(given), was = layer.scenery
+      if (sc?.look !== was?.look || sc?.pictures !== was?.pictures || sc?.seed !== was?.seed) layer.chunks.clear()
+      layer.scenery = sc
+    },
     // The Wilds window re-centred: `map` holds the same cells as `oldMap`,
     // moved by (dxChunks, dyChunks). Baked chunks move with them instead of
     // being baked again; the ones that fell off are dropped. If the layer
@@ -209,11 +273,22 @@ export function makeTileLayer(createCanvas) {
     },
     draw(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1) {
       if (map !== layer.map) { layer.map = map; layer.chunks.clear() }
+      const sc = layer.scenery
       const dirty = takeDirtyTiles(map)
       if (dirty) {
-        for (let i = 0; i < dirty.length; i += 2) {
-          const chunk = layer.chunks.get(`${Math.floor(dirty[i] / CHUNK)},${Math.floor(dirty[i + 1] / CHUNK)}`)
+        const mark = (x, y) => {
+          const chunk = layer.chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`)
           if (chunk) chunk.marks = -1   // keep the canvas, force a rebake
+        }
+        for (let i = 0; i < dirty.length; i += 2) {
+          const x = dirty[i], y = dirty[i + 1]
+          mark(x, y)
+          if (sc) {
+            // a changed cell changes the scenery of the cells that read it
+            // (REACH), whose pictures stand out of their own cells (BOX)
+            const l = x - REACH - BOX.side, r = x + REACH + BOX.side, u = y - REACH - BOX.up, d = y + REACH + BOX.down
+            mark(l, u); mark(r, u); mark(l, d); mark(r, d)
+          }
         }
       }
       const budget = { left: HUE_BUDGET }
@@ -233,7 +308,7 @@ export function makeTileLayer(createCanvas) {
             chunk = { canvas, ctx: canvas.getContext('2d'), marks: -1 }
             layer.chunks.set(key, chunk)
           }
-          if (chunk.marks !== countMarks(map, cx, cy)) bake(chunk, map, cx, cy, S, sprites, createCanvas)
+          if (chunk.marks !== countMarks(map, cx, cy) + (sc ? marginMarks(map, cx, cy) : 0)) bake(chunk, map, cx, cy, S, sprites, createCanvas, sc)
           const img = hue > 0
             ? tripColour(chunk, hue, sat, CS, createCanvas, budget)
             : dropColour(chunk)
@@ -297,16 +372,24 @@ export function makeTileLayer(createCanvas) {
 // where offscreen canvases are unavailable (tests without a document) and
 // kept as the reference the cached layer must match.
 export function makeDirectTileLayer() {
-  return {
+  const layer = {
+    scenery: null,
     rekey() {},
+    setScenery(given) { layer.scenery = useScenery(given) },
     draw(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1) {
       const cells = viewCells(map, S, camX, camY, W, H)
+      const sc = layer.scenery, nameAt = sc ? overlayAt(map) : null
       for (let row = cells.r0; row < cells.r1; row++) {
         for (let col = cells.c0; col < cells.c1; col++) {
           const t = map[row][col]
-          const part = t.explored || isStair(t.tile) ? 'under' : t.guessed ? 'guess' : null
+          let part = t.explored || isStair(t.tile) ? 'under' : t.guessed ? 'guess' : null
+          if (part === 'under' && sc && t.explored && t.overlay && !t.over && bareAt(sc, map, nameAt, col, row)) part = 'bare'
           if (part) drawTile(ctx, t.tile, Math.round(col * S - camX), Math.round(row * S - camY), S, sprites, t, part)
         }
+      }
+      if (sc) {
+        const items = itemsIn(sc.look, nameAt, cells.c0 - BOX.side, cells.r0, cells.c1 + BOX.side, cells.r1 + BOX.up, sc.offX, sc.offY, sc.seed, exploredAt(map))
+        drawItems(ctx, items, sc.pictures, S / CELL, Math.round(camX), Math.round(camY))
       }
       drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha)
     },
@@ -324,4 +407,5 @@ export function makeDirectTileLayer() {
       if (any) drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha, true)
     },
   }
+  return layer
 }

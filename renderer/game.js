@@ -3037,6 +3037,11 @@ function render() {
   // Open-map surfaces see the whole radius; dungeons, caves and interiors
   // keep line of sight.
   const surface = !state.cave && !!mapDataFor(state.level)
+  // where the map lies in the world, for the scenery (scenery/place.js):
+  // out of doors in the Wilds a tree stands by its world tile, so it stays
+  // put when the window re-centres
+  renderer.sceneryWorld = surface && state.wilds && wildsWorld?.origin
+    ? { offX: wildsWorld.origin.wx * PIECE, offY: wildsWorld.origin.wy * PIECE, seed: wildsWorld.seed } : null
   if (surface && !bench && state.wilds && wildsWorld?.origin) {
     // The Wilds out of doors see by the dune rule: the whole radius but what
     // lies behind a dune crest, further in desert country, and the landmarks

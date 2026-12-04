@@ -54,6 +54,15 @@ export function hidesOverlay(look, nameAt, x, y) {
   return specsAt(look, nameAt, x, y) !== null
 }
 
+// The cell whose recipe draws what stands on (x, y): the cell itself, the
+// cell below for a part (a pine's top), or null when the cell draws its own
+// tile as it always did. A part is hidden only once its root is drawn (seen).
+export function rootOf(look, nameAt, x, y) {
+  const specs = specsAt(look, nameAt, x, y)
+  if (specs === null) return null
+  return specs.length ? { x, y } : { x, y: y + 1 }
+}
+
 // The scenery rooted at map cell (x, y), which is world tile (X, Y).
 export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0) {
   const specs = specsAt(look, nameAt, x, y)

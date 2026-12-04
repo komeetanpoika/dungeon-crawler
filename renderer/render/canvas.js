@@ -35,6 +35,9 @@ import { drawComboFx, drawArrowTrail, drawBuffSpot, drawBuffUnder, drawBuffOver 
 import { BUFF_COLORS } from '../data/pvp.js'
 import { arrestFade } from '../wilds/city/crime.js'
 import { drawCityGround, drawCityOver, drawCityAir, drawCityGlow, drawCartAt } from './city-fx.js'
+import { LOOKS, PICTURES } from '../data/scenery.js'
+import { activeLook } from '../scenery/look.js'
+import { buildPictures, ready } from '../scenery/pictures.js'
 
 const TILE_SIZE = 32
 
@@ -1520,6 +1523,27 @@ export class Renderer {
     return true
   }
 
+  // The scenery the tile layer bakes this frame (scenery/): the active look,
+  // its pictures built from the loaded tiles, and where the map lies in the
+  // world (game.js sets `sceneryWorld` out of doors in the Wilds; any other
+  // map counts its own cells). The pictures are built again while the look
+  // lacks one (the Wilds' tiles arrive after the title's), about once a
+  // second; until then the tile layer draws as it did without scenery.
+  sceneryNow() {
+    const look = LOOKS[activeLook()]
+    if (!look || typeof document === 'undefined') return null
+    let any = false
+    for (const _ in look.recipes) { any = true; break }
+    if (!any) return null
+    if (this._picturesOf !== this.sprites || (!ready(look, this._pictures) && --this._picturesWait <= 0)) {
+      this._pictures = buildPictures(this.sprites, () => document.createElement('canvas'), this.pictureDefs ?? PICTURES)
+      this._picturesOf = this.sprites
+      this._picturesWait = 60
+    }
+    const w = this.sceneryWorld
+    return { look, pictures: this._pictures, offX: w?.offX ?? 0, offY: w?.offY ?? 0, seed: w?.seed ?? 0 }
+  }
+
   // The Wilds window re-centred by (dxTiles, dyTiles): move the tile cache
   // along (tile-layer.js rekey) so the visible chunks are not baked again.
   rekeyTiles(oldMap, map, dxTiles, dyTiles) {
@@ -1630,6 +1654,7 @@ export class Renderer {
     // ride the colour ramp, which arrives long after the sway.
     const colour = fx?.colour ?? 0
     const worldHue = colour > 0 ? spriteHue('world', player.tranceHue ?? 0) : 0
+    this.tileLayer.setScenery?.(this.sceneryNow())
     this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
       worldHue, 1 + 0.6 * colour)
 
