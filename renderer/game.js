@@ -464,7 +464,9 @@ let bench = null
 if (new URLSearchParams(location.search).has('dcdebug')) {
   window.__dc = { get state() { return state }, get save() { return activeSave }, get wilds() { return wildsWorld }, get sprites() { return renderer?.sprites }, get renderer() { return renderer },
     // place one npc the way the Wilds builds them (tile x, y); returns the entity
-    spawn(species, x, y) { const [e] = buildEntities([{ kind: 'npc', species, id: `dbg${Math.random()}`, x, y }], state.map, state.depth); if (e) state.entities.push(e); return e } }
+    spawn(species, x, y) { const [e] = buildEntities([{ kind: 'npc', species, id: `dbg${Math.random()}`, x, y }], state.map, state.depth); if (e) state.entities.push(e); return e },
+    // place one monster from a Wilds-style spawn record (kind, variant...) at tile x, y; returns the entity
+    spawnFoe(spawn, x, y) { const [e] = buildEntities([{ ...spawn, x, y }], state.map, state.depth); if (e) state.entities.push(e); return e } }
 }
 let inventoryOpen = false
 let mapOpen = false

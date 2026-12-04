@@ -4,12 +4,21 @@
 // Heroes and states are compared by identity or by number, never deep-equal.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeParty, joinMember, handTo, withHero } from '../renderer/systems/party.js'
+import { makeParty, joinMember, handTo, withHero, leadOf, followerKeys, partyField } from '../renderer/systems/party.js'
 import { heroFight } from '../renderer/systems/hero-step.js'
 import { neutralInput } from '../renderer/systems/hero-input.js'
 import { PARTY } from '../renderer/data/party.js'
-import { TILE } from '../renderer/systems/entities.js'
+import { TILE, weaponContents, makeShieldContents } from '../renderer/systems/entities.js'
 import { mkHero, mkState, heroHookSpies } from './helpers/hero-state.js'
+import { damagePlayer, attackerOf } from '../renderer/systems/player-damage.js'
+import { makeFeedback } from '../renderer/systems/feedback.js'
+import { makeSfx } from '../renderer/systems/sfx.js'
+import { readFileSync } from 'node:fs'
+import { openOnShots, helperSpares, opened, openFoe, awake } from '../renderer/systems/party-aim.js'
+import { engaged, helperInput } from '../renderer/systems/party-brain.js'
+import { heroSwing } from '../renderer/systems/hero-swing.js'
+import { resolveCharge } from '../renderer/systems/melee.js'
+import { slotTile, slotFieldFor } from '../renderer/systems/party-follow.js'
 
 const floor = n => Array.from({ length: n }, () => Array.from({ length: n }, () => ({ tile: TILE.FLOOR })))
 const still = { vx: 0, vy: 0, walkedFrom: { px: 80, py: 80 }, bound: false, frog: false, blocking: false, wasGrabbed: false }
@@ -62,19 +71,6 @@ test('a hero in no party counts at full speed', () => {
 
 // Stage 2: helpers take on only an opened foe, one the party is already
 // fighting (the driven member struck it, or it struck the party).
-import { openOnShots } from '../renderer/systems/party-aim.js'
-import { damagePlayer, attackerOf } from '../renderer/systems/player-damage.js'
-import { makeShieldContents } from '../renderer/systems/entities.js'
-import { makeFeedback } from '../renderer/systems/feedback.js'
-import { makeSfx } from '../renderer/systems/sfx.js'
-import { readFileSync } from 'node:fs'
-import { helperSpares, opened, openFoe, awake } from '../renderer/systems/party-aim.js'
-import { engaged, helperInput } from '../renderer/systems/party-brain.js'
-import { heroSwing } from '../renderer/systems/hero-swing.js'
-import { resolveCharge } from '../renderer/systems/melee.js'
-import { weaponContents } from '../renderer/systems/entities.js'
-import { leadOf, followerKeys, partyField } from '../renderer/systems/party.js'
-import { slotTile, slotFieldFor } from '../renderer/systems/party-follow.js'
 
 const SZ = 32
 const at = (e, x, y) => Object.assign(e, { x, y, px: x * SZ + SZ / 2, py: y * SZ + SZ / 2 })
