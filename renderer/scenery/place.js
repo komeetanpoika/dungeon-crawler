@@ -1,0 +1,104 @@
+// Where scenery stands: worked out from the cells, never stored.
+//
+// Scenery is what a look draws in place of a cell's own overlay tile:
+// pictures larger than a cell, standing off the grid, overlapping
+// (data/scenery.js holds the looks and their recipes). What stands at a
+// cell is a pure function of the art names of the cells within REACH of it,
+// its world tile (X, Y) and the world's seed, so cells, saves and the
+// generators stay as they are, two chunks or two Wilds pieces agree on what
+// stands at their border without asking each other, and felling a tree
+// (the name leaves the cell) takes its scenery with it.
+//
+// Units: a map cell is 16 art pixels. An item is { pic, x, y, flip, under }
+// with (x, y) the art pixel, in map space, on which the picture's foot
+// stands. DOM-free.
+
+// How far a recipe may look at its neighbours (cells), and how far a
+// picture may stand out of its root cell: BOX.up cells up, BOX.side to
+// either side, none down. The tile layer bakes that margin round every chunk.
+export const REACH = 2
+export const BOX = { up: 3, side: 1, down: 0 }
+export const CELL = 16
+
+function rnd(X, Y, seed, salt) {
+  let h = (Math.imul(X | 0, 0x9E3779B1) ^ Math.imul(Y | 0, 0x85EBCA77) ^ Math.imul(seed | 0, 0xC2B2AE3D) ^ Math.imul(salt | 0, 0x27D4EB2F)) | 0
+  h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D)
+  h ^= h >>> 12; h = Math.imul(h, 0x297A2D39)
+  h ^= h >>> 15
+  return (h >>> 0) / 4294967296
+}
+const between = (r, [lo, hi]) => lo + Math.floor(r * (hi - lo + 1))
+const listOf = v => (Array.isArray(v) ? v : [v])
+
+// The item specs that apply at (x, y): null when the cell draws as today,
+// [] when the cell is drawn by another cell's recipe.
+function specsAt(look, nameAt, x, y) {
+  const name = nameAt(x, y)
+  let e = name ? look.recipes[name] : null
+  if (!e) return null
+  if (e.partOf) {
+    // a part of the thing rooted in the cell below (a pine's top over its
+    // trunk): that cell draws it, this one draws nothing; standing alone it
+    // is a thing in its own right, or today's tile
+    if (nameAt(x, y + 1) === e.partOf && specsAt(look, nameAt, x, y + 1)) return []
+    if (!e.alone) return null
+    e = e.alone
+  }
+  const near = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt(x + dx, y + dy) ?? null : null)
+  for (const v of listOf(e)) if (!v.when || v.when(near, name)) return v.items
+  return null
+}
+
+// Does scenery stand in for this cell's overlay tile?
+export function hidesOverlay(look, nameAt, x, y) {
+  return specsAt(look, nameAt, x, y) !== null
+}
+
+// The scenery rooted at map cell (x, y), which is world tile (X, Y).
+export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0) {
+  const specs = specsAt(look, nameAt, x, y)
+  if (!specs || !specs.length) return []
+  const out = []
+  let base = 1
+  for (const s of specs) {
+    let salt = base
+    base += 256   // (each spec its own run of numbers, however many it draws)
+    if (s.chance !== undefined && rnd(X, Y, seed, salt++) >= s.chance) continue
+    const n = between(rnd(X, Y, seed, salt++), s.n ?? [1, 1])
+    for (let i = 0; i < n; i++) {
+      const pic = s.pics[Math.floor(rnd(X, Y, seed, salt++) * s.pics.length)]
+      const dx = between(rnd(X, Y, seed, salt++), s.dx ?? [0, 0])
+      const dy = between(rnd(X, Y, seed, salt++), s.dy ?? [0, 0])
+      const flip = s.flip ? rnd(X, Y, seed, salt++) < 0.5 : false
+      out.push({ pic, x: x * CELL + 8 + dx, y: y * CELL + 15 + dy, flip, under: !!s.under })
+    }
+  }
+  return out
+}
+
+// back to front: what lies on the ground first, then by foot
+export const backToFront = (a, b) => (b.under - a.under) || a.y - b.y || a.x - b.x || (a.pic < b.pic ? -1 : a.pic > b.pic ? 1 : 0)
+
+// Every item rooted in the cells x0..x1-1, y0..y1-1, back to front.
+// (offX, offY) is the world tile of map cell (0, 0). `rooted(x, y)`, when
+// given, says whether a cell's scenery is to be drawn (explored or not).
+export function itemsIn(look, nameAt, x0, y0, x1, y1, offX = 0, offY = 0, seed = 0, rooted = null) {
+  const out = []
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    if (rooted && !rooted(x, y)) continue
+    const items = sceneryOf(look, nameAt, x, y, x + offX, y + offY, seed)
+    for (const it of items) out.push(it)
+  }
+  return out.sort(backToFront)
+}
+
+// Every picture a look's recipes name.
+export function picturesOf(look) {
+  const names = new Set()
+  const take = v => { for (const s of v.items ?? []) for (const p of s.pics) names.add(p) }
+  for (const e of Object.values(look.recipes)) {
+    if (e.partOf) { if (e.alone) listOf(e.alone).forEach(take) }
+    else listOf(e).forEach(take)
+  }
+  return [...names]
+}
