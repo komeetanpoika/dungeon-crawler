@@ -1,0 +1,66 @@
+// The fixed spots every scenery round is photographed at: the same seed and
+// the same places each time, so a before and an after are of one view.
+// A spot is the middle of the view, in a piece's own cells. Each lies at
+// least SPOT_MARGIN cells inside its piece, so a desktop view never leaves it.
+//
+//   node tools/scenery-lab/spots.mjs --find [seed=7]   list candidates (how these were chosen)
+//
+// Imported by the gallery page too (a browser module): nothing here but the
+// finder at the bottom touches node.
+import { PIECE } from '../../renderer/wilds/layout.js'
+
+export const SEED = 7
+export const SPOT_MARGIN = 21   // half a desktop view (40 cells) and one over
+
+export const SPOTS = [
+  { id: 'deep', title: 'Deep wood', land: 'forest', wx: -1, wy: 1, x: 27, y: 36 },
+  { id: 'edge', title: 'The edge of a wood', land: 'forest', wx: -1, wy: 0, x: 57, y: 30 },
+  { id: 'trail', title: 'A trail through wood', land: 'forest', wx: -2, wy: 2, x: 33, y: 45 },
+  { id: 'village', title: 'A village by the trees', land: 'forest', wx: 0, wy: 0, x: 30, y: 42 },
+  { id: 'autumn', title: 'Autumn wood', land: 'autumn', wx: -3, wy: -1, x: 24, y: 24 },
+  { id: 'marsh', title: 'Marsh', land: 'marsh', wx: -2, wy: 3, x: 54, y: 42 },
+]
+
+export const spotById = id => SPOTS.find(s => s.id === id) ?? null
+
+// The gallery's two view sizes, in game pixels (a cell is 32).
+export const SIZES = { desktop: { w: 1280, h: 720 }, phone: { w: 390, h: 700 } }
+
+const isTree = n => typeof n === 'string' && (n.startsWith('ow_tree_') || n.startsWith('ow_deadtree_') || n.startsWith('ow_greytree_'))
+const isPath = c => typeof c.skin === 'string' && (c.skin.startsWith('ow_dirt') || c.skin.startsWith('ow_path') || c.skin.startsWith('ow_road'))
+
+// What a 40x22 view centred on (x, y) of a piece's cells holds.
+export function viewStats(cells, x, y, w = 40, h = 22) {
+  let trees = 0, paths = 0, open = 0, n = 0, left = 0, right = 0
+  for (let j = y - (h >> 1); j < y + (h >> 1); j++) for (let i = x - (w >> 1); i < x + (w >> 1); i++) {
+    const c = cells[j]?.[i]
+    if (!c) continue
+    n++
+    if (isTree(c.overlay)) { trees++; if (i < x) left++; else right++ }
+    else if (isPath(c)) paths++
+    else if (!c.overlay) open++
+  }
+  return { trees: trees / n, paths: paths / n, open: open / n, lean: Math.abs(left - right) / Math.max(1, trees) }
+}
+
+// node tools/scenery-lab/spots.mjs --find [seed]
+if (typeof process !== 'undefined' && process.argv?.[1]?.endsWith('spots.mjs') && process.argv.includes('--find')) {
+  const { generatePiece } = await import('../../renderer/wilds/piece.js')
+  const { pieceBiome } = await import('../../renderer/wilds/layout.js')
+  const seed = Number(process.argv[3] ?? SEED)
+  const rows = []
+  for (let wy = -3; wy <= 3; wy++) for (let wx = -4; wx <= 3; wx++) {
+    const piece = generatePiece(seed, wx, wy)
+    const land = pieceBiome(seed, wx, wy)
+    let best = {}
+    for (let y = SPOT_MARGIN; y < PIECE - SPOT_MARGIN; y += 3) for (let x = SPOT_MARGIN; x < PIECE - SPOT_MARGIN; x += 3) {
+      const s = viewStats(piece.cells, x, y)
+      const walk = piece.cells[y][x].tile === 1 || !piece.cells[y][x].overlay
+      if (!walk) continue
+      const score = { deep: s.trees, edge: s.trees > 0.25 && s.trees < 0.45 ? s.lean : 0, trail: s.paths > 0.03 ? s.trees + s.paths : 0 }
+      for (const k of Object.keys(score)) if (!best[k] || score[k] > best[k].v) best[k] = { v: score[k], x, y, ...s }
+    }
+    rows.push({ wx, wy, land, cls: piece.cls, main: piece.main?.kind, ...Object.fromEntries(Object.entries(best).map(([k, b]) => [k, `${b.x},${b.y} t${b.trees.toFixed(2)} p${b.paths.toFixed(2)}`])) })
+  }
+  console.table(rows)
+}
