@@ -70,6 +70,11 @@ function drawOverGround(ctx, sc, items, stand, late, S, sprites, ox, oy) {
   if (late) for (let i = 0; i < late.length; i += 3) drawTile(ctx, late[i + 2].tile, late[i], late[i + 1], S, sprites, late[i + 2], 'overlay')
 }
 
+// Chunks with scenery baked again in one frame because more of them was
+// seen, and the most frames one of them waits its turn (see draw).
+const SCENERY_BAKES = 1
+const WAIT = 3
+
 // Is the cell's overlay left out, scenery standing there instead? Only when
 // the cell that draws it (itself, or the trunk under a tree's top) is seen.
 function bareAt(sc, map, nameAt, x, y) {
@@ -317,6 +322,7 @@ export function makeTileLayer(createCanvas) {
       const cx1 = Math.min(Math.ceil(map[0].length / CHUNK), Math.ceil((camX + W) / CS))
       const cy0 = Math.max(0, Math.floor(camY / CS))
       const cy1 = Math.min(Math.ceil(map.length / CHUNK), Math.ceil((camY + H) / CS))
+      let baked = 0   // chunks with scenery baked again this frame for showing more
       for (let cy = cy0; cy < cy1; cy++) {
         for (let cx = cx0; cx < cx1; cx++) {
           const key = `${cx},${cy}`
@@ -328,7 +334,20 @@ export function makeTileLayer(createCanvas) {
             chunk = { canvas, ctx: canvas.getContext('2d'), marks: -1 }
             layer.chunks.set(key, chunk)
           }
-          if (chunk.marks !== countMarks(map, cx, cy) + (sc ? marginMarks(map, cx, cy) : 0)) bake(chunk, map, cx, cy, S, sprites, createCanvas, sc)
+          if (chunk.marks !== countMarks(map, cx, cy) + (sc ? marginMarks(map, cx, cy) : 0)) {
+            // With scenery a bake costs several times one without, and a step
+            // into unseen ground shows more of every chunk round the hero in
+            // the same frame. A chunk that has an image and only shows more
+            // (not one a cell changed in: that is marked -1) is baked one a
+            // frame, the others keeping their image for at most WAIT frames.
+            const wait = sc && chunk.marks >= 0 && baked >= SCENERY_BAKES && (chunk.waited ?? 0) < WAIT
+            if (wait) chunk.waited = (chunk.waited ?? 0) + 1
+            else {
+              if (sc && chunk.marks >= 0) baked++
+              chunk.waited = 0
+              bake(chunk, map, cx, cy, S, sprites, createCanvas, sc)
+            }
+          }
           const img = hue > 0
             ? tripColour(chunk, hue, sat, CS, createCanvas, budget)
             : dropColour(chunk)

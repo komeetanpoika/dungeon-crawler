@@ -8,7 +8,16 @@
 // — the software replay of every drawImage/fillRect the frame recorded) and
 // DOM style/layout.
 //
-//   node tools/perf/trace.mjs [depth=12|wilds|pvp|bench:<name>] [seconds=5] [--party] [--fight]
+//   node tools/perf/trace.mjs [depth=12|wilds|wilds:forest|pvp|bench:<name>] [seconds=5] [--party] [--fight] [--look <name>]
+//
+// `wilds:forest` is `wilds` with the hero set down in the thickest wood of
+// the starting window, all of it seen (the scenery's worst case: every
+// chunk in view full of trees). With --fresh the wood is left unseen and
+// the hero walks on east and south instead of round a square, so the frames
+// carry the bakes of ground seen for the first time (a chunk is baked again
+// whenever more of it is seen). --look <name> runs the game under that
+// scenery look (renderer/scenery/look.js); the run prints how many scenery
+// pictures the view holds.
 //
 // Every run has a throwaway profile of its own, so nothing one run saves (a
 // party, a hero's health) reaches the next. `wilds` starts from one saved
@@ -45,10 +54,14 @@ import { fileURLToPath } from 'node:url'
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const party = process.argv.includes('--party')
 const fight = process.argv.includes('--fight')
-const [level = '12', secsArg = '5'] = process.argv.slice(2).filter(a => !a.startsWith('--'))
+const lookAt = process.argv.indexOf('--look')
+const look = lookAt >= 0 ? process.argv[lookAt + 1] : null
+const [level = '12', secsArg = '5'] = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--look')
 const secs = Number(secsArg)
 const bench = level.startsWith('bench:') ? level.slice('bench:'.length) : null
-const wilds = level === 'wilds'
+const forest = level === 'wilds:forest'
+const fresh = process.argv.includes('--fresh')
+const wilds = level === 'wilds' || forest
 const debug = party || fight || wilds
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const WILDS_BASE = '/tmp/dc-perf-wilds-base'
@@ -61,13 +74,16 @@ const launch = profile => electron.launch({
   executablePath: path.join(APP_DIR, 'node_modules/electron/dist/electron'),
   args: ['--no-sandbox', `--user-data-dir=${profile}`, '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', APP_DIR,
-    ...(bench ? ['--bench', bench] : debug ? ['--dcdebug'] : [])],
+    ...(bench ? ['--bench', bench] : debug ? ['--dcdebug'] : []), ...(look ? ['--look', look] : [])],
   env: { ...process.env, DISPLAY: process.env.DISPLAY || ':0' }, timeout: 45_000,
 })
 const gameWindow = async app => app.windows().find(w => !w.url().startsWith('devtools://')) ?? await app.firstWindow()
 // Adventure from the title, waiting for the Wilds to be up (window.__dc)
 async function startWilds(page) {
-  await page.getByText('Adventure', { exact: true }).first().click()
+  // (the title's picture lies over its buttons: the sign is chosen with the keys, Adventure being the first)
+  await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
+  await sleep(500)
+  await page.keyboard.press('Enter')
   for (const until = Date.now() + 60_000; Date.now() < until; await sleep(250))
     if (await page.evaluate(() => !!(window.__dc?.state && window.__dc.wilds))) return true
   return false
@@ -106,6 +122,30 @@ if (debug) {
   let up = false
   for (const until = Date.now() + 20_000; Date.now() < until && !up; await sleep(250)) up = await page.evaluate(() => !!window.__dc?.state?.player)
   if (!up) await fail(app, `no run started at ${level}`)
+}
+// into the thickest wood of the window, all of it seen
+let wood = null
+if (forest) {
+  wood = await page.evaluate(async seen => {
+    const { canMoveTo } = await import('./systems/nav.js')
+    const s = window.__dc.state, map = s.map, isTree = c => /^ow_tree_(pine_trunk|small|autumn_trunk)/.test(c?.overlay ?? '')
+    let best = null
+    for (let y = 14; y < map.length - 14; y += 2) for (let x = 22; x < map[0].length - 22; x += 2) {
+      if (!canMoveTo(map, x * 32 + 16, y * 32 + 16, 8)) continue
+      // room to walk the square: three free cells east and south
+      if (![1, 2, 3].every(d => canMoveTo(map, (x + d) * 32 + 16, y * 32 + 16, 8) && canMoveTo(map, (x + 3) * 32 + 16, (y + d) * 32 + 16, 8))) continue
+      let n = 0
+      for (let dy = -11; dy <= 11; dy++) for (let dx = -20; dx <= 20; dx++) if (isTree(map[y + dy]?.[x + dx])) n++
+      if (!best || n > best.n) best = { x, y, n }
+    }
+    if (!best) return null
+    if (seen) for (const row of map) for (const c of row) c.explored = true
+    const p = s.player
+    p.x = best.x; p.y = best.y; p.px = best.x * 32 + 16; p.py = best.y * 32 + 16
+    return best
+  }, !fresh)
+  if (!wood) await fail(app, 'no wood with room to walk in the starting window')
+  await sleep(1500)
 }
 // the party joins once the run has started (window.__dc says who came)
 let members = null
@@ -163,17 +203,25 @@ await cdp.send('Tracing.start', {
   categories: 'devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.frame,cc,blink',
   transferMode: 'ReportEvents',
 })
-const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']
+const keys = fresh ? ['ArrowRight', 'ArrowDown'] : ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']
 const t0 = Date.now()
 for (let i = 0; Date.now() - t0 < secs * 1000; i++) {
-  await page.keyboard.down(keys[i % 4])
+  await page.keyboard.down(keys[i % keys.length])
   if (fight) { await sleep(350); downs += await heal(); await sleep(350) } else await sleep(700)
-  await page.keyboard.up(keys[i % 4])
+  await page.keyboard.up(keys[i % keys.length])
   if (fight) { downs += await heal(); await sampleFight() }
 }
 const done = new Promise(r => cdp.on('Tracing.tracingComplete', r))
 await cdp.send('Tracing.end'); await done
 const alive = fight ? await page.evaluate(() => window.__dc.state.entities.filter(e => e.id?.startsWith?.('dbg') && e.hp > 0).length) : 0
+// what the scenery holds in view, and what the layer has baked
+const scenery = wilds ? await page.evaluate(async () => {
+  const r = window.__dc.renderer, sc = r.sceneryNow?.()
+  if (!sc) return { look: 'today', pictures: 0 }
+  const { itemsIn, artOf } = await import('./scenery/place.js')
+  const S = 32, c0 = Math.floor(r.camX / S), r0 = Math.floor(r.camY / S), c1 = c0 + Math.ceil(r.canvas.width / S) + 1, r1 = r0 + Math.ceil(r.canvas.height / S) + 1
+  return { look: Object.entries((await import('./data/scenery.js')).LOOKS).find(([, l]) => l === sc.look)?.[0], pictures: itemsIn(sc.look, artOf(window.__dc.state.map), c0, r0, c1, r1, sc.offX, sc.offY, sc.seed).length }
+}) : null
 await app.close()
 fs.rmSync(profile, { recursive: true, force: true })
 
@@ -192,9 +240,12 @@ for (const [s, t] of tasks) {
   if (!cur || s > cur[1]) { if (cur) busy += cur[1] - cur[0]; cur = [s, t] } else cur[1] = Math.max(cur[1], t)
 }
 if (cur) busy += cur[1] - cur[0]
-console.log(JSON.stringify({ level, ...(party ? { party: members } : {}),
+console.log(JSON.stringify({ level, ...(fresh ? { fresh } : {}), ...(wood ? { wood } : {}), ...(scenery ? { scenery } : {}), ...(party ? { party: members } : {}),
   ...(fight ? { fight: { wolves: placed, alive, samples, noticing, aims, downs } } : {}),
   wallMs: Math.round(wall), frames, fps: +(frames / wall * 1000).toFixed(1), mainBusyPct: Math.round(busy / 1000 / wall * 100) }))
+// the long frames: a chunk baked in a frame shows here, not in the mean
+const whole = main.filter(e => e.name === 'ProxyMain::BeginMainFrame').map(e => e.dur / 1000).sort((x, y) => x - y)
+if (whole.length) console.log(`whole main frame: median ${whole[whole.length >> 1].toFixed(2)} ms, 95th ${whole[Math.floor(whole.length * 0.95)].toFixed(2)} ms, longest ${whole.at(-1).toFixed(2)} ms`)
 console.log('per frame on the main thread (ms):')
 for (const [label, n] of [['JS', 'FunctionCall'], ['canvas raster', 'Canvas2DLayerBridge::flushRecording'],
   ['style+layout', 'LocalFrameView::RunStyleAndLayoutLifecyclePhases'], ['innerHTML parse', 'HTMLDocumentParser::append'],

@@ -53,23 +53,27 @@ export function pictureBox(def) {
 // `sprites`, and its mirror image under name + '#flip' (drawn once here, so
 // no draw needs a transform). A def with a tile missing is left out: the
 // look that needs it is then not ready and the game draws as today.
-export function buildPictures(sprites, createCanvas, defs = PICTURES) {
+// `scale` is the size the canvases are made at, in screen pixels to the art
+// pixel (w, h and the foot stay in art pixels): made at the size they are
+// drawn, a bake copies them pixel for pixel, which on a software canvas
+// costs far less than stretching each one every time.
+export function buildPictures(sprites, createCanvas, defs = PICTURES, scale = 1) {
   const out = {}
   for (const [name, def] of Object.entries(defs)) {
     if (def.tiles.some(row => row.some(t => t && !sprites[t]))) continue
     const box = pictureBox(def)
-    const canvas = createCanvas()
-    canvas.width = box.w
-    canvas.height = box.h
+    const canvas = createCanvas(), q = CELL * scale
+    canvas.width = box.w * scale
+    canvas.height = box.h * scale
     const g = canvas.getContext('2d')
     g.imageSmoothingEnabled = false
-    def.tiles.forEach((row, r) => row.forEach((t, c) => { if (t) g.drawImage(sprites[t], c * CELL, r * CELL, CELL, CELL) }))
+    def.tiles.forEach((row, r) => row.forEach((t, c) => { if (t) g.drawImage(sprites[t], c * q, r * q, q, q) }))
     const mirror = createCanvas()
-    mirror.width = box.w
-    mirror.height = box.h
+    mirror.width = box.w * scale
+    mirror.height = box.h * scale
     const m = mirror.getContext('2d')
     m.imageSmoothingEnabled = false
-    m.translate(box.w, 0)
+    m.translate(box.w * scale, 0)
     m.scale(-1, 1)
     m.drawImage(canvas, 0, 0)
     out[name] = { canvas, ...box }

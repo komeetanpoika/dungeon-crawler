@@ -1542,7 +1542,7 @@ export class Renderer {
     if (!any) return null
     this._filePictures ??= this.loadFilePictures()
     if (this._picturesOf !== this.sprites || (!ready(look, this._pictures) && --this._picturesWait <= 0)) {
-      this._pictures = buildPictures(this.sprites, () => document.createElement('canvas'), this.pictureDefs ?? PICTURES)
+      this._pictures = buildPictures(this.sprites, () => document.createElement('canvas'), this.pictureDefs ?? PICTURES, TILE_SIZE / CELL)
       this._picturesOf = this.sprites
       this._picturesWait = 60
     }

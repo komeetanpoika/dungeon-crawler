@@ -87,7 +87,7 @@ async function loadFor(cells) {
   for (const t of [...pictureTiles(), ...pictureTiles(mine)]) names.add(t)
   const before = Object.keys(sprites).length
   await loadMoreSprites(sprites, [...names])
-  if (Object.keys(sprites).length !== before || !pictures) pictures = buildPictures(sprites, () => document.createElement('canvas'), { ...PICTURES, ...wholeDefs(mine, sprites) })
+  if (Object.keys(sprites).length !== before || !pictures) pictures = buildPictures(sprites, () => document.createElement('canvas'), { ...PICTURES, ...wholeDefs(mine, sprites) }, S / 16)
 }
 
 // one renderer for every view: only its camera, its tile layer and its cover pass are used
