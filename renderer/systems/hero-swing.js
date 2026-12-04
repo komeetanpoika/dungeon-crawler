@@ -29,7 +29,7 @@ import { FACING_ANGLE } from './entities.js'
 import { nearestPoint } from './hitbox.js'
 import { isHittable, isSpellTarget } from './factions.js'
 import { swingBonus, afterSwing, thirstWhiff, QUAKE } from './arms.js'
-import { meleeDamageToDragon } from './capsules.js'
+import { strikeDragon, landOnDragon } from './dragonboss.js'
 import { noteBlow } from './tribes.js'
 import { hurtCreature, CREATURE_HIT } from './creatures.js'
 import { getMonsterDef } from './monsters.js'
@@ -131,16 +131,20 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
         return e
       }
       if (e.type === 'dragon_boss') {
+        // The blow is judged by the part it lands on and by how the dragon
+        // holds itself (systems/dragonboss.js): scales turn a blade, the head
+        // takes it, a dragon spent or stunned is soft. The weapon's own
+        // damage is not counted (a hit is worth what the part gives, times
+        // the charge); what the wearer's gear adds rides on a hit, never on
+        // a glance.
         const swingHit = (cx, cy) => hitAt(cx - hero.px, cy - hero.py)
-        const raw = meleeDamageToDragon(hero, e, swingHit)
-        if (raw <= 0) return e
+        const judged = strikeDragon(hero, e, swingHit)
+        if (!judged) return e
         met = true
-        const bossDmg = Math.max(1, Math.round(raw * mods.dmgMul)) + extra + dealtBonus(hero, e, 0)
-        const bossHit = { ...e, hp: e.hp - bossDmg, inCombat: true, notHero: false, ...mark }
+        const bossDmg = Math.max(1, Math.round(judged.mult * mods.dmgMul)) + extra + dealtBonus(hero, e, 0)
+        const bossHit = landOnDragon(state, e, judged, { dmg: bossDmg, mark })
+        if (bossHit === e) return e
         landed.push(bossHit)
-        addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${bossDmg}`, kind: 'dealt' })
-        sfx(state, 'melee-hit', { px: e.px, py: e.py })
-        slash(e)
         if (collect) struck.push(bossHit)
         return bossHit
       }

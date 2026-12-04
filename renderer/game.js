@@ -6,7 +6,7 @@ import { maybeComputeFOV, hasLineOfSight, makePlayer, HERO_START, makeGuard, mak
 import { makeCyclops, updateCyclops } from './systems/cyclops.js'
 import { makeWizard, updateWizard } from './systems/wizard.js'
 import { makeCrab, updateCrab } from './systems/crab.js'
-import { makeDragonBoss, updateDragonBoss, PIXEL_SKIN } from './systems/dragonboss.js'
+import { makeDragonBoss, updateDragonBoss, shotAtDragon, landOnDragon, PIXEL_SKIN } from './systems/dragonboss.js'
 import { getInitialMeta, applyRunResult, getStartingItems, validateMeta, firstTime } from './systems/meta.js'
 import { decorateMap, pruneMissingTiles, rulesetHasOverlays, skinFloors } from './systems/decorate.js'
 import { Renderer, BLINK_DUR } from './render/canvas.js'
@@ -832,10 +832,15 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
 // leaves (the enemy loop). A shot's hit runs as its maker (projectileHooks.as).
 // The sources whose blow, from the driven member, opens a fight: a swing, shot
 // or spell ('player'), lightning (Call Lightning, the hammer) and fire.
+// (The dragon boss takes nothing here. A blade, a shot or a bolt is judged by
+// its own rule where it lands: strikeDragon and shotAtDragon in
+// systems/dragonboss.js. Lightning, which strikes by tile, and fire used to
+// reach it through this function whatever its scales were doing.)
 const OPENING_SOURCES = new Set(['player', 'lightning', 'fire'])
 function hurtEntity(e, damage, meta) {
   const source = meta?.source ?? 'player'
   if (meta?.friendly && !meta.tribe) noteBlow(state, e)
+  if (e.type === 'dragon_boss') return e
   if (meta?.friendly && !meta.tribe && meta.owner === undefined && (meta.via === 'shot' || meta.via === 'spell'))
     damage += dealtBonus(state.player, e, damage)
   e.notHero = source === 'watch' || !!meta?.tribe
@@ -900,6 +905,17 @@ const projectileHooks = {
   as: asMaker,
   // and a helper's shot flies through all but the party's foe, its chain and its bank seek only them
   spares: sparedBy,
+  // A shot or bolt on the dragon boss (run as its maker) meets its scales as a
+  // blade does: a glance on guard, in an opening what the part gives (at least
+  // 1; the bow's, the wand's and the draw's own damage are not counted, as a
+  // blade's are not). Fire and lightning still do nothing to it (hurtEntity).
+  dragonShot: (e, p, pad) => {
+    const judged = shotAtDragon(e, p.px, p.py, pad)
+    if (!judged) return null
+    const by = keyOf(state, state.player)
+    const mark = { ...(by !== undefined && { struckBy: by }), ...(isDriven(state, state.player) && { opened: true }) }
+    return landOnDragon(state, e, judged, { dmg: Math.max(1, Math.round(judged.mult)), mark, blade: false, cue: 'projectile-hit' })
+  },
   // A corpse sits at 0 hp until it is culled, and would otherwise soak a
   // second projectile arriving the same frame. The frame's own cull, so
   // what a shot kills leaves what a blade's kill leaves (its drop, its purse)
@@ -1246,7 +1262,11 @@ function startNewRun(depth = 1, arenaCfg = null) {
   player.py = playerSpawn.y * TILE_SIZE + TILE_SIZE / 2
   Object.assign(player, HERO_START)
   if (runMode !== 'timewarp') player.inventory.push(...getStartingItems(meta))
-  if (runMode === 'rush') {
+  // The test arena with no config of its own (always, on the web: the
+  // desktop's arena-config.json is a dev file) starts as Dungeon Rush does:
+  // its kit on all three, and the party with it (below)
+  const rushStart = runMode === 'rush' || (depth === 0 && !arenaCfg)
+  if (rushStart) {
     player.talents = [...RUSH_START_TALENTS]
     for (const ot of RUSH_START_GARB) { const { type, ...payload } = makeGarbContents(ot); wearGarb(player, payload) }
     applyLoadout(player, { worn: RUSH_START_WORN })
@@ -1375,8 +1395,9 @@ function startNewRun(depth = 1, arenaCfg = null) {
   }
   if (runMode === 'adventure' && OPEN_MAPS[depth]) recordVisit(activeSave.progress, OPEN_MAPS[depth].name)
   // Dungeon Rush starts with all three (the coat and the robe are already on
-  // the shared gear); the test arena's config may name a party
-  if (runMode === 'rush') startingParty(state, ['ranged', 'magic'])
+  // the shared gear), and so does the bare test arena; an arena's config may
+  // name a party of its own
+  if (rushStart) startingParty(state, ['ranged', 'magic'])
   if (depth === 0 && Array.isArray(arenaCfg?.party)) startingParty(state, arenaCfg.party, { kit: false })
   // the party made above, set down on the map the hero stands on (in the
   // Wilds enterWilds has just put him there; nothing below moves him)
@@ -2743,10 +2764,6 @@ function update(delta) {
     stampShots(state, e, shots)
   }
 
-  // Footfall screenshake — dragon boss stomps
-  const stomper = state.entities.find(e => e.type === 'dragon_boss' && e.footfall)
-  if (stomper) state.shake = 6
-
   // Advance fountain animation timers
   for (const e of state.entities) {
     if (e.type === 'prop' && e.flowing) {
@@ -2843,7 +2860,10 @@ function update(delta) {
   if (state.gameOver) return
   if (countBosses(state.entities) > 0) {
     const boss = state.entities.find(e => e.isBoss)
-    state.lastBossTile = { x: boss.x, y: boss.y }
+    // (only a tile the hero can stand on: the key or the treasure is dropped
+    // here and picked up by stepping on it, and the dragon in the air passes over walls)
+    const under = state.map[boss.y]?.[boss.x]
+    if (!state.lastBossTile || (under && isWalkable(under.tile, under))) state.lastBossTile = { x: boss.x, y: boss.y }
     state.lastBossType = boss.type
   } else if (state.lastBossTile && !state.dropSpawned) {
     // A cave boss always drops the key home — the campaign-ending treasure

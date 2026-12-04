@@ -122,7 +122,7 @@ test('a ware under a body just taken over is not bought until the driver steps o
 
 test('each enemy steps as the member it goes for: stepFoe under the lens, the sleep test on the driver', () => {
   const update = fn('update')
-  const loop = update.slice(update.indexOf('for (const e of [...state.entities]) {'), update.indexOf('// Footfall screenshake'))
+  const loop = update.slice(update.indexOf('for (const e of [...state.entities]) {'), update.indexOf('// Advance fountain animation timers'))
   assert.ok(loop.length > 0, 'the enemy loop is in update')
   assert.ok(loop.includes('asleep(e, player)'), 'asleep reads the driven member')
   assert.match(loop, /const aim = aimFor\(state, e, delta\)\n(\s*\/\/[^\n]*\n)*\s*const shots = state\.projectiles\.length\n(\s*\/\/[^\n]*\n)*\s*state\.striker = e\n\s*try \{\n\s*if \(aim === state\.player\) stepFoe\(e, delta\)\n\s*else withHero\(state, aim, \(\) => stepFoe\(e, delta\)\)\n\s*\} finally \{ state\.striker = null \}\n\s*markLeadOnlyShots\(state, e, shots\)\n\s*openOnShots\(state, e, shots\)\n\s*stampShots\(state, e, shots\)\n\s*\}\s*$/)
@@ -283,7 +283,10 @@ test('startNewRun brings Rush\'s party and an arena\'s named party in before the
   const arena = body.indexOf('startingParty(state, arenaCfg.party, { kit: false })')
   assert.ok(rush > 0 && arena > 0 && seat > 0)
   assert.ok(rush < seat && arena < seat)
-  assert.match(body, /if \(runMode === 'rush'\) startingParty\(/)
+  // Rush and the test arena with no config of its own start with all three
+  assert.match(body, /const rushStart = runMode === 'rush' \|\| \(depth === 0 && !arenaCfg\)/)
+  assert.match(body, /if \(rushStart\) startingParty\(state, \['ranged', 'magic'\]\)/)
+  assert.match(body, /if \(rushStart\) \{\n\s*player\.talents = \[\.\.\.RUSH_START_TALENTS\]/)
 })
 
 test('a load whose save gained members through v10 queues the join news once, then forgets it', () => {

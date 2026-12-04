@@ -21,6 +21,10 @@
 // reach literals), because in dragonboss.js they live inside inline arrow
 // arguments closing over per-frame state. Retune the renderer and this file must
 // be re-synced by hand; each site carries a `mirrors dragonboss.js:NNN` anchor.
+// (Those line numbers are from before the skeleton moved to
+// systems/dragon-rig.js: the plate shading is now in plates(), the widths in
+// neckWidth/tailWidth of dragon-rig.js, the idle flap is wing()'s default
+// `flap` and the wiggle is still inside foot().)
 // A stale flapAt/wigAt is the dangerous one: it bakes in a rotation that the
 // placement code then applies a second time.
 //
@@ -80,7 +84,10 @@ try {
   // Navigate to the served origin first, so the fetch() below is same-origin.
   await page.goto(`http://127.0.0.1:${PORT}/renderer/index.html`)
   await page.evaluate(async (url) => {
-    const src = await (await fetch(url)).text()
+    // A blob module has no base URL, so the module's own relative imports
+    // (the shared skeleton, the effects) are pointed back at the server.
+    const src = (await (await fetch(url)).text())
+      .replace(/from '(\.\.?\/[^']+)'/g, (_, rel) => `from '${new URL(rel, url).href}'`)
     const patched = `${src}\nwindow.__P = { shieldScale, scaleBody, wing, foot, head, flameCone }\n`
     await import(URL.createObjectURL(new Blob([patched], { type: 'text/javascript' })))
   }, `http://127.0.0.1:${PORT}/renderer/render/dragonboss.js`)
