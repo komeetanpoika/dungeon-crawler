@@ -622,8 +622,8 @@ function orderCtx() {
     clearRect: () => {},
     createRadialGradient: () => ({ addColorStop() {} }),
     setTransform() {},
-    save: () => stack.push({ gco, alpha, filter, smooth }),
-    restore: () => { const s = stack.pop(); if (s) ({ gco, alpha, filter, smooth } = s) },
+    save: () => { ops.push({ name: 'save' }); stack.push({ gco, alpha, filter, smooth }) },
+    restore: () => { ops.push({ name: 'restore' }); const s = stack.pop(); if (s) ({ gco, alpha, filter, smooth } = s) },
     get fillStyle() { return fs }, set fillStyle(v) { fs = v },
     get globalAlpha() { return alpha }, set globalAlpha(v) { alpha = v },
     get globalCompositeOperation() { return gco }, set globalCompositeOperation(v) { gco = v },
@@ -664,6 +664,24 @@ function renderScene(weather, { entities = [], sprites = {}, ...extra } = {}) {
   r.render(state, null)
   return { ops: ctx.ops, layer, ctx }
 }
+
+describe('Renderer.render: champions', () => {
+  it('the render loop draws a champion scaled about its feet, with one glow beneath it and no shadow or filter', () => {
+    const crab = { type: 'crab', x: 2, y: 1, px: 80, py: 48, hp: 8, maxHp: 8, champion: true }
+    const { ops, ctx } = renderScene(null, { entities: [crab], sprites: { crab: 'CRAB' } })
+    const at = ops.findIndex(o => o.name === 'scale' && o.args[0] === 1.4 && o.args[1] === 1.4)
+    assert.ok(at > 0, 'scaled by 1.4')
+    assert.equal(ops[at - 1].name, 'translate')
+    assert.ok(ops.slice(0, at).some(o => o.name === 'save'), 'inside a save')
+    const body = ops.findIndex((o, i) => i > at && o.name === 'drawImage' && o.img === 'CRAB')
+    const after = ops.findIndex((o, i) => i > body && o.name === 'restore')
+    assert.ok(body > at && after > body, 'the body is drawn inside, then restored')
+    const glow = ops.slice(0, at).filter(o => o.name === 'fill' && o.args.length === 0)
+    assert.equal(glow.length, 1)
+    assert.ok(!('shadowBlur' in ctx) && ctx.filter === 'none')
+    assert.equal(ops.filter(o => o.name === 'scale' && o.args[0] === 1.4).length, 1, 'only the champion is scaled')
+  })
+})
 
 describe('Renderer.render behind a building', () => {
   // the hero on a walked-under cell (wilds/over.js) at (1,1): a wall's face
@@ -1274,6 +1292,26 @@ describe('drawHealthBars', () => {
       assert.ok(bg.y >= e.py + drawnTop(params, S) - 12, 'not floating far above it')
       assert.equal(bg.x, e.px - S / 2, 'still centred over the monster')
     } finally { clearMonsters() }
+  })
+
+  it('a champion\'s bar shows out of a fight, 1.5 tiles wide and centred, with its rim', () => {
+    const e = { ...at('guard', 3, 3), inCombat: false, champion: true }
+    const rects = []
+    const fills = []
+    let fs = ''
+    const ctx = { set fillStyle(v) { fs = v }, get fillStyle() { return fs }, fillRect: (x, y, w, h) => { rects.push({ x, y, w, h }); fills.push(fs) } }
+    const map = createMap(12, 12)
+    map[e.y][e.x].visible = true
+    drawHealthBars(ctx, [e], map, 0, 0, S, { entities: [e] })
+    assert.equal(rects.length, 3)
+    const [rim, bg, fill] = rects
+    assert.equal(bg.w, S * 1.5)
+    assert.equal(bg.x + bg.w / 2, e.px, 'centred over it')
+    assert.equal(fills[0], '#8a6a1c')
+    assert.ok(rim.x === bg.x - 1 && rim.w === bg.w + 2 && rim.y === bg.y - 1 && rim.h === bg.h + 2)
+    assert.equal(fill.w, bg.w / 2)
+    assert.ok(bg.y + bg.h <= e.py + S / 2 - S * 1.4, 'above the head as drawn, 1.4 tiles up from its feet')
+    assert.equal(bars({ ...at('guard', 3, 3), inCombat: false }).length, 0, 'an ordinary one out of a fight has none')
   })
 
   it('draws none over one of a tribe at peace, whatever an old fight left on it', () => {
