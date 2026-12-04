@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generatePiece } from '../renderer/wilds/piece.js'
 import { mainKind, CAMPS } from '../renderer/wilds/features.js'
-import { tierAt } from '../renderer/wilds/layout.js'
+import { tierAt, PIECE } from '../renderer/wilds/layout.js'
 import { DESERT_CAMPS } from '../renderer/wilds/desert-cast.js'
 import { tribeAt } from '../renderer/wilds/tribes-cast.js'
 import { shiftDeep } from '../renderer/wilds/shift.js'
@@ -150,4 +150,21 @@ test('re-centring the window moves a champion\'s home with it', () => {
   shiftDeep(e, 80, -80)
   assert.ok(e.x === 90 && e.y === -60)
   assert.ok(e.home.x === 92 && e.home.y === -58)
+})
+
+test('a desert piece\'s landmark props are the same with and without its wanderer', () => {
+  let compared = 0
+  for (const seed of [3, 11, 7]) for (let wy = -8; wy <= 8 && compared < 2; wy++) for (let wx = -8; wx <= 8 && compared < 2; wx++) {
+    if (tierAt(wx, wy) < 2 || mainKind(seed, wx, wy) !== 'landmark') continue
+    const withIt = generatePiece(seed, wx, wy)
+    if (withIt.biome !== 'desert' || !withIt.spawns.some(s => s.wander)) continue
+    const odds = CHAMPION.wanderOdds
+    let without
+    try { CHAMPION.wanderOdds = 0; without = generatePiece(seed, wx, wy) } finally { CHAMPION.wanderOdds = odds }
+    assert.ok(!without.spawns.some(s => s.wander))
+    // (the ground's shading beside the wanderer's held cell may differ; no prop does)
+    for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) assert.ok(withIt.cells[y][x].overlay === without.cells[y][x].overlay, `prop at ${x},${y} of ${seed} ${wx},${wy}`)
+    compared++
+  }
+  assert.ok(compared >= 1)
 })

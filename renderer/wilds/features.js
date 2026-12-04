@@ -180,15 +180,15 @@ const rocksFor = biome => ROCKS[biome] ?? (biome === 'autumn' || biome === 'mars
 const wolf = { npc: 'wolf' }, bear = { npc: 'bear' }
 const spider = v => ({ kind: 'monster', variant: v })
 export const CAMPS = [
-  { from: 1, name: 'wolves', look: 'den', foes: [wolf, wolf, wolf] , champ: 0 },
-  { from: 1, name: 'spiders', look: 'nest', foes: [spider('weak'), spider('weak'), spider('medium')] , champ: 2 },
-  { from: 1, name: 'pete', look: 'bandits', foes: [{ kind: 'pullopete' }, spider('weak'), spider('weak'), spider('medium')], lead: 1 , champ: 0 },
-  { from: 2, name: 'bandits', look: 'bandits', foes: [{ kind: 'guard' }] , champ: 0 },
-  { from: 2, name: 'bones', look: 'graves', foes: [{ kind: 'rappeluu' }, { kind: 'rappeluu' }, spider('medium')] , champ: 0 },
-  { from: 2, name: 'bears', look: 'den', foes: [wolf, wolf, bear], lead: 1 , champ: 2 },
-  { from: 3, name: 'hounds', look: 'den', foes: [{ kind: 'boarhound' }, { kind: 'boarhound' }, spider('strong')] , champ: 0 },
-  { from: 3, name: 'podeboo', look: 'graves', foes: [{ kind: 'podeboo' }, { kind: 'rappeluu' }, { kind: 'rappeluu' }], lead: 1 , champ: 0 },
-  { from: 4, name: 'manticores', look: 'nest', foes: [{ kind: 'manticore' }, { kind: 'boarhound' }, { kind: 'boarhound' }], lead: 1 , champ: 0 },
+  { from: 1, name: 'wolves', look: 'den', foes: [wolf, wolf, wolf], champ: 0 },
+  { from: 1, name: 'spiders', look: 'nest', foes: [spider('weak'), spider('weak'), spider('medium')], champ: 2 },
+  { from: 1, name: 'pete', look: 'bandits', foes: [{ kind: 'pullopete' }, spider('weak'), spider('weak'), spider('medium')], lead: 1, champ: 0 },
+  { from: 2, name: 'bandits', look: 'bandits', foes: [{ kind: 'guard' }], champ: 0 },
+  { from: 2, name: 'bones', look: 'graves', foes: [{ kind: 'rappeluu' }, { kind: 'rappeluu' }, spider('medium')], champ: 0 },
+  { from: 2, name: 'bears', look: 'den', foes: [wolf, wolf, bear], lead: 1, champ: 2 },
+  { from: 3, name: 'hounds', look: 'den', foes: [{ kind: 'boarhound' }, { kind: 'boarhound' }, spider('strong')], champ: 0 },
+  { from: 3, name: 'podeboo', look: 'graves', foes: [{ kind: 'podeboo' }, { kind: 'rappeluu' }, { kind: 'rappeluu' }], lead: 1, champ: 0 },
+  { from: 4, name: 'manticores', look: 'nest', foes: [{ kind: 'manticore' }, { kind: 'boarhound' }, { kind: 'boarhound' }], lead: 1, champ: 0 },
 ]
 
 // Roaming packs by toughness; row 0 is the ring round home. Every row has an
@@ -1278,6 +1278,15 @@ export function placeFeatures(t, piece) {
     if (!taken.has(`${at.x},${at.y}`)) spawn({ kind: 'chest', x: at.x, y: at.y })
   }
 
+  // the desert's spires and cairns, last of all
+  if (piece.biome === 'desert' && !inGentleRing(wx, wy)) standLandmarks(t, taken)
+  // and then a desert village's palms, kept off the coach's boarding cell
+  if (kind === 'village') sites.finishVillage(piece.coach ? [piece.coach] : [])
+  // and what the desert's other places wear: a ruin's or a watchtower's
+  // rubble and broken pots, and a landmark's look
+  sites.finishDesert(piece.spawnPoint)
+  if (landmark) dressDesertLandmark(t, landmark, (x, y) => taken.has(`${x},${y}`), piece.spawnPoint)
+
   // A rare wanderer: from toughness 2, on a piece that is not a village,
   // farmland or a tribe's country, the first foe worth a mark of a pack the
   // land deals, alone on open ground off the paths, well away from the main thing.
@@ -1298,15 +1307,6 @@ export function placeFeatures(t, piece) {
       }
     }
   }
-
-  // the desert's spires and cairns, last of all
-  if (piece.biome === 'desert' && !inGentleRing(wx, wy)) standLandmarks(t, taken)
-  // and then a desert village's palms, kept off the coach's boarding cell
-  if (kind === 'village') sites.finishVillage(piece.coach ? [piece.coach] : [])
-  // and what the desert's other places wear: a ruin's or a watchtower's
-  // rubble and broken pots, and a landmark's look
-  sites.finishDesert(piece.spawnPoint)
-  if (landmark) dressDesertLandmark(t, landmark, (x, y) => taken.has(`${x},${y}`), piece.spawnPoint)
 }
 
 // ---- the desert's landmarks ---------------------------------------------------
