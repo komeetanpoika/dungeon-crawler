@@ -1,4 +1,5 @@
 import { generateLevel } from './systems/map.js'
+import { crown } from './systems/champion.js'
 import { ROAD_TILES } from './systems/overworld.js'
 import { OPEN_MAPS, OPEN_MAP_SPRITES } from './data/open-maps.js'
 import { maybeComputeFOV, hasLineOfSight, makePlayer, HERO_START, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, GARB_TYPES, makeGarbContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
@@ -1021,7 +1022,7 @@ function grantContents(contents) {
 // the default; startNewRun passes its freshly-assembled body explicitly, since
 // `state` there is still the previous run's (or nothing at all).
 function buildEntities(spawns, map, depth, player = state?.player ?? null) {
-  return spawns.flatMap(s => {
+  const build = s => {
     const cx = s.x * TILE_SIZE + TILE_SIZE / 2
     const cy = s.y * TILE_SIZE + TILE_SIZE / 2
     // Arena testing hook: spawn an enemy pre-damaged (e.g. to observe low-HP
@@ -1106,6 +1107,11 @@ function buildEntities(spawns, map, depth, player = state?.player ?? null) {
         return [e]
       }
     }
+  }
+  // A champion spawn marks whatever it built (systems/champion.js), once, here.
+  return spawns.flatMap(s => {
+    const built = build(s)
+    return s.champion ? built.map(e => crown(e, s, depth)) : built
   })
 }
 

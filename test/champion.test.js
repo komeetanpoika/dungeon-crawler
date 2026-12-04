@@ -1,0 +1,111 @@
+// Stage 2's champion mark (systems/champion.js): which spawns may carry it,
+// and what crowning does. game.js needs a DOM, so its half is read as text.
+// Entities are compared by field or identity, never deep-equal.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { eligible, crown, numbers, scaleOf } from '../renderer/systems/champion.js'
+import { CHAMPION } from '../renderer/data/champion.js'
+import { PARTY } from '../renderer/data/party.js'
+import { TRIBE_KINDS } from '../renderer/wilds/tribes-cast.js'
+import { makeMonster } from '../renderer/systems/entities.js'
+import { makeNpc } from '../renderer/systems/npc.js'
+
+const SRC = readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
+const fn = name => {
+  const at = SRC.indexOf(`function ${name}(`)
+  assert.ok(at >= 0, `function ${name} is in game.js`)
+  return SRC.slice(at, SRC.indexOf('\nfunction ', at + 1))
+}
+
+test('eligible: the listed kinds, medium and strong spiders, hostile wolves, bears and jackals', () => {
+  for (const kind of CHAMPION.eligible.kinds) assert.ok(eligible({ kind }), kind)
+  assert.ok(eligible({ kind: 'monster', variant: 'medium' }))
+  assert.ok(eligible({ kind: 'monster', variant: 'strong' }))
+  for (const species of ['wolf', 'bear', 'jackal']) {
+    assert.ok(eligible({ kind: 'npc', species }), species)
+    assert.ok(eligible({ kind: 'npc', species, hostile: true }), species)
+  }
+})
+
+test('not eligible: weak spiders, the small scorpion, klovni, story and tribe kinds, the dragon boss, a tame wolf', () => {
+  assert.ok(!eligible({ kind: 'monster', variant: 'weak' }))
+  assert.ok(!eligible({ kind: 'monster' }))
+  assert.ok(!eligible({ kind: 'skorpioni' }))
+  assert.ok(!eligible({ kind: 'klovni' }))
+  assert.ok(!eligible({ kind: 'dragon_boss' }))
+  assert.ok(!eligible({ kind: 'npc', species: 'wolf', hostile: false }))
+  assert.ok(!eligible({ kind: 'npc', species: 'deer' }))
+  for (const kind of PARTY.storyTypes) assert.ok(!eligible({ kind }), kind)
+  for (const kind of TRIBE_KINDS) assert.ok(!eligible({ kind }), kind)
+  assert.ok(!eligible(null))
+})
+
+const spawn = { kind: 'monster', variant: 'strong', champion: true, home: { x: 4, y: 5 } }
+
+test('crown: four times the health, the mark, the loot depth, and the home and leash its spawn names', () => {
+  const e = crown(makeMonster(1, 1, 'strong'), spawn, 3)
+  assert.equal(e.maxHp, 12)
+  assert.equal(e.hp, 12)
+  assert.equal(e.champion, true)
+  assert.equal(e.lootDepth, 3)
+  assert.equal(e.leash, CHAMPION.leash)
+  assert.equal(e.leash, 10)
+  assert.equal(e.home.x, 4)
+  assert.equal(e.home.y, 5)
+  assert.ok(e.home !== spawn.home)
+  assert.equal(e.wanderPatrol, undefined)
+})
+
+test('crown keeps a loot depth the monster already has', () => {
+  const m = { ...makeMonster(1, 1, 'strong'), lootDepth: 7 }
+  assert.equal(crown(m, spawn, 3).lootDepth, 7)
+})
+
+test('crown leaves a monster of an ineligible or unmarked spawn as it was', () => {
+  const weak = crown(makeMonster(1, 1, 'weak'), { kind: 'monster', variant: 'weak', champion: true }, 1)
+  assert.equal(weak.hp, 1)
+  assert.equal(weak.champion, undefined)
+  const plain = crown(makeMonster(1, 1, 'strong'), { kind: 'monster', variant: 'strong' }, 1)
+  assert.equal(plain.hp, 3)
+  assert.equal(plain.champion, undefined)
+  assert.equal(plain.leash, undefined)
+})
+
+test('crown leaves a wolf built calm as it was', () => {
+  const s = { kind: 'npc', species: 'wolf', champion: true }
+  const calm = crown(makeNpc({ species: 'wolf', id: 'w', x: 1, y: 1, hostile: false }), s, 1)
+  assert.equal(calm.champion, undefined)
+  assert.equal(calm.hp, calm.maxHp)
+  const wild = makeNpc({ species: 'wolf', id: 'w', x: 1, y: 1 })
+  const hp = wild.maxHp
+  assert.equal(crown(wild, s, 1).maxHp, hp * 4)
+})
+
+test('a wanderer gets a wide patrol and no leash', () => {
+  const e = crown(makeMonster(1, 1, 'strong'), { kind: 'monster', variant: 'strong', champion: true, wander: true }, 1)
+  assert.equal(e.wanderPatrol, CHAMPION.wanderPatrol)
+  assert.equal(e.leash, undefined)
+  assert.equal(e.champion, true)
+})
+
+test('a per-kind override wins over the defaults', () => {
+  const saved = CHAMPION.kinds.ogre
+  try {
+    CHAMPION.kinds.ogre = { hp: 2, scale: 1.1 }
+    const n = numbers({ type: 'ogre' })
+    assert.equal(n.hp, 2)
+    assert.equal(n.scale, 1.1)
+    assert.equal(n.damage, CHAMPION.damage)
+    assert.equal(scaleOf({ type: 'ogre', champion: true }), 1.1)
+    assert.equal(scaleOf({ type: 'ogre' }), 1)
+  } finally {
+    if (saved === undefined) delete CHAMPION.kinds.ogre
+    else CHAMPION.kinds.ogre = saved
+  }
+  assert.equal(numbers({ type: 'ogre' }).hp, 4)
+})
+
+test('buildEntities crowns every foe built from a champion spawn', () => {
+  assert.match(fn('buildEntities'), /crown\(/)
+})
