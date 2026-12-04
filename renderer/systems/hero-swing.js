@@ -42,7 +42,7 @@ import { findHarvestHit, harvest, resolveTool, STONES_PER_ROCK } from './lumber.
 import { addAmmo } from './inventory.js'
 import { TILE_SIZE } from './movement.js'
 import { keyOf, isDriven } from './party.js'
-import { helperSpares } from './party-aim.js'
+import { helperSpares, openFoe } from './party-aim.js'
 
 export function heroSwing(state, hero, mods, offBlade, hooks) {
   const hand = swingHand(hero, offBlade)
@@ -109,7 +109,10 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
   // lands on names them last, for its kill (game.js noteHeroKill) and for the
   // shock or venom the blow leaves on it (game.js's enemy loop)
   const by = keyOf(state, hero)
-  const mark = by !== undefined ? { struckBy: by } : null
+  const mark0 = by !== undefined ? { struckBy: by } : null
+  // only the driven member's blow opens a fight (a helper's never lands on an
+  // unopened foe); the copy that replaces a struck monster carries the flag
+  const mark = isDriven(state, hero) ? { ...mark0, opened: true } : mark0
   const miekka = wt === 'maunonmiekka'
   const hammer = !!wpn.lightning                     // Ukonvasara (systems/hammer.js)
   // An overcharged hammer lands no blow of its own: the wedge only decides
@@ -150,6 +153,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
         // (knockback: for a creature that takes a blade's shove like any monster, the roused scorpion;
         // via: a blade, as against a shot or a spell: see hurtEntity)
         const dmg = blow(e)
+        if (isDriven(state, hero)) openFoe(e)   // opened whether or not the hide absorbs it
         const r = hurtCreature(state, e, dmg, { source: 'player', via: 'melee', knockback: atk.knockback * mods.kbMul })
         slash(e)
         if (r.cue) sfx(state, r.cue, { px: e.px, py: e.py })

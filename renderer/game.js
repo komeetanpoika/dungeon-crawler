@@ -134,7 +134,7 @@ import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput }
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, switchRefusal, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
 import { joinParty, joinByGarb, riteJoin, startingParty, JOIN_GARB, settleCaptive, tickCaptive, holdsCaptive, joinNewsToast } from './systems/party-join.js'
-import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
+import { aimFor, helperSpares, pinHold, markLeadOnlyShots, openFoe, openOnShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
 import { releaseHolds } from './systems/player-bind.js'
@@ -811,6 +811,8 @@ function hurtEntity(e, damage, meta) {
   if (by !== undefined) e.struckBy = by
   // a blow the party dealt keeps it in a fight a while: its fainted do not wake (systems/party-faint.js)
   if (state.party && source === 'player' && !e.notHero) state.party.blowT = PARTY.blowMemory
+  // the driven member's blow opens the fight (a helper's, a burn or a trap's does not)
+  if (source === 'player' && !e.notHero && isDriven(state, state.player)) openFoe(e)
   if (CREATURE_HIT[e.type] && getMonsterDef(e.type)) {
     const r = hurtCreature(state, e, damage, { source, ...(meta?.via && { via: meta.via }) })
     e.absorbedHit = !!r.absorbed
@@ -2689,9 +2691,13 @@ function update(delta) {
     // what a story creature or the city's man shoots in its step flies for
     // the driven member alone (projectileHooks.heroes)
     const shots = state.projectiles.length
+    // (state.striker names the foe whose step runs, for a blow that names only a position: player-damage.js attackerOf)
+    state.striker = e
     if (aim === state.player) stepFoe(e, delta)
     else withHero(state, aim, () => stepFoe(e, delta))
+    state.striker = null
     markLeadOnlyShots(state, e, shots)
+    openOnShots(state, e, shots)
   }
 
   // Footfall screenshake — dragon boss stomps

@@ -37,6 +37,7 @@ import { shellTakes } from './shell.js'
 import { strikerOf, reprise } from './reprisal.js'
 import { hasTalent } from './talents.js'
 import { PARTY } from '../data/party.js'
+import { openFoe } from './party-aim.js'
 
 export const INVULN_DURATION = 0.8
 // A blow the Fool's Cap or the shell turned grants this much, enough that the
@@ -63,8 +64,21 @@ function turned(state, player, text, cue) {
   return false
 }
 
+// The foe that struck: `from` when it is a foe (a body with hp and maxHp that
+// is neither the hero nor a member of the party), else the foe whose step is
+// running (`state.striker`, set by game.js's enemy loop) when the blow names
+// only a position, else null.
+export function attackerOf(state, from, hero) {
+  const mine = e => e === hero || e === state.player || Object.values(state.party?.members ?? {}).includes(e)
+  if (from && typeof from.hp === 'number' && typeof from.maxHp === 'number' && !mine(from)) return from
+  return state.striker ?? null
+}
+
 export function damagePlayer(state, amount, kind, from = null, hero = state.player, soak = null) {
   const player = hero
+  // a foe's own attack on any member opens the fight, whether the blow lands
+  // or is turned (systems/party-aim.js: helpers fight only an opened foe)
+  openFoe(attackerOf(state, from, hero))
   // a fainted body takes nothing more
   if (player.fainted) return false
   // a blow at a member of the party, landed or turned, keeps the party in a

@@ -89,6 +89,17 @@ export function markLeadOnlyShots(state, e, from) {
   for (let i = from; i < state.projectiles.length; i++) state.projectiles[i].leadOnly = true
 }
 
+// A foe whose step launched a hostile shot (a projectile from index `from` of
+// state.projectiles on, not `friendly`) has opened the fight with the party,
+// as a blow of its own would (game.js's enemy loop). A body in no party opens
+// nothing: only helpers read the flag.
+export function openOnShots(state, e, from) {
+  if (!state.party) return
+  for (let i = from; i < state.projectiles.length; i++) {
+    if (!state.projectiles[i].friendly) { openFoe(e); return }
+  }
+}
+
 // Drops the memories of how fast the hero moves, which a change of target
 // would read as a sprint: the sand worm's (hiekkamato.js) and the rockfall
 // troll's (louhija.js `quarry`).
