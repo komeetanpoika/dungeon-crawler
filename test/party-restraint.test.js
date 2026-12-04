@@ -490,9 +490,9 @@ test('game.js hands every shared hit path the maker\'s spare, and the thorns and
   assert.match(hooks, /\n\s*as: asMaker,/)
   assert.match(hooks, /\n\s*spares: sparedBy,/)
   // the burst runs under the lens, so its maker is state.player
-  assert.ok(fn('detonateFireball').includes('applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity, spares: e => helperSpares(state, state.player, e) })'))
+  assert.ok(fn('detonateFireball').includes('applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity, spares: e => helperSpares(state, state.player, e), opens: isDriven(state, state.player) })'))
   const update = fn('update')
-  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy })'))
+  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker, opens: z => isDriven(state, memberOf(state, z.by)) })'))
   assert.ok(update.includes('tickZones(state, delta, { hurt: (e, dmg) => hurtEntity(e, dmg, { via: \'spell\' }), spares: sparedBy, as: asMaker })'))
   assert.ok(update.includes('tickLightning(state, delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker })'))
 })
