@@ -6,6 +6,7 @@ const { benchNameFrom, benchQuery } = require('./tools/monster-bench/argv.cjs')
 const { shouldReload } = require('./tools/monster-bench/watch-filter.cjs')
 const { watchTree } = require('./tools/monster-bench/watcher.cjs')
 const { tilePng } = require('./tools/tile-editor/tile-files.cjs')
+const { caseNameFrom, makeMapFiles } = require('./tools/tile-editor/map-files.cjs')
 
 // WSL2/WSLg: the hardware GPU process fails to initialize and can hang the
 // app before any window appears — always use software rendering.
@@ -21,6 +22,12 @@ const RULESETS_FILE = path.join(__dirname, 'renderer', 'data', 'rulesets.json')
 const PAINTER_MAPS_FILE = path.join(__dirname, 'renderer', 'data', 'painter-maps.json')
 const STRUCTURES_FILE = path.join(__dirname, 'renderer', 'data', 'structures.json')
 const SCENERY_PICTURES_FILE = path.join(__dirname, 'renderer', 'data', 'scenery-pictures.json')
+const SCENERY_CASES_FILE = path.join(__dirname, 'renderer', 'data', 'scenery-cases.json')
+// `--editor --case <name>`: the editor opened on a handover case
+// (tools/scenery-lab/handover.mjs). In that session painter-maps.json is
+// neither read nor written (tools/tile-editor/map-files.cjs).
+const CASE = caseNameFrom(process.argv)
+const mapFiles = makeMapFiles({ painterFile: PAINTER_MAPS_FILE, casesFile: SCENERY_CASES_FILE, caseName: CASE })
 const ARENA_CONFIG_FILE = path.join(__dirname, 'arena-config.json')
 const TILES_DIR = path.join(__dirname, 'renderer', 'assets', 'tiles')
 const MONSTERS_DIR = path.join(__dirname, 'renderer', 'data', 'monsters')
@@ -65,7 +72,7 @@ function createEditorWindow() {
       contextIsolation: true,
     },
   })
-  win.loadFile('tools/tile-editor/index.html')
+  win.loadFile('tools/tile-editor/index.html', CASE ? { search: `case=${CASE}` } : undefined)
 }
 
 app.whenReady().then(() => {
@@ -107,11 +114,10 @@ ipcMain.handle('load-monsters', () => {
   return defs
 })
 
-ipcMain.handle('load-painter-maps', () => {
-  try { return JSON.parse(fs.readFileSync(PAINTER_MAPS_FILE, 'utf8')) } catch { return {} }
-})
-ipcMain.handle('save-painter-maps', (_e, data) =>
-  fs.writeFileSync(PAINTER_MAPS_FILE, JSON.stringify(data, null, 2)))
+ipcMain.handle('load-painter-maps', () => mapFiles.loadPainterMaps())
+ipcMain.handle('save-painter-maps', (_e, data) => mapFiles.savePainterMaps(data))
+ipcMain.handle('load-scenery-cases', () => mapFiles.loadCases())
+ipcMain.handle('save-scenery-cases', (_e, data) => mapFiles.saveCases(data))
 
 ipcMain.handle('load-structures', () => {
   try { return JSON.parse(fs.readFileSync(STRUCTURES_FILE, 'utf8')) } catch { return {} }

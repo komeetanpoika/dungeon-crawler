@@ -98,3 +98,33 @@ export function getActive(store, ruleset) {
 export function getMap(store, ruleset, name) {
   return store[ruleset]?.maps?.[name] ?? null
 }
+
+// --- Handover cases (renderer/data/scenery-cases.json) ---
+// A case is a painter map prepared for someone to take over in the editor
+// (tools/scenery-lab/handover.mjs): cells cut from the game's own world,
+// with what the editor needs beside them (a note, the look to show it
+// under, where it lies in the world). The file is { [name]: map } and is
+// never mixed with painter-maps.json: the editor opened with --case works
+// on the cases alone.
+
+// The w x h cells of a piece from (x, y), as a painter map: what each cell
+// is made of (its skin) on the base layer, what stands on it on the overlay
+// layer, no properties. Outside the piece a cell is empty.
+export function caseFromPiece(cells, x, y, w, h) {
+  const cut = pick => Array.from({ length: h }, (_, r) => Array.from({ length: w }, (_, c) => pick(cells[y + r]?.[x + c]) ?? null))
+  return { w, h, base: cut(c => c?.skin), overlay: cut(c => c?.overlay), props: cut(() => null) }
+}
+
+// What a map record carries beside the layers serializeGrid writes (a
+// case's note, look, spot and world): the painter keeps it and saves it
+// back with the map. A plain painted map carries nothing.
+const LAYER_KEYS = new Set(['w', 'h', 'base', 'overlay', 'props', 'scenery'])
+export function extraOf(map) {
+  return Object.fromEntries(Object.entries(map ?? {}).filter(([k]) => !LAYER_KEYS.has(k)))
+}
+
+// A case session's store: the cases as the maps of one bucket, so the
+// painter's own store helpers work on them, and back again for saving.
+export const CASES = 'cases'
+export const casesAsStore = (cases, active) => ({ [CASES]: { active: cases?.[active] ? active : null, maps: cases ?? {} } })
+export const casesOfStore = store => store[CASES]?.maps ?? {}

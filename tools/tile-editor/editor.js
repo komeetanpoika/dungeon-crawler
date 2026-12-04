@@ -42,7 +42,11 @@ tabRules.addEventListener('click', () => showTab('rules'))
 tabBuild.addEventListener('click', () => showTab('build'))
 // The Build tab hands its brush to the Rules tab to be tagged.
 document.addEventListener('assign-tile', () => showTab('rules'))
-showTab('draw')
+// `--editor --case <name>` (main.cjs): the editor opened on a handover case
+// (tools/scenery-lab/handover.mjs). It starts in the Build tab, on the case.
+const caseName = new URLSearchParams(location.search).get('case')
+if (caseName) document.title = `Tile Editor: case ${caseName}`
+showTab(caseName ? 'build' : 'draw')
 
 const preview1x = document.getElementById('preview-1x')
 const preview3x = document.getElementById('preview-3x')
@@ -411,4 +415,4 @@ document.addEventListener('rules-edited', refreshSample)
 document.addEventListener('ruleset-changed', refreshSample)
 document.getElementById('reroll').addEventListener('click', refreshSample)
 
-initMapPainter({ state, imageFor, tilesReady, pictureDefs: () => withFilePictures(pictures.file) })
+initMapPainter({ state, imageFor, tilesReady, pictureDefs: () => withFilePictures(pictures.file), caseName })

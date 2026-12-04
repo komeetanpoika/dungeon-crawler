@@ -6,6 +6,10 @@
 //   tilesReady - Promise<string[]> of all library tile names
 //   pictureDefs - () => scenery picture defs: the built-in ones and those
 //                 drawn in the Draw tab (renderer/data/scenery-pictures.json)
+//   caseName   - the handover case the editor was opened on (--case), or null.
+//                With one, the maps shown are the cases of
+//                renderer/data/scenery-cases.json, whatever the ruleset, and
+//                painter-maps.json is never read or written.
 //
 // With a look chosen, what stands on the cells is drawn by the game's own
 // scenery code (renderer/scenery/: itemsIn + drawItems), so painting cells
@@ -19,6 +23,7 @@ import {
   serializeGrid, applyMap, renameMap, deleteMap,
   listMaps, getActive, getMap,
   ART, placeScenery, removeNearestScenery, sceneryWithin,
+  extraOf, CASES, casesAsStore, casesOfStore,
 } from './painter-maps.js'
 import { LOOKS, DEFAULT_LOOK, KEEP_SEEN, pictureTiles } from '../../renderer/data/scenery.js'
 import { itemsIn, rootOf, backToFront } from '../../renderer/scenery/place.js'
@@ -49,7 +54,7 @@ function mergeFragment(ruleset, frag) {
 const CELL = 26  // px per cell on the paint canvas
 const REMOVE_WITHIN = 24   // art pixels: a right-click further than this from every picture removes none
 
-export function initMapPainter({ state, imageFor, tilesReady, pictureDefs }) {
+export function initMapPainter({ state, imageFor, tilesReady, pictureDefs, caseName = null }) {
   const canvas = document.getElementById('paint-canvas')
   const ctx = canvas.getContext('2d')
   const paletteEl = document.getElementById('paint-palette')
@@ -63,6 +68,7 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs }) {
     props: blank(Number(wInput.value), Number(hInput.value)),
     scenery: [],             // pictures placed by hand: [{ pic, x, y, flip }], art pixels
   }
+  let mapExtra = {}          // what the map carries beside its layers (a case's note, look, world): saved back with it
   let active = null          // active brush tile name; null = eraser
   let eraseBtn = null        // the ✖ erase palette button (for active styling)
   let layer = 'base'         // 'base' | 'overlay' | 'properties' | 'scenery' — what a click changes
@@ -128,7 +134,7 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs }) {
 
   const setStatus = (t) => { if (statusEl) statusEl.textContent = t }
 
-  function currentSerialized() { return serializeGrid(grid.base, grid.overlay, grid.props, grid.scenery) }
+  function currentSerialized() { return { ...serializeGrid(grid.base, grid.overlay, grid.props, grid.scenery), ...mapExtra } }
 
   function loadGrid(map) {
     grid.base = map.base.map(r => r.slice())
@@ -136,6 +142,10 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs }) {
     grid.props = map.props ? map.props.map(r => r.map(c => (c ? { ...c } : null))) : blank(map.w, map.h)
     grid.scenery = (map.scenery ?? []).map(s => ({ ...s }))
     if (grid.scenery.length) ensurePictures()
+    // a case says where it lies in the world and which look to show it under
+    mapExtra = structuredClone(extraOf(map))
+    Object.assign(world, { offX: 0, offY: 0, seed: 0 }, mapExtra.world)
+    if (LOOKS[mapExtra.look]) setLook(mapExtra.look)
     wInput.value = map.w
     hInput.value = map.h
     sizeCanvas(); render()
@@ -150,7 +160,8 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs }) {
   // mutation can't be clobbered by a stale timer firing against post-change state.
   function saveStore() {
     clearTimeout(saveTimer)
-    return window.editorAPI.savePainterMaps(store)
+    // a case session saves its cases, and nothing else
+    return caseName ? window.editorAPI.saveSceneryCases(casesOfStore(store)) : window.editorAPI.savePainterMaps(store)
   }
   function persistNow() {
     if (!loadedRuleset || !activeMap) { clearTimeout(saveTimer); return }
@@ -429,6 +440,14 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs }) {
     }
 
     pickerEl.append(sel, mkBtn('+ new', onNew), mkBtn('✎', onRename), mkBtn('🗑', onDelete), statusEl)
+    if (caseName) {
+      // what this session works on, and what whoever prepared the case asks for
+      const note = document.createElement('div')
+      note.id = 'paint-case-note'
+      note.style.cssText = 'color:#7fd; font-size:11px; width:100%'
+      note.textContent = `handover case${mapExtra.note ? `: ${mapExtra.note}` : ''}`
+      pickerEl.append(note)
+    }
   }
 
   function switchMap(name) {
@@ -453,6 +472,7 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs }) {
     grid.overlay = blank(w, h)
     grid.props = blank(w, h)
     grid.scenery = []
+    mapExtra = {}
     activeMap = name
     sizeCanvas(); render()
     resetHistory()
@@ -484,6 +504,7 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs }) {
       activeMap = 'main'
       grid.base = blank(DEFAULT_W, DEFAULT_H); grid.overlay = blank(DEFAULT_W, DEFAULT_H); grid.props = blank(DEFAULT_W, DEFAULT_H)
       grid.scenery = []
+      mapExtra = {}
       sizeCanvas(); render()
       resetHistory()
       applyMap(store, loadedRuleset, 'main', currentSerialized())
@@ -709,6 +730,7 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs }) {
   let storeLoaded = false
   document.addEventListener('ruleset-changed', () => {
     if (!storeLoaded) return
+    if (caseName) return           // a case belongs to no ruleset: switching one changes no map
     if (state.active === loadedRuleset) return
     persistNow()                 // flush the outgoing ruleset's map first
     loadActiveMapFor(state.active)
@@ -727,13 +749,23 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs }) {
   renderPicker()                 // disabled placeholder until the store loads
   ;(async () => {
     try {
-      store = (await window.editorAPI.loadPainterMaps()) ?? {}
+      store = caseName
+        ? casesAsStore((await window.editorAPI.loadSceneryCases()) ?? {}, caseName)
+        : (await window.editorAPI.loadPainterMaps()) ?? {}
     } catch (err) {
       console.error('[map-painter] painter-maps load failed:', err)
       toast('Could not load saved maps: ' + (err?.message ?? err), 'error')
-      store = {}
+      store = caseName ? casesAsStore({}, caseName) : {}
     }
     storeLoaded = true
-    loadActiveMapFor(state.active)
+    if (!caseName) { loadActiveMapFor(state.active); return }
+    // A case that is not in the file is not made up: the painter stays
+    // empty and saves nothing (no map is loaded, so nothing persists).
+    if (!getMap(store, CASES, caseName)) {
+      toast(`No case "${caseName}" in renderer/data/scenery-cases.json`, 'error')
+      loadActiveMapFor(null)
+      return
+    }
+    loadActiveMapFor(CASES)
   })()
 }
