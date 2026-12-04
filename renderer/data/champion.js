@@ -9,8 +9,8 @@ export const CHAMPION = {
   wanderPatrol: 16,     // tiles: the wide patrol of a champion that roams
   campOdds: { 2: 0.35, 3: 0.5, 4: 0.65 },   // by danger tier, a camp's chance of a champion
   wanderOdds: 0.12,     // a piece's chance of a roaming champion
-  wanderApart: 12,      // tiles a roaming champion keeps from the road's towns and camps
-  rushFrom: 3,          // Dungeon Rush depth from which a room may hold one
+  wanderApart: 12,      // tiles a roaming champion keeps from the piece's main thing (mx, my)
+  rushFrom: 3,          // Dungeon Rush depth from which a floor holds one (one champion a floor)
   purse: [10, 20],      // coins it drops, from and to
   glow: '#f5c542',      // the gold glow drawn under it
   bar: { tiles: 1.5, rim: '#8a6a1c' },   // its health bar: width in tiles, rim colour

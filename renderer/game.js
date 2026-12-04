@@ -2734,9 +2734,10 @@ function update(delta) {
     const shots = state.projectiles.length
     // (state.striker names the foe whose step runs, for a blow that names only a position: player-damage.js attackerOf)
     state.striker = e
-    if (aim === state.player) stepFoe(e, delta)
-    else withHero(state, aim, () => stepFoe(e, delta))
-    state.striker = null
+    try {
+      if (aim === state.player) stepFoe(e, delta)
+      else withHero(state, aim, () => stepFoe(e, delta))
+    } finally { state.striker = null }
     markLeadOnlyShots(state, e, shots)
     openOnShots(state, e, shots)
     stampShots(state, e, shots)
