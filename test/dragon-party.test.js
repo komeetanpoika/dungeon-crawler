@@ -127,3 +127,52 @@ describe('it turns on whoever hurt it most', () => {
     assert.equal(e.turnOn, undefined)
   })
 })
+
+// A party of two in the open: the driven Warrior (its target) and the Archer.
+function partyScene(bossOver = {}) {
+  const lead = mkHero({ hp: 30, maxHp: 30 })
+  const state = { ...mkHeroState(lead), map: openMap(), fireZones: [] }
+  state.party = makeParty(lead)
+  const archer = joinMember(state, 'ranged')
+  Object.assign(archer, { hp: 30, maxHp: 30 })
+  const e = mkBoss({ aimKey: 'melee', ...bossOver })
+  state.entities = [e]
+  return { state, lead, archer, e }
+}
+
+describe('what it does reaches every member in its way', () => {
+  it('the fire burns whoever stands in the cone, not only its target', () => {
+    const { state, lead, archer, e } = partyScene({ state: 'breath', stateTimer: 1, stateDur: 1, headAim: 0, neckRear: 0.35, glow: 1 })
+    const p = rigPose(e), m = toWorld(p.mouth.x, p.mouth.y, e)
+    put(lead, m.x + 2 * T, m.y)                  // in the fire
+    put(archer, m.x + 3 * T, m.y + 8)            // in the fire too
+    for (let i = 0; i < 30; i++) { lead.invulnTimer = 0; archer.invulnTimer = 0; updateDragonBoss(e, state, DT, () => 0.5) }
+    assert.ok(lead.hp < 30, 'its target burns')
+    assert.ok(archer.hp < 30, 'and so does the Archer beside him')
+  })
+  it('the wings throw everyone pressed against the body', () => {
+    const { state, lead, archer, e } = partyScene({ state: 'buffet_wind', stateTimer: DT / 2, stateDur: 0.55 })
+    put(lead, e.px, e.py + 2.5 * T); put(archer, e.px, e.py - 2.5 * T)
+    updateDragonBoss(e, state, DT, () => 0.5)
+    assert.equal(lead.hp, 30 - DRAGON.buffet.damage)
+    assert.equal(archer.hp, 30 - DRAGON.buffet.damage)
+    assert.ok(archer.knockback, 'thrown')
+  })
+  it('a bite meant for one bites another whose head is in its way, once', () => {
+    const { state, lead, archer, e } = partyScene({ state: 'bite', stateTimer: DRAGON.bite.strike, stateDur: DRAGON.bite.strike })
+    put(lead, e.px - 6 * T, e.py)                // its target, out of reach behind it
+    const p = rigPose({ ...e, lunge: 1, neckRear: 0 }), h = toWorld(p.head.x, p.head.y, e)
+    put(archer, h.x, h.y)                        // where the head will strike
+    for (let i = 0; i < 12; i++) { archer.invulnTimer = 0; updateDragonBoss(e, state, DT, () => 0.5) }
+    assert.equal(archer.hp, 30 - DRAGON.bite.damage, 'bitten once')
+    assert.equal(lead.hp, 30)
+    assert.equal(e.state, 'recover', 'a bite that bit anyone leaves no opening')
+  })
+  it('the fire it leaves on the floor burns every member standing in it', async () => {
+    const { updateFireZones, makeFireZone } = await import('../renderer/systems/fire.js')
+    const a = { px: 3 * T + 16, py: 3 * T + 16, x: 3, y: 3 }, b = { px: 4 * T + 16, py: 3 * T + 16, x: 4, y: 3 }
+    const zone = { ...makeFireZone([{ x: 3, y: 3 }, { x: 4, y: 3 }]), hostile: true }
+    const out = updateFireZones([zone], [], () => [a, b], 1)
+    assert.equal(out.burns.length, 2)
+  })
+})

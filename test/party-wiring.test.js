@@ -187,7 +187,7 @@ test('fire burns its maker: the fireball\'s own zone and its burst, and the ling
   assert.ok(det.includes('const by = keyOf(state, state.player)'))
   assert.equal(det.split('makeFireZone(tiles, by)').length - 1, 2, 'a tarred arrow\'s patch and a fireball\'s')
   const update = fn('update')
-  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker, opens: z => isDriven(state, memberOf(state, z.by)) })'))
+  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => z.hostile ? partyBodies(state) : memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker, opens: z => !z.hostile && isDriven(state, memberOf(state, z.by)) })'))
   assert.match(update, /for \(const \{ hero, damage \} of fz\.burns\) if \(!wornPower\(hero, 'ember'\)\) damagePlayer\(state, damage, 'dot', null, hero\)/)
   assert.ok(!update.includes('fz.playerDamage'), 'every burn is its own body\'s')
 })
@@ -230,12 +230,13 @@ test('the death sound plays once: in a party the last faint played it, so the de
   assert.equal(block.split("sfx(state, 'player-death')").length - 1, 1)
 })
 
-test('the lingering flames say what an unstamped zone would do, for whoever adds the first enemy fire', () => {
+test('the lingering flames say a foe\'s zone (the dragon\'s, hostile) burns every member standing in it', () => {
   const update = fn('update')
   const call = update.indexOf('updateFireZones(state.fireZones')
   const above = update.slice(update.lastIndexOf('// Lingering fireball flames', call), call)
-  assert.match(above, /enemy/i)
-  assert.match(above, /stamp/i)
+  assert.match(above, /hostile/)
+  assert.match(above, /every member/)
+  assert.ok(update.slice(call, call + 200).includes('z => z.hostile ? partyBodies(state)'))
 })
 
 test('reviveParty(state) follows each adventureRespawn( in it', () => {

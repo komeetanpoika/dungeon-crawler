@@ -27,7 +27,7 @@ import { makeFireZone } from './fire.js'
 import { sfx } from './sfx.js'
 import { addFloat, think } from './feedback.js'
 import { DRAGON } from '../data/dragon-boss.js'
-import { keyOf, leadOf } from './party.js'
+import { keyOf, leadOf, partyBodies, withHero } from './party.js'
 
 export const BOSS_HP = DRAGON.hp
 export const PIXEL_SKIN = 'pixel'
@@ -177,7 +177,7 @@ const AIR_STATES = new Set(['takeoff', 'strafe', 'hover', 'dive'])
 // `landed` (an attack's blow reached the hero) is carried from an attack's
 // strike into the state that follows it, and cleared when a wind-up begins.
 function enter(e, name, dur) {
-  e.state = name; e.stateTimer = dur; e.stateDur = dur; e.hitDone = false
+  e.state = name; e.stateTimer = dur; e.stateDur = dur; e.hitDone = false; e.met = null
   if (name.endsWith('_wind')) e.landed = false
 }
 // 0 at the start of the state, 1 at its end.
@@ -240,6 +240,29 @@ function setPos(e, px, py) {
 function touches(e, player, parts, pad) {
   return dragonCapsules(e).some(c => parts.includes(c.part) &&
     pointInCapsule(player.px, player.py, c.ax, c.ay, c.bx, c.by, c.radius + pad))
+}
+
+// What it does reaches every member in its way, not only the one it goes for
+// (state.player in its step): `fn(body)` for each body of the party
+// (systems/party.js partyBodies; the hero alone without one) that `test`
+// holds for, run as that body (the lens), so damagePlayer, a shove and a
+// throw land on them.
+function eachCaught(state, test, fn) {
+  for (const b of partyBodies(state)) {
+    if (!test(b)) continue
+    if (b === state.player) fn(b)
+    else withHero(state, b, () => fn(b))
+  }
+}
+// The key a body goes by here: its party key, or 'hero' alone.
+const bodyKey = (state, b) => keyOf(state, b) ?? 'hero'
+// True the first time this attack's blow meets `b` (`e.met`, cleared as each
+// state begins): a blow lands once on each body.
+function firstMeet(e, state, b) {
+  const k = bodyKey(state, b)
+  if (e.met?.includes(k)) return false
+  e.met = [...(e.met ?? []), k]
+  return true
 }
 
 // Turn the head toward the hero, within what the neck allows.
@@ -357,17 +380,15 @@ const STATES = {
     if (e.stateTimer <= 0) { enter(e, 'bite', DRAGON.bite.strike); cue(state, 'dragon-bite', e) }
   },
   bite(e, state, delta) {
-    const { player } = state
     const k = progress(e)
     e.neckRear = 1 - k
     e.lunge = k
-    if (!e.hitDone && touches(e, player, ['head'], PLAYER_HALF + DRAGON.bite.pad)) {
-      e.hitDone = true
+    eachCaught(state, b => touches(e, b, ['head'], PLAYER_HALF + DRAGON.bite.pad) && firstMeet(e, state, b), b => {
       const { head } = headWorld(e)
       // the blow connected: no opening follows, even if a shield or a moment of grace kept it from hurting
       e.landed = true
-      if (damagePlayer(state, DRAGON.bite.damage, 'hit', { px: head.x, py: head.y })) shove(e, player, e.px, e.py, DRAGON.bite.knock)
-    }
+      if (damagePlayer(state, DRAGON.bite.damage, 'hit', { px: head.x, py: head.y })) shove(e, b, e.px, e.py, DRAGON.bite.knock)
+    })
     if (e.stateTimer > 0) return
     e.neckRear = 0; e.lunge = 1
     // a bite that bit leaves no opening; one that snapped on air leaves the head lying out
@@ -400,7 +421,7 @@ const STATES = {
       e.sweepFrom = e.headAim
       e.sweepTo = clamp(e.headAim + e.sweepDir * 2 * DRAGON.breath.sweepArc, -DRAGON.headYaw - 0.3, DRAGON.headYaw + 0.3)
     }
-    e.dmgAcc = 0; e.burnAcc = 0; e.burned = 0; e.scorched = []
+    e.dmgAcc = {}; e.burnAcc = 0; e.burned = 0; e.scorched = []
     enter(e, 'breath', e.sweepDir ? DRAGON.breath.sweep : DRAGON.breath.cone)
     cue(state, 'fire-burst', e)
   },
@@ -415,10 +436,13 @@ const STATES = {
       trackHead(e, player, DRAGON.breath.track * delta)
     }
     const { mouth, ang } = headWorld(e)
-    if (pointInCone(player.px, player.py, mouth.x, mouth.y, ang, BREATH.half, BREATH.len)) {
-      e.dmgAcc += DRAGON.breath.dps * delta
-      while (e.dmgAcc >= 1) { damagePlayer(state, 1, 'dot'); e.dmgAcc -= 1; e.burned = (e.burned ?? 0) + 1 }
-    }
+    // the fire burns each body in the cone at its own pace (`dmgAcc` by body)
+    if (!e.dmgAcc || typeof e.dmgAcc !== 'object') e.dmgAcc = {}
+    eachCaught(state, b => pointInCone(b.px, b.py, mouth.x, mouth.y, ang, BREATH.half, BREATH.len), b => {
+      const k = bodyKey(state, b)
+      e.dmgAcc[k] = (e.dmgAcc[k] ?? 0) + DRAGON.breath.dps * delta
+      while (e.dmgAcc[k] >= 1) { damagePlayer(state, 1, 'dot'); e.dmgAcc[k] -= 1; e.burned = (e.burned ?? 0) + 1 }
+    })
     // from the second phase a sweep leaves the floor it crossed burning
     if (e.sweepDir && e.phase >= 2) {
       e.burnAcc += delta
@@ -428,7 +452,8 @@ const STATES = {
         for (let d = 1.2 * TILE; d <= BREATH.len; d += 0.8 * TILE) {
           ignite(e, state, mouth.x + Math.cos(ang) * d, mouth.y + Math.sin(ang) * d, tiles)
         }
-        if (tiles.length) state.fireZones?.push(makeFireZone(tiles))
+        // (hostile: it burns every member standing in it, game.js)
+        if (tiles.length) state.fireZones?.push({ ...makeFireZone(tiles), hostile: true })
       }
     }
     if (e.stateTimer > 0) return
@@ -444,17 +469,15 @@ const STATES = {
     if (e.stateTimer <= 0) { e.lashFrom = e.tailSwing; enter(e, 'lash', DRAGON.lash.swing); cue(state, 'whirl', e) }
   },
   lash(e, state, delta) {
-    const { player } = state
     const k = progress(e), s = 1 - (1 - k) * (1 - k)
     const from = e.tailSwing
     const to = e.lashFrom + (e.lashDir * DRAGON.lash.through - e.lashFrom) * s
     // the tip moves many px a frame: test along the way, not only where the frame ends
-    for (let i = 1; i <= 4 && !e.hitDone; i++) {
+    for (let i = 1; i <= 4; i++) {
       e.tailSwing = from + (to - from) * i / 4
-      if (touches(e, player, ['tail'], PLAYER_HALF + 4)) {
-        e.hitDone = true
-        if (damagePlayer(state, DRAGON.lash.damage, 'hit', { px: e.px, py: e.py })) shove(e, player, e.px, e.py, DRAGON.lash.knock)
-      }
+      eachCaught(state, b => touches(e, b, ['tail'], PLAYER_HALF + 4) && firstMeet(e, state, b), b => {
+        if (damagePlayer(state, DRAGON.lash.damage, 'hit', { px: e.px, py: e.py })) shove(e, b, e.px, e.py, DRAGON.lash.knock)
+      })
     }
     e.tailSwing = to
     if (e.stateTimer <= 0) enter(e, 'recover', DRAGON.lash.recover)
@@ -465,14 +488,13 @@ const STATES = {
     e.wing = approach(e.wing, 1, 4 * delta)
     e.neckRear = approach(e.neckRear, 0.5, 3 * delta)
     if (e.stateTimer > 0) return
-    const { player } = state
     enter(e, 'buffet', DRAGON.buffet.beat)
     e.gust = 1
     cue(state, 'wings', e); cue(state, 'shockwave', e); shake(state, 5, e)
-    if (Math.hypot(player.px - e.px, player.py - e.py) < DRAGON.buffet.radius) {
+    eachCaught(state, b => Math.hypot(b.px - e.px, b.py - e.py) < DRAGON.buffet.radius, b => {
       damagePlayer(state, DRAGON.buffet.damage, 'hit', { px: e.px, py: e.py })
-      shove(e, player, e.px, e.py, DRAGON.buffet.knock)   // the wind throws even a hero who blocked the blow
-    }
+      shove(e, b, e.px, e.py, DRAGON.buffet.knock)   // the wind throws even a hero who blocked the blow
+    })
   },
   buffet(e, state, delta) {
     e.wing = approach(e.wing, -0.7, 12 * delta)
@@ -509,15 +531,14 @@ const STATES = {
         return
       }
       setPos(e, nx, ny)
-      if (!e.hitDone && touches(e, player, ['head', 'neck', 'core'], PLAYER_HALF + 4)) {
-        e.hitDone = true
+      eachCaught(state, b => touches(e, b, ['head', 'neck', 'core'], PLAYER_HALF + 4) && firstMeet(e, state, b), b => {
         e.landed = true   // (connected: no opening, whether or not it hurt)
         if (damagePlayer(state, DRAGON.charge.damage, 'hit', { px: e.px, py: e.py })) {
           // thrown clear to the side he was on
-          const side = toLocal(player.px, player.py, e).x >= 0 ? 1 : -1
-          startKnockback(player, -uy * side, ux * side, DRAGON.charge.knock)
+          const side = toLocal(b.px, b.py, e).x >= 0 ? 1 : -1
+          startKnockback(b, -uy * side, ux * side, DRAGON.charge.knock)
         }
-      }
+      })
     }
     // no wall in its way: it skids to a stop, open if the hero got clear of it
     if (e.stateTimer <= 0) enter(e, e.landed ? 'recover' : 'spent', DRAGON.charge.skid)
@@ -532,7 +553,6 @@ const STATES = {
 
   // --- roar ---
   roar(e, state, delta, rng) {
-    const { player } = state
     e.wing = approach(e.wing, 1, 4 * delta)
     e.neckRear = approach(e.neckRear, 0.7, 4 * delta)
     e.lunge = approach(e.lunge, 0, 4 * delta)
@@ -543,7 +563,7 @@ const STATES = {
       e.hitDone = true
       e.gust = 1
       shake(state, 9, e)
-      if (Math.hypot(player.px - e.px, player.py - e.py) < DRAGON.roar.radius) shove(e, player, e.px, e.py, DRAGON.roar.knock)
+      eachCaught(state, b => Math.hypot(b.px - e.px, b.py - e.py) < DRAGON.roar.radius, b => shove(e, b, e.px, e.py, DRAGON.roar.knock))
     }
     if (e.stateTimer > 0) return
     e.wingBeat = 0
@@ -598,7 +618,7 @@ const STATES = {
           if (Math.hypot(cx - e.px, cy - e.py) <= r) ignite(e, state, cx, cy, tiles)
         }
       }
-      if (tiles.length) state.fireZones?.push(makeFireZone(tiles))
+      if (tiles.length) state.fireZones?.push({ ...makeFireZone(tiles), hostile: true })
     }
     if (d - step < 4 || e.stateTimer <= 0) { e.strafeTo = null; e.scorched = null; e.landAt = null; enter(e, 'hover', DRAGON.flight.hover) }
   },
@@ -634,7 +654,6 @@ const STATES = {
     enter(e, 'dive', DRAGON.flight.dive)
   },
   dive(e, state, delta) {
-    const { player } = state
     const k = progress(e)
     e.lift = 1 - k * k
     e.wing = approach(e.wing, -0.3, 6 * delta)
@@ -643,9 +662,9 @@ const STATES = {
     e.lift = 0; e.landAt = null
     e.gust = 1
     cue(state, 'shockwave', e); shake(state, 12, e)
-    if (Math.hypot(player.px - e.px, player.py - e.py) < DRAGON.flight.slamRadius) {
-      if (damagePlayer(state, DRAGON.flight.slamDamage, 'hit', { px: e.px, py: e.py })) shove(e, player, e.px, e.py, DRAGON.flight.slamKnock)
-    }
+    eachCaught(state, b => Math.hypot(b.px - e.px, b.py - e.py) < DRAGON.flight.slamRadius, b => {
+      if (damagePlayer(state, DRAGON.flight.slamDamage, 'hit', { px: e.px, py: e.py })) shove(e, b, e.px, e.py, DRAGON.flight.slamKnock)
+    })
     e.flightTimer = DRAGON.flight.every
     enter(e, 'winded', DRAGON.flight.winded)
   },
@@ -704,7 +723,7 @@ function startTakeoff(e, state) {
   e.gust = 1
   cue(state, 'wings', e)
   // the downdraught clears the hero from under it; it does not hurt
-  if (Math.hypot(player.px - e.px, player.py - e.py) < DRAGON.flight.gust) shove(e, player, e.px, e.py, DRAGON.flight.gustKnock)
+  eachCaught(state, b => Math.hypot(b.px - e.px, b.py - e.py) < DRAGON.flight.gust, b => shove(e, b, e.px, e.py, DRAGON.flight.gustKnock))
 }
 
 // Set fire to the floor tile under a world point, once per breath.

@@ -116,8 +116,10 @@ export function updateFireZones(zones, entities, burnsWho, delta, { hurt, spares
         return { ...e, hp: e.hp - FIRE_TICK_DAMAGE, inCombat: true, ...(opening && { opened: true }) }
       })
       updated = as ? as(zone, tick) : tick()
-      const body = whom(zone)
-      if (body && playerBurns(body, keys)) burned.set(body, (burned.get(body) ?? 0) + FIRE_TICK_DAMAGE)
+      // (a hostile zone names every member: it burns each one standing in it)
+      for (const body of [].concat(whom(zone) ?? [])) {
+        if (body && playerBurns(body, keys)) burned.set(body, (burned.get(body) ?? 0) + FIRE_TICK_DAMAGE)
+      }
     }
     if (zone.age < FIRE_DURATION) live.push(zone)
   }

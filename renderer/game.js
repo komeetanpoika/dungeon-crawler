@@ -2680,15 +2680,12 @@ function update(delta) {
   // member of the party lit burns that member and nobody else of the party;
   // one nobody's key is on burns the driven member, as ever (memberOf). A
   // zone a helper lit burns none but the party's foes (sparedBy).
-  // Every zone today is the party's (detonateFireball stamps its maker). An
-  // enemy's fire zone, unstamped, would burn only the driven member here and
-  // spare the followers, against "fire burns every member standing in it":
-  // whoever adds the first one must give it a rule that burns every body
-  // (partyBodies), not leave it to memberOf.
+  // A zone a foe left (the dragon's, `hostile`) burns every member standing
+  // in it (partyBodies), and opens nothing.
   if (state.fireZones?.length) {
     const snap = npcSnapshot()
     const foesBefore = plainFoes()
-    const fz = updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker, opens: z => isDriven(state, memberOf(state, z.by)) })
+    const fz = updateFireZones(state.fireZones, state.entities, z => z.hostile ? partyBodies(state) : memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker, opens: z => !z.hostile && isDriven(state, memberOf(state, z.by)) })
     state.fireZones = fz.zones
     state.entities = fz.entities
     creditBurned(foesBefore)
