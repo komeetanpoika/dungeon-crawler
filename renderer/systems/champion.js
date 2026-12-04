@@ -54,6 +54,11 @@ export const parseChampionCheat = buffer => /champion$/i.test(String(buffer))
 
 export const scaleOf = e => (e?.champion ? numbers(e).scale : 1)
 
+// A champion is drawn grown about its feet, half a tile below its centre
+// (e.py): the drawing's pivot (render/canvas.js) and the hit shape's
+// (systems/hitbox.js) both come from here, so they cannot drift apart.
+export const feetBelow = S => S / 2
+
 // A champion's shots hit as hard as its blows: stamps the hostile projectiles
 // its step launched (index `from` on) with its damage multiplier. A friendly
 // shot is the party's, and the ones before `from` are somebody else's.

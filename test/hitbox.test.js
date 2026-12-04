@@ -145,12 +145,15 @@ describe('hitShape: champions', () => {
       const plain = hitShape(at('ogre', 100, 100))
       const champ = hitShape(at('ogre', 100, 100, { champion: true }))
       assert.ok(near(champ.r, plain.r * k))
-      assert.ok(near(champ.ax - 100, (plain.ax - 100) * k) && near(champ.ay - 100, (plain.ay - 100) * k))
-      assert.ok(near(champ.bx - 100, (plain.bx - 100) * k) && near(champ.by - 100, (plain.by - 100) * k))
+      assert.ok(near(champ.ax - 100, (plain.ax - 100) * k))
+      assert.ok(near(champ.bx - 100, (plain.bx - 100) * k))
+      // a shape with a centre offset, grown about the feet (16 px below the centre): oy = -8*1.4 - 16*0.4 = -17.6;
+      // the plain ogre's own capsule rises the same 6.4 px
+      assert.ok(near(champ.ay - 100, (plain.ay - 100) * k - 6.4) && near(champ.by - 100, (plain.by - 100) * k - 6.4))
       // a shape with a centre offset, whichever way the kind keeps it
       const off = { r: 10, front: 6, back: 4, ox: 5, oy: -8 }
       const o = hitShape(at('ogre', 0, 0, { champion: true }), off)
-      assert.ok(near(o.r, 14) && near(o.ay, -11.2) && near(o.ax, 7 + 8.4))
+      assert.ok(near(o.r, 14) && near(o.ay, -17.6) && near(o.ax, 7 + 8.4))
       const again = hitShape(at('ogre', 100, 100))
       assert.ok(again.r === plain.r && again.ax === plain.ax && again.bx === plain.bx && again.ay === plain.ay)
       assert.ok(off.r === 10 && off.ox === 5)

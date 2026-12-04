@@ -34,7 +34,7 @@ import { makeTileLayer, makeDirectTileLayer, CHUNK } from './tile-layer.js'
 import { drawComboFx, drawArrowTrail, drawBuffSpot, drawBuffUnder, drawBuffOver } from './pvp-fx.js'
 import { BUFF_COLORS } from '../data/pvp.js'
 import { CHAMPION } from '../data/champion.js'
-import { scaleOf } from '../systems/champion.js'
+import { scaleOf, feetBelow } from '../systems/champion.js'
 import { arrestFade } from '../wilds/city/crime.js'
 import { drawCityGround, drawCityOver, drawCityAir, drawCityGlow, drawCartAt } from './city-fx.js'
 
@@ -1291,7 +1291,7 @@ export function drawHealthBars(ctx, entities, map, camX, camY, S, state) {
     if (e.champion && e.py !== undefined) {
       // A champion is drawn bigger about its feet, so its head is higher by
       // the same factor; its bar is wider, centred, and has a rim.
-      const k = scaleOf(e), feet = e.py + S / 2 - camY
+      const k = scaleOf(e), feet = e.py + feetBelow(S) - camY
       py = Math.round(feet + ((top ?? -S / 2) - S / 2) * k)
       bw = Math.round(CHAMPION.bar.tiles * S)
       bx = Math.round(e.px - camX - bw / 2)
@@ -1696,11 +1696,12 @@ export class Renderer {
       // A champion is drawn bigger about its feet, with everything its draw
       // holds (a rig's weapon, its swing) inside the one transform.
       if (grown !== 1) {
-        drawChampionGlow(ctx, epx + S / 2, epy + S, S, grown)
+        const fx = epx + S / 2, fy = epy + S / 2 + feetBelow(S)
+        drawChampionGlow(ctx, fx, fy, S, grown)
         ctx.save()
-        ctx.translate(epx + S / 2, epy + S)
+        ctx.translate(fx, fy)
         ctx.scale(grown, grown)
-        ctx.translate(-(epx + S / 2), -(epy + S))
+        ctx.translate(-fx, -fy)
       }
       if (getMonsterDef(e.type)) {
         drawGeneratedMonster(ctx, e, epx + S / 2, epy + S / 2, S, state)
