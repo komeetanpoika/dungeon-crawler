@@ -43,14 +43,14 @@ export const isBound = pack => hasWorm(pack) || hasPit(pack)
 // Camps by the lowest toughness they appear at, in features.js CAMPS' shape
 // and with its looks (the desert's dress pitches the tents and digs the dens).
 export const DESERT_CAMPS = [
-  { from: 1, name: 'jackals', look: 'den', foes: [jackal, jackal, jackal] },
+  { from: 1, name: 'jackals', look: 'den', foes: [jackal, jackal, jackal] , champ: 0 },
   { from: 1, name: 'scorpions', look: 'nest', foes: [scorp, scorp, scorp] },
-  { from: 1, name: 'pete', look: 'bandits', foes: [{ kind: 'pullopete' }, scorp, scorp, scorp], lead: 1 },
-  { from: 2, name: 'bandits', look: 'bandits', foes: [{ kind: 'guard' }] },
-  { from: 2, name: 'bones', look: 'graves', foes: [bones, bones, scorp] },
-  { from: 2, name: 'emperor', look: 'nest', foes: [emperor, scorp, scorp], lead: 1 },
-  { from: 3, name: 'podeboo', look: 'graves', foes: [{ kind: 'podeboo' }, bones, bones], lead: 1 },
-  { from: 4, name: 'manticores', look: 'nest', foes: [{ kind: 'manticore' }, emperor, emperor], lead: 1 },
+  { from: 1, name: 'pete', look: 'bandits', foes: [{ kind: 'pullopete' }, scorp, scorp, scorp], lead: 1 , champ: 0 },
+  { from: 2, name: 'bandits', look: 'bandits', foes: [{ kind: 'guard' }] , champ: 0 },
+  { from: 2, name: 'bones', look: 'graves', foes: [bones, bones, scorp] , champ: 0 },
+  { from: 2, name: 'emperor', look: 'nest', foes: [emperor, scorp, scorp], lead: 1 , champ: 0 },
+  { from: 3, name: 'podeboo', look: 'graves', foes: [{ kind: 'podeboo' }, bones, bones], lead: 1 , champ: 0 },
+  { from: 4, name: 'manticores', look: 'nest', foes: [{ kind: 'manticore' }, emperor, emperor], lead: 1 , champ: 0 },
 ]
 
 // A worm's home lies this far from its piece's heart (its leash is 12, so it
