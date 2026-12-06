@@ -28,6 +28,8 @@
 // behind a crown show through it.
 // `pictures` lists what a look with recipes in code draws.
 
+import { MTN } from '../terrain/mountain.js'
+
 const one = name => ({ tiles: [[name]], foot: [8, 15] })
 const pair = (top, trunk) => ({ tiles: [[top], [trunk]], foot: [8, 31] })
 const grid = (name, cols, rows, foot) => ({ tiles: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => `${name}_${c}_${r}`)), foot })
@@ -57,6 +59,22 @@ export const PICTURES = {
   fern_1: one('sc_fern_1'),
   dead_0: one('ow_deadtree_0'),
   dead_1: one('ow_deadtree_1'),
+  // mountains (tools/make-mountain-pictures.mjs). Peaks in the pack's manner:
+  // a rock of one cell, a peak two cells wide and tall (n: under snow), a
+  // great peak three by three, and the dark foot a range stands on
+  ...Object.fromEntries([0, 1, 2, 3].flatMap(v => [[`pk_s${v}`, one(`sc_pk_s${v}`)], [`pk_m${v}`, grid(`sc_pk_m${v}`, 2, 2, [16, 30])]])),
+  ...Object.fromEntries([0, 1].flatMap(v => [[`pk_n${v}`, grid(`sc_pk_n${v}`, 2, 2, [16, 30])], [`pk_foot${v}`, grid(`sc_pk_foot${v}`, 2, 2, [16, 23])]])),
+  ...Object.fromEntries([0, 1, 2].map(v => [`pk_l${v}`, grid(`sc_pk_l${v}`, 3, 3, [24, 46])])),
+  // The massif: the heaps of cones of the mountain sheet, kept whole
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].flatMap(v => [[`mf_l${v}`, grid(`sc_mf_l${v}`, 3, 3, [24, 46])], [`mf_m${v}`, grid(`sc_mf_m${v}`, 2, 2, [16, 30])]])),
+  ...Object.fromEntries([0, 1, 2, 3].map(v => [`mf_s${v}`, one(`sc_mf_s${v}`)])),
+  ...Object.fromEntries([0, 1].map(v => [`mf_foot${v}`, grid(`sc_mf_foot${v}`, 2, 2, [16, 23])])),
+  // The tableland: one tile to a cell, named for the cell and its two sides
+  // (cliffs() below), and the pack's rocks to lie on its top
+  ...Object.fromEntries(['f', 'b', 't'].flatMap(k => [0, 1].flatMap(n => [...'ofbt'].flatMap(w => [...'ofbt'].map(e => [`cl_${k}${n}${w}${e}`, one(`sc_cl_${k}${n}${w}${e}`)]))))),
+  cl_t0tt_1: one('sc_cl_t0tt_1'),
+  cl_t0tt_2: one('sc_cl_t0tt_2'),
+  ...Object.fromEntries([0, 1, 2].map(v => [`rock_g${v}`, one(`ow_rock_gray_${v}`)])),
 }
 
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
@@ -136,6 +154,87 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
 // The look the game draws is DEFAULT_LOOK, below: the deep wood, picked by
 // the user on 2026-12-06 from the three shown. The others stay for the
 // gallery (tools/scenery-lab) and for ?look=<name>.
+// ---- mountains --------------------------------------------------------------
+// A mountain is a mass of blocked cells (terrain/mountain.js): each holds one
+// cell of a cone lattice, or a piece of a one-cell ridge. A look draws the
+// mass with pictures instead, and keeps them on the mass's own cells, so the
+// ground one can walk beside a range is never under rock: a picture is as
+// tall as there are mass cells north of its own, and as wide as there are
+// to either side.
+export const isMass = n => typeof n === 'string' && (n.startsWith('ow_mtn_lat_') || n.startsWith('ow_mtn_ridge_'))
+const MASS_TILES = [...MTN.lat.flat(), ...Object.values(MTN.ridge).flat()]
+const seqOf = (name, n) => Array.from({ length: n }, (_, i) => `${name}${i}`)
+// how the mass lies round a cell: cells of it north (0, 1, 2 or more), and
+// whether a picture two or three cells wide stays on it
+function massAt(near) {
+  const north = !isMass(near(0, -1)) ? 0 : !isMass(near(0, -2)) ? 1 : 2
+  const w = isMass(near(-1, 0)), e = isMass(near(1, 0))
+  const two = north >= 1 && w && e && isMass(near(-1, -1)) && isMass(near(1, -1))
+  const three = two && north >= 2 && isMass(near(-1, -2)) && isMass(near(1, -2))
+  let inside = true
+  for (let dy = -1; dy <= 1 && inside; dy++) for (let dx = -1; dx <= 1; dx++) if (!isMass(near(dx, dy))) { inside = false; break }
+  return { north, w, e, two, three, inside }
+}
+
+// Peaks in the pack's manner: rocks along the rim, peaks behind them, the
+// great ones under snow where the range is deep.
+function peaks({ great = 0.16, tall = 0.7 } = {}) {
+  const S = seqOf('pk_s', 4), M = seqOf('pk_m', 4), N = seqOf('pk_n', 2), L = seqOf('pk_l', 3), FOOT = seqOf('pk_foot', 2)
+  const recipe = near => {
+    const m = massAt(near)
+    return [
+      ...(m.inside ? [{ pics: FOOT, under: true, dx: [-2, 2], dy: [-2, 2], salt: 1 }] : []),
+      ...(m.three ? [{ pics: L, chance: great, dx: [-2, 2], dy: [-2, 0], salt: 2 }] : []),
+      ...(m.two ? [{ pics: m.three ? [...M, ...M, ...M, ...N] : M, chance: tall, dx: [-3, 3], dy: [-3, 0], salt: 3 }] : []),
+      { pics: S, n: [1, 2], dx: [m.w ? -4 : -1, m.e ? 4 : 1], dy: [m.north ? -4 : -1, 0], salt: 4 },
+    ]
+  }
+  return { recipes: Object.fromEntries(MASS_TILES.map(t => [t, recipe])), pictures: [...S, ...M, ...N, ...L, ...FOOT] }
+}
+
+// The massif: the mountain sheet's own heaps of cones, at the size they were
+// drawn, heap behind heap.
+function massif({ great = 0.3, tall = 0.8 } = {}) {
+  const S = seqOf('mf_s', 4), M = seqOf('mf_m', 6), L = seqOf('mf_l', 6), FOOT = seqOf('mf_foot', 2)
+  const recipe = near => {
+    const m = massAt(near)
+    return [
+      ...(m.inside ? [{ pics: FOOT, under: true, dx: [-2, 2], dy: [-2, 2], salt: 1 }] : []),
+      ...(m.three ? [{ pics: L, chance: great, dx: [-2, 2], dy: [-2, 0], salt: 2 }] : []),
+      ...(m.two ? [{ pics: M, chance: tall, dx: [-3, 3], dy: [-3, 0], salt: 3 }] : []),
+      { pics: S, n: [1, 2], dx: [m.w ? -4 : -1, m.e ? 4 : 1], dy: [m.north ? -4 : -1, 0], salt: 4 },
+    ]
+  }
+  return { recipes: Object.fromEntries(MASS_TILES.map(t => [t, recipe])), pictures: [...S, ...M, ...L, ...FOOT] }
+}
+
+// The tableland: the mass as a raised table of rock seen from the south, a
+// flat top and a face a cell and a half tall along its southern rims, with a
+// rock or a small tree on the top here and there.
+function cliffs({ rocks = 0.07, trees = 0.06 } = {}) {
+  const kindAt = (near, dx) => (!isMass(near(dx, 0)) ? 'o' : !isMass(near(dx, 1)) ? 'f' : !isMass(near(dx, 2)) ? 'b' : 't')
+  const ROCKS = seqOf('rock_g', 3), TREES = ['small_b', 'small_c']
+  const names = new Set([...ROCKS, ...TREES])
+  for (const k of 'fbt') for (const n of [0, 1]) for (const w of 'ofbt') for (const e of 'ofbt') names.add(`cl_${k}${n}${w}${e}`)
+  const PLAIN = ['cl_t0tt', 'cl_t0tt_1', 'cl_t0tt_2']
+  PLAIN.forEach(p => names.add(p))
+  const recipe = near => {
+    const kind = kindAt(near, 0), n = isMass(near(0, -1)) ? 0 : 1, name = `cl_${kind}${n}${kindAt(near, -1)}${kindAt(near, 1)}`
+    const plain = name === 'cl_t0tt'
+    return [
+      // (the cell's own tile lies on the ground: what stands on the top stands on it)
+      { pics: plain ? PLAIN : [name], under: true, salt: 1 },
+      // (only well inside the top: nothing stands on a rim)
+      ...(plain && isMass(near(0, -2)) ? [{ pics: ROCKS, chance: rocks, dx: [-3, 3], dy: [-4, -1], salt: 2 }, { pics: TREES, chance: trees, dx: [-3, 3], dy: [-4, -1], salt: 3 }] : []),
+    ]
+  }
+  return { recipes: Object.fromEntries(MASS_TILES.map(t => [t, recipe])), pictures: [...names] }
+}
+
+// the game's wood (the user's pick of round 1), which every mountain look keeps
+const DEEPWOOD = wood({ tones: ['b', 'c'], gaps: 'closed', count: [2, 3], fir: 0.35, floor: true })
+const withWood = m => ({ recipes: { ...DEEPWOOD.recipes, ...m.recipes }, pictures: [...DEEPWOOD.pictures, ...m.pictures] })
+
 export const LOOKS = {
   // the game as it was before the scenery: no recipe, every cell its own tile
   today: { about: 'The game as it was: one thing to a cell.', cover: 'front', recipes: {} },
@@ -149,7 +248,11 @@ export const LOOKS = {
   oldwood: { about: 'An old wood with room in it: two tones, three sizes, great firs, darker ground. Gaps you can walk stay in sight.', cover: 'ghost', ...wood({ tones: ['a', 'b'], gaps: 'open', count: [1, 2], fir: 0.3, floor: true }) },
   // A deep, dark wood: the deeper tones, crowns closed over the gaps, great
   // firs, dark ground. Whoever walks under the crowns shows through them.
-  deepwood: { about: 'A deep, dark wood: deeper greens, crowns closed over the gaps, great firs. You show through the crowns you walk under.', cover: 'ghost', ...wood({ tones: ['b', 'c'], gaps: 'closed', count: [2, 3], fir: 0.35, floor: true }) },
+  deepwood: { about: 'A deep, dark wood: deeper greens, crowns closed over the gaps, great firs. You show through the crowns you walk under.', cover: 'ghost', ...DEEPWOOD },
+  // Round 2, the mountains: each is the game's wood with a way of drawing rock.
+  massif: { about: 'The mountain sheet\'s own rock, at the size it was drawn: heaps of cones, heap behind heap, the great ones deep in the range.', cover: 'ghost', ...withWood(massif()) },
+  cliffs: { about: 'A tableland: the mass is a raised table of rock, a flat top with a cliff face along its southern rims, a rock or a tree on top.', cover: 'ghost', ...withWood(cliffs()) },
+  peaks: { about: 'Peaks in the hand of the trees: grey rock with an ink outline, rocks at the rim, peaks behind, the great ones under snow.', cover: 'ghost', ...withWood(peaks()) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and

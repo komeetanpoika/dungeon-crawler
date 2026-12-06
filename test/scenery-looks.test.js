@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOOKS, PICTURES, DEFAULT_LOOK, LEFT_AS_TODAY, KEEP_SEEN, pictureTiles, isSoft, isKeptClear } from '../renderer/data/scenery.js'
+import { LOOKS, PICTURES, DEFAULT_LOOK, LEFT_AS_TODAY, KEEP_SEEN, pictureTiles, isSoft, isKeptClear, isMass } from '../renderer/data/scenery.js'
 import { itemsIn, picturesOf, hidesOverlay, sceneryOf, fitsBox, artOf, BOX, CELL, REACH, JITTER } from '../renderer/scenery/place.js'
 import { pictureBox } from '../renderer/scenery/pictures.js'
 import { generatePiece } from '../renderer/wilds/piece.js'
@@ -56,7 +56,8 @@ test('on real land every picture stays in that room, and no hidden tree is left 
       }
       // a cell whose tile a look takes away shows something in its place:
       // the cell's own pictures, or (a tall tree's top) those of the cell below
-      if (hidesOverlay(look, nameAt, x, y) && !items.some(it => !it.under)) {
+      // (a mountain's cell may be drawn by a tile of its own laid on the ground)
+      if (hidesOverlay(look, nameAt, x, y) && !items.some(it => !it.under) && !(isMass(nameAt(x, y)) && items.length)) {
         const below = sceneryOf(look, nameAt, x, y + 1, p.spot.wx * PIECE + x, p.spot.wy * PIECE + y + 1, SEED)
         if (!below.some(it => !it.under)) assert.fail(`${name} at ${p.spot.id} ${x},${y}: ${nameAt(x, y)} hidden and nothing drawn`)
       }
@@ -126,7 +127,8 @@ test('no crown lies half over something that is to stay in sight: a sign, a fenc
         for (let cy = Math.floor(y0 / CELL); cy <= y; cy++) for (let cx = Math.floor(x0 / CELL); cx <= Math.floor((x1 - 1) / CELL); cx++) {
           if (cx === x && cy === y) continue
           const on = nameAt(cx, cy)
-          if (isSoft(on) || KEEP_SEEN.has(on)) continue
+          // (rock lies on rock: a mountain's pictures overlap on its own cells)
+          if (isSoft(on) || KEEP_SEEN.has(on) || (isMass(on) && isMass(nameAt(x, y)))) continue
           hard++
           const w = Math.min(x1, (cx + 1) * CELL) - Math.max(x0, cx * CELL), h = Math.min(y1, (cy + 1) * CELL) - Math.max(y0, cy * CELL)
           if (w * h >= CELL * CELL / 2) assert.fail(`${name} at ${p.spot.id}: ${it.pic} rooted at ${x},${y} lies over ${on} at ${cx},${cy}`)
@@ -135,6 +137,28 @@ test('no crown lies half over something that is to stay in sight: a sign, a fenc
     }
   }
   assert.ok(hard > 0, 'the spots hold nothing a crown could have lain on')
+})
+
+test('a mountain keeps to its own cells: the ground beside a range is never under rock', () => {
+  // every picture rooted on a mountain's cell: no cell that is not mountain is half under it
+  let rock = 0
+  for (const name of NEW) for (const p of pieces) {
+    const nameAt = artOf(p.cells)
+    for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) {
+      if (!isMass(nameAt(x, y))) continue
+      for (const it of sceneryOf(LOOKS[name], nameAt, x, y, p.spot.wx * PIECE + x, p.spot.wy * PIECE + y, SEED)) {
+        if (it.under && !it.pic.startsWith('cl_')) continue   // (the dark foot under a range is ground, and lies only well inside it)
+        rock++
+        const b = pictureBox(PICTURES[it.pic]), x0 = it.x - b.fx, x1 = x0 + b.w, y0 = it.y - b.fy, y1 = y0 + b.h
+        for (let cy = Math.floor(y0 / CELL); cy <= Math.floor((y1 - 1) / CELL); cy++) for (let cx = Math.floor(x0 / CELL); cx <= Math.floor((x1 - 1) / CELL); cx++) {
+          if (isMass(nameAt(cx, cy)) || cy < 0 || cx < 0 || cy >= PIECE || cx >= PIECE) continue
+          const w = Math.min(x1, (cx + 1) * CELL) - Math.max(x0, cx * CELL), h = Math.min(y1, (cy + 1) * CELL) - Math.max(y0, cy * CELL)
+          if (w * h >= CELL * CELL / 2) assert.fail(`${name} at ${p.spot.id}: ${it.pic} rooted at ${x},${y} lies over open ground at ${cx},${cy}`)
+        }
+      }
+    }
+  }
+  assert.ok(rock > 1000, `${rock} mountain pictures`)
 })
 
 test('the floor of a wood keeps off a road\'s verge and off whatever is to stay in sight', () => {
