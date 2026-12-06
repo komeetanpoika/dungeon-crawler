@@ -4,6 +4,10 @@ import { LIGHT, LIGHTS, DUNGEON_DARK } from '../data/light.js'
 import { FIRE_DURATION } from './fire.js'
 import { STRIKE_LIFE } from './spells/lightning.js'
 import { campfireAlpha, isBlueFire } from './campfire.js'
+import { TILE } from './entities.js'
+import { isStructure } from '../wilds/over.js'
+import { tileVersion } from './tile-dirty.js'
+import { visibleFollowers } from './party.js'
 
 const TILE_SIZE = 32
 const WHITE = [255, 255, 255]
@@ -126,4 +130,134 @@ export function lightLook(state, { bench = false, t = 0, mode = 'full' } = {}) {
   const lights = lightsOf(state, place, t)
   if (place.dark === 0 && !lights.length) return null
   return { dark: place.dark, ambient: place.ambient, kind: place.kind, lights, mode }
+}
+
+// ---- what blocks light --------------------------------------------------
+
+// What a cell is to light: 0 open, 1 tall (throws a long shadow), 2 low (a
+// bush, a fence, a barrel: it only shades the ground just behind it).
+// Underground only walls and columns block. Out of doors a cell is tall when
+// it is walk-behind scenery, a structure or a tree, low when it is any other
+// blocked scenery, and water and bare ground are open.
+export function cellClass(cell, kind) {
+  if (cell.tile === TILE.COLUMN) return 1
+  if (kind === 'dungeon') return cell.tile === TILE.WALL ? 1 : 0
+  if (cell.over === true) return 1
+  if (cell.tile !== TILE.WALL) return 0
+  const n = cell.overlay ?? cell.deco ?? ''
+  if (isStructure(cell.overlay) || isStructure(cell.deco) || n.startsWith('ow_tree_')) return 1
+  if (n.startsWith('ow_water') || n.startsWith('ow_pond') || n === '') return 0
+  return 2
+}
+
+// One grid per map object, kept until a cell is marked dirty. The Wilds'
+// window builds a new map array at every re-centre (session.js assemble), so
+// keying by the array is enough there; nothing moves cells inside one.
+const solids = new WeakMap()
+
+export function solidOf(map, kind) {
+  const version = tileVersion(map)
+  const kept = solids.get(map)
+  if (kept && kept.version === version && kept.kind === kind) return kept
+  const h = map.length, w = map[0].length, g = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) g[y * w + x] = cellClass(map[y][x], kind)
+  const solid = { w, h, g, version, kind, low: null }
+  solids.set(map, solid)
+  return solid
+}
+
+// Everything that stands in a light's way and shades what is behind it: the
+// bodies drawn in the view, the hero and the followers, and the map's low
+// cells (found once per grid) within reach of the view.
+const BODY_BELOW = 7   // the disc sits this far below the sprite's centre: at the feet
+const addBody = (out, px, py, rad, e) => out.push({ x: px, y: py + BODY_BELOW, rad, box: [px - 13, py - 26, px + 13, py + 15], e })
+
+export function bodiesOf(state, solid, view) {
+  const out = []
+  const map = state.map
+  for (const e of state.entities ?? []) {
+    if (e.type === 'campfire' || e.type === 'trap' || e.type === 'puzzle') continue
+    if (!map[e.y]?.[e.x]?.visible) continue
+    const px = e.px ?? e.x * TILE_SIZE + TILE_SIZE / 2, py = e.py ?? e.y * TILE_SIZE + TILE_SIZE / 2
+    addBody(out, px, py, e.type === 'prop' || e.type === 'chest' ? 9 : 6.5, e)
+  }
+  const hero = state.player
+  addBody(out, hero.px ?? hero.x * TILE_SIZE + TILE_SIZE / 2, hero.py ?? hero.y * TILE_SIZE + TILE_SIZE / 2, 6.5, hero)
+  for (const m of visibleFollowers(state)) {
+    addBody(out, m.px ?? m.x * TILE_SIZE + TILE_SIZE / 2, m.py ?? m.y * TILE_SIZE + TILE_SIZE / 2, 6.5, m)
+  }
+  if (!solid.low) {
+    solid.low = []
+    for (let i = 0; i < solid.g.length; i++) {
+      if (solid.g[i] !== 2) continue
+      const x = (i % solid.w) * TILE_SIZE, y = Math.floor(i / solid.w) * TILE_SIZE
+      solid.low.push({ x: x + TILE_SIZE / 2, y: y + TILE_SIZE / 2 + 5, rad: 9, box: [x, y - 6, x + TILE_SIZE, y + TILE_SIZE], e: null })
+    }
+  }
+  const reach = LIGHT.reachArt * 2
+  for (const b of solid.low) {
+    if (b.x < view.camX - reach || b.x > view.camX + view.W + reach || b.y < view.camY - reach || b.y > view.camY + view.H + reach) continue
+    out.push(b)
+  }
+  return out
+}
+
+// ---- the shadow map -----------------------------------------------------
+
+const BINS = LIGHT.bins, TAU = Math.PI * 2
+
+export function makeShadowMap() {
+  return { wall: new Float32Array(BINS), body: new Float32Array(BINS), who: new Int16Array(BINS) }
+}
+
+// For each of BINS directions round a light: how far (px) it gets before a
+// tall cell (`wall`) and before a body (`body`, Infinity if none; `who` is the
+// body's index in `bodies`, -1 if none). Outside the map counts as tall.
+export function shadowMap(light, solid, bodies, out) {
+  const { w, h, g } = solid
+  const { wall, body, who } = out
+  const ox = light.x / TILE_SIZE, oy = light.y / TILE_SIZE, reach = light.r / TILE_SIZE
+  for (let k = 0; k < BINS; k++) {
+    const a = (k + 0.5) / BINS * TAU - Math.PI, dx = Math.cos(a), dy = Math.sin(a)
+    // a walk over the grid's lines to the first tall cell
+    let cx = Math.floor(ox), cy = Math.floor(oy)
+    const stepX = dx > 0 ? 1 : -1, stepY = dy > 0 ? 1 : -1
+    const tdx = dx !== 0 ? Math.abs(1 / dx) : Infinity, tdy = dy !== 0 ? Math.abs(1 / dy) : Infinity
+    let tx = dx !== 0 ? ((dx > 0 ? cx + 1 - ox : ox - cx) * tdx) : Infinity
+    let ty = dy !== 0 ? ((dy > 0 ? cy + 1 - oy : oy - cy) * tdy) : Infinity
+    let t = 0, hit = reach + 2
+    while (t < reach) {
+      if (tx < ty) { t = tx; tx += tdx; cx += stepX } else { t = ty; ty += tdy; cy += stepY }
+      if (cx < 0 || cy < 0 || cx >= w || cy >= h || g[cy * w + cx] === 1) { hit = t; break }
+    }
+    wall[k] = hit * TILE_SIZE
+    body[k] = Infinity
+    who[k] = -1
+  }
+  for (let i = 0; i < bodies.length; i++) {
+    const b = bodies[i]
+    if (b.e !== null && b.e === light.carrier) continue
+    const dx = b.x - light.x, dy = b.y - light.y
+    if (dx > light.r || dx < -light.r || dy > light.r || dy < -light.r) continue
+    const d = Math.hypot(dx, dy)
+    if (d > light.r || d < b.rad + 3) continue
+    const mid = Math.atan2(dy, dx) + Math.PI, half = Math.asin(b.rad / d)
+    const k0 = Math.floor((mid - half) / TAU * BINS), k1 = Math.ceil((mid + half) / TAU * BINS)
+    for (let k = k0; k <= k1; k++) {
+      const j = ((k % BINS) + BINS) % BINS
+      if (d < body[j]) { body[j] = d; who[j] = i }
+    }
+  }
+}
+
+// ---- the dither ---------------------------------------------------------
+
+const BAND = 0.2   // a band of light is this much brighter than the one outside it
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16)
+
+// A light's strength put into bands of 0.2, the step taken where the 4x4
+// pattern says. (ax, ay) are world art-pixel coordinates, so a pixel keeps
+// its step wherever the camera is.
+export function stepOf(m, ax, ay) {
+  return Math.floor(m / BAND + BAYER[(ay & 3) * 4 + (ax & 3)]) * BAND
 }

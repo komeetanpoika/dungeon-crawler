@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { placeOf, lightsOf, zoneLights, pickLights, lightLook, rgbOf } from '../renderer/systems/light.js'
+import { placeOf, lightsOf, zoneLights, pickLights, lightLook, rgbOf, solidOf, bodiesOf, makeShadowMap, shadowMap, stepOf } from '../renderer/systems/light.js'
 import { STRIKE_LIFE } from '../renderer/systems/spells/lightning.js'
+import { TILE } from '../renderer/systems/entities.js'
+import { markTileDirty } from '../renderer/systems/tile-dirty.js'
 import { makeCampfire } from '../renderer/systems/campfire.js'
 
 const stateWith = (o = {}) => ({ level: 0, map: [], entities: [], projectiles: [], fireZones: [], shockwaves: [], strikes: [],
@@ -121,5 +123,66 @@ describe('light', () => {
     assert.equal(lightsOf(open, placeOf(open), 0).length, 0)
     const cave = stateWith({ level: 0, cave: true, entities: [fire] })
     assert.equal(lightsOf(cave, placeOf(cave), 0).length, 1)
+  })
+})
+
+const room = (w, h, walls) => {
+  const map = Array.from({ length: h }, () => Array.from({ length: w }, () => ({ tile: TILE.FLOOR, explored: true, visible: true })))
+  for (const [x, y] of walls) map[y][x].tile = TILE.WALL
+  return map
+}
+
+describe('light: what blocks it', () => {
+  it('walls and columns are tall underground; outside the map counts as tall', () => {
+    const map = room(8, 8, [[3, 3]]); map[5][5].tile = TILE.COLUMN
+    const s = solidOf(map, 'dungeon')
+    assert.equal(s.g[3 * 8 + 3], 1); assert.equal(s.g[5 * 8 + 5], 1); assert.equal(s.g[2 * 8 + 2], 0)
+    const out = makeShadowMap()
+    shadowMap({ x: 16, y: 16, r: 4 * 32, carrier: null }, solidOf(room(1, 1, []), 'dungeon'), [], out)
+    assert.ok(out.wall.every(d => d <= 32))          // a one-cell map: every direction ends within the cell
+  })
+  it('the grid is kept, and rebuilt after markTileDirty', () => {
+    const map = room(8, 8, [[3, 3]])
+    const a = solidOf(map, 'dungeon'); assert.ok(solidOf(map, 'dungeon') === a)
+    map[3][3].tile = TILE.FLOOR; markTileDirty(map, 3, 3)
+    const b = solidOf(map, 'dungeon'); assert.equal(b.g[3 * 8 + 3], 0); assert.ok(b.version !== a.version)
+  })
+  it('a column throws a shadow: the bins towards it stop at it, the others run on', () => {
+    const map = room(12, 12, [[8, 5]])
+    const out = makeShadowMap()
+    shadowMap({ x: 5.5 * 32, y: 5.5 * 32, r: 6 * 32, carrier: null }, solidOf(map, 'dungeon'), [], out)
+    const east = out.wall[360], north = out.wall[180]        // bin 360 is +x, bin 180 is -y (as in the lab)
+    assert.ok(Math.abs(east - 2.5 * 32) < 2)
+    assert.ok(north > 5 * 32)
+  })
+  it('a body shades the bins behind it; the carrier does not; one out of sight does not', () => {
+    const map = room(12, 12, [])
+    const seen = { type: 'monster', x: 8, y: 5, px: 8.5 * 32, py: 5.5 * 32 }
+    const st = { map, entities: [seen, { type: 'monster', x: 2, y: 9, px: 80, py: 300 }], player: { x: 5, y: 5, px: 176, py: 176 } }
+    map[9][2].visible = false
+    const bodies = bodiesOf(st, solidOf(map, 'dungeon'), { camX: 0, camY: 0, W: 384, H: 384 })
+    assert.ok(bodies.some(b => b.e === seen)); assert.ok(!bodies.some(b => b.e === st.entities[1]))
+    const out = makeShadowMap()
+    shadowMap({ x: 176, y: 176, r: 6 * 32, carrier: st.player }, solidOf(map, 'dungeon'), bodies, out)
+    assert.ok(bodies[out.who[362]].e === seen)
+    assert.ok(!Array.from(out.who).some(i => i >= 0 && bodies[i].e === st.player))
+  })
+  it('the same world pixel takes the same step wherever the camera is, and steps are multiples of 0.2', () => {
+    for (const m of [0.05, 0.31, 0.77, 1.4]) for (let ax = 0; ax < 8; ax++) for (let ay = 0; ay < 8; ay++) {
+      const v = stepOf(m, ax, ay)
+      assert.equal(v, stepOf(m, ax + 4, ay + 8))
+      assert.ok(Math.abs(v / 0.2 - Math.round(v / 0.2)) < 1e-9)
+      assert.ok(Math.abs(v - m) <= 0.2 + 1e-9)
+    }
+  })
+  it('in the open, a tree is tall, a bush is low, water is open; low cells become bodies', () => {
+    const map = room(6, 6, [])
+    map[1][1].tile = TILE.WALL; map[1][1].overlay = 'ow_tree_pine'
+    map[2][2].tile = TILE.WALL; map[2][2].overlay = 'ow_bush_1'
+    map[3][3].tile = TILE.WALL; map[3][3].overlay = 'ow_water_1'
+    const s = solidOf(map, 'open')
+    assert.equal(s.g[1 * 6 + 1], 1); assert.equal(s.g[2 * 6 + 2], 2); assert.equal(s.g[3 * 6 + 3], 0)
+    const bodies = bodiesOf({ map, entities: [], player: { x: 0, y: 0 } }, s, { camX: 0, camY: 0, W: 192, H: 192 })
+    assert.ok(bodies.some(b => b.e === null && b.x === 2.5 * 32))
   })
 })
