@@ -7,7 +7,8 @@
 // Each light first looks round itself (systems/light.js shadowMap): how far
 // it gets in each of 720 directions before a tall cell, and before a body. A
 // pixel past the wall's mark gets nothing, one just past a body's mark gets
-// as little as LIGHT.bodyShade of it. A standing thing is lit a cell deep
+// as little as LIGHT.bodyShade of it (no body shades the hero's own light:
+// shadersOf). A standing thing is lit a cell deep
 // (its face), and only LIGHT.faceBack when the light is behind it (north).
 // The sum goes into bands of LIGHT.band, dithered on the world's art pixels.
 //
@@ -57,6 +58,13 @@ let acc = new Float32Array(0)
 const marks = makeShadowMap()
 const at = { x: 0, y: 0, r: 0, carrier: null }
 const NO_BODIES = []
+
+// The bodies that shade a light: none for the light the hero carries. Those
+// shadows were the first thing the frame's budget let go: with them the worst
+// case at the cap (the hero's light and seven fireballs) ran over its 6 ms on
+// a software canvas. Walls still shade his light, and his body still shades
+// every other light.
+const shadersOf = (l, bodies) => (l.carrier ? NO_BODIES : bodies)
 
 // The per-pixel work comes in pieces, with no canvas in them. buf: { ox, oy,
 // w, h } the art-pixel buffer (ox, oy the world px of its corner, even; w the
@@ -255,7 +263,7 @@ function composite(buf, box, map, mul, mulData, addData) {
 // lights: those that reach the box.
 export function shadeBox(buf, box, lights, solid, bodies, map, mul, mulData, addData) {
   clearBox(buf, box)
-  for (const l of lights) addLight(buf, box, l, solid, bodies, shadowMap)
+  for (const l of lights) addLight(buf, box, l, solid, shadersOf(l, bodies), shadowMap)
   at.carrier = null   // hold no hero between frames
   composite(buf, box, map, mul, mulData, addData)
 }
@@ -524,8 +532,9 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
           clearBox(buf, box)
           const lights = box[4], work = box[5]
           for (let i = 0; i < lights.length; i++) {
-            if (work[i]) { addTerm(buf, box, work[i], lights[i]); layBodyShadows(buf, box, work[i], lights[i], solid, bodies) }
-            else addLight(buf, box, lights[i], solid, bodies, castShadows)
+            const shaders = shadersOf(lights[i], bodies)
+            if (work[i]) { addTerm(buf, box, work[i], lights[i]); layBodyShadows(buf, box, work[i], lights[i], solid, shaders) }
+            else addLight(buf, box, lights[i], solid, shaders, castShadows)
           }
           composite(buf, box, state.map, flat, mulI.data, addI.data)
           // at a fractional ratio its art pixels come out a device pixel wider or narrower here and there, as the tiles' do
