@@ -420,6 +420,21 @@ describe('makeLightLayer: plain lights and the watchdog', () => {
     assert.equal(pic.data[3], 0, 'nothing outside the circle')
   })
 
+  it('a plain light is laid once, its strength cut at daylight', () => {
+    const drawn = a => {
+      const ctx = recordingCtx()
+      makeLightLayer(fakeCanvas).draw(ctx, stateOf(lookOf({ mode: 'plain', lights: [lightAt(6.5, 4.5, 3.8, a)] })), viewOf())
+      return { openings: picturesOf(ctx, 'color-dodge'), glows: picturesOf(ctx, 'lighter') }
+    }
+    const strong = drawn(1.9)
+    assert.equal(strong.openings.length, 1, 'one opening')
+    assert.equal(strong.glows.length, 1, 'one reach glow')
+    assert.equal(strong.openings[0].alpha, 1); assert.equal(strong.glows[0].alpha, 1)
+    const weak = drawn(0.6)
+    assert.equal(weak.openings.length, 1); assert.equal(weak.glows.length, 1)
+    assert.equal(weak.openings[0].alpha, 0.6); assert.equal(weak.glows[0].alpha, 0.6)
+  })
+
   it('by day a plain light is a stamp and no opening', () => {
     const ctx = recordingCtx()
     const layer = makeLightLayer(fakeCanvas)

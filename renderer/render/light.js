@@ -325,9 +325,10 @@ function joinBoxes(boxes) {
 //   l / (f + l), l the light the pixel takes: colour-dodge divides the frame
 //   by 1 - l / (f + l) = f / (f + l), which turns the dark f into f + l, as
 //   the lightmap has it. At an alpha a up to 1 it turns f into exactly
-//   f + a l, so one picture serves those strengths. Over 1 it is laid on a
-//   second time, which compounds (a little more than f + a l), and a
-//   strength over LIGHT.glowMax is cut there. Openings that overlap one
+//   f + a l, so one picture serves those strengths. The pass cuts what it
+//   lays at 1 (a plain light at daylight, the heart's glow at full), so each
+//   picture is one blit; lay() would lay a stronger one again (compounding,
+//   up to LIGHT.glowMax), but nothing asks it to. Openings that overlap one
 //   another or a box only lift each other's light the more, never darken it.
 //
 // The picture is an odd number of art pixels across, and its middle pixel is
@@ -546,17 +547,20 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
       ctx.imageSmoothingEnabled = false
     }
     // a plain light: in the dark its round opening, then its glow, both kept
-    // to the explored cells it reaches
+    // to the explored cells it reaches. Its strength is cut at 1 (daylight in
+    // the opening) so each is one blit: a stronger one, a burst, would be laid
+    // twice, and every blit through the clip is paid in raster
     for (const l of plain) {
       ctx.save()
       if (keepToSeen(ctx, state.map, l.x, l.y, l.r, camX, camY, dpr)) {
         ctx.imageSmoothingEnabled = false
+        const a = Math.min(1, l.a)
         if (isDark) {
           ctx.globalCompositeOperation = 'color-dodge'
-          stamps.opening(ctx, l.x, l.y, l.r, l.rgb, flat, l.a, camX, camY)
+          stamps.opening(ctx, l.x, l.y, l.r, l.rgb, flat, a, camX, camY)
         }
         ctx.globalCompositeOperation = 'lighter'
-        stamps.glow(ctx, l.x, l.y, l.r, l.rgb, l.a, camX, camY)
+        stamps.glow(ctx, l.x, l.y, l.r, l.rgb, a, camX, camY)
       }
       ctx.restore()
       ctx.imageSmoothingEnabled = false
