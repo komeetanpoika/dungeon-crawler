@@ -778,7 +778,7 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   if (burst.playerBurned && !wornPower(state.player, 'ember')) damagePlayer(state, BURST_DAMAGE, 'hit')   // (the Ember Boots: fire does not burn the wearer)
   state.fireZones.push(makeFireZone(tiles, by))
   state.shockwaves.push({ px: tx * TILE_SIZE + TILE_SIZE / 2, py: ty * TILE_SIZE + TILE_SIZE / 2,
-    t: 0, dur: 0.35, maxRadius: TILE_SIZE * 2.5, color: '#f97316' })
+    t: 0, dur: 0.35, maxRadius: TILE_SIZE * 2.5, color: '#f97316', light: 'burst' })
 }
 
 // The one hit path shared by projectiles, ground zones and lightning: a
