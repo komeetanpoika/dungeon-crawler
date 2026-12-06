@@ -429,6 +429,15 @@ describe('light: a dark dungeon’s own lights', () => {
     assert.equal(look.t, 0.7, 'and the clock it was lit at')
   })
 
+  it('a torch whose wall is seen only from behind, the floor it faces still unseen, gives none', () => {
+    // (a wall cell is explored from any side: a torch on its face must wait for that floor)
+    const map = corridor(), s = at(2, map)
+    const [first, ...rest] = torchesOf(map)
+    map[first.y + 1][first.x].explored = false
+    assert.deepEqual(torchLights(placeLit(s)).map(l => l.id), rest.map(t => t.id))
+    assert.ok(!lightLook(s).torches.includes(first), 'nor is it drawn')
+  })
+
   it('a torch on a wall where a thing already hangs (a gargoyle) gives none', () => {
     const map = corridor(), [first] = torchesOf(map)
     const s = at(2, map, { entities: [{ type: 'prop', propType: 'prop_gargoyle_dry', x: first.x, y: first.y }] })

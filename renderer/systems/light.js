@@ -129,15 +129,17 @@ export function lightsOf(state, place, t, { torches = null, placeLights = true }
 // torches.js), still lights known by their cell. Only what has been seen
 // gives light, and only the torches seen go into `lit` to be drawn: an
 // unexplored cell takes no light anyway, and a torch must not show through
-// the black. A torch on a wall where a thing already stands (a gargoyle's
-// head: map.js hangs its fountain on a room's top wall) is not lit. A
-// torch's strength flickers and a stair's breathes slowly, which costs
-// nothing: a kept box holds no strength.
+// the black. A torch is seen once its wall and the floor it faces are: a
+// wall cell is explored from any side, and one seen only from behind would
+// show a torch over the black. A torch on a wall where a thing already
+// stands (a gargoyle's head: map.js hangs its fountain on a room's top
+// wall) is not lit. A torch's strength flickers and a stair's breathes
+// slowly, which costs nothing: a kept box holds no strength.
 function placeLightsOf(state, t, push, lit) {
   const map = state.map, d = LIGHTS.torch
   let taken = null
   for (const tc of torchesOf(map)) {
-    if (!map[tc.y][tc.x].explored) continue
+    if (!map[tc.y][tc.x].explored || !map[tc.y + 1][tc.x].explored) continue
     taken ??= wallThings(state)
     if (taken.has(tc.y * map[0].length + tc.x)) continue
     push(d, centre(tc.x), (tc.y + 1) * TILE_SIZE + TORCH_BELOW, { a: d.a * (1 + torchFlicker(t, tc.ph)), still: true, id: tc.id })
