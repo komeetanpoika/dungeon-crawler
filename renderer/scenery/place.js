@@ -44,10 +44,12 @@ const between = (r, [lo, hi]) => lo + Math.floor(r * (hi - lo + 1))
 const listOf = v => (Array.isArray(v) ? v : [v])
 
 // What a map's cells are called, for the recipes: f(x, y) is what stands on
-// the cell (its overlay), f.ground(x, y) what it is made of (its skin).
+// the cell (its overlay), f.ground(x, y) what it is made of (its skin) and
+// f.deco(x, y) what is drawn on that ground (a road's verge, a rug).
 export function artOf(map) {
   const f = (x, y) => map[y]?.[x]?.overlay ?? null
   f.ground = (x, y) => map[y]?.[x]?.skin ?? null
+  f.deco = (x, y) => map[y]?.[x]?.deco ?? null
   return f
 }
 
@@ -68,6 +70,7 @@ function specsAt(look, nameAt, x, y) {
   // what a recipe may read: the names within REACH of its cell
   const near = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt(x + dx, y + dy) ?? null : null)
   near.ground = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.ground?.(x + dx, y + dy) ?? null : null)
+  near.deco = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.deco?.(x + dx, y + dy) ?? null : null)
   // (a recipe that puts nothing there leaves the cell its tile: never a
   // tree that stands in the way and is not drawn)
   if (typeof e === 'function') { const got = e(near, name); return got?.length ? got : null }
@@ -96,8 +99,12 @@ export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0) {
   const out = []
   let base = 1
   for (const s of specs) {
-    let salt = base
-    base += 256   // (each spec its own run of numbers, however many it draws)
+    // Each spec its own run of numbers, however many it draws: by its place
+    // in the list, or by the `salt` it names. A recipe whose list changes
+    // length with the neighbours (a floor that comes and goes) names them,
+    // so felling one tree never moves the ones beside it.
+    let salt = s.salt !== undefined ? 1 + s.salt * 256 : base
+    base += 256
     if (s.chance !== undefined && rnd(X, Y, seed, salt++) >= s.chance) continue
     const n = between(rnd(X, Y, seed, salt++), s.n ?? [1, 1])
     for (let i = 0; i < n; i++) {

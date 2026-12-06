@@ -17,10 +17,13 @@
 //     standing alone drawn by `alone`, or as today.
 // near(dx, dy) is what stands on a neighbour (its overlay tile), and
 // near.ground(dx, dy) what it is made of (its skin), out to place.js REACH.
+// near.deco(dx, dy) is what is drawn on that ground (a road's verge).
 // A spec is { pics, n: [min, max], dx: [lo, hi], dy: [lo, hi], flip?,
-// chance?, under? }: how many pictures, which, and how far (art pixels) the
-// foot may stand from the middle of the cell's bottom row. `under` lays the
-// picture on the ground, below everything else.
+// chance?, under?, salt? }: how many pictures, which, and how far (art
+// pixels) the foot may stand from the middle of the cell's bottom row.
+// `under` lays the picture on the ground, below everything else. `salt`
+// names the spec's run of random numbers (place.js sceneryOf), for a recipe
+// whose list changes with the neighbours.
 // cover: 'front' draws people over all scenery; 'ghost' lets whoever stands
 // behind a crown show through it.
 // `pictures` lists what a look with recipes in code draws.
@@ -58,9 +61,13 @@ export const PICTURES = {
 
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
 // ground a crown must never lie on, whatever the look: a way, or water
-const isKeptClear = g => typeof g === 'string' && /^ow_(dirt|path|road|pave|city_pave|cobble|patch|water|pond|bank|shore|pier|mud)/.test(g)
+export const isKeptClear = g => typeof g === 'string' && /^ow_(dirt|path|road|pave|city_pave|cobble|patch|water|pond|bank|shore|pier|mud)/.test(g)
 // the only ground the floor of a wood is painted for
 const isGrass = g => typeof g === 'string' && g.startsWith('ow_grass')
+// What a crown may lie on, and the floor of a wood reach under: nothing,
+// another tree, or the low things of a wood. Anything else (a sign, a
+// fence, a house, a pier, a rock face) stays in sight.
+export const isSoft = n => n == null || isTree(n) || /^ow_(bush|shrub|deco|rock|mushroom|stump|mtn_rock|outcrop)/.test(n)
 
 // One kind of wood (the pines, or the autumn trees): its tile names and the
 // pictures that stand for them.
@@ -86,26 +93,33 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
     // The floor spreads half a cell round its tree: only where all of that
     // is grass, and none under a tree that stands by itself (a wood has a
     // floor, a tree in a meadow has grass).
-    const patch = floor ? [{ pics: use(f.floor), under: true, dx: [-3, 3], dy: [-3, 3] }] : []
+    // (the wood's own things, a bush or a mushroom, lie on it; a road's
+    // verge, a sign or a fence within its reach, and there is none)
+    const patch = floor ? [{ pics: use(f.floor), under: true, dx: [-3, 3], dy: [-3, 3], salt: 1 }] : []
     const under = near => {
       let trees = 0
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (!isGrass(near.ground(dx, dy))) return []
+        if (!isGrass(near.ground(dx, dy)) || near.deco(dx, dy) || !isSoft(near(dx, dy))) return []
         if ((dx || dy) && isTree(near(dx, dy))) trees++
       }
       return trees >= 3 ? patch : []
     }
-    const side = near => (closed ? [-jitter, jitter] : [isTree(near(-1, 0)) ? -jitter : -2, isTree(near(1, 0)) ? jitter : 2])
+    // How far a tree may lean to one side: its whole jitter over a gap (in
+    // a closed wood) or towards another tree, and hardly at all towards
+    // something that is to stay in sight beside it or beside its crown.
+    const lean = (near, dx) => (!isSoft(near(dx, 0)) || !isSoft(near(dx, -1)) ? 2 : closed || isTree(near(dx, 0)) ? jitter : 2)
+    const side = near => [-lean(near, -1), lean(near, 1)]
     // may a crown lie on the cell `up` cells north of this one?
-    const free = (near, up) => (isTree(near(0, -up)) ? true : closed && !isKeptClear(near.ground(0, -up)))
-    // a great fir is two cells wide: none where a way or water runs beside it
-    const room = near => [-1, 1].every(dx => [0, -1, -2].every(dy => !isKeptClear(near.ground(dx, dy))))
+    const free = (near, up) => (isTree(near(0, -up)) ? true : closed && !isKeptClear(near.ground(0, -up)) && isSoft(near(0, -up)))
+    // a great fir is two cells wide and three tall: none where a way or
+    // water runs beside it, or something that is to stay in sight stands
+    const room = near => [-1, 1].every(dx => [0, -1, -2].every(dy => !isKeptClear(near.ground(dx, dy)) && isSoft(near(dx, dy))))
     const single = near => [...under(near), free(near, 1)
-      ? { pics: [...tall, ...low], n: [1, 2], dx: side(near), dy: [-4, 0], flip: true }
-      : { pics: low, n: [1, 2], dx: side(near), dy: [-3, 0], flip: true }]
+      ? { pics: [...tall, ...low], n: [1, 2], dx: side(near), dy: [-4, 0], flip: true, salt: 3 }
+      : { pics: low, n: [1, 2], dx: side(near), dy: [-3, 0], flip: true, salt: 3 }]
     recipes[f.pairTrunk] = near => [...under(near),
-      ...(firs.length && free(near, 2) && room(near) ? [{ pics: firs, chance: fir, dx: [-3, 3], dy: [-2, 0] }] : []),
-      { pics: tall, n: count, dx: side(near), dy: [-5, 0], flip: true }]
+      ...(firs.length && free(near, 2) && room(near) ? [{ pics: firs, chance: fir, dx: [-3, 3], dy: [-2, 0], salt: 2 }] : []),
+      { pics: tall, n: count, dx: side(near), dy: [-5, 0], flip: true, salt: 3 }]
     recipes[f.pairTop] = f.topAlone ? { partOf: f.pairTrunk, alone: single } : { partOf: f.pairTrunk }
     for (const name of f.small) recipes[name] = single
   }
@@ -119,9 +133,12 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
   return { recipes, pictures: [...pictures] }
 }
 
+// The look the game draws is DEFAULT_LOOK, below: the deep wood, picked by
+// the user on 2026-12-06 from the three shown. The others stay for the
+// gallery (tools/scenery-lab) and for ?look=<name>.
 export const LOOKS = {
-  // the game as it was: no recipe, every cell its own tile
-  today: { about: 'The game as it is: one thing to a cell.', cover: 'front', recipes: {} },
+  // the game as it was before the scenery: no recipe, every cell its own tile
+  today: { about: 'The game as it was: one thing to a cell.', cover: 'front', recipes: {} },
   // The title screen's wood, as it is there: the pack's own trees, two or
   // three to a tree cell, off the grid and overlapping. Crowns lie over the
   // gaps one can walk, and people are drawn in front of everything.
@@ -147,4 +164,4 @@ export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 // every tile the pictures are made of (the game loads them with the Wilds' own)
 export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
-export const DEFAULT_LOOK = 'today'
+export const DEFAULT_LOOK = 'deepwood'

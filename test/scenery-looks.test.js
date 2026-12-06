@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOOKS, PICTURES, DEFAULT_LOOK, LEFT_AS_TODAY, KEEP_SEEN, pictureTiles } from '../renderer/data/scenery.js'
+import { LOOKS, PICTURES, DEFAULT_LOOK, LEFT_AS_TODAY, KEEP_SEEN, pictureTiles, isSoft, isKeptClear } from '../renderer/data/scenery.js'
 import { itemsIn, picturesOf, hidesOverlay, sceneryOf, fitsBox, artOf, BOX, CELL, REACH, JITTER } from '../renderer/scenery/place.js'
 import { pictureBox } from '../renderer/scenery/pictures.js'
 import { generatePiece } from '../renderer/wilds/piece.js'
@@ -11,7 +11,7 @@ import { PIECE } from '../renderer/wilds/layout.js'
 import { SPOTS, SEED } from '../tools/scenery-lab/spots.mjs'
 
 const TILES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../renderer/assets/tiles')
-const NEW = Object.keys(LOOKS).filter(n => n !== DEFAULT_LOOK)
+const NEW = Object.keys(LOOKS).filter(n => n !== 'today')
 const isWay = g => typeof g === 'string' && /^ow_(dirt|road|path|cobble)/.test(g)
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
 
@@ -19,8 +19,9 @@ const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.tes
 const pieces = SPOTS.map(s => ({ spot: s, cells: generatePiece(SEED, s.wx, s.wy).cells }))
 const placed = (look, p) => itemsIn(LOOKS[look], artOf(p.cells), 0, 0, PIECE, PIECE, p.spot.wx * PIECE, p.spot.wy * PIECE, SEED)
 
-test('three looks besides today, and today stays the default', () => {
-  assert.equal(DEFAULT_LOOK, 'today')
+test('three looks besides today; the game draws the deep wood, and today is still there to compare with', () => {
+  assert.equal(DEFAULT_LOOK, 'deepwood')
+  assert.deepEqual(LOOKS.today.recipes, {})
   assert.ok(NEW.length >= 3, `looks: ${NEW}`)
   for (const name of NEW) assert.ok(['front', 'ghost'].includes(LOOKS[name].cover))
 })
@@ -114,6 +115,70 @@ test('no crown lies on a way: the cells of a trail or a road stay in sight', () 
   }
 })
 
+test('no crown lies half over something that is to stay in sight: a sign, a fence, a house', () => {
+  let hard = 0
+  for (const name of NEW) for (const p of pieces) {
+    const nameAt = artOf(p.cells)
+    for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) {
+      for (const it of sceneryOf(LOOKS[name], nameAt, x, y, p.spot.wx * PIECE + x, p.spot.wy * PIECE + y, SEED)) {
+        if (it.under) continue
+        const b = pictureBox(PICTURES[it.pic]), x0 = it.x - b.fx, x1 = x0 + b.w, y0 = it.y - b.fy, y1 = it.y + 1
+        for (let cy = Math.floor(y0 / CELL); cy <= y; cy++) for (let cx = Math.floor(x0 / CELL); cx <= Math.floor((x1 - 1) / CELL); cx++) {
+          if (cx === x && cy === y) continue
+          const on = nameAt(cx, cy)
+          if (isSoft(on) || KEEP_SEEN.has(on)) continue
+          hard++
+          const w = Math.min(x1, (cx + 1) * CELL) - Math.max(x0, cx * CELL), h = Math.min(y1, (cy + 1) * CELL) - Math.max(y0, cy * CELL)
+          if (w * h >= CELL * CELL / 2) assert.fail(`${name} at ${p.spot.id}: ${it.pic} rooted at ${x},${y} lies over ${on} at ${cx},${cy}`)
+        }
+      }
+    }
+  }
+  assert.ok(hard > 0, 'the spots hold nothing a crown could have lain on')
+})
+
+test('the floor of a wood keeps off a road\'s verge and off whatever is to stay in sight', () => {
+  let floors = 0, verges = 0
+  for (const p of pieces) {
+    const nameAt = artOf(p.cells)
+    for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) {
+      if (nameAt.deco(x, y)) verges++
+      if (!sceneryOf(LOOKS[DEFAULT_LOOK], nameAt, x, y, x, y, SEED).some(it => it.under)) continue
+      floors++
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        assert.equal(nameAt.deco(x + dx, y + dy), null, `${p.spot.id} ${x},${y}: a floor by a verge`)
+        assert.ok(isSoft(nameAt(x + dx, y + dy)), `${p.spot.id} ${x},${y}: a floor under ${nameAt(x + dx, y + dy)}`)
+      }
+    }
+  }
+  assert.ok(floors > 200 && verges > 0, `${floors} floors, ${verges} verges`)
+})
+
+test('felling a tree moves no tree beside it', () => {
+  // the game's look: what stands on the cells round a felled tree is, tree
+  // for tree, what stood there before (lumber.js leaves a stump, and takes
+  // a tall tree's top away). One case apart: a tree felled on a bank or a
+  // trail leaves that ground open, and the crown south of it draws back.
+  const deep = pieces.find(p => p.spot.id === 'deep'), nameAt = artOf(deep.cells), look = LOOKS[DEFAULT_LOOK]
+  const standing = (at, x, y) => sceneryOf(look, at, x, y, x, y, SEED).filter(it => !it.under)
+  let felled = 0
+  for (let y = 12; y < PIECE - 12 && felled < 60; y += 3) for (let x = 12; x < PIECE - 12 && felled < 60; x += 5) {
+    const on = nameAt(x, y)
+    if ((on !== 'ow_tree_pine_trunk' && on !== 'ow_tree_small') || isKeptClear(nameAt.ground(x, y))) continue
+    felled++
+    const tall = on === 'ow_tree_pine_trunk'
+    const after = (qx, qy) => (qx === x && qy === y ? 'ow_stump' : tall && qx === x && qy === y - 1 ? null : nameAt(qx, qy))
+    after.ground = nameAt.ground
+    after.deco = nameAt.deco
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      if (dx === 0 && (dy === 0 || (tall && dy === -1))) continue
+      assert.deepEqual(standing(after, x + dx, y + dy), standing(nameAt, x + dx, y + dy), `felled ${x},${y}: the tree at ${x + dx},${y + dy} moved`)
+    }
+    assert.deepEqual(standing(after, x, y), [], 'the felled tree is gone')
+  }
+  assert.ok(felled >= 30, `felled ${felled}`)
+})
+
 test('a look reads no further than REACH, so a change redraws only its neighbourhood', () => {
   const deep = pieces.find(p => p.spot.id === 'deep')
   const nameAt = artOf(deep.cells)
@@ -124,6 +189,7 @@ test('a look reads no further than REACH, so a change redraws only its neighbour
     for (let y = 30; y < 40; y++) for (let x = 20; x < 30; x++) {
       const far = (qx, qy) => { if (Math.abs(qx - x) > REACH || Math.abs(qy - y) > REACH + 1) asked++; return nameAt(qx, qy) }
       far.ground = (qx, qy) => { if (Math.abs(qx - x) > REACH || Math.abs(qy - y) > REACH + 1) asked++; return nameAt.ground(qx, qy) }
+      far.deco = (qx, qy) => { if (Math.abs(qx - x) > REACH || Math.abs(qy - y) > REACH + 1) asked++; return nameAt.deco(qx, qy) }
       hidesOverlay(LOOKS[name], far, x, y)
       itemsIn(LOOKS[name], far, x, y, x + 1, y + 1, 0, 0, SEED)
     }

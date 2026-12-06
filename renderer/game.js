@@ -1651,7 +1651,7 @@ function netFrame() {
 let wildsSprites = null
 // Furniture gets its lit and shaded edges and shadows once its tiles are in.
 const shadeInterior = () => { try { shadeSprites(renderer.sprites, { makeCanvas: (width, height) => Object.assign(document.createElement('canvas'), { width, height }) }) } catch (e) { console.warn('Furniture shading failed', e) } }
-// (the scenery's own tiles are fetched only when a look that draws them is on: the default look draws none)
+// (the scenery's own tiles are loaded at the start, with the open maps'; named here too for a look switched to later)
 const loadWildsSprites = () => wildsSprites ??= renderer.addSprites([...WILDS_SKINS, ...INTERIOR_SKINS, ...(wantsPictures() ? pictureTiles() : [])]).then(shadeInterior)
 let interiorSprites = null
 const loadInteriorSprites = () => interiorSprites ??= renderer.addSprites(INTERIOR_SKINS).then(shadeInterior)
@@ -3365,7 +3365,9 @@ async function init() {
   rulesets = (await window.saveAPI.loadRulesets()) ?? {}
   await registerMonsters((await window.saveAPI.loadMonsters?.()) ?? [])
   structures = (await window.saveAPI.loadStructures()) ?? {}
-  await renderer.loadSprites([...rulesetTileNames(rulesets), ...structureTileNames(structures), ...ROAD_TILES, ...OPEN_MAP_SPRITES])
+  // (the scenery's pictures are made of tiles too: the woods of the open maps and of the Wilds are drawn with them)
+  await renderer.loadSprites([...rulesetTileNames(rulesets), ...structureTileNames(structures), ...ROAD_TILES, ...OPEN_MAP_SPRITES,
+    ...(wantsPictures() ? pictureTiles() : [])])
   pruneMissingTiles(rulesets, renderer.sprites)
   savedAdventure = normalizeAdventureSave(await window.saveAPI.loadCaves?.())
   savedTimewarp = normalizeTimewarpSave(await window.saveAPI.loadTimewarp?.(), savedAdventure.leaps, savedAdventure.npcs)

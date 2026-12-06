@@ -1,7 +1,8 @@
 // Which scenery look the game draws (data/scenery.js LOOKS). The default is
-// `today`, the game as it was; another look is chosen with ?look=<name> in
-// the address (Electron: `--look <name>`), and setLook switches while the
-// game runs (the playtest's F6). Nothing is remembered between runs.
+// DEFAULT_LOOK; another is chosen with ?look=<name> in the address
+// (Electron: `--look <name>`; `today` is the game as it was before the
+// scenery), and setLook switches while the game runs (the playtest's F6).
+// Nothing is remembered between runs.
 import { LOOKS, DEFAULT_LOOK } from '../data/scenery.js'
 
 let chosen = null
@@ -24,9 +25,8 @@ export const lookAsked = () => fromAddress() !== null
 
 export const activeLook = () => chosen ?? fromAddress() ?? DEFAULT_LOOK
 
-// Are the scenery's own tiles wanted at all? Not while the default look
-// draws none and no other look was asked for: the game then fetches nothing
-// it did not fetch before.
+// Are the scenery's own tiles wanted at all? Not when the default look
+// draws none and no other look was asked for.
 export const wantsPictures = () => lookAsked() || Object.keys(LOOKS[DEFAULT_LOOK].recipes).length > 0
 
 export function setLook(name) {

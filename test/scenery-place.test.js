@@ -1,15 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { REACH, CELL, hidesOverlay, sceneryOf, itemsIn, picturesOf } from '../renderer/scenery/place.js'
-import { LOOKS, DEFAULT_LOOK } from '../renderer/data/scenery.js'
+import { LOOKS } from '../renderer/data/scenery.js'
 
 // a patch of names: rows of strings, '.' nothing, 'T' pine top, 'P' pine trunk
 const NAMES = { T: 'ow_tree_pine_top', P: 'ow_tree_pine_trunk' }
 const patch = rows => (x, y) => NAMES[rows[y]?.[x]] ?? null
 const wood = patch(['TTTTTT', 'PPPPPP', 'TTTTTT', 'PPPPPP', '......', '......'])
 
-test('today is the default, places nothing and hides nothing', () => {
-  assert.equal(DEFAULT_LOOK, 'today')
+test('today places nothing and hides nothing', () => {
   assert.equal(itemsIn(LOOKS.today, wood, 0, 0, 6, 6).length, 0)
   for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) assert.equal(hidesOverlay(LOOKS.today, wood, x, y), false)
 })

@@ -184,7 +184,8 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs, caseN
   const pictureSel = document.getElementById('paint-picture')
   const flipBox = document.getElementById('paint-flip')
   const countEl = document.getElementById('scenery-count')
-  let lookName = DEFAULT_LOOK   // the default look draws every cell's own tile, as the Build tab always did
+  const OFF = 'today'           // the look with no recipes: every cell draws its own tile, as the Build tab always did
+  let lookName = OFF            // (one paints tiles: the game's look, DEFAULT_LOOK, is a choice in the list)
   let pictures = null           // the scenery pictures (renderer/scenery/pictures.js), built once they are needed
   let building = null           // the build under way
   let hover = null              // the art pixel under the pointer, on the scenery layer
@@ -221,12 +222,12 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs, caseN
     if ([...pictureSel.options].some(o => o.value === was)) pictureSel.value = was
   }
 
-  for (const name of Object.keys(LOOKS)) lookSel.add(new Option(name === DEFAULT_LOOK ? 'off (as today)' : name, name))
+  for (const name of Object.keys(LOOKS)) lookSel.add(new Option(name === OFF ? 'off (one tile to a cell)' : name === DEFAULT_LOOK ? `${name} (the game's)` : name, name))
   lookSel.value = lookName
   function setLook(name) {
-    lookName = Object.hasOwn(LOOKS, name ?? '') ? name : DEFAULT_LOOK
+    lookName = Object.hasOwn(LOOKS, name ?? '') ? name : OFF
     lookSel.value = lookName
-    if (lookName !== DEFAULT_LOOK) ensurePictures()
+    if (lookName !== OFF) ensurePictures()
     render()
   }
   lookSel.addEventListener('change', () => setLook(lookSel.value))
@@ -238,7 +239,7 @@ export function initMapPainter({ state, imageFor, tilesReady, pictureDefs, caseN
     const want = LOOKS[lookName]
     const drawn = Object.keys(want.recipes).length > 0
     if (!pictures || (!drawn && !grid.scenery.length && layer !== 'scenery')) return null
-    return { look: drawn && ready(want, pictures) ? want : LOOKS[DEFAULT_LOOK], pictures }
+    return { look: drawn && ready(want, pictures) ? want : LOOKS[OFF], pictures }
   }
 
   // What stands on the cells, in the game's order (render/tile-layer.js

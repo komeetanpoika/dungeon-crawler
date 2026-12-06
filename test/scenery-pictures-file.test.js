@@ -87,8 +87,6 @@ test('an empty file gains the game nothing, and the repository\'s file reads as 
   // (the file is the user's to fill from the editor: whatever it holds must read)
   const json = JSON.parse(fs.readFileSync(FILE, 'utf8'))
   assert.equal(Object.keys(pictureDefsFromFile(json)).length, Object.keys(json).length, 'an entry in the file is not a picture')
-  // and the default look still draws no picture at all
-  assert.deepEqual(LOOKS[DEFAULT_LOOK].recipes, {})
 })
 
 test('the web bundle carries the file, so the web build asks for nothing more', () => {
@@ -149,17 +147,19 @@ test('an empty file leaves the game\'s pictures alone and loads nothing', async 
   } finally { delete globalThis.saveAPI }
 })
 
-test('with the default look the game never asks for the file', () => {
+test('a look that draws no scenery never asks for the file; the game\'s own look asks once', () => {
   let n = 0
   const { renderer } = gameRenderer({}, [])
   globalThis.saveAPI = { loadSceneryPictures: async () => { n++; return {} } }
   globalThis.document = { createElement: () => fakeCanvas() }
   try {
-    assert.equal(activeLook(), DEFAULT_LOOK)
+    setLook('today')
     assert.equal(renderer.sceneryNow(), null)
     assert.equal(n, 0)
-    // a look that draws scenery asks once, however many frames follow
-    setLook('menu')
+    // the game's own look draws scenery: it asks once, however many frames follow
+    setLook(null)
+    assert.equal(activeLook(), DEFAULT_LOOK)
+    assert.ok(Object.keys(LOOKS[DEFAULT_LOOK].recipes).length > 0)
     renderer.sceneryNow(); renderer.sceneryNow()
     assert.equal(n, 1)
   } finally { setLook(null); delete globalThis.saveAPI; delete globalThis.document }

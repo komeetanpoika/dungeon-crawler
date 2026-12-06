@@ -20,14 +20,14 @@ async function lookAt(search) {
   }
 }
 
-test('with no look in the address the game draws its default and wants no scenery tiles', async () => {
+test('with no look in the address the game draws its default, the deep wood, and wants its tiles', async () => {
   for (const search of [undefined, '', '?foo=1', '?look=', '?look=nosuchlook', '?look=__proto__']) {
     const m = await lookAt(search)
     assert.equal(m.lookAsked(), false, String(search))
     assert.equal(m.activeLook(), DEFAULT_LOOK)
-    assert.equal(m.wantsPictures(), false)
+    assert.equal(m.wantsPictures(), true)
   }
-  assert.equal(DEFAULT_LOOK, 'today')
+  assert.equal(DEFAULT_LOOK, 'deepwood')
 })
 
 test('?look= chooses a look, and only then are its tiles wanted', async () => {
@@ -48,6 +48,9 @@ test('the next look goes round every look and back', async () => {
   assert.deepEqual(seen.slice(0, -1), m.lookNames())
   assert.equal(seen.at(-1), 'today')
   assert.equal(m.setLook('nosuchlook'), 'today', 'an unknown name falls back to the address\'s')
+  // with no look in the address an unknown name falls back to the default
+  const d = await lookAt('')
+  assert.equal(d.setLook('nosuchlook'), DEFAULT_LOOK)
 })
 
 test('Electron passes --look on as ?look=', () => {
