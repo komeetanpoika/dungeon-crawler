@@ -10,7 +10,7 @@ import { tileVersion } from './tile-dirty.js'
 import { visibleFollowers } from './party.js'
 import { INTERIOR_DEPTH } from './houses.js'
 import { isDrawn } from './monsters.js'
-import { torchesOf, stairsOf } from './torches.js'
+import { torchesOf, stairRunsOf } from './torches.js'
 
 const TILE_SIZE = 32
 const TORCH_BELOW = 3   // a torch's light sits this far (px) into the floor below its wall, so the wall does not block it
@@ -125,8 +125,8 @@ export function lightsOf(state, place, t, { torches = null, placeLights = true }
 }
 
 // What belongs to a dark dungeon itself (levels 1-5 and the Wilds' caves):
-// the torches on its walls and a cool glow over its stairs (systems/
-// torches.js), known by their cell. They are fixed lights: their place,
+// the torches on its walls and a cool glow over each run of stair cells
+// (systems/torches.js), known by their cell (a run by its first). They are fixed lights: their place,
 // reach, colour and strength never change, so the render pass bakes what
 // they light once (render/light.js) and they cost nothing a frame after.
 // That is why a torch's light does not flicker (its flame's picture does,
@@ -136,7 +136,10 @@ export function lightsOf(state, place, t, { torches = null, placeLights = true }
 // its wall and the floor it faces are: a wall cell is explored from any
 // side, and one seen only from behind would show a torch over the black. A
 // torch on a wall where a thing already stands (a gargoyle's head: map.js
-// hangs its fountain on a room's top wall) is not lit.
+// hangs its fountain on a room's top wall) is not lit. A run's glow stands
+// on the cell of the run nearest the middle of its explored cells (the first
+// in row order of two as near): one glow, where a glow a cell made a stair
+// passage a shaft of light.
 function placeLightsOf(state, push, lit) {
   const map = state.map, d = LIGHTS.torch
   let taken = null
@@ -148,8 +151,17 @@ function placeLightsOf(state, push, lit) {
     lit?.push(tc)
   }
   const s = LIGHTS.stairs
-  for (const sc of stairsOf(map)) {
-    if (map[sc.y][sc.x].explored) push(s, centre(sc.x), centre(sc.y), { still: true, fixed: true, id: sc.id })
+  for (const run of stairRunsOf(map)) {
+    let n = 0, sx = 0, sy = 0
+    for (const c of run.cells) if (map[c.y][c.x].explored) { n++; sx += c.x; sy += c.y }
+    if (!n) continue
+    const mx = sx / n, my = sy / n
+    let on = null, best = Infinity
+    for (const c of run.cells) {
+      const d = (c.x - mx) ** 2 + (c.y - my) ** 2
+      if (d < best) { on = c; best = d }
+    }
+    push(s, centre(on.x), centre(on.y), { still: true, fixed: true, id: run.id })
   }
 }
 

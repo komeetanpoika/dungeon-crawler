@@ -359,7 +359,7 @@ describe('makeLightLayer: lights that stand still', () => {
     const state = stateOf(null)
     const hero = state.player
     const frame = (ms = 20) => {
-      state.light = lookOf({ lights: [lightAt(hero.px / S, (hero.py - 4) / S, 3.2, 0.72, { carrier: hero, rgb: [255, 205, 150] })] })
+      state.light = lookOf({ lights: [lightAt(hero.px / S, (hero.py - 4) / S, 3.2, 0.5, { carrier: hero, rgb: [255, 205, 150] })] })
       layer.draw(recordingCtx(), state, viewOf())
       t += ms
     }
@@ -430,7 +430,7 @@ describe('makeLightLayer: lights that stand still', () => {
 
   it('a box where no pixel passes daylight lays no colour-dodge; one that does lays it', () => {
     // a torch's colour at 0.2 over the dark (0.68 at most) never passes 1, even stepped
-    // up a band by the dither; a burst does. (A torch at its own 0.9 does, at its heart.)
+    // up a band by the dither; a burst does, and so does a campfire at its heart.
     const blits = light => {
       const ctx = recordingCtx()
       makeLightLayer(fakeCanvas).draw(ctx, stateOf(lookOf({ lights: [light] })), viewOf())
@@ -438,7 +438,7 @@ describe('makeLightLayer: lights that stand still', () => {
     }
     assert.deepEqual(blits(lightAt(6.5, 5.5, 3.4, 0.2, { rgb: [255, 170, 90] })), ['multiply'], 'one blit: the dark')
     assert.deepEqual(blits(lightAt(6.5, 5.5, 6.2, 1.9, { rgb: [255, 205, 130] })), ['multiply', 'color-dodge'], 'a burst: two')
-    assert.deepEqual(blits(lightAt(6.5, 5.5, 3.4, 0.9, { rgb: [255, 170, 90] })), ['multiply', 'color-dodge'], 'a torch at its strength: two')
+    assert.deepEqual(blits(campfireAt(6.5, 5.5)), ['multiply', 'color-dodge'], 'a campfire at its strength: two')
   })
 
   it('a still light whose reach changes is worked anew', () => {
@@ -517,7 +517,7 @@ describe('makeLightLayer: the cap and the lights that stand still', () => {
     const spy = countingShadowMap()
     const layer = makeLightLayer(fakeCanvas, { shadowMap: spy, now: () => 0 })   // the hero never stands 0.1 s
     const state = stateOf(null)
-    const moving = [lightAt(3.5, 3.4, 3.2, 0.72, { carrier: state.player }), ...[6, 9, 12].map(cx => lightAt(cx + 0.5, 4.5, 2, 0.8))]
+    const moving = [lightAt(3.5, 3.4, 3.2, 0.5, { carrier: state.player }), ...[6, 9, 12].map(cx => lightAt(cx + 0.5, 4.5, 2, 0.8))]
     const frame = () => {
       state.light = lookOf({ lights: [...moving, campfireAt(14.5, 9.5)] })
       layer.draw(recordingCtx(), state, viewOf(640, 480))
@@ -535,7 +535,7 @@ describe('makeLightLayer: the cap and the lights that stand still', () => {
     const sl = sharedLayer({ shadowMap: spy })
     const state = stateOf(null)
     const fires = [2, 5, 8, 11, 14, 17].map(cx => campfireAt(cx + 0.5, 9.5))
-    const moving = [lightAt(3.5, 3.4, 3.2, 0.72, { carrier: state.player }), lightAt(6.5, 4.5, 3.8, 1.2, { core: true })]
+    const moving = [lightAt(3.5, 3.4, 3.2, 0.5, { carrier: state.player }), lightAt(6.5, 4.5, 3.8, 1.2, { core: true })]
     state.light = lookOf({ mode: 'plain', lights: [...moving, ...fires] })
     sl.layer.draw(recordingCtx(), state, viewOf(640, 480))
     assert.deepEqual([sl.layer.stats.full, sl.layer.stats.plain], [4, 4], 'four fires worked, two wait; both lights that move are plain')
@@ -600,7 +600,7 @@ describe('makeLightLayer: plain lights and the watchdog', () => {
     const spy = countingShadowMap()
     const sl = sharedLayer({ shadowMap: spy })
     const state = stateOf(null)
-    const lights = [lightAt(6.5, 4.5, 3.8, 1.2, { core: true }), lightAt(3.5, 3.4, 3.2, 0.72, { carrier: state.player })]
+    const lights = [lightAt(6.5, 4.5, 3.8, 1.2, { core: true }), lightAt(3.5, 3.4, 3.2, 0.5, { carrier: state.player })]
     state.light = lookOf({ mode: 'plain', lights })
     const ctx = recordingCtx()
     const from = sl.shared.ops.length

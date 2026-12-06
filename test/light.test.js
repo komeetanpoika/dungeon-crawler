@@ -17,11 +17,11 @@ const stateWith = (o = {}) => ({ level: 0, map: [], entities: [], projectiles: [
   player: { px: 100, py: 100 }, ...o })
 
 describe('light', () => {
-  it('a dungeon level is dark at 0.4 with the hero’s light; depth 0, 6 (the old overworld), 19, 20 and the bench are not', () => {
-    assert.equal(placeOf(stateWith({ level: 2 })).dark, 0.4)
+  it('a dungeon level is dark at 0.7 with the hero’s light; depth 0, 6 (the old overworld), 19, 20 and the bench are not', () => {
+    assert.equal(placeOf(stateWith({ level: 2 })).dark, 0.7)
     assert.deepEqual(placeOf(stateWith({ level: 2 })).ambient, [52, 56, 104])
     assert.equal(placeOf(stateWith({ level: 2 })).heroLight, true)
-    for (const level of [1, 2, 3, 4, 5]) assert.equal(placeOf(stateWith({ level })).dark, 0.4, `level ${level}`)
+    for (const level of [1, 2, 3, 4, 5]) assert.equal(placeOf(stateWith({ level })).dark, 0.7, `level ${level}`)
     for (const level of [0, 6, 19, 20]) {
       assert.equal(placeOf(stateWith({ level })).dark, 0, `level ${level}`)
       assert.equal(placeOf(stateWith({ level })).heroLight, false, `level ${level}`)
@@ -29,7 +29,7 @@ describe('light', () => {
     assert.equal(placeOf(stateWith({ level: 2 }), { bench: true }).dark, 0)
   })
   it('the dark comes from the level, not the theme', () => {
-    assert.equal(placeOf(stateWith({ level: 4, theme: {} })).dark, 0.4)
+    assert.equal(placeOf(stateWith({ level: 4, theme: {} })).dark, 0.7)
   })
   it('a fireball lights, an arrow does not, a spark lights in its own colour', () => {
     const s = stateWith({ level: 2, projectiles: [
@@ -105,6 +105,14 @@ describe('light', () => {
     const dun = stateWith({ level: 2, projectiles: [fb] })
     assert.ok(Math.abs(lightsOf(dun, { ...placeOf(dun), heroLight: false }, 0)[0].a / 1.2 - 1) < 0.11)
   })
+  it('the hero’s light in a dungeon: 0.5 strong (a flicker of 3 % on it), 3.2 tiles round, warm', () => {
+    const s = stateWith({ level: 2 })
+    for (const t of [0, 0.1, 0.33]) {
+      const [l] = lightsOf(s, placeOf(s), t).filter(l => l.carrier === s.player)
+      assert.ok(Math.abs(l.a / 0.5 - 1) <= 0.03 + 1e-9, `strength ${l.a}`)
+      assert.equal(l.r, 3.2 * 32); assert.deepEqual(l.rgb, [255, 205, 150])
+    }
+  })
   it('no hero’s light out of doors, by night either', () => {
     const s = stateWith({ level: 20, weather: { look: { dark: 0.85 } } })
     assert.equal(lightsOf(s, placeOf(s), 0).length, 0)
@@ -139,7 +147,7 @@ describe('light', () => {
   it('the look is null with no dark and no light, and when switched off', () => {
     assert.equal(lightLook(stateWith({ level: 20 })), null)
     assert.equal(lightLook(stateWith({ level: 2 }), { mode: 'off' }), null)
-    assert.equal(lightLook(stateWith({ level: 2 })).dark, 0.4)
+    assert.equal(lightLook(stateWith({ level: 2 })).dark, 0.7)
   })
   it('the look carries its mode: asked plain, it is plain', () => {
     assert.equal(lightLook(stateWith({ level: 2 }), { mode: 'plain' }).mode, 'plain')
@@ -398,7 +406,7 @@ describe('light: a dark dungeon’s own lights', () => {
       assert.equal(l.r, 3.4 * 32)
       assert.equal(l.x, (t.x + 0.5) * 32)
       assert.equal(l.y, (t.y + 1) * 32 + 3, 'three px into the floor below its wall')
-      assert.equal(l.a, 0.9, 'its full strength, steady')
+      assert.equal(l.a, 0.7, 'its full strength, steady')
     }
   })
 
@@ -452,24 +460,36 @@ describe('light: a dark dungeon’s own lights', () => {
     assert.equal(torchLights(placeLit(s, { placeLights: false })).length, 0)
     const look = lightLook(s, { placeLights: false })
     assert.equal(look.torches.length, 0)
-    assert.equal(look.dark, 0.4)
+    assert.equal(look.dark, 0.7)
   })
 
-  it('a stair cell glows cool once explored, and not before', () => {
+  it('a run of stair cells glows once, cool, at the middle of its explored cells, once one is explored', () => {
     const map = corridor(), s = at(2, map)
-    map[4][10].tile = TILE.STAIR
-    map[4][10].explored = false
+    for (const x of [10, 11, 12, 20]) { map[4][x].tile = TILE.STAIR; map[4][x].explored = false }
     const stairs = ls => ls.filter(l => l.id?.startsWith('s'))
-    assert.equal(stairs(placeLit(s)).length, 0)
-    map[4][10].explored = true
+    assert.equal(stairs(placeLit(s)).length, 0, 'none explored, none lit')
+    map[4][12].explored = true
     const [l, ...more] = stairs(placeLit(s))
-    assert.equal(more.length, 0)
-    assert.equal(l.id, 's10,4'); assert.equal(l.still, true); assert.equal(l.fixed, true)
-    assert.deepEqual(l.rgb, [150, 190, 255]); assert.equal(l.r, 2.4 * 32)
-    assert.equal(l.x, 10.5 * 32); assert.equal(l.y, 4.5 * 32)
-    assert.equal(l.a, 0.5, 'steady: no breath')
-    assert.equal(stairs(lightsOf(s, { ...placeOf(s), heroLight: false }, 1.9))[0].a, 0.5)
+    assert.equal(more.length, 0, 'one for the run')
+    assert.equal(l.id, 's10,4', 'known by the run’s first cell'); assert.equal(l.still, true); assert.equal(l.fixed, true)
+    assert.deepEqual(l.rgb, [150, 190, 255]); assert.equal(l.r, 2.4 * 32); assert.equal(l.a, 0.35)
+    assert.equal(l.x, 12.5 * 32, 'on its one explored cell'); assert.equal(l.y, 4.5 * 32)
+    map[4][10].explored = true; map[4][11].explored = true
+    const [all] = stairs(placeLit(s))
+    assert.equal(all.id, 's10,4'); assert.equal(all.x, 11.5 * 32, 'in the middle of the three')
+    map[4][20].explored = true
+    assert.deepEqual(stairs(placeLit(s)).map(l => l.id), ['s10,4', 's20,4'], 'a stair cell not touching the run is a run of its own')
     assert.equal(stairs(placeLit(at(20, map))).length, 0, 'none out of doors')
     assert.equal(stairs(placeLit(s, { placeLights: false })).length, 0, 'none with the lab\'s switch off')
+  })
+
+  it('a run’s glow sits on a cell of the run, the one nearest the middle of its explored cells', () => {
+    // an L: down column 5 from row 1, then along row 3 to column 8; its middle (6, 2.5) is no stair
+    const map = Array.from({ length: 6 }, () => Array.from({ length: 12 }, () => ({ tile: TILE.FLOOR, explored: true, visible: true })))
+    for (const [x, y] of [[5, 1], [5, 2], [5, 3], [6, 3], [7, 3], [8, 3]]) map[y][x].tile = TILE.STAIR
+    const [l, ...more] = lightsOf(at(2, map), { ...placeOf(at(2, map)), heroLight: false }, 0).filter(l => l.id?.startsWith('s'))
+    assert.equal(more.length, 0)
+    assert.equal(l.id, 's5,1')
+    assert.deepEqual([l.x, l.y], [6.5 * 32, 3.5 * 32])
   })
 })

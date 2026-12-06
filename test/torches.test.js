@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { torchesOf, stairsOf, cellHash } from '../renderer/systems/torches.js'
+import { torchesOf, stairsOf, stairRunsOf, cellHash } from '../renderer/systems/torches.js'
 import { TORCH } from '../renderer/data/light.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { markTileDirty } from '../renderer/systems/tile-dirty.js'
@@ -101,6 +101,18 @@ describe('wall torches', () => {
     map[2][3].tile = TILE.STAIR; map[1][3].tile = TILE.STAIRS_UP; map[9][9].tile = TILE.STAIRS_DOWN
     assert.deepEqual(stairsOf(map).map(s => s.id).sort(), ['s3,1', 's3,2', 's9,9'])
     assert.ok(stairsOf(map) === stairsOf(map))
+  })
+
+  it('stair runs: stair cells side by side (not corner to corner) are one run, known by its first cell in row order', () => {
+    const map = carved(12, 12, [[1, 1, 11, 11]])
+    // a run bent round a corner (its first cell in row order is not where a walk along it starts), a lone
+    // cell touching it only at a corner, and a pair
+    for (const [x, y] of [[4, 2], [4, 3], [3, 3], [2, 3], [2, 2], [5, 4], [8, 8], [9, 8]]) map[y][x].tile = TILE.STAIR
+    const runs = stairRunsOf(map)
+    assert.deepEqual(runs.map(r => r.id), ['s2,2', 's5,4', 's8,8'])
+    assert.deepEqual(runs[0].cells.map(c => [c.x, c.y]), [[2, 2], [4, 2], [2, 3], [3, 3], [4, 3]], 'its cells in row order')
+    assert.deepEqual(runs[1].cells.map(c => [c.x, c.y]), [[5, 4]])
+    assert.ok(stairRunsOf(map) === runs, 'kept as the torches are')
   })
 
   it('on two levels a depth as the game makes them, a screen holds two to five on average and at most ten', () => {

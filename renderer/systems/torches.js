@@ -1,5 +1,5 @@
 // The torches on a dark dungeon's walls (systems/light.js lightsOf lights
-// them, render/canvas.js draws them), and its stair cells, which glow. Where
+// them, render/canvas.js draws them), and its runs of stair cells, which glow. Where
 // they are is worked out from the map alone: no rng, no clock, nothing
 // generated, nothing saved. So a Wilds cave's generator makes what it always
 // made (GEN stays), a Rush save is as it was, and the same map has the same
@@ -56,9 +56,35 @@ function fixturesOf(map) {
       torches.push({ x, y, ph: cellHash(x, y, 1) * TAU, id: `t${x},${y}` })
     }
   }
-  const fresh = { version, torches, stairs }
+  const fresh = { version, torches, stairs, runs: runsOf(map, stairs) }
   kept.set(map, fresh)
   return fresh
+}
+
+// The stair cells (in row order) in runs: cells side by side, not corner to
+// corner, are one run. Each run's cells in row order, its id its first's.
+function runsOf(map, stairs) {
+  const w = map[0]?.length ?? 0, runOf = new Map(), cellAt = new Map(), runs = []
+  for (const s of stairs) { runOf.set(s.y * w + s.x, null); cellAt.set(s.y * w + s.x, s) }
+  for (const s of stairs) {
+    if (runOf.get(s.y * w + s.x)) continue
+    const run = { id: s.id, cells: [] }
+    const todo = [s]
+    runOf.set(s.y * w + s.x, run)
+    while (todo.length) {
+      const c = todo.pop()
+      run.cells.push(c)
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = c.x + dx, y = c.y + dy, k = y * w + x
+        if (x < 0 || x >= w || runOf.get(k) !== null) continue
+        runOf.set(k, run)
+        todo.push(cellAt.get(k))
+      }
+    }
+    run.cells.sort((a, b) => a.y - b.y || a.x - b.x)
+    runs.push(run)
+  }
+  return runs
 }
 
 // The map's torches, [{ x, y, ph, id }]: x, y the wall cell, ph its flicker's
@@ -66,6 +92,10 @@ function fixturesOf(map) {
 // The same array until the map changes.
 export const torchesOf = map => fixturesOf(map).torches
 
-// The map's stair cells, [{ x, y, id }] (id `s<x>,<y>`), each glowing cool in
-// a dark dungeon (systems/light.js), kept as the torches are.
+// The map's stair cells, [{ x, y, id }] (id `s<x>,<y>`), kept as the
+// torches are.
 export const stairsOf = map => fixturesOf(map).stairs
+
+// The map's runs of stair cells, [{ id, cells }], each glowing cool in a dark
+// dungeon (systems/light.js), kept as the torches are.
+export const stairRunsOf = map => fixturesOf(map).runs

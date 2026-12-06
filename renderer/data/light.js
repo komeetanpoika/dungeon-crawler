@@ -26,9 +26,9 @@ export const LIGHTS = {
   strike:   { rgb: [255, 255, 255], r: 7,   a: 2.0 },
   campfire: { rgb: [255, 160, 60],  r: 4.5, a: 1.0 },
   blueFire: { rgb: [120, 170, 255], r: 4.5, a: 1.0 },
-  hero:     { rgb: [255, 205, 150], r: 3.2, a: 0.72, flick: 0.03 },
-  torch:    { rgb: [255, 170, 90],  r: 3.4, a: 0.9, core: false },   // on a dark dungeon's wall (systems/torches.js)
-  stairs:   { rgb: [150, 190, 255], r: 2.4, a: 0.5, core: false },   // over each stair cell of a dark dungeon
+  hero:     { rgb: [255, 205, 150], r: 3.2, a: 0.5, flick: 0.03 },
+  torch:    { rgb: [255, 170, 90],  r: 3.4, a: 0.7, core: false },   // on a dark dungeon's wall (systems/torches.js)
+  stairs:   { rgb: [150, 190, 255], r: 2.4, a: 0.35, core: false },  // one over each run of a dark dungeon's stair cells
 }
 
 // Where torches hang on a dark dungeon's walls (systems/torches.js): a wall
@@ -40,7 +40,7 @@ export const TORCH = { share: 0.17, gap: 6 }
 // dark. Level 6 is the old overworld (systems/map.js generateOverworld), open
 // air, so it has none.
 export const DUNGEON_DARK = {
-  1: { dark: 0.4, ambient: [52, 56, 104] }, 2: { dark: 0.4, ambient: [52, 56, 104] },
-  3: { dark: 0.4, ambient: [96, 72, 48] },  4: { dark: 0.4, ambient: [36, 44, 96] },
-  5: { dark: 0.4, ambient: [96, 40, 40] },
+  1: { dark: 0.7, ambient: [52, 56, 104] }, 2: { dark: 0.7, ambient: [52, 56, 104] },
+  3: { dark: 0.7, ambient: [96, 72, 48] },  4: { dark: 0.7, ambient: [36, 44, 96] },
+  5: { dark: 0.7, ambient: [96, 40, 40] },
 }
