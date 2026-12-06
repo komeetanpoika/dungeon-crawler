@@ -2147,7 +2147,8 @@ export class Renderer {
 
   // One line in the bottom left corner: the light pass's own time (its stats,
   // render/light.js) as the mean of the last second, its mode, and how many
-  // lights it worked out in full and drew plain. None while it has nothing to do.
+  // lights it worked out in full, drew plain and baked as fixed. None while it
+  // has nothing to do.
   _drawLightCost() {
     const stats = this.lightLayer?.stats
     if (!stats) return
@@ -2157,7 +2158,7 @@ export class Renderer {
     if (!stats.mode || !kept.length) return
     let sum = 0
     for (const k of kept) sum += k.ms
-    const text = `light ${(sum / kept.length).toFixed(2)} ms · ${stats.mode} · ${stats.full} full, ${stats.plain} plain`
+    const text = `light ${(sum / kept.length).toFixed(2)} ms · ${stats.mode} · ${stats.full} full, ${stats.plain} plain, ${stats.fixed ?? 0} fixed`
     const { ctx } = this
     ctx.save()
     ctx.font = 'bold 12px monospace'

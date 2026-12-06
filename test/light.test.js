@@ -384,7 +384,7 @@ describe('light: a dark dungeon’s own lights', () => {
   const placeLit = (s, opts) => lightsOf(s, { ...placeOf(s), heroLight: false }, 0.7, opts)
   const torchLights = ls => ls.filter(l => l.id?.startsWith('t'))
 
-  it('a torch is a still light known by its cell, warm, just south of its wall', () => {
+  it('a torch is a fixed light known by its cell, warm, just south of its wall', () => {
     const map = corridor(), s = at(2, map)
     const ts = torchesOf(map)
     assert.ok(ts.length >= 5, `${ts.length} torches`)
@@ -393,21 +393,23 @@ describe('light: a dark dungeon’s own lights', () => {
     for (const [i, t] of ts.entries()) {
       const l = ls[i]
       assert.equal(l.id, `t${t.x},${t.y}`)
-      assert.equal(l.still, true); assert.equal(l.core, false); assert.equal(l.carrier, null)
+      assert.equal(l.still, true); assert.equal(l.fixed, true); assert.equal(l.core, false); assert.equal(l.carrier, null)
       assert.deepEqual(l.rgb, [255, 170, 90])
       assert.equal(l.r, 3.4 * 32)
       assert.equal(l.x, (t.x + 0.5) * 32)
       assert.equal(l.y, (t.y + 1) * 32 + 3, 'three px into the floor below its wall')
-      assert.ok(Math.abs(l.a / 0.9 - 1) <= 0.11 + 1e-9, `strength ${l.a}`)
+      assert.equal(l.a, 0.9, 'its full strength, steady')
     }
   })
 
-  it('its strength flickers, each torch on its own beat; its place and id stay', () => {
+  it('its light is fixed: the same strength, place and id at every instant (only the flame’s picture flickers)', () => {
+    // (a fixed light is baked once by the render pass: render/light.js)
     const s = at(2, corridor())
-    const frames = [0, 0.05, 0.1, 0.15].map(t => torchLights(lightsOf(s, { ...placeOf(s), heroLight: false }, t)))
-    assert.ok(new Set(frames.map(f => f[0].a)).size > 1, 'it flickers')
-    for (const f of frames) for (const [i, l] of f.entries()) { assert.equal(l.id, frames[0][i].id); assert.equal(l.x, frames[0][i].x); assert.equal(l.y, frames[0][i].y) }
-    assert.ok(new Set(frames[0].map(l => l.a.toFixed(4))).size > 1, 'torches are not in step')
+    const frames = [0, 0.05, 0.1, 0.15, 1.3].map(t => torchLights(lightsOf(s, { ...placeOf(s), heroLight: false }, t)))
+    for (const f of frames) for (const [i, l] of f.entries()) {
+      for (const k of ['id', 'x', 'y', 'r', 'a']) assert.equal(l[k], frames[0][i][k], `${k} at frame ${i}`)
+      assert.equal(l.fixed, true)
+    }
   })
 
   it('only in a dark dungeon: no torch on level 0, 6, out of doors, indoors, on the bench', () => {
@@ -462,10 +464,11 @@ describe('light: a dark dungeon’s own lights', () => {
     map[4][10].explored = true
     const [l, ...more] = stairs(placeLit(s))
     assert.equal(more.length, 0)
-    assert.equal(l.id, 's10,4'); assert.equal(l.still, true)
+    assert.equal(l.id, 's10,4'); assert.equal(l.still, true); assert.equal(l.fixed, true)
     assert.deepEqual(l.rgb, [150, 190, 255]); assert.equal(l.r, 2.4 * 32)
     assert.equal(l.x, 10.5 * 32); assert.equal(l.y, 4.5 * 32)
-    assert.ok(Math.abs(l.a / 0.5 - 1) <= 0.08 + 1e-9)
+    assert.equal(l.a, 0.5, 'steady: no breath')
+    assert.equal(stairs(lightsOf(s, { ...placeOf(s), heroLight: false }, 1.9))[0].a, 0.5)
     assert.equal(stairs(placeLit(at(20, map))).length, 0, 'none out of doors')
     assert.equal(stairs(placeLit(s, { placeLights: false })).length, 0, 'none with the lab\'s switch off')
   })

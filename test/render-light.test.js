@@ -760,3 +760,201 @@ describe('a wall torch', () => {
     assert.equal(cellSum(mulData, torch.x, 4, W), 16 * 16 * flat, 'the cell north of the wall is the flat dark')
   })
 })
+
+// ---- fixed lights (a wall torch, a stair glow): baked per chunk of 16 × 16 cells ----
+
+const torchAt = (cx, cy, o = {}) => lightAt(cx, cy, 3.4, 0.9, { rgb: [255, 170, 90], still: true, fixed: true, id: `t${cx},${cy}`, ...o })
+const flatOf = look => look.ambient.map(c => 1 + (c / 255 - 1) * look.dark)
+const multiplyBlits = ctx => ctx.ops.filter(o => o.name === 'drawImage' && o.gco === 'multiply')
+// A chunk's picture is 256 × 256 art pixels (the views here are of other sizes, so the boxes' buffers are not)
+const isChunk = blit => blit.img.width === 256 && blit.img.height === 256
+// What a chunk's canvas was last given (it is put whole: three arguments)
+const chunkPicture = blit => blit.img.ctx.ops.filter(o => o.name === 'putImageData' && o.args.length === 2).at(-1).img
+// What a box's buffer was given this frame (a dirty-rect put)
+const boxPicture = blit => blit.img.ctx.ops.filter(o => o.name === 'putImageData' && o.args.length === 6).at(-1).img
+const overlap = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]))
+
+describe('makeLightLayer: fixed lights are baked', () => {
+  it('a screen of five fixed lights: once baked, a frame works nothing, shades nothing, and is one fill and one blit a chunk', () => {
+    const spy = countingShadowMap()
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
+    const lights = [8, 12, 16, 20, 24].map(x => torchAt(x + 0.5, 3.5))
+    const state = stateOf(lookOf({ lights }), room(40, 15))
+    const view = viewOf(640, 300, 200, 0)   // over chunks (0, 0) and (1, 0)
+    layer.draw(recordingCtx(), state, view)
+    assert.equal(layer.stats.baked, 2, 'both chunks baked in the first frame')
+    assert.equal(spy.calls, 5, 'each light looked round once')
+    const ctx = recordingCtx()
+    layer.draw(ctx, state, view)
+    assert.equal(spy.calls, 5, 'no shadow map')
+    assert.equal(layer.stats.shaded, 0, 'no pixel shaded')
+    assert.equal(layer.stats.baked, 0)
+    assert.equal(layer.stats.fixed, 5); assert.equal(layer.stats.full, 0); assert.equal(layer.stats.plain, 0)
+    assert.equal(ctx.ops.filter(o => o.name === 'fill').length, 1, 'one fill')
+    const blits = ctx.ops.filter(o => o.name === 'drawImage')
+    assert.equal(blits.length, 2, 'one blit a chunk')
+    for (const b of blits) { assert.ok(isChunk(b)); assert.equal(b.gco, 'multiply'); assert.equal(b.smooth, false) }
+    assert.equal(ctx.ops.some(o => o.name === 'putImageData'), false)
+  })
+
+  it('the baked picture is what the per-pixel path draws for the same lights standing still, with no bodies', () => {
+    const map = room(16, 16)
+    for (let x = 0; x < 16; x++) if (x !== 9) map[6][x].tile = TILE.WALL   // a wall with a gap, the torches below it
+    map[11][3].tile = TILE.COLUMN; map[13][11].explored = false
+    const lights = [torchAt(4.5, 7.1), torchAt(12.5, 7.1)]
+    const look = lookOf({ lights })
+    const ctx = recordingCtx()
+    makeLightLayer(fakeCanvas).draw(ctx, stateOf(look, map), viewOf(520, 520))
+    const baked = chunkPicture(multiplyBlits(ctx).find(isChunk)).data
+    const still = lights.map(l => ({ ...l, fixed: false }))
+    // (light past daylight is cut in both: the multiply image holds at most 255)
+    assert.equal(pixelsApart(baked, shade(map, still, flatOf(look), { bufCells: [16, 16] }).mulData), 0)
+    assert.ok(pixelsApart(baked, shade(map, [], flatOf(look), { bufCells: [16, 16] }).mulData) > 2000, 'and it holds the light')
+  })
+
+  it('a moving light over a baked chunk: its box starts from the bake, and no area is laid twice or missed', () => {
+    const whole = (v, dpr) => Math.abs(v * dpr - Math.round(v * dpr)) < 1e-9
+    for (const dpr of [1, 1.25, 1.5]) {
+      const map = room(40, 30)
+      const torch = torchAt(6.5, 6.5), ball = lightAt(9.5, 6.5, 3, 0.8)
+      const look = lookOf({ lights: [torch, ball] })
+      // the hero far off, so no body stands in the moving light
+      const state = { ...stateOf(look, map), player: { x: 30, y: 25, px: 30.5 * S, py: 25.5 * S } }
+      const ctx = recordingCtx()
+      makeLightLayer(fakeCanvas).draw(ctx, state, { ...viewOf(641, 401, 1, 1), dpr })
+      const blits = multiplyBlits(ctx)
+      const chunks = blits.filter(isChunk), boxes = blits.filter(b => !isChunk(b))
+      assert.equal(boxes.length, 1, `${dpr}: one box`)
+      assert.ok(chunks.length >= 3, `${dpr}: the chunk laid round the box (${chunks.length} pieces)`)
+      const rects = blits.map(b => b.a.slice(4))
+      for (const [x, y, w, h] of rects) for (const e of [x, y, x + w, y + h]) assert.ok(whole(e, dpr), `${dpr}: an edge at ${e} CSS px is ${e * dpr} device px`)
+      for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+        assert.equal(overlap(rects[i], rects[j]), 0, `${dpr}: ${rects[i]} and ${rects[j]} both lay their dark`)
+      }
+      // the fill's holes are those very rects, cut to the view: nothing laid twice, nothing missed
+      const fillAt = ctx.ops.findIndex(o => o.name === 'fill')
+      const holes = ctx.ops.slice(0, fillAt).filter(o => o.name === 'rect').map(o => o.args).slice(1)
+      const right = Math.round(641 * dpr) / dpr, bottom = Math.round(401 * dpr) / dpr
+      const cut = ([x, y, w, h]) => { const x0 = Math.max(0, x), y0 = Math.max(0, y), x1 = Math.min(right, x + w), y1 = Math.min(bottom, y + h); return [x0, y0, x1 - x0, y1 - y0] }
+      const key = r => r.map(v => v.toFixed(6)).join(' ')
+      assert.deepEqual(holes.map(key).sort(), rects.map(cut).filter(r => r[2] > 0 && r[3] > 0).map(key).sort(), `${dpr}: the holes are the blits`)
+      assert.equal(chunks.reduce((n, b) => n + overlap(b.a.slice(4), boxes[0].a.slice(4)), 0), 0)
+      // the box's picture (buffer pixel = world art pixel, the camera being at 1): where both lights
+      // reach, both, as the per-pixel path has them together; where the moving one does not, the bake
+      const box = boxPicture(boxes[0]), [ux0, uy0, , , dx, dy, dw, dh] = boxes[0].a
+      const bw = box.width, both = shade(map, [{ ...torch, fixed: false }, ball], flatOf(look), { bufCells: [40, 30] }).mulData
+      const bake = chunkPicture(chunks[0]).data
+      let apart = 0, n = 0
+      for (let y = uy0; y < uy0 + boxes[0].a[3]; y++) for (let x = ux0; x < ux0 + boxes[0].a[2]; x++) {
+        const i = (y * bw + x) * 4, j = (y * 640 + x) * 4
+        n++; if (box.data[i] !== both[j] || box.data[i + 1] !== both[j + 1] || box.data[i + 2] !== both[j + 2]) apart++
+      }
+      assert.ok(apart <= 4, `${dpr}: the box holds both lights (${apart} of ${n} pixels apart, a float's last bit tipping a step)`)
+      const corner = (uy0 * bw + ux0) * 4, inBake = (uy0 * 256 + ux0) * 4   // the moving light does not reach its box's corner
+      assert.deepEqual([...box.data.slice(corner, corner + 3)], [...bake.slice(inBake, inBake + 3)], `${dpr}: the box's corner is the bake`)
+      // (in blue: the torch's red is past daylight there, and cut)
+      const mid = ((6 * 16 + 8) * bw + 8 * 16 + 8) * 4 + 2, midBake = ((6 * 16 + 8) * 256 + 8 * 16 + 8) * 4 + 2
+      assert.ok(box.data[mid] > bake[midBake], `${dpr}: between the two, brighter than the bake (${box.data[mid]} against ${bake[midBake]})`)
+      // what passes daylight: by the torch, out of the moving light's reach, the box lays on none (its
+      // chunk cut the fixed light at daylight, and the box's edge must not show)
+      const dodge = ctx.ops.find(o => o.name === 'drawImage' && o.gco === 'color-dodge')
+      if (dodge) assert.deepEqual([...boxPicture(dodge).data.slice((100 * bw + 104) * 4, (100 * bw + 104) * 4 + 3)], [0, 0, 0], `${dpr}: no dodge from the torch alone`)
+      assert.equal(box.data[(100 * bw + 104) * 4], 255, `${dpr}: where the torch alone is past daylight`)
+      void dx; void dy; void dw; void dh
+    }
+  })
+
+  it('a cell explored re-bakes its chunk alone, with no shadow map; a wall changed re-bakes with one', () => {
+    const spy = countingShadowMap()
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
+    const map = room(40, 15)
+    map[10][30].explored = false
+    const state = stateOf(lookOf({ lights: [torchAt(5.5, 5.5), torchAt(25.5, 5.5)] }), map)
+    const view = viewOf(1000, 400)
+    layer.draw(recordingCtx(), state, view)
+    assert.equal(layer.stats.baked, 2); assert.equal(spy.calls, 2)
+    layer.draw(recordingCtx(), state, view)
+    assert.equal(layer.stats.baked, 0)
+    map[10][30].explored = true
+    const ctx = recordingCtx()
+    layer.draw(ctx, state, view)
+    assert.equal(layer.stats.baked, 1, 'one chunk')
+    assert.equal(spy.calls, 2, 'no shadow map')
+    const puts = x => chunkPuts(multiplyBlits(ctx).find(b => isChunk(b) && b.a[4] === x))
+    const chunkPuts = blit => blit.img.ctx.ops.filter(o => o.name === 'putImageData').length
+    assert.equal(puts(512), 2, 'the chunk with the cell, baked again'); assert.equal(puts(0), 1, 'the other, not')
+    // one torch, a wall put up in its reach
+    const spy1 = countingShadowMap()
+    const one = makeLightLayer(fakeCanvas, { shadowMap: spy1 })
+    const map1 = room(20, 15), state1 = stateOf(lookOf({ lights: [torchAt(5.5, 5.5)] }), map1)
+    one.draw(recordingCtx(), state1, viewOf())
+    map1[5][8].tile = TILE.WALL; markTileDirty(map1, 8, 5)
+    one.draw(recordingCtx(), state1, viewOf())
+    assert.equal(one.stats.baked, 1); assert.equal(spy1.calls, 2, 'the light looked round again, once')
+  })
+
+  it(`more chunks to bake than LIGHT.bakeFrame (${LIGHT.bakeFrame}): that many a frame, nearest the view's middle first, the rest flat until their turn`, () => {
+    const lights = []
+    for (let cy = 0; cy < 2; cy++) for (let cx = 0; cx < 3; cx++) lights.push(torchAt(cx * 16 + 8.5, cy * 16 + 8.5))
+    const layer = makeLightLayer(fakeCanvas)
+    const state = stateOf(lookOf({ lights }), room(48, 32))   // 3 × 2 chunks, a torch in the middle of each
+    const baked = [], laid = [], first = []
+    for (let f = 0; f < 5; f++) {
+      const ctx = recordingCtx()
+      layer.draw(ctx, state, viewOf(1536, 1024))
+      baked.push(layer.stats.baked)
+      const chunks = multiplyBlits(ctx).filter(isChunk)
+      laid.push(chunks.length)
+      if (f === 0) first.push(...chunks.map(b => b.a.slice(4, 6).join(',')))
+    }
+    assert.deepEqual(baked, [2, 2, 2, 0, 0])
+    assert.deepEqual(laid, [2, 4, 6, 6, 6], 'a chunk waiting is the flat dark')
+    assert.deepEqual(first.sort(), ['512,0', '512,512'], 'the two nearest the middle first')
+    // every chunk to bake again (the dark changed): one waiting its turn is laid as it was baked, not
+    // flat for a frame (or a torch's pool would flash out each time a cell near it was explored)
+    state.light = lookOf({ lights, dark: 0.5 })
+    const ctx = recordingCtx()
+    layer.draw(ctx, state, viewOf(1536, 1024))
+    assert.equal(layer.stats.baked, 2)
+    assert.equal(multiplyBlits(ctx).filter(isChunk).length, 6)
+  })
+
+  it('a body by a torch throws no shadow from it, and still throws one from a light that moves', () => {
+    const map = room(20, 15)
+    const monster = { type: 'monster', x: 8, y: 5, px: 8.5 * S, py: 5.5 * S }
+    const torch = torchAt(6.5, 5.5), ball = lightAt(6.5, 5.5, 3, 0.8)
+    const drawn = (entities, lights) => {
+      const ctx = recordingCtx()
+      makeLightLayer(fakeCanvas).draw(ctx, { ...stateOf(lookOf({ lights }), map), entities }, viewOf(400, 300))
+      return multiplyBlits(ctx)
+    }
+    const bakeOf = blits => chunkPicture(blits.find(isChunk)).data
+    assert.equal(pixelsApart(bakeOf(drawn([monster], [torch])), bakeOf(drawn([], [torch]))), 0, 'the torch: no shadow')
+    const boxOf = blits => boxPicture(blits.find(b => !isChunk(b))).data
+    const shaded = pixelsApart(boxOf(drawn([monster], [torch, ball])), boxOf(drawn([], [torch, ball])))
+    assert.ok(shaded > 30, `the moving light: a shadow behind the body (${shaded} pixels)`)
+  })
+
+  it('a new map drops every bake', () => {
+    const spy = countingShadowMap()
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
+    const lights = [torchAt(5.5, 5.5)], mapA = room(20, 15), mapB = room(20, 15)
+    const draw = map => { layer.draw(recordingCtx(), stateOf(lookOf({ lights }), map), viewOf()); return layer.stats.baked }
+    assert.equal(draw(mapA), 1)
+    assert.equal(draw(mapA), 0)
+    assert.equal(draw(mapB), 1, 'the new map baked')
+    assert.equal(draw(mapA), 1, 'and the first map’s bake is gone')
+    assert.equal(spy.calls, 3)
+  })
+
+  it('fixed lights take no part by day, and none in plain mode is drawn plain', () => {
+    const ctx = recordingCtx()
+    const layer = makeLightLayer(fakeCanvas)
+    layer.draw(ctx, stateOf(lookOf({ dark: 0, ambient: [0, 0, 0], lights: [torchAt(5.5, 5.5)] })), viewOf())
+    assert.equal(ctx.ops.length, 0, 'cut at daylight, a fixed light by day shows nothing')
+    const plain = recordingCtx()
+    layer.draw(plain, stateOf(lookOf({ mode: 'plain', lights: [torchAt(5.5, 5.5)] })), viewOf())
+    assert.equal(layer.stats.plain, 0); assert.equal(layer.stats.fixed, 1)
+    assert.equal(plain.ops.filter(o => o.name === 'drawImage' && o.gco !== 'multiply').length, 0)
+  })
+})

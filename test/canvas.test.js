@@ -899,7 +899,7 @@ describe('Renderer.render: the light pass', () => {
     texts.ops = ops
     return texts
   }
-  const full = ms => ({ ms, mode: 'full', full: 2, plain: 1 })
+  const full = ms => ({ ms, mode: 'full', full: 2, plain: 1, fixed: 5 })
   const lines = texts => texts.filter(s => s.startsWith('light'))
 
   it('the readout is off by default', () => {
@@ -914,13 +914,13 @@ describe('Renderer.render: the light pass', () => {
     assert.equal(line.length, 1, JSON.stringify(texts))
     assert.match(line[0], /2\.50 ms/)          // 4 ms at 0 s is over a second old: (2 + 3) / 2
     assert.match(line[0], /· full ·/)
-    assert.match(line[0], /2 full, 1 plain/)
+    assert.match(line[0], /2 full, 1 plain, 5 fixed/)
   })
 
   it('the readout says plain while the pass is plain', () => {
-    const [line] = lines(readout([[0, { ms: 1, mode: 'plain', full: 0, plain: 3 }]]))
+    const [line] = lines(readout([[0, { ms: 1, mode: 'plain', full: 0, plain: 3, fixed: 0 }]]))
     assert.match(line, /· plain ·/)
-    assert.match(line, /0 full, 3 plain/)
+    assert.match(line, /0 full, 3 plain, 0 fixed/)
   })
 
   it('no readout while the pass has nothing to do', () => {

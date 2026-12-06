@@ -10,7 +10,7 @@ import { tileVersion } from './tile-dirty.js'
 import { visibleFollowers } from './party.js'
 import { INTERIOR_DEPTH } from './houses.js'
 import { isDrawn } from './monsters.js'
-import { torchesOf, stairsOf, torchFlicker } from './torches.js'
+import { torchesOf, stairsOf } from './torches.js'
 
 const TILE_SIZE = 32
 const TORCH_BELOW = 3   // a torch's light sits this far (px) into the floor below its wall, so the wall does not block it
@@ -66,7 +66,7 @@ export function lightsOf(state, place, t, { torches = null, placeLights = true }
   const out = []
   const push = (def, x, y, o = {}) => {
     out.push({ x, y, r: (o.r ?? def.r) * TILE_SIZE, rgb: o.rgb ?? def.rgb, a: o.a ?? def.a, still: !!o.still,
-      core: !!def.core, carrier: o.carrier ?? null, id: o.id ?? null })
+      fixed: !!o.fixed, core: !!def.core, carrier: o.carrier ?? null, id: o.id ?? null })
   }
   for (const p of state.projectiles ?? []) {
     if (p.light === false) continue
@@ -110,7 +110,7 @@ export function lightsOf(state, place, t, { torches = null, placeLights = true }
       push(d, e.px, e.py, { a: d.a * campfireAlpha(e), still: true, id: `c${e.x},${e.y}` })
     }
   }
-  if (placeLights && place.kind === 'dungeon' && place.dark > 0 && state.map?.length) placeLightsOf(state, t, push, torches)
+  if (placeLights && place.kind === 'dungeon' && place.dark > 0 && state.map?.length) placeLightsOf(state, push, torches)
   if (place.heroLight && state.player) {
     const d = LIGHTS.hero
     push(d, state.player.px, state.player.py - 4, { a: d.a * (1 + d.flick * Math.sin(t * 7)), carrier: state.player })
@@ -126,28 +126,30 @@ export function lightsOf(state, place, t, { torches = null, placeLights = true }
 
 // What belongs to a dark dungeon itself (levels 1-5 and the Wilds' caves):
 // the torches on its walls and a cool glow over its stairs (systems/
-// torches.js), still lights known by their cell. Only what has been seen
-// gives light, and only the torches seen go into `lit` to be drawn: an
-// unexplored cell takes no light anyway, and a torch must not show through
-// the black. A torch is seen once its wall and the floor it faces are: a
-// wall cell is explored from any side, and one seen only from behind would
-// show a torch over the black. A torch on a wall where a thing already
-// stands (a gargoyle's head: map.js hangs its fountain on a room's top
-// wall) is not lit. A torch's strength flickers and a stair's breathes
-// slowly, which costs nothing: a kept box holds no strength.
-function placeLightsOf(state, t, push, lit) {
+// torches.js), known by their cell. They are fixed lights: their place,
+// reach, colour and strength never change, so the render pass bakes what
+// they light once (render/light.js) and they cost nothing a frame after.
+// That is why a torch's light does not flicker (its flame's picture does,
+// canvas.js drawTorches). Only what has been seen gives light, and only the
+// torches seen go into `lit` to be drawn: an unexplored cell takes no light
+// anyway, and a torch must not show through the black. A torch is seen once
+// its wall and the floor it faces are: a wall cell is explored from any
+// side, and one seen only from behind would show a torch over the black. A
+// torch on a wall where a thing already stands (a gargoyle's head: map.js
+// hangs its fountain on a room's top wall) is not lit.
+function placeLightsOf(state, push, lit) {
   const map = state.map, d = LIGHTS.torch
   let taken = null
   for (const tc of torchesOf(map)) {
     if (!map[tc.y][tc.x].explored || !map[tc.y + 1][tc.x].explored) continue
     taken ??= wallThings(state)
     if (taken.has(tc.y * map[0].length + tc.x)) continue
-    push(d, centre(tc.x), (tc.y + 1) * TILE_SIZE + TORCH_BELOW, { a: d.a * (1 + torchFlicker(t, tc.ph)), still: true, id: tc.id })
+    push(d, centre(tc.x), (tc.y + 1) * TILE_SIZE + TORCH_BELOW, { still: true, fixed: true, id: tc.id })
     lit?.push(tc)
   }
-  const s = LIGHTS.stairs, breath = 1 + 0.08 * Math.sin(t * 1.3)
+  const s = LIGHTS.stairs
   for (const sc of stairsOf(map)) {
-    if (map[sc.y][sc.x].explored) push(s, centre(sc.x), centre(sc.y), { a: s.a * breath, still: true, id: sc.id })
+    if (map[sc.y][sc.x].explored) push(s, centre(sc.x), centre(sc.y), { still: true, fixed: true, id: sc.id })
   }
 }
 
@@ -165,12 +167,12 @@ function wallThings(state) {
 // strongest first: whether one takes a place under the cap depends on
 // whether the render pass has kept its work, which only the pass knows
 // (render/light.js choose). A light whose reach is wholly outside the view
-// is dropped.
+// is dropped, and so is a fixed light: the pass bakes those apart.
 export function pickLights(lights, view, cap = LIGHT.cap) {
   const { camX, camY, W, H } = view
   const mx = camX + W / 2, my = camY + H / 2
-  const seen = lights.filter(l => l.carrier ||
-    (l.x + l.r > camX && l.x - l.r < camX + W && l.y + l.r > camY && l.y - l.r < camY + H))
+  const seen = lights.filter(l => !l.fixed && (l.carrier ||
+    (l.x + l.r > camX && l.x - l.r < camX + W && l.y + l.r > camY && l.y - l.r < camY + H)))
   const hero = seen.filter(l => l.carrier)
   const still = seen.filter(l => !l.carrier && l.still && l.id)
   const rest = seen.filter(l => !l.carrier && !(l.still && l.id))
