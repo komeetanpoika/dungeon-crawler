@@ -1,8 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { shadeBox, makeLightLayer } from '../renderer/render/light.js'
-import { solidOf } from '../renderer/systems/light.js'
+import { solidOf, shadowMap } from '../renderer/systems/light.js'
 import { TILE } from '../renderer/systems/entities.js'
+import { markTileDirty } from '../renderer/systems/tile-dirty.js'
 import { recordingCtx, fakeCanvas } from './helpers/recording-ctx.js'
 
 const S = 32, ART = 16   // a cell is 32 world px, 16 art pixels
@@ -217,5 +218,217 @@ describe('makeLightLayer', () => {
     const a = puts[0].img, b = puts.at(-1).img
     assert.ok(a.width >= 200 && a.width <= 202 && a.height >= 150 && a.height <= 152, `${a.width} × ${a.height}`)
     assert.ok(b.width >= 400 && b.width <= 402 && b.height >= 300 && b.height <= 302, `${b.width} × ${b.height}`)
+  })
+
+  it('the lightmap keeps to the tile grid and to the world’s art pixels as the camera moves', () => {
+    // a light at world (301, 200): its art pixel is (150, 100); the strip is
+    // world art pixels 190..209 of its row, out on its rim where the dither steps
+    const ball = lightAt(0, 0, 3.8, 1.2, { x: 301, y: 200 })
+    const strips = []
+    for (const camX of [0, 1, 1.5, 2.5]) {
+      const ctx = recordingCtx()
+      makeLightLayer(fakeCanvas).draw(ctx, stateOf(lookOf({ lights: [ball] }), room(40, 30)), viewOf(1200, 600, camX, 0))
+      const blit = ctx.ops.find(o => o.name === 'drawImage' && o.gco === 'multiply')
+      const [ux0, , , , dx] = blit.a
+      const ox = Math.floor(camX / 2) * 2
+      // the tile layer puts the map at world + Math.round(-camX): the box's world corner is ox + ux0 * 2
+      assert.equal(dx, Math.round(ox + ux0 * 2 - camX), `on the tile grid with the camera at x ${camX}`)
+      const put = blit.img.ctx.ops.find(o => o.name === 'putImageData').img
+      const strip = []
+      for (let ax = 190; ax < 210; ax++) strip.push(put.data[(100 * put.width + ax - ox / 2) * 4])
+      strips.push(strip)
+    }
+    assert.ok(new Set(strips[0]).size > 1, `the strip is on the dithered rim (${strips[0].join(' ')})`)
+    for (let i = 1; i < strips.length; i++) assert.deepEqual(strips[i], strips[0])
+  })
+})
+
+// ---- what is kept between frames, what is plain, the watchdog -------------
+
+// A shadowMap that counts its calls: how many times a light was worked out.
+function countingShadowMap() {
+  const spy = (...args) => { spy.calls++; return shadowMap(...args) }
+  spy.calls = 0
+  return spy
+}
+// A layer whose small canvases all draw into one recorder.
+function sharedLayer(opts) {
+  const shared = recordingCtx()
+  const layer = makeLightLayer(() => ({ width: 0, height: 0, getContext: () => shared }), opts)
+  return { layer, shared }
+}
+// What a draw put into the light buffers (the dirty-rect puts: a ready-made
+// picture is put whole), copied, since the layer reuses its images.
+function drawPuts({ layer, shared }, state, view = viewOf()) {
+  const from = shared.ops.length
+  layer.draw(recordingCtx(), state, view)
+  return shared.ops.slice(from).filter(o => o.name === 'putImageData' && o.args.length === 6).map(o => o.img.data.slice())
+}
+// How many pixels of two RGBA buffers differ.
+function pixelsApart(a, b) {
+  let n = 0
+  for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++
+  return n
+}
+const campfireAt = (cx, cy, o = {}) => lightAt(cx, cy, 4.5, 1, { rgb: [255, 160, 60], still: true, id: `c${cx},${cy}`, ...o })
+// The ready-made pictures drawn whole (drawImage with 4 numbers), by composite op.
+const picturesOf = (ctx, gco) => ctx.ops.filter(o => o.name === 'drawImage' && o.gco === gco && o.a.length === 4)
+
+describe('makeLightLayer: lights that stand still', () => {
+  it('a still light is worked out once', () => {
+    const spy = countingShadowMap()
+    const sl = sharedLayer({ shadowMap: spy })
+    const state = stateOf(lookOf({ lights: [campfireAt(6.5, 5.5)] }))
+    const first = drawPuts(sl, state), second = drawPuts(sl, state)
+    assert.equal(spy.calls, 1)
+    assert.equal(second.length, 2, 'it is still laid on: multiply and color-dodge')
+    assert.equal(pixelsApart(first[0], second[0]), 0, 'the same light both frames')
+  })
+
+  it('a still light’s box is worked out again when a wall goes', () => {
+    const spy = countingShadowMap()
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
+    const map = room(20, 15, [[8, 5]])
+    const state = stateOf(lookOf({ lights: [campfireAt(6.5, 5.5)] }), map)
+    layer.draw(recordingCtx(), state, viewOf())
+    map[5][8].tile = TILE.FLOOR; markTileDirty(map, 8, 5)
+    layer.draw(recordingCtx(), state, viewOf())
+    assert.equal(spy.calls, 2)
+  })
+
+  it('a kept box is not used on another map', () => {
+    const spy = countingShadowMap()
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
+    const mapA = room(20, 15), mapB = room(20, 15)
+    const draw = (map, lights) => layer.draw(recordingCtx(), stateOf(lookOf({ lights }), map), viewOf())
+    draw(mapA, [campfireAt(4.5, 4.5), campfireAt(9.5, 6.5)]); draw(mapA, [campfireAt(4.5, 4.5), campfireAt(9.5, 6.5)])
+    assert.equal(spy.calls, 2)
+    draw(mapB, [campfireAt(4.5, 4.5)])
+    assert.equal(spy.calls, 3, 'the same id and place on another map is worked anew')
+    draw(mapA, [campfireAt(9.5, 6.5)])
+    assert.equal(spy.calls, 4, 'the first map’s boxes went when the second map was seen, one the second never had too')
+  })
+
+  it('a kept box lights as the light worked anew does, at the strength of the moment, and a body’s shadow follows the body', () => {
+    const monster = { type: 'monster', x: 8, y: 5, px: 8.5 * S, py: 5.5 * S }
+    const map = room(20, 15)
+    const stateWith = light => ({ ...stateOf(lookOf({ lights: [light] }), map), entities: [monster] })
+    const spy = countingShadowMap()
+    const keeping = sharedLayer({ shadowMap: spy })
+    drawPuts(keeping, stateWith(campfireAt(6.5, 5.5)))
+    const kept = drawPuts(keeping, stateWith(campfireAt(6.5, 5.5, { a: 0.6 })))
+    const anew = drawPuts(sharedLayer(), stateWith(campfireAt(6.5, 5.5, { a: 0.6, still: false, id: null })))
+    assert.equal(spy.calls, 1)
+    // the same up to a float's last bit, which may tip a pixel over a step (the body's shadow alone is about 40)
+    assert.ok(pixelsApart(kept[0], anew[0]) <= 2 && pixelsApart(kept[1], anew[1]) <= 2,
+      `kept and anew differ at ${pixelsApart(kept[0], anew[0])} + ${pixelsApart(kept[1], anew[1])} pixels`)
+    monster.y = 7; monster.py = 7.5 * S
+    const moved = drawPuts(keeping, stateWith(campfireAt(6.5, 5.5, { a: 0.6 })))
+    const movedAnew = drawPuts(sharedLayer(), stateWith(campfireAt(6.5, 5.5, { a: 0.6, still: false, id: null })))
+    assert.equal(spy.calls, 1, 'a body that moves does not rework the box')
+    assert.ok(pixelsApart(moved[0], kept[0]) > 50, `the shadow moved (${pixelsApart(moved[0], kept[0])} pixels)`)
+    assert.ok(pixelsApart(moved[0], movedAnew[0]) <= 2, `and lies where it does worked anew (${pixelsApart(moved[0], movedAnew[0])} apart)`)
+  })
+
+  it('the hero’s light is kept while he stands, and worked anew while he walks', () => {
+    const spy = countingShadowMap()
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
+    const state = stateOf(null)
+    const hero = state.player
+    const frame = () => {
+      state.light = lookOf({ lights: [lightAt(hero.px / S, (hero.py - 4) / S, 3.2, 0.72, { carrier: hero, rgb: [255, 205, 150] })] })
+      layer.draw(recordingCtx(), state, viewOf())
+    }
+    frame(); frame(); frame(); frame()
+    assert.equal(spy.calls, 2, 'the first frame as a moving light, kept from the second')
+    hero.px += 0.5; frame()
+    assert.equal(spy.calls, 2, 'half a pixel on is the same art pixel')
+    for (let i = 0; i < 3; i++) { hero.px += 2; frame() }
+    assert.equal(spy.calls, 5, 'walking: worked anew every frame')
+    frame(); frame(); frame()
+    assert.equal(spy.calls, 6, 'standing again: kept again')
+  })
+
+  it('at most 24 boxes are kept, the one longest unused goes first', () => {
+    const spy = countingShadowMap()
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
+    const map = room(20, 15)
+    const fire = i => campfireAt(2.5 + (i % 5) * 3, 2.5 + Math.floor(i / 5) * 2.5, { id: `c${i}` })
+    const draw = i => layer.draw(recordingCtx(), stateOf(lookOf({ lights: [fire(i)] }), map), viewOf(640, 480))
+    for (let i = 0; i < 25; i++) draw(i)
+    assert.equal(spy.calls, 25)
+    draw(1)
+    assert.equal(spy.calls, 25, 'the second is still kept')
+    draw(0)
+    assert.equal(spy.calls, 26, 'the first went when the 25th came')
+  })
+})
+
+describe('makeLightLayer: plain lights and the watchdog', () => {
+  it('a light over the cap is a stamp and an opening, not a box', () => {
+    const ctx = recordingCtx()
+    const layer = makeLightLayer(fakeCanvas)
+    // 144 px apart, so the boxes (130 px across) do not join
+    const lights = [80, 224, 368, 512, 656, 800].map(x => lightAt(x / S, 4.5, 2, 0.8))
+    layer.draw(ctx, stateOf(lookOf({ lights }), room(32, 15)), viewOf(1000, 300))
+    assert.equal(layer.stats.full, 4); assert.equal(layer.stats.plain, 2)
+    assert.equal(ctx.ops.filter(o => o.name === 'rect').length, 5, 'the view and four boxes: no box for a plain light')
+    // the two furthest from the middle are plain: at x 80 and 800, each opened round its art pixel's middle
+    const openings = picturesOf(ctx, 'color-dodge')
+    assert.deepEqual(openings.map(o => [o.a[0] + o.a[2] / 2, o.a[1] + o.a[3] / 2]).sort((p, q) => p[0] - q[0]), [[81, 145], [801, 145]])
+    for (const o of openings) assert.equal(o.alpha, 0.8, 'at the light’s strength')
+    assert.ok(ctx.ops.findIndex(o => o.name === 'fill') < ctx.ops.indexOf(openings[0]), 'after the dark')
+    assert.ok(ctx.ops.indexOf(openings[1]) < ctx.ops.indexOf(picturesOf(ctx, 'lighter')[0]), 'before the glows')
+    // colour-dodge by l / (f + l) turns the flat dark f into f + l: at the heart a white light's l is 1
+    const pic = openings[0].img.ctx.ops.find(o => o.name === 'putImageData').img, n = pic.width, mid = ((n * n - 1) / 2) * 4
+    const flat = [52, 56, 104].map(c => 1 + (c / 255 - 1) * 0.4)
+    for (let c = 0; c < 3; c++) assert.ok(Math.abs(pic.data[mid + c] - 255 / (flat[c] + 1)) <= 1, `channel ${c}: ${pic.data[mid + c]}`)
+    assert.equal(pic.data[mid + 3], 255)
+    assert.equal(pic.data[3], 0, 'nothing outside the circle')
+  })
+
+  it('by day a plain light is a stamp and no opening', () => {
+    const ctx = recordingCtx()
+    const layer = makeLightLayer(fakeCanvas)
+    const lights = [2, 5, 8, 11, 14, 17].map(cx => lightAt(cx + 0.5, 4.5, 2, 0.8))
+    layer.draw(ctx, stateOf(lookOf({ dark: 0, ambient: [0, 0, 0], kind: 'open', lights })), viewOf(640, 300))
+    assert.equal(picturesOf(ctx, 'color-dodge').length, 0)
+    assert.equal(picturesOf(ctx, 'lighter').length, 2)
+  })
+
+  it('in plain mode nothing is worked per pixel for a moving light', () => {
+    const spy = countingShadowMap()
+    const sl = sharedLayer({ shadowMap: spy })
+    const state = stateOf(null)
+    const lights = [lightAt(6.5, 4.5, 3.8, 1.2, { core: true }), lightAt(3.5, 3.4, 3.2, 0.72, { carrier: state.player })]
+    state.light = lookOf({ mode: 'plain', lights })
+    const ctx = recordingCtx()
+    const from = sl.shared.ops.length
+    sl.layer.draw(ctx, state, viewOf())
+    assert.equal(sl.shared.ops.slice(from).filter(o => o.name === 'putImageData' && o.args.length === 6).length, 0, 'no light buffer put')
+    assert.equal(spy.calls, 0)
+    assert.equal(sl.layer.stats.mode, 'plain'); assert.equal(sl.layer.stats.full, 0); assert.equal(sl.layer.stats.plain, 2)
+    // two openings, the hero's light's among them (the fireball's, of strength 1.2, is laid on twice)
+    assert.equal(new Set(picturesOf(ctx, 'color-dodge').map(o => o.a.join())).size, 2, 'the hero’s light is plain too')
+    // a still light keeps its kept box
+    state.light = lookOf({ mode: 'plain', lights: [...lights, campfireAt(12.5, 6.5)] })
+    assert.equal(drawPuts(sl, state).length, 2, 'one box: multiply and color-dodge')
+    assert.equal(spy.calls, 1)
+    assert.equal(sl.layer.stats.full, 1); assert.equal(sl.layer.stats.plain, 2)
+  })
+
+  it('a slow pass falls back to plain by itself, and says so', () => {
+    let t = 0
+    const spy = countingShadowMap()
+    const layer = makeLightLayer(fakeCanvas, { now: () => (t += 5), shadowMap: spy })   // each draw takes 5 ms, one every 10 ms
+    const state = stateOf(lookOf({ lights: [lightAt(6.5, 4.5, 3)] }))
+    for (let i = 0; i < 150; i++) layer.draw(recordingCtx(), state, viewOf())
+    assert.equal(layer.stats.mode, 'full', '1.5 s in')
+    for (let i = 0; i < 60; i++) layer.draw(recordingCtx(), state, viewOf())
+    assert.equal(layer.stats.mode, 'plain', '2.1 s in')
+    const calls = spy.calls
+    layer.draw(recordingCtx(), state, viewOf())
+    assert.equal(spy.calls, calls, 'the moving light is no longer worked out')
+    assert.equal(layer.stats.plain, 1)
   })
 })

@@ -215,7 +215,7 @@ export function makeShadowMap() {
 // body's index in `bodies`, -1 if none). Outside the map counts as tall.
 export function shadowMap(light, solid, bodies, out) {
   const { w, h, g } = solid
-  const { wall, body, who } = out
+  const { wall } = out
   const ox = light.x / TILE_SIZE, oy = light.y / TILE_SIZE, reach = light.r / TILE_SIZE
   for (let k = 0; k < BINS; k++) {
     const a = (k + 0.5) / BINS * TAU - Math.PI, dx = Math.cos(a), dy = Math.sin(a)
@@ -231,23 +231,43 @@ export function shadowMap(light, solid, bodies, out) {
       if (cx < 0 || cy < 0 || cx >= w || cy >= h || g[cy * w + cx] === 1) { hit = t; break }
     }
     wall[k] = hit * TILE_SIZE
-    body[k] = Infinity
-    who[k] = -1
   }
+  bodyMarks(light, bodies, out)
+}
+
+// The bodies' half of shadowMap alone (`body` and `who`): cheap, so a light
+// whose walls are kept between frames (render/light.js) still has the bodies
+// of this frame throw their shadows.
+export function bodyMarks(light, bodies, out) {
+  const { body, who } = out
+  body.fill(Infinity)
+  who.fill(-1)
   for (let i = 0; i < bodies.length; i++) {
-    const b = bodies[i]
-    if (b.e !== null && b.e === light.carrier) continue
-    const dx = b.x - light.x, dy = b.y - light.y
-    if (dx > light.r || dx < -light.r || dy > light.r || dy < -light.r) continue
-    const d = Math.hypot(dx, dy)
-    if (d > light.r || d < b.rad + 3) continue
-    const mid = Math.atan2(dy, dx) + Math.PI, half = Math.asin(b.rad / d)
-    const k0 = Math.floor((mid - half) / TAU * BINS), k1 = Math.ceil((mid + half) / TAU * BINS)
-    for (let k = k0; k <= k1; k++) {
+    const s = bodySpan(light, bodies[i])
+    if (!s) continue
+    for (let k = s.k0; k <= s.k1; k++) {
       const j = ((k % BINS) + BINS) % BINS
-      if (d < body[j]) { body[j] = d; who[j] = i }
+      if (s.d < body[j]) { body[j] = s.d; who[j] = i }
     }
   }
+}
+
+// How a body stands to a light: its distance d and the bins k0..k1 it covers
+// (they may run past 0 or BINS - 1: take them modulo BINS), or null when it
+// throws no shadow from it (it carries the light, it is out of reach, or the
+// light is in it). The same object every call: read it before the next.
+const span = { d: 0, k0: 0, k1: 0 }
+export function bodySpan(light, b) {
+  if (b.e !== null && b.e === light.carrier) return null
+  const dx = b.x - light.x, dy = b.y - light.y
+  if (dx > light.r || dx < -light.r || dy > light.r || dy < -light.r) return null
+  const d = Math.hypot(dx, dy)
+  if (d > light.r || d < b.rad + 3) return null
+  const mid = Math.atan2(dy, dx) + Math.PI, half = Math.asin(b.rad / d)
+  span.d = d
+  span.k0 = Math.floor((mid - half) / TAU * BINS)
+  span.k1 = Math.ceil((mid + half) / TAU * BINS)
+  return span
 }
 
 // ---- the dither ---------------------------------------------------------
@@ -260,4 +280,36 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v
 // its step wherever the camera is.
 export function stepOf(m, ax, ay) {
   return Math.floor(m / BAND + BAYER[(ay & 3) * 4 + (ax & 3)]) * BAND
+}
+
+// ---- the watchdog -------------------------------------------------------
+
+// Told how long the pass took each frame (ms) and how long the frame was (dt,
+// seconds), it says whether lights that move may still be worked out in full.
+// It goes plain once the frames of the last `tripOver` seconds took more than
+// `tripMs` on the mean (a single slow frame does not do it), and back to full
+// once the frames since then have taken under `clearMs` on the mean for
+// `clearOver` seconds; a stretch whose mean goes over starts the count again.
+export function makeWatchdog({ tripMs, tripOver, clearMs, clearOver } = LIGHT.watchdog) {
+  const KEEP = 4096                          // frames held at most, so a clock that stands still cannot grow it
+  const ms = new Float64Array(KEEP), dts = new Float64Array(KEEP)
+  let head = 0, count = 0, secs = 0, sum = 0     // the frames held: how many, the seconds they cover, their ms summed
+  let mode = 'full', calmFor = 0, calmSum = 0, calmN = 0
+  return {
+    note(frameMs, dt) {
+      // the last tripOver seconds of frames, oldest at head
+      if (count === KEEP) { secs -= dts[head]; sum -= ms[head]; head = (head + 1) % KEEP; count-- }
+      const at = (head + count) % KEEP
+      ms[at] = frameMs; dts[at] = dt; count++; secs += dt; sum += frameMs
+      while (count > 1 && secs - dts[head] >= tripOver) { secs -= dts[head]; sum -= ms[head]; head = (head + 1) % KEEP; count-- }
+      if (mode === 'full') {
+        if (secs >= tripOver && sum / count > tripMs) { mode = 'plain'; calmFor = 0; calmSum = 0; calmN = 0 }
+        return mode
+      }
+      calmSum += frameMs; calmN++; calmFor += dt
+      if (calmSum / calmN >= clearMs) { calmFor = 0; calmSum = 0; calmN = 0 }
+      else if (calmFor >= clearOver) mode = 'full'
+      return mode
+    },
+  }
 }

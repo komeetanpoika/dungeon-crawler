@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { placeOf, lightsOf, zoneLights, pickLights, lightLook, rgbOf, solidOf, bodiesOf, makeShadowMap, shadowMap, stepOf } from '../renderer/systems/light.js'
+import { placeOf, lightsOf, zoneLights, pickLights, lightLook, rgbOf, solidOf, bodiesOf, makeShadowMap, shadowMap, stepOf, makeWatchdog } from '../renderer/systems/light.js'
 import { STRIKE_LIFE } from '../renderer/systems/spells/lightning.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { markTileDirty } from '../renderer/systems/tile-dirty.js'
@@ -184,5 +184,33 @@ describe('light: what blocks it', () => {
     assert.equal(s.g[1 * 6 + 1], 1); assert.equal(s.g[2 * 6 + 2], 2); assert.equal(s.g[3 * 6 + 3], 0)
     const bodies = bodiesOf({ map, entities: [], player: { x: 0, y: 0 } }, s, { camX: 0, camY: 0, W: 192, H: 192 })
     assert.ok(bodies.some(b => b.e === null && b.x === 2.5 * 32))
+  })
+})
+
+describe('light: the watchdog', () => {
+  it('the watchdog trips after two slow seconds and clears after ten quick ones', () => {
+    const w = makeWatchdog()
+    let m; for (let i = 0; i < 119; i++) m = w.note(5, 1 / 60); assert.equal(m, 'full')
+    for (let i = 0; i < 10; i++) m = w.note(5, 1 / 60); assert.equal(m, 'plain')
+    for (let i = 0; i < 590; i++) m = w.note(1, 1 / 60); assert.equal(m, 'plain')
+    for (let i = 0; i < 20; i++) m = w.note(1, 1 / 60); assert.equal(m, 'full')
+  })
+  it('one slow frame does not trip it', () => {
+    const w = makeWatchdog()
+    const says = []
+    for (let i = 0; i < 300; i++) says.push(w.note(1, 1 / 60))
+    says.push(w.note(40, 1 / 60))
+    for (let i = 0; i < 300; i++) says.push(w.note(1, 1 / 60))
+    assert.ok(says.every(m => m === 'full'), `${says.filter(m => m !== 'full').length} frames said plain`)
+  })
+  it('while plain, one slow frame among quick ones does not start the ten seconds again', () => {
+    const w = makeWatchdog()
+    for (let i = 0; i < 130; i++) w.note(5, 1 / 60)
+    assert.equal(w.note(5, 1 / 60), 'plain')
+    let m
+    for (let i = 0; i < 300; i++) m = w.note(1, 1 / 60)
+    m = w.note(20, 1 / 60)                       // the mean of the quiet stretch stays under 2 ms
+    for (let i = 0; i < 280; i++) m = w.note(1, 1 / 60); assert.equal(m, 'plain', '9.7 s in')
+    for (let i = 0; i < 30; i++) m = w.note(1, 1 / 60); assert.equal(m, 'full', '10.2 s in')
   })
 })

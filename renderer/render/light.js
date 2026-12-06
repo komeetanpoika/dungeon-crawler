@@ -17,17 +17,27 @@
 // Kept cheap: a light sits on a pixel of the art, so a pixel's direction and
 // distance from it come out of two tables made once (no atan2, no sqrt in the
 // loop); lights that do not touch are worked and laid on in boxes of their
-// own, and the dark between the boxes is one fill.
+// own, and the dark between the boxes is one fill. On top of that:
+// - A light that stands still (a campfire, a burning patch, and the hero's
+//   light while he stands) keeps its work between frames: one number an art
+//   pixel round it, what that pixel takes of it with the walls in the way.
+//   Each frame that is added in at the light's colour and strength of the
+//   moment, and the bodies of the frame lay their shadows over it.
+// - Lights over the cap are drawn plain: a glow, and in the dark a round
+//   opening, both ready-made pictures, so they cost a blit or two each.
+// - A watchdog times the pass; on a machine too slow for it every moving
+//   light is drawn plain until the pass has been quick for a while.
 import { LIGHT } from '../data/light.js'
-import { pickLights, solidOf, bodiesOf, makeShadowMap, shadowMap, stepOf } from '../systems/light.js'
+import { pickLights, solidOf, bodiesOf, makeShadowMap, shadowMap, bodyMarks, bodySpan, stepOf, makeWatchdog } from '../systems/light.js'
 
 // The loops find a pixel's cell by `>> 5`: cells are 32 px, as systems/light.js has them.
 const TILE_SIZE = 32
 const BINS = LIGHT.bins, TAU = Math.PI * 2
 const LR = LIGHT.reachArt, LN = 2 * LR + 1          // art pixels a light may reach, and the tables' side
-const ADD_K = 120                                    // what is past daylight, laid on at this much of a byte per unit
-const GLOW_K = 0.62                                  // a glow stamp lays this share of its colour on at its heart
-const GLOW_MAX = 1.35                                // a stamp is laid on again for a strength over 1, up to this
+const RMAX = LR * 2 - 2                              // so a light is worked out to at most this many px
+const { addK: ADD_K, glowK: GLOW_K, glowMax: GLOW_MAX } = LIGHT
+const DT_MAX = 0.1                                   // a frame counts for the watchdog as at most this long (s): a pause is no slow frame
+const HERO = Symbol('the hero’s light')              // its place among the kept boxes
 
 const fall = u2 => { const k = 1 - u2; return k * Math.sqrt(k) }   // u2 = (d / r)^2 < 1: full in the middle, gone at the rim
 
@@ -46,56 +56,171 @@ for (let i = 0; i <= FALL_N; i++) FALL_AT[i] = fall(Math.min(1, (i / FALL_N) ** 
 let acc = new Float32Array(0)
 const marks = makeShadowMap()
 const at = { x: 0, y: 0, r: 0, carrier: null }
+const NO_BODIES = []
 
-// The per-pixel work, with no canvas in it. buf: { ox, oy, w, h } the
-// art-pixel buffer (ox, oy the world px of its corner, even; w the row
-// length); box: [x0, y0, x1, y1] in buffer pixels; lights: those that reach
-// the box; mul: [r, g, b] 0..1 the flat dark; mulData / addData: RGBA of
-// w × h, written inside the box only. A pixel whose cell is off the map or
-// never explored gets the flat dark and nothing added: light shows nothing
-// sight has not.
-export function shadeBox(buf, box, lights, solid, bodies, map, mul, mulData, addData) {
+// The per-pixel work comes in pieces, with no canvas in them. buf: { ox, oy,
+// w, h } the art-pixel buffer (ox, oy the world px of its corner, even; w the
+// row length); box: [x0, y0, x1, y1] in buffer pixels.
+
+// No light yet in the box.
+function clearBox(buf, box) {
+  const w = buf.w
+  if (acc.length < buf.w * buf.h * 3) acc = new Float32Array(buf.w * buf.h * 3)
+  for (let y = box[1]; y < box[3]; y++) acc.fill(0, (y * w + box[0]) * 3, (y * w + box[2]) * 3)
+}
+
+// A light worked out for this frame alone: it looks round itself (by
+// `castShadows`, systems/light.js shadowMap) and lights each pixel of the box
+// it reaches, the bodies' shadows and all.
+function addLight(buf, box, l, solid, bodies, castShadows) {
   const { ox, oy, w } = buf
   const ux0 = box[0], uy0 = box[1], ux1 = box[2], uy1 = box[3]
-  if (acc.length < buf.w * buf.h * 3) acc = new Float32Array(buf.w * buf.h * 3)
   const { wall, body, who } = marks
   const g = solid.g, sw = solid.w, sh = solid.h
-  for (let y = uy0; y < uy1; y++) acc.fill(0, (y * w + ux0) * 3, (y * w + ux1) * 3)
-  for (const l of lights) {
-    const r = Math.min(l.r, LR * 2 - 2)
-    const bx = Math.floor((l.x - ox) / 2), by = Math.floor((l.y - oy) / 2)
-    const lx = ox + bx * 2 + 1, ly = oy + by * 2 + 1
-    const cr = l.rgb[0] / 255 * l.a, cg = l.rgb[1] / 255 * l.a, cb = l.rgb[2] / 255 * l.a
-    at.x = lx; at.y = ly; at.r = l.r; at.carrier = l.carrier
-    shadowMap(at, solid, bodies, marks)
-    const br = Math.ceil(r / 2), fallK = FALL_N / r
-    const x0 = Math.max(ux0, bx - br), x1 = Math.min(ux1, bx + br + 1), y0 = Math.max(uy0, by - br), y1 = Math.min(uy1, by + br + 1)
-    const lightRow = ly / TILE_SIZE
-    for (let y = y0; y < y1; y++) {
-      const wy = oy + y * 2 + 1, cy = wy >> 5
+  const r = Math.min(l.r, RMAX)
+  const bx = Math.floor((l.x - ox) / 2), by = Math.floor((l.y - oy) / 2)
+  const lx = ox + bx * 2 + 1, ly = oy + by * 2 + 1
+  const cr = l.rgb[0] / 255 * l.a, cg = l.rgb[1] / 255 * l.a, cb = l.rgb[2] / 255 * l.a
+  at.x = lx; at.y = ly; at.r = l.r; at.carrier = l.carrier
+  castShadows(at, solid, bodies, marks)
+  const br = Math.ceil(r / 2), fallK = FALL_N / r
+  const x0 = Math.max(ux0, bx - br), x1 = Math.min(ux1, bx + br + 1), y0 = Math.max(uy0, by - br), y1 = Math.min(uy1, by + br + 1)
+  const lightRow = ly / TILE_SIZE
+  for (let y = y0; y < y1; y++) {
+    const wy = oy + y * 2 + 1, cy = wy >> 5
+    const rowSolid = wy >= 0 && cy < sh ? cy * sw : -1
+    const behind = lightRow < cy   // the light is north of this row of cells: a thing standing here shows its unlit side
+    const lut = (y - by + LR) * LN + LR - bx
+    let i = (y * w + x0) * 3
+    for (let x = x0; x < x1; x++, i += 3) {
+      const d = DIST_AT[lut + x]
+      if (d >= r) continue
+      const k = BIN_AT[lut + x]
+      const wx = ox + x * 2 + 1, cx = wx >> 5
+      const inSolid = rowSolid >= 0 && wx >= 0 && cx < sw && g[rowSolid + cx] === 1
+      // light goes a cell deep into what it meets, so its face is lit; past that, nothing
+      if (d > wall[k] + (inSolid ? TILE_SIZE * 1.05 : 0.5)) continue
+      let f = FALL_AT[(d * fallK) | 0]
+      if (inSolid) { if (behind) f *= LIGHT.faceBack }
+      else if (d > body[k] && d < body[k] + LIGHT.shadowLen) {
+        const b = bodies[who[k]].box
+        if (wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) f *= 1 - (1 - LIGHT.bodyShade) * (1 - (d - body[k]) / LIGHT.shadowLen)
+      }
+      acc[i] += cr * f; acc[i + 1] += cg * f; acc[i + 2] += cb * f
+    }
+  }
+}
+
+// A light's work, to keep: for each art pixel of its box (n × n, the middle
+// on the light's art pixel ax, ay) what it takes of the light, the walls'
+// shadows and the face rule in it; no colour, no strength, no bodies, no
+// sight. Made into `e` (its array reused when the size is the same) or anew.
+function workTerm(e, l, ax, ay, solid, map, castShadows) {
+  const r = Math.min(l.r, RMAX), br = Math.ceil(r / 2), n = 2 * br + 1
+  if (!e || e.n !== n) e = { ax: 0, ay: 0, r: 0, map: null, version: -1, br, n, term: new Float32Array(n * n) }
+  e.ax = ax; e.ay = ay; e.r = l.r; e.map = map; e.version = solid.version
+  const lx = ax * 2 + 1, ly = ay * 2 + 1
+  at.x = lx; at.y = ly; at.r = l.r; at.carrier = l.carrier
+  castShadows(at, solid, NO_BODIES, marks)   // the bodies are laid on each frame (layBodyShadows)
+  const wall = marks.wall, g = solid.g, sw = solid.w, sh = solid.h, term = e.term
+  const fallK = FALL_N / r, lightRow = ly / TILE_SIZE
+  for (let py = -br, j = 0; py <= br; py++) {
+    const wy = ly + py * 2, cy = wy >> 5
+    const rowSolid = wy >= 0 && cy < sh ? cy * sw : -1
+    const behind = lightRow < cy
+    const lut = (py + LR) * LN + LR
+    for (let px = -br; px <= br; px++, j++) {
+      const d = DIST_AT[lut + px]
+      if (d >= r) { term[j] = 0; continue }
+      const k = BIN_AT[lut + px]
+      const wx = lx + px * 2, cx = wx >> 5
+      const inSolid = rowSolid >= 0 && wx >= 0 && cx < sw && g[rowSolid + cx] === 1
+      if (d > wall[k] + (inSolid ? TILE_SIZE * 1.05 : 0.5)) { term[j] = 0; continue }
+      const f = FALL_AT[(d * fallK) | 0]
+      term[j] = inSolid && behind ? f * LIGHT.faceBack : f
+    }
+  }
+  return e
+}
+
+// A kept light added in at its colour and strength of this frame.
+function addTerm(buf, box, e, l) {
+  const { ox, oy, w } = buf
+  const cr = l.rgb[0] / 255 * l.a, cg = l.rgb[1] / 255 * l.a, cb = l.rgb[2] / 255 * l.a
+  const n = e.n, term = e.term
+  const tx0 = e.ax - e.br - (ox >> 1), ty0 = e.ay - e.br - (oy >> 1)   // the kept box's corner in buffer pixels
+  const x0 = Math.max(box[0], tx0), x1 = Math.min(box[2], tx0 + n)
+  const y0 = Math.max(box[1], ty0), y1 = Math.min(box[3], ty0 + n)
+  for (let y = y0; y < y1; y++) {
+    let j = (y - ty0) * n + x0 - tx0, i = (y * w + x0) * 3
+    for (let x = x0; x < x1; x++, j++, i += 3) {
+      const f = term[j]
+      if (f === 0) continue
+      acc[i] += cr * f; acc[i + 1] += cg * f; acc[i + 2] += cb * f
+    }
+  }
+}
+
+// The bodies of this frame over a kept light: what addLight takes off the
+// ground just behind a body, taken off what addTerm put on, in each body's
+// wedge only (the bins it holds, out to LIGHT.shadowLen past it).
+function layBodyShadows(buf, box, e, l, solid, bodies) {
+  if (!bodies.length) return
+  const { ox, oy, w } = buf
+  const lx = e.ax * 2 + 1, ly = e.ay * 2 + 1
+  at.x = lx; at.y = ly; at.r = l.r; at.carrier = l.carrier
+  bodyMarks(at, bodies, marks)
+  const { body, who } = marks
+  const cr = l.rgb[0] / 255 * l.a, cg = l.rgb[1] / 255 * l.a, cb = l.rgb[2] / 255 * l.a
+  const g = solid.g, sw = solid.w, sh = solid.h, n = e.n, br = e.br, term = e.term
+  const SL = LIGHT.shadowLen, TAKE = 1 - LIGHT.bodyShade, Q = Math.PI / 2
+  const shiftX = e.ax - (ox >> 1), shiftY = e.ay - (oy >> 1)   // buffer pixel = art pixel from the light + shift
+  for (let i = 0; i < bodies.length; i++) {
+    const s = bodySpan(at, bodies[i])
+    if (!s) continue
+    // the wedge's box, in px from the light: its corners, and its far arc where it crosses an axis
+    const near = s.d, far = s.d + SL, a0 = s.k0 / BINS * TAU - Math.PI, a1 = (s.k1 + 1) / BINS * TAU - Math.PI
+    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1)
+    let minX = Math.min(near * c0, near * c1, far * c0, far * c1), maxX = Math.max(near * c0, near * c1, far * c0, far * c1)
+    let minY = Math.min(near * s0, near * s1, far * s0, far * s1), maxY = Math.max(near * s0, near * s1, far * s0, far * s1)
+    for (let q = Math.ceil(a0 / Q); q * Q <= a1; q++) {
+      const x = far * Math.cos(q * Q), y = far * Math.sin(q * Q)
+      if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y
+    }
+    // in art pixels from the light (a pixel's middle is 2 px a pixel out), inside the kept box and the frame's
+    const px0 = Math.max(-br, Math.floor(minX / 2) - 1, box[0] - shiftX), px1 = Math.min(br, Math.ceil(maxX / 2) + 1, box[2] - 1 - shiftX)
+    const py0 = Math.max(-br, Math.floor(minY / 2) - 1, box[1] - shiftY), py1 = Math.min(br, Math.ceil(maxY / 2) + 1, box[3] - 1 - shiftY)
+    const bb = bodies[i].box
+    for (let py = py0; py <= py1; py++) {
+      const wy = ly + py * 2, cy = wy >> 5
       const rowSolid = wy >= 0 && cy < sh ? cy * sw : -1
-      const behind = lightRow < cy   // the light is north of this row of cells: a thing standing here shows its unlit side
-      const lut = (y - by + LR) * LN + LR - bx
-      let i = (y * w + x0) * 3
-      for (let x = x0; x < x1; x++, i += 3) {
-        const d = DIST_AT[lut + x]
-        if (d >= r) continue
-        const k = BIN_AT[lut + x]
-        const wx = ox + x * 2 + 1, cx = wx >> 5
-        const inSolid = rowSolid >= 0 && wx >= 0 && cx < sw && g[rowSolid + cx] === 1
-        // light goes a cell deep into what it meets, so its face is lit; past that, nothing
-        if (d > wall[k] + (inSolid ? TILE_SIZE * 1.05 : 0.5)) continue
-        let f = FALL_AT[(d * fallK) | 0]
-        if (inSolid) { if (behind) f *= LIGHT.faceBack }
-        else if (d > body[k] && d < body[k] + LIGHT.shadowLen) {
-          const b = bodies[who[k]].box
-          if (wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) f *= 1 - (1 - LIGHT.bodyShade) * (1 - (d - body[k]) / LIGHT.shadowLen)
-        }
-        acc[i] += cr * f; acc[i + 1] += cg * f; acc[i + 2] += cb * f
+      const lut = (py + LR) * LN + LR
+      let j = (py + br) * n + px0 + br, o = ((py + shiftY) * w + px0 + shiftX) * 3
+      for (let px = px0; px <= px1; px++, j++, o += 3) {
+        const k = BIN_AT[lut + px]
+        if (who[k] !== i) continue
+        const d = DIST_AT[lut + px], bd = body[k]
+        if (d <= bd || d >= bd + SL) continue
+        const f = term[j]
+        if (f === 0) continue
+        const wx = lx + px * 2, cx = wx >> 5
+        if (rowSolid >= 0 && wx >= 0 && cx < sw && g[rowSolid + cx] === 1) continue   // a standing thing's face takes no body's shadow
+        if (wx >= bb[0] && wx <= bb[2] && wy >= bb[1] && wy <= bb[3]) continue       // nor does the body itself
+        const off = f * TAKE * (1 - (d - bd) / SL)
+        acc[o] -= cr * off; acc[o + 1] -= cg * off; acc[o + 2] -= cb * off
       }
     }
   }
-  at.carrier = null   // hold no hero between frames
+}
+
+// The summed light of the box into the two images: mul: [r, g, b] 0..1 the
+// flat dark; mulData / addData: RGBA of w × h, written inside the box only.
+// A pixel whose cell is off the map or never explored gets the flat dark and
+// nothing added: light shows nothing sight has not. (So a kept light needs no
+// sight of its own: a room explored after it was kept lights up at once.)
+function composite(buf, box, map, mul, mulData, addData) {
+  const { ox, oy, w } = buf
+  const ux0 = box[0], uy0 = box[1], ux1 = box[2], uy1 = box[3]
   const md = mulData, ad = addData
   const ax0 = ox >> 1, ay0 = oy >> 1
   const flatR = mul[0] * 255, flatG = mul[1] * 255, flatB = mul[2] * 255
@@ -126,14 +251,24 @@ export function shadeBox(buf, box, lights, solid, bodies, map, mul, mulData, add
   }
 }
 
-// Boxes [x0, y0, x1, y1, lights] that touch, joined, until none touch.
+// The box's lights worked out anew, all of them, into mulData / addData.
+// lights: those that reach the box.
+export function shadeBox(buf, box, lights, solid, bodies, map, mul, mulData, addData) {
+  clearBox(buf, box)
+  for (const l of lights) addLight(buf, box, l, solid, bodies, shadowMap)
+  at.carrier = null   // hold no hero between frames
+  composite(buf, box, map, mul, mulData, addData)
+}
+
+// Boxes [x0, y0, x1, y1, lights, kept] that touch, joined, until none touch
+// (kept: each light's kept work or null, in the lights' order).
 function joinBoxes(boxes) {
   for (let again = true; again;) {
     again = false
     for (let i = 0; i < boxes.length && !again; i++) for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i], b = boxes[j]
       if (a[0] >= b[2] || b[0] >= a[2] || a[1] >= b[3] || b[1] >= a[3]) continue
-      boxes[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3]), a[4].concat(b[4])]
+      boxes[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3]), a[4].concat(b[4]), a[5].concat(b[5])]
       boxes.splice(j, 1)
       again = true
       break
@@ -142,19 +277,27 @@ function joinBoxes(boxes) {
   return boxes
 }
 
-// Glow stamps: one dithered picture of a light, drawn once a colour and
-// reach and kept, added onto the frame at the light. Nothing knows of walls:
-// the glow lies over whatever is there, so it is kept for the small glow at
-// a light's heart and for the lights the pass does not work out in full.
+// Ready-made pictures of a light, drawn once a colour and reach and kept,
+// laid on the frame at the light. Nothing knows of walls: they lie over
+// whatever is there, so they are kept for the small glow at a light's heart
+// and for the lights the pass does not work out in full.
+// - A glow, added on ('lighter').
+// - An opening in the flat dark f, laid on by 'color-dodge'. Its pixel is
+//   l / (f + l), l the light the pixel takes: colour-dodge divides the frame
+//   by 1 - l / (f + l) = f / (f + l), which turns the dark f into f + l, as
+//   the lightmap has it. At an alpha a it turns f into f + a l, so one
+//   picture serves every strength; and openings that overlap one another or
+//   a box only lift each other's light the more, never darken it.
 //
 // The picture is an odd number of art pixels across, and its middle pixel is
 // laid on the light's own art pixel (the one the lightmap lights it from),
-// put on the screen as the tile layer puts the map: so a glow sits in the
-// middle of its pool and keeps to the world's art pixels as the camera moves.
+// put on the screen as the tile layer puts the map: so it sits in the middle
+// of its pool and keeps to the world's art pixels as the camera moves. Its
+// dither is on its own pixels, so a moving plain light carries it along.
 function makeStamps(createCanvas) {
   const kept = new Map()
-  function picture(rgb, rArt) {
-    const key = `${rgb[0]},${rgb[1]},${rgb[2]}|${rArt}`
+  function picture(rgb, rArt, flat) {
+    const key = `${rgb[0]},${rgb[1]},${rgb[2]}|${rArt}` + (flat ? `|${flat[0]},${flat[1]},${flat[2]}` : '')
     let c = kept.get(key)
     if (c) return c
     const n = 2 * rArt + 1
@@ -165,38 +308,67 @@ function makeStamps(createCanvas) {
       const dx = x - rArt, dy = y - rArt, u2 = (dx * dx + dy * dy) / (rArt * rArt)
       if (u2 >= 1) continue
       const v = stepOf(fall(u2), x, y), i = (y * n + x) * 4
-      d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; d[i + 3] = Math.min(255, v * GLOW_K * 255)
+      if (flat) {
+        for (let k = 0; k < 3; k++) { const l = v * rgb[k] / 255; d[i + k] = l / (flat[k] + l) * 255 }
+        d[i + 3] = 255
+      } else {
+        d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; d[i + 3] = Math.min(255, v * GLOW_K * 255)
+      }
     }
     g.putImageData(img, 0, 0)
     if (kept.size > 160) kept.delete(kept.keys().next().value)
     kept.set(key, c)
     return c
   }
-  // The caller sets 'lighter' and no smoothing. x, y, r in world px.
-  return function stamp(ctx, x, y, r, rgb, a, camX, camY) {
-    const rArt = Math.max(4, Math.round(r / 4) * 2)   // radius in art pixels, in steps of two
-    const img = picture(rgb, rArt), side = (2 * rArt + 1) * 2
+  // x, y, r in world px; a picture with a strength over 1 is laid on again, up to GLOW_MAX
+  function lay(ctx, img, x, y, rArt, a, camX, camY) {
+    const side = (2 * rArt + 1) * 2
     // the world px of the light's art pixel's corner, as the lightmap snaps it
     const ax = Math.floor(x / 2) * 2, ay = Math.floor(y / 2) * 2
     const dx = Math.round(ax - camX) - rArt * 2, dy = Math.round(ay - camY) - rArt * 2
-    for (let k = Math.min(a, GLOW_MAX); k > 0.01; k -= 1) {   // a light stronger than 1 is stamped again
+    for (let k = Math.min(a, GLOW_MAX); k > 0.01; k -= 1) {
       ctx.globalAlpha = Math.min(1, k)
       ctx.drawImage(img, dx, dy, side, side)
     }
+  }
+  const reachArt = r => Math.max(4, Math.round(r / 4) * 2)   // radius in art pixels, in steps of two
+  return {
+    // The caller sets 'lighter' and no smoothing.
+    glow(ctx, x, y, r, rgb, a, camX, camY) {
+      const rArt = reachArt(r)
+      lay(ctx, picture(rgb, rArt, null), x, y, rArt, a, camX, camY)
+    },
+    // The caller sets 'color-dodge' and no smoothing; flat: [r, g, b] 0..1, the dark as the fill lays it.
+    opening(ctx, x, y, r, rgb, flat, a, camX, camY) {
+      const rArt = reachArt(r)
+      lay(ctx, picture(rgb, rArt, flat), x, y, rArt, a, camX, camY)
+    },
   }
 }
 
 // The pass, made once a Renderer. draw(ctx, state, view) lights the frame by
 // state.light (systems/light.js lightLook; nothing when it is null), view:
 // { camX, camY, W, H, S } in CSS px. stats is written every draw: ms the JS
-// time of the call, mode the look's, full and plain how many lights were
-// worked out per pixel and how many drawn as stamps.
-export function makeLightLayer(createCanvas, { now = () => performance.now() } = {}) {
+// time of the call, mode 'plain' while moving lights are drawn plain (the
+// look's mode, or the watchdog's), else the look's; full and plain how many
+// lights were worked out per pixel (kept or anew) and how many drawn plain.
+// shadowMap: what a light looks round itself with (a test counts the calls).
+export function makeLightLayer(createCanvas, { now = () => performance.now(), shadowMap: castShadows = shadowMap } = {}) {
   const stats = { ms: 0, mode: null, full: 0, plain: 0 }
-  const stamp = makeStamps(createCanvas)
+  const stamps = makeStamps(createCanvas)
   const flat = [1, 1, 1]
   const buf = { ox: 0, oy: 0, w: 0, h: 0 }
   let viewW = -1, viewH = -1, mulC = null, addC = null, mulG = null, addG = null, mulI = null, addI = null
+  // The kept work of lights that stand still, by id (the hero's light by
+  // HERO), the one longest unused first; all of one map.
+  const kept = new Map()
+  let keptMap = null
+  // Where the hero's light was last frame: once it is on the same art pixel
+  // two frames running he is standing, and its work is kept.
+  const heroWas = { ax: 0, ay: 0, r: 0, map: null, version: -1 }
+  let heroSeen = false
+  const watchdog = makeWatchdog()
+  let dogSays = 'full', lastT = null
 
   // Big enough for the view wherever the camera sits on the art's pixels
   // (the view's left edge may fall in a pixel or between two), so a camera
@@ -211,12 +383,52 @@ export function makeLightLayer(createCanvas, { now = () => performance.now() } =
     mulI = mulG.createImageData(buf.w, buf.h); addI = addG.createImageData(buf.w, buf.h)
   }
 
+  // A light's kept work, made now if it is not kept yet or no longer fits
+  // (it moved, its reach changed, a wall went), or null when the light is
+  // worked out anew this frame. Kept: a light that stands still, by its id;
+  // the hero's light from its second frame on one art pixel.
+  function keptWorkOf(l, solid, map) {
+    const ax = Math.floor(l.x / 2), ay = Math.floor(l.y / 2)
+    let id
+    if (l.still && l.id) id = l.id
+    else if (l.carrier) {
+      heroSeen = true
+      const standing = heroWas.map === map && heroWas.ax === ax && heroWas.ay === ay && heroWas.r === l.r && heroWas.version === solid.version
+      heroWas.map = map; heroWas.ax = ax; heroWas.ay = ay; heroWas.r = l.r; heroWas.version = solid.version
+      if (!standing) return null
+      id = HERO
+    } else return null
+    let e = kept.get(id)
+    if (!(e && e.ax === ax && e.ay === ay && e.r === l.r && e.map === map && e.version === solid.version)) {
+      e = workTerm(e, l, ax, ay, solid, map, castShadows)
+    }
+    // the most lately used goes last, so the first is the one longest unused
+    kept.delete(id); kept.set(id, e)
+    if (kept.size > LIGHT.keep) kept.delete(kept.keys().next().value)
+    return e
+  }
+
+  // Which lights are worked out per pixel and which are drawn plain. In plain
+  // mode only lights that stand still are worked out (their work is kept, so
+  // it costs little); every light that moves, the hero's too, is plain.
+  function choose(lights, view, plainMode) {
+    if (!plainMode) return pickLights(lights, view, LIGHT.cap)
+    const still = [], moving = []
+    for (const l of lights) (l.still && l.id ? still : moving).push(l)
+    const pick = pickLights(still, view, LIGHT.cap)
+    // with no cap, every moving light in view comes back as `full`
+    return { full: pick.full, plain: pick.plain.concat(pickLights(moving, view, Infinity).full) }
+  }
+
   function draw(ctx, state, view) {
+    // work kept on another map is never right on this one
+    if (state.map !== keptMap) { kept.clear(); keptMap = state.map; heroWas.map = null }
     const look = state.light
     if (!look) { stats.ms = 0; stats.mode = null; stats.full = 0; stats.plain = 0; return }
     const t0 = now()
     const { camX, camY, W, H } = view
-    const { full, plain } = pickLights(look.lights, view, LIGHT.cap)
+    const plainMode = look.mode === 'plain' || dogSays === 'plain'
+    const { full, plain } = choose(look.lights, view, plainMode)
     const isDark = look.dark > 0
     for (let c = 0; c < 3; c++) flat[c] = 1 + (look.ambient[c] / 255 - 1) * look.dark
     // the buffer's pixels are the world's art pixels: its corner sits on an
@@ -225,20 +437,23 @@ export function makeLightLayer(createCanvas, { now = () => performance.now() } =
     const w = Math.ceil((camX + W - ox) / 2), h = Math.ceil((camY + H - oy) / 2)
     // where the buffer's corner lands on the screen, rounded as the tile layer rounds the map's
     const sx = Math.round(ox - camX), sy = Math.round(oy - camY)
-    // each light on a pixel of the art, with the box of the buffer it reaches
+    const solid = full.length ? solidOf(state.map, look.kind) : null
+    // each light on a pixel of the art, with the box of the buffer it reaches, and its kept work if it has any
+    heroSeen = false
     const boxes = []
     for (const l of full) {
-      const r = Math.min(l.r, LR * 2 - 2)
+      const r = Math.min(l.r, RMAX)
       const bx = Math.floor((l.x - ox) / 2), by = Math.floor((l.y - oy) / 2), br = Math.ceil(r / 2)
       const x0 = Math.max(0, bx - br), x1 = Math.min(w, bx + br + 1), y0 = Math.max(0, by - br), y1 = Math.min(h, by + br + 1)
-      if (x1 > x0 && y1 > y0) boxes.push([x0, y0, x1, y1, [l]])
+      if (x1 > x0 && y1 > y0) boxes.push([x0, y0, x1, y1, [l], [keptWorkOf(l, solid, state.map)]])
     }
+    if (!heroSeen) heroWas.map = null
     joinBoxes(boxes)
     if (isDark || boxes.length) {
       ctx.save()
       if (isDark) {
-        // the flat dark everywhere but in the boxes, in one fill. (The lights
-        // over the cap make no opening in it yet: they are only stamps, below.)
+        // the flat dark everywhere but in the boxes, in one fill (a plain
+        // light's opening is laid over it, below)
         ctx.globalCompositeOperation = 'multiply'
         ctx.fillStyle = `rgb(${Math.round(flat[0] * 255)},${Math.round(flat[1] * 255)},${Math.round(flat[2] * 255)})`
         ctx.beginPath()
@@ -253,11 +468,16 @@ export function makeLightLayer(createCanvas, { now = () => performance.now() } =
       if (boxes.length) {
         buffersFor(W, H)
         buf.ox = ox; buf.oy = oy
-        const solid = solidOf(state.map, look.kind)
         const bodies = bodiesOf(state, solid, view)
         ctx.imageSmoothingEnabled = false
         for (const box of boxes) {
-          shadeBox(buf, box, box[4], solid, bodies, state.map, flat, mulI.data, addI.data)
+          clearBox(buf, box)
+          const lights = box[4], work = box[5]
+          for (let i = 0; i < lights.length; i++) {
+            if (work[i]) { addTerm(buf, box, work[i], lights[i]); layBodyShadows(buf, box, work[i], lights[i], solid, bodies) }
+            else addLight(buf, box, lights[i], solid, bodies, castShadows)
+          }
+          composite(buf, box, state.map, flat, mulI.data, addI.data)
           const [ux0, uy0, ux1, uy1] = box
           const bw = ux1 - ux0, bh = uy1 - uy0, dx = sx + ux0 * 2, dy = sy + uy0 * 2
           if (isDark) {
@@ -269,26 +489,39 @@ export function makeLightLayer(createCanvas, { now = () => performance.now() } =
           ctx.globalCompositeOperation = 'color-dodge'
           ctx.drawImage(addC, ux0, uy0, bw, bh, dx, dy, bw * 2, bh * 2)
         }
+        at.carrier = null   // hold no hero between frames
       }
+      ctx.restore()
+      ctx.imageSmoothingEnabled = false
+    }
+    // a plain light's round opening in the dark
+    if (isDark && plain.length) {
+      ctx.save()
+      ctx.globalCompositeOperation = 'color-dodge'
+      ctx.imageSmoothingEnabled = false
+      for (const l of plain) stamps.opening(ctx, l.x, l.y, l.r, l.rgb, flat, l.a, camX, camY)
       ctx.restore()
       ctx.imageSmoothingEnabled = false
     }
     // the small glow at the heart of a light in the air (without it a fireball
-    // lights the room and is itself still a dull square), and the lights over
-    // the cap, which are a glow and no more
+    // lights the room and is itself still a dull square), and a plain light's glow
     if (plain.length || full.some(l => l.core)) {
       ctx.save()
       ctx.globalCompositeOperation = 'lighter'
       ctx.imageSmoothingEnabled = false
-      for (const l of full) if (l.core) stamp(ctx, l.x, l.y, l.r * LIGHT.core.r, l.rgb, Math.min(1, l.a * LIGHT.core.a), camX, camY)
+      for (const l of full) if (l.core) stamps.glow(ctx, l.x, l.y, l.r * LIGHT.core.r, l.rgb, Math.min(1, l.a * LIGHT.core.a), camX, camY)
       for (const l of plain) {
-        stamp(ctx, l.x, l.y, l.r, l.rgb, l.a, camX, camY)
-        if (l.core) stamp(ctx, l.x, l.y, l.r * LIGHT.core.r, l.rgb, Math.min(1, l.a * LIGHT.core.a), camX, camY)
+        stamps.glow(ctx, l.x, l.y, l.r, l.rgb, l.a, camX, camY)
+        if (l.core) stamps.glow(ctx, l.x, l.y, l.r * LIGHT.core.r, l.rgb, Math.min(1, l.a * LIGHT.core.a), camX, camY)
       }
       ctx.restore()
       ctx.imageSmoothingEnabled = false
     }
-    stats.ms = now() - t0; stats.mode = look.mode; stats.full = full.length; stats.plain = plain.length
+    stats.ms = now() - t0; stats.mode = plainMode ? 'plain' : look.mode; stats.full = full.length; stats.plain = plain.length
+    // the watchdog decides the next frame's mode by this one's time
+    const dt = lastT === null ? 0 : Math.min(DT_MAX, (t0 - lastT) / 1000)
+    lastT = t0
+    dogSays = watchdog.note(stats.ms, dt)
   }
 
   return { draw, stats }

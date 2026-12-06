@@ -4,9 +4,13 @@
 export const LIGHT = {
   band: 0.2, faceBack: 0.3, bodyShade: 0.45, shadowLen: 44, reachArt: 112, bins: 720,
   cap: 4,                       // lights worked in full per frame
+  keep: 24,                     // the work of lights that stand still, kept for at most this many
   dayShare: 0.35,               // the share of its strength a light keeps in full daylight
   zone: { max: 3, gap: 3 },     // a fire patch: at most 3 lights, none further than 3 tiles from a tile of it
   core: { r: 0.3, a: 0.7 },
+  addK: 120,                    // what is past daylight, laid on at this much of a byte per unit
+  glowK: 0.62,                  // a glow stamp lays this share of its colour on at its heart
+  glowMax: 1.35,                // a stamp is laid on again for a strength over 1, up to this
   watchdog: { tripMs: 4, tripOver: 2, clearMs: 2, clearOver: 10 },
 }
 
