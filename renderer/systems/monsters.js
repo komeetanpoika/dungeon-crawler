@@ -270,14 +270,25 @@ export function drawnTop(e, S) {
   return typeof d?.rig.drawnTop === 'function' ? d.rig.drawnTop(d.params, S) : null
 }
 
+// How opaque a registry monster is drawn: creatureAlpha honors any registered
+// CREATURE_ALPHA hook (defaults to 1 for unhooked types), times its fade as
+// it dies.
+const drawnAlpha = (e, state) => creatureAlpha(e, state) * dyingAlpha(e)
+
+// Whether the canvas draws this entity at all: a registry monster at alpha 0
+// (the Näkki or a lurker under water, a wraith faded out) is not; anything
+// else is drawn by its own code as ever. The light pass asks too
+// (systems/light.js bodiesOf), so what is not drawn throws no shadow.
+export function isDrawn(e, state) {
+  return !REGISTRY[e.type] || drawnAlpha(e, state) > 0
+}
+
 // Draw dispatch for the canvas entity loop: translate to the entity's screen
-// centre and hand off to the rig. creatureAlpha honors any registered
-// CREATURE_ALPHA hook (defaults to 1 for unhooked types).
+// centre and hand off to the rig.
 export function drawGeneratedMonster(ctx, e, cx, cy, S, state) {
   const d = REGISTRY[e.type]
-  if (!d) return
-  const alpha = creatureAlpha(e, state) * dyingAlpha(e)
-  if (alpha <= 0) return
+  if (!d || !isDrawn(e, state)) return
+  const alpha = drawnAlpha(e, state)
   ctx.save()
   ctx.globalAlpha *= alpha
   ctx.translate(cx, cy)

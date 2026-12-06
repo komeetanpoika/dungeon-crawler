@@ -8,6 +8,8 @@ import { makeCampfire } from '../renderer/systems/campfire.js'
 import { INTERIOR_DEPTH } from '../renderer/systems/houses.js'
 import { generateInterior, specFor } from '../renderer/interior/index.js'
 import { buildBuilding } from '../renderer/interior/buildings/index.js'
+import { registerMonsters, clearMonsters, isDrawn } from '../renderer/systems/monsters.js'
+import { CREATURE_ALPHA } from '../renderer/systems/creatures.js'
 
 const stateWith = (o = {}) => ({ level: 0, map: [], entities: [], projectiles: [], fireZones: [], shockwaves: [], strikes: [],
   player: { px: 100, py: 100 }, ...o })
@@ -183,6 +185,35 @@ describe('light: what blocks it', () => {
     shadowMap({ x: 176, y: 176, r: 6 * 32, carrier: st.player }, solidOf(map, 'dungeon'), bodies, out)
     assert.ok(bodies[out.who[362]].e === seen)
     assert.ok(!Array.from(out.who).some(i => i >= 0 && bodies[i].e === st.player))
+  })
+  it('a creature that is not drawn throws no shadow (the Näkki under water, a wraith faded out)', async () => {
+    // a registry creature whose alpha a hook gives, as the lurkers' (systems/monsters/lurker.js)
+    clearMonsters()
+    await registerMonsters([{ name: 'fadebeast', rig: 'r' }],
+      { loadRig: async () => ({ PARAM_SCHEMA: [], drawMonster: () => {} }), warn: () => {} })
+    CREATURE_ALPHA.fadebeast = e => e.fadeA
+    try {
+      const map = room(12, 12, [])
+      const beast = { type: 'fadebeast', x: 8, y: 5, px: 8.5 * 32, py: 5.5 * 32, hp: 3, fadeA: 0 }
+      const st = { map, entities: [beast], player: { x: 5, y: 5, px: 176, py: 176 } }
+      const view = { camX: 0, camY: 0, W: 384, H: 384 }
+      const light = { x: 176, y: 176, r: 6 * 32, carrier: st.player }
+      const out = makeShadowMap()
+      const shades = () => {
+        const bodies = bodiesOf(st, solidOf(map, 'dungeon'), view)
+        shadowMap(light, solidOf(map, 'dungeon'), bodies, out)
+        return bodies.some(b => b.e === beast) && out.who[362] >= 0 && bodies[out.who[362]].e === beast
+      }
+      assert.equal(isDrawn(beast, st), false)
+      assert.equal(shades(), false, 'at alpha 0 it throws none')
+      beast.fadeA = 1
+      assert.equal(isDrawn(beast, st), true)
+      assert.equal(shades(), true, 'at alpha 1 it does')
+      assert.equal(isDrawn({ type: 'monster', x: 1, y: 1 }, st), true, 'a thing not in the registry is drawn as ever')
+    } finally {
+      delete CREATURE_ALPHA.fadebeast
+      clearMonsters()
+    }
   })
   it('the same world pixel takes the same step wherever the camera is, and steps are multiples of 0.2', () => {
     for (const m of [0.05, 0.31, 0.77, 1.4]) for (let ax = 0; ax < 8; ax++) for (let ay = 0; ay < 8; ay++) {

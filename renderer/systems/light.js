@@ -9,6 +9,7 @@ import { isStructure } from '../wilds/over.js'
 import { tileVersion } from './tile-dirty.js'
 import { visibleFollowers } from './party.js'
 import { INTERIOR_DEPTH } from './houses.js'
+import { isDrawn } from './monsters.js'
 
 const TILE_SIZE = 32
 const WHITE = [255, 255, 255]
@@ -190,7 +191,7 @@ export function bodiesOf(state, solid, view) {
   const map = state.map
   for (const e of state.entities ?? []) {
     if (e.type === 'campfire' || e.type === 'trap' || e.type === 'puzzle') continue
-    if (!map[e.y]?.[e.x]?.visible) continue
+    if (!map[e.y]?.[e.x]?.visible || !isDrawn(e, state)) continue
     const px = e.px ?? e.x * TILE_SIZE + TILE_SIZE / 2, py = e.py ?? e.y * TILE_SIZE + TILE_SIZE / 2
     addBody(out, px, py, e.type === 'prop' || e.type === 'chest' ? 9 : 6.5, e)
   }
