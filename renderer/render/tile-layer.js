@@ -41,7 +41,7 @@ import { TILE } from '../systems/entities.js'
 import { takeDirtyTiles } from '../systems/tile-dirty.js'
 import { drawTile } from './tiles.js'
 import { itemsIn, rootOf, artOf, BOX, REACH, CELL } from '../scenery/place.js'
-import { drawItems } from '../scenery/draw.js'
+import { drawItems, itemBox } from '../scenery/draw.js'
 import { ready } from '../scenery/pictures.js'
 import { KEEP_SEEN } from '../data/scenery.js'
 
@@ -55,6 +55,22 @@ function useScenery(sc) {
   return { look: sc.look, pictures: sc.pictures, offX: sc.offX ?? 0, offY: sc.offY ?? 0, seed: sc.seed ?? 0 }
 }
 const exploredAt = map => (x, y) => !!map[y]?.[x]?.explored
+// What lies on the ground waits until all the ground it lies on is seen:
+// the floor of a wood never spreads onto the dark beside it. (A tree stands
+// whole once its own cell is seen, its crown over the dark and all.) The
+// items come with the ones on the ground first; `seen` is exploredAt(map).
+function onSeenGround(items, pictures, seen) {
+  if (!items.length || !items[0].under) return items
+  return items.filter(it => {
+    if (!it.under) return true
+    const b = itemBox(it, pictures)
+    if (!b) return false
+    for (let y = Math.floor(b.y0 / CELL); y <= Math.floor((b.y1 - 1) / CELL); y++) {
+      for (let x = Math.floor(b.x0 / CELL); x <= Math.floor((b.x1 - 1) / CELL); x++) if (!seen(x, y)) return false
+    }
+    return true
+  })
+}
 // With scenery the things of a bake go down in this order, over the cells'
 // bare ground: what lies on the ground (the floor of a wood), what stands on
 // the cells no recipe replaces (a rock, a stump, a house: `stand`, as
@@ -165,7 +181,8 @@ function bake(chunk, map, cx, cy, S, sprites, createCanvas, sc = null) {
   }
   if (sc) {
     const x0 = cx * CHUNK, y0 = cy * CHUNK
-    const items = itemsIn(sc.look, nameAt, x0 - BOX.side, y0 - BOX.down, x0 + CHUNK + BOX.side, y0 + CHUNK + BOX.up, sc.offX, sc.offY, sc.seed, exploredAt(map))
+    const seen = exploredAt(map)
+    const items = onSeenGround(itemsIn(sc.look, nameAt, x0 - BOX.side, y0 - BOX.down, x0 + CHUNK + BOX.side, y0 + CHUNK + BOX.up, sc.offX, sc.offY, sc.seed, seen), sc.pictures, seen)
     drawOverGround(ctx, sc, items, stand, late, S, sprites, x0 * S, y0 * S)
     marks += marginMarks(map, cx, cy)
   }
@@ -433,7 +450,8 @@ export function makeDirectTileLayer() {
         }
       }
       if (sc) {
-        const items = itemsIn(sc.look, nameAt, cells.c0 - BOX.side, cells.r0 - BOX.down, cells.c1 + BOX.side, cells.r1 + BOX.up, sc.offX, sc.offY, sc.seed, exploredAt(map))
+        const seen = exploredAt(map)
+        const items = onSeenGround(itemsIn(sc.look, nameAt, cells.c0 - BOX.side, cells.r0 - BOX.down, cells.c1 + BOX.side, cells.r1 + BOX.up, sc.offX, sc.offY, sc.seed, seen), sc.pictures, seen)
         drawOverGround(ctx, sc, items, stand, late, S, sprites, Math.round(camX), Math.round(camY))
       }
       drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha)

@@ -3,6 +3,9 @@
 // press F6 once; a screenshot before and after the key.
 //
 //   node tools/scenery-lab/door-check.mjs <outDir> [--port 5194] [--look deepwood] [--size 1280x720]
+//
+// `--look play` opens the game by the door's Play link, with no look named
+// (F6 then does nothing: the two screenshots are of one look).
 import { chromium } from 'playwright-core'
 import * as path from 'node:path'
 
@@ -23,7 +26,7 @@ try {
   await page.waitForFunction(() => document.getElementById('said').textContent.startsWith('Done'), null, { timeout: 15_000 })
   const pos = await page.evaluate(() => JSON.parse(localStorage.getItem('dungeon-crawler-wilds')).wilds.pos)
   console.log('saved at world tile', JSON.stringify(pos))
-  await page.click(`a[href="index.html?look=${look}"]`)
+  await page.click(look === 'play' ? 'a[href="index.html"]' : `a[href="index.html?look=${look}"]`)
   await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
   await page.waitForTimeout(800)
   await page.keyboard.press('Enter')

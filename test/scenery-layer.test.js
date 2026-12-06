@@ -109,6 +109,27 @@ describe('the tile layer bakes scenery', () => {
     assert.ok(!imgs(after.baked).includes('TOP'))
   })
 
+  it('the floor of a wood waits until all the ground it lies on is seen; the tree stands at once', () => {
+    // a floor two cells square under each pine, its middle on the pine's cell
+    const FLOORED = { cover: 'front', recipes: { ow_tree_pine_trunk: { items: [{ pics: ['floor'], under: true }, { pics: ['pine'] }] }, ow_tree_pine_top: { partOf: 'ow_tree_pine_trunk' } } }
+    const pics = { ...PICS, floor: { canvas: 'FLOORPATCH', w: 32, h: 32, fx: 16, fy: 23 }, 'floor#flip': { canvas: 'FLOORPATCH', w: 32, h: 32, fx: 15, fy: 23 } }
+    const map = land(); pine(map, 5, 5)
+    map[5][6].explored = false   // the cell east of the trunk: the floor reaches onto it
+    for (const make of [() => makeTileLayer(fakeCanvas), makeDirectTileLayer]) {
+      map[5][6].explored = false
+      const layer = make()
+      layer.setScenery({ look: FLOORED, pictures: pics })
+      const drawn = ctx => (layer.rekey.length ? chunkAt(ctx, 0, 0).baked : ctx.calls.filter(c => c.name === 'drawImage'))
+      const before = drawn(draw(layer, map))
+      assert.ok(!imgs(before).includes('FLOORPATCH'), 'a floor over unseen ground')
+      assert.equal(pines(before).length, 1)
+      map[5][6].explored = true
+      const after = drawn(draw(layer, map))
+      assert.ok(imgs(after).includes('FLOORPATCH'))
+      assert.ok(imgs(after).indexOf('FLOORPATCH') < imgs(after).indexOf('PINE'), 'the floor lies under the tree')
+    }
+  })
+
   it('a re-centred window keeps its bakes and its trees', () => {
     // the same land twice: `east` holds `west`'s cells 80 columns on, as after the window moved a piece
     const west = land(48, 16), east = land(128, 16, false)

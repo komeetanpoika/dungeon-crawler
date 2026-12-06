@@ -19,6 +19,10 @@ export const SPOTS = [
   { id: 'village', title: 'A village by the trees', land: 'forest', wx: 0, wy: 0, x: 30, y: 42 },
   { id: 'autumn', title: 'Autumn wood', land: 'autumn', wx: -3, wy: -1, x: 24, y: 24 },
   { id: 'marsh', title: 'Marsh', land: 'marsh', wx: -2, wy: 3, x: 54, y: 42 },
+  // (added once the deep wood was picked: the lands its trees also grow in)
+  { id: 'foothill', title: 'Wood at a mountain\'s foot', land: 'forest', wx: 2, wy: 1, x: 48, y: 21 },
+  { id: 'coast', title: 'Wood by the sea', land: 'sea', wx: 1, wy: 3, x: 54, y: 27 },
+  { id: 'oasis', title: 'Palms in the desert', land: 'desert', wx: 2, wy: -1, x: 45, y: 51, sparse: true },
 ]
 
 export const spotById = id => SPOTS.find(s => s.id === id) ?? null

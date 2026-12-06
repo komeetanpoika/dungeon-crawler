@@ -1,7 +1,7 @@
-// A walkable build to judge the looks in: a copy of the committed tree (so
-// work going on in the checkout does not show in it), the web game served
-// from the copy, the gallery beside it, and a door page that sets the hero
-// down in the deep wood and opens the game under each look.
+// A walkable build of the scenery: a copy of the committed tree (so work
+// going on in the checkout does not show in it), the web game served from
+// the copy, the gallery beside it, and a door page that sets the hero down
+// in the deep wood and opens the game, as it is or under another look.
 //
 //   node tools/scenery-lab/playtest.mjs <dir> [--port 5194] [--lab-port 5199]
 //
@@ -33,7 +33,7 @@ fs.symlinkSync(fs.realpathSync(path.join(REPO, 'node_modules')), path.join(out, 
 const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO }).toString().trim()
 
 // The door page. It lives only in the copy: the game's own tree has no such page.
-const { LOOKS } = await import(path.join(out, 'renderer/data/scenery.js'))
+const { LOOKS, DEFAULT_LOOK } = await import(path.join(out, 'renderer/data/scenery.js'))
 const { spotById, SEED } = await import(path.join(out, 'tools/scenery-lab/spots.mjs'))
 const spot = spotById('deep')
 const looks = Object.keys(LOOKS)
@@ -51,11 +51,13 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 <h2>1. Stand in the deep wood</h2>
 <p><button id="put">Put the hero in the deep wood</button> <span id="said"></span><br>
 <small>Writes a new Adventure save for this address (seed ${SEED}), standing where the gallery's first picture was taken. Skip it to walk from the village.</small></p>
-<h2>2. Walk it under a look</h2>
+<h2>2. Walk it</h2>
+<p><a href="index.html">Play</a> The game as it now is: its look is <b>${DEFAULT_LOOK}</b>. Choose Adventure on the title.</p>
+<h2>To compare: the same game under each look</h2>
 ${looks.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
-<p><small>Choose Adventure on the title. <b>F6</b> goes to the next look while you play.</small></p>
+<p><small>Opened from one of these, <b>F6</b> goes to the next look while you play.</small></p>
 <h2>The same spots side by side</h2>
-<p><a class="plain" id="lab" href="#">The gallery</a>: six spots, every look, desktop and phone size.</p>
+<p><a class="plain" id="lab" href="#">The gallery</a>: every spot under every look, desktop and phone size.</p>
 <script type="module">
   import { makeWorld, exportWorld } from './wilds/world.js'
   import { generatePiece } from './wilds/piece.js'
