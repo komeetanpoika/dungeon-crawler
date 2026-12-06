@@ -8,7 +8,7 @@
 // — the software replay of every drawImage/fillRect the frame recorded) and
 // DOM style/layout.
 //
-//   node tools/perf/trace.mjs [depth=12|wilds|wilds:forest|pvp|bench:<name>] [seconds=5] [--party] [--fight] [--look <name>]
+//   node tools/perf/trace.mjs [depth=12|wilds|wilds:forest|pvp|bench:<name>] [seconds=5] [--party] [--fight] [--look <name>] [--light=off|plain]
 //
 // `wilds:forest` is `wilds` with the hero set down in the thickest wood of
 // the starting window, all of it seen (the scenery's worst case: every
@@ -40,7 +40,14 @@
 // strikes back, so alone the wolves only bite, and with a party every blow,
 // shot and cast struck back is the helpers'.
 //
-// Both --party and --fight (and `wilds`) launch with --dcdebug, for
+// --light=off|plain types the `lux` cheat once the run has started, as often
+// as it takes from full (full, plain, off), so the light pass's "before"
+// (`--light=off`, the game as it was without it) and its plain path can be
+// traced beside a run with it on (no --light). It stops with a FAIL if the
+// cheat did not say that mode. The cheat turns the pass's cost readout on:
+// it is turned off again, so its text is not in the trace.
+//
+// --party, --fight and --light (and `wilds`) launch with --dcdebug, for
 // window.__dc.
 //
 // Main-thread busy near 100% means dropped frames; the 2026-09-05 tile
@@ -62,7 +69,11 @@ const bench = level.startsWith('bench:') ? level.slice('bench:'.length) : null
 const forest = level === 'wilds:forest'
 const fresh = process.argv.includes('--fresh')
 const wilds = level === 'wilds' || forest
-const debug = party || fight || wilds
+// how many times `lux` is typed for each --light mode
+const LUX_TIMES = { plain: 1, off: 2 }
+const light = process.argv.find(a => a.startsWith('--light='))?.slice('--light='.length) ?? null
+if (light !== null && !(light in LUX_TIMES)) { console.log(`FAIL --light=${light}: it takes off or plain`); process.exit(1) }
+const debug = party || fight || wilds || light !== null
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const WILDS_BASE = '/tmp/dc-perf-wilds-base'
 // the pack: tile offsets from the hero, tried in order until FIGHT_WOLVES stand
@@ -122,6 +133,14 @@ if (debug) {
   let up = false
   for (const until = Date.now() + 20_000; Date.now() < until && !up; await sleep(250)) up = await page.evaluate(() => !!window.__dc?.state?.player)
   if (!up) await fail(app, `no run started at ${level}`)
+}
+// the light pass stepped to the mode asked for; the cheat says which in its banner
+if (light) {
+  for (let i = 0; i < LUX_TIMES[light]; i++) { await page.keyboard.type('lux', { delay: 60 }); await sleep(300) }
+  const said = await page.evaluate(() => window.__dc.state.feedback?.banner?.text ?? null)
+  if (said !== `The light pass: ${light}.`) await fail(app, `the lux cheat said ${JSON.stringify(said)}, not the light pass ${light}`)
+  await page.evaluate(() => { window.__dc.renderer.lightCostOn = false })
+  await sleep(2700)   // and its banner (2.5 s) gone before the trace
 }
 // into the thickest wood of the window, all of it seen
 let wood = null
@@ -240,7 +259,7 @@ for (const [s, t] of tasks) {
   if (!cur || s > cur[1]) { if (cur) busy += cur[1] - cur[0]; cur = [s, t] } else cur[1] = Math.max(cur[1], t)
 }
 if (cur) busy += cur[1] - cur[0]
-console.log(JSON.stringify({ level, ...(fresh ? { fresh } : {}), ...(wood ? { wood } : {}), ...(scenery ? { scenery } : {}), ...(party ? { party: members } : {}),
+console.log(JSON.stringify({ level, ...(light ? { light } : {}), ...(fresh ? { fresh } : {}), ...(wood ? { wood } : {}), ...(scenery ? { scenery } : {}), ...(party ? { party: members } : {}),
   ...(fight ? { fight: { wolves: placed, alive, samples, noticing, aims, downs } } : {}),
   wallMs: Math.round(wall), frames, fps: +(frames / wall * 1000).toFixed(1), mainBusyPct: Math.round(busy / 1000 / wall * 100) }))
 // the long frames: a chunk baked in a frame shows here, not in the mean
