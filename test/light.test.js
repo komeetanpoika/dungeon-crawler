@@ -79,8 +79,8 @@ describe('light', () => {
   it('the cap holds and the hero’s light is always worked in full', () => {
     const s = stateWith({ level: 2, projectiles: Array.from({ length: 9 }, (_, i) => ({ px: 90 + i * 4, py: 100, shape: 'bolt', explodes: true })) })
     const { full, plain } = pickLights(lightsOf(s, placeOf(s), 0), { camX: 0, camY: 0, W: 400, H: 300 })
-    assert.equal(full.length, 4)
-    assert.equal(plain.length, 6)
+    assert.equal(full.length, 3)
+    assert.equal(plain.length, 7)
     assert.ok(full.some(l => l.carrier === s.player))
   })
   it('a light wholly off the screen is dropped', () => {

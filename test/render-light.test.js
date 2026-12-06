@@ -196,11 +196,11 @@ describe('makeLightLayer', () => {
     const layer = makeLightLayer(fakeCanvas, { now: () => (t += 1.5) })
     const lights = [2, 5, 8, 11, 14, 17].map(cx => lightAt(cx + 0.5, 4.5, 2, 0.8))
     layer.draw(ctx, stateOf(lookOf({ lights })), viewOf(640, 300))
-    assert.equal(layer.stats.full, 4); assert.equal(layer.stats.plain, 2)
+    assert.equal(layer.stats.full, 3); assert.equal(layer.stats.plain, 3)
     assert.equal(layer.stats.mode, 'full')
     assert.equal(layer.stats.ms, 1.5)
     const stamps = ctx.ops.filter(o => o.name === 'drawImage' && o.gco === 'lighter')
-    assert.equal(stamps.length, 2, 'one stamp for each light over the cap')
+    assert.equal(stamps.length, 3, 'one stamp for each light over the cap')
   })
 
   it('the buffers follow the view’s size', () => {
@@ -415,12 +415,12 @@ describe('makeLightLayer: plain lights and the watchdog', () => {
     // 144 px apart, so the boxes (130 px across) do not join
     const lights = [80, 224, 368, 512, 656, 800].map(x => lightAt(x / S, 4.5, 2, 0.8))
     layer.draw(ctx, stateOf(lookOf({ lights }), room(32, 15)), viewOf(1000, 300))
-    assert.equal(layer.stats.full, 4); assert.equal(layer.stats.plain, 2)
+    assert.equal(layer.stats.full, 3); assert.equal(layer.stats.plain, 3)
     const fillAt = ctx.ops.findIndex(o => o.name === 'fill')
-    assert.equal(ctx.ops.slice(0, fillAt).filter(o => o.name === 'rect').length, 5, 'the view and four boxes: no box for a plain light')
-    // the two furthest from the middle are plain: at x 80 and 800, each opened round its art pixel's middle
+    assert.equal(ctx.ops.slice(0, fillAt).filter(o => o.name === 'rect').length, 4, 'the view and three boxes: no box for a plain light')
+    // the three furthest from the middle are plain: at x 80, 224 and 800, each opened round its art pixel's middle
     const openings = picturesOf(ctx, 'color-dodge')
-    assert.deepEqual(openings.map(o => [o.a[0] + o.a[2] / 2, o.a[1] + o.a[3] / 2]).sort((p, q) => p[0] - q[0]), [[81, 145], [801, 145]])
+    assert.deepEqual(openings.map(o => [o.a[0] + o.a[2] / 2, o.a[1] + o.a[3] / 2]).sort((p, q) => p[0] - q[0]), [[81, 145], [225, 145], [801, 145]])
     for (const o of openings) assert.equal(o.alpha, 0.8, 'at the light’s strength')
     assert.ok(fillAt < ctx.ops.indexOf(openings[0]), 'after the dark')
     for (const o of openings) {
@@ -441,7 +441,7 @@ describe('makeLightLayer: plain lights and the watchdog', () => {
     const lights = [2, 5, 8, 11, 14, 17].map(cx => lightAt(cx + 0.5, 4.5, 2, 0.8))
     layer.draw(ctx, stateOf(lookOf({ dark: 0, ambient: [0, 0, 0], kind: 'open', lights })), viewOf(640, 300))
     assert.equal(picturesOf(ctx, 'color-dodge').length, 0)
-    assert.equal(picturesOf(ctx, 'lighter').length, 2)
+    assert.equal(picturesOf(ctx, 'lighter').length, 3)
   })
 
   it('in plain mode nothing is worked per pixel for a moving light', () => {
