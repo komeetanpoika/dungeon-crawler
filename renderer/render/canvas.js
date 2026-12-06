@@ -1736,8 +1736,12 @@ export class Renderer {
     this.tileLayer.setScenery?.(this.sceneryNow())
     // (in a trip the world is another colour than the pictures: no cover then)
     this.coverOff = colour > 0
+    // Where the light pass draws a dungeon's dark, that dark and the hero's
+    // light say what is out of sight: the fog of war would dim it a second
+    // time, so it is left off there (cells only guessed at are fogged still).
+    const sightFog = !(state.light?.kind === 'dungeon' && state.light.dark > 0)
     this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
-      worldHue, 1 + 0.6 * colour)
+      worldHue, 1 + 0.6 * colour, sightFog)
 
     // Depth tint overlay (after tiles, before entities)
     if (theme.tint) {
@@ -1863,7 +1867,7 @@ export class Renderer {
     // or a wall, a gate's arch (wilds/over.js), and the pennants that fly from
     // them. Whoever stands there is behind it.
     this.tileLayer.drawOver?.(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
-      worldHue, 1 + 0.6 * colour)
+      worldHue, 1 + 0.6 * colour, sightFog)
     if (state.cityRun && !state.cave) drawCityOver(ctx, state, sprites, camX, camY, S, W, H)
     // Health bars after that, so the bar of someone under a roof still shows above it.
     drawHealthBars(ctx, entities, map, camX, camY, S, state)

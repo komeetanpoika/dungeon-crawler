@@ -943,6 +943,44 @@ describe('Renderer.render: the light pass', () => {
   })
 })
 
+// The fog of war dims what is out of sight; in a dark dungeon the light pass's
+// dark and the hero's light already do, so the fog goes there (the owner:
+// "two systems doing the same thing"). Everywhere else it is as it was.
+describe('Renderer.render: no sight fog where the light pass draws the dark', () => {
+  // the 4 × 3 scene with (3, 0) explored and out of sight and (3, 2) only
+  // guessed at; the fog rects drawn (the theme's black at 0.65)
+  function fogRects(light) {
+    const ctx = orderCtx()
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer() })
+    r.viewW = 128; r.viewH = 96
+    const state = scene(null, [], { light })
+    state.map[0][3].visible = false
+    Object.assign(state.map[2][3], { explored: false, visible: false, guessed: true })
+    r.updateCamera(state.player, 0)
+    r.render(state, null)
+    return ctx.ops.filter(o => o.name === 'fillRect' && o.fs === 'rgba(0,0,0,0.65)').map(o => o.a)
+  }
+  const look = o => ({ dark: 0.4, ambient: [52, 56, 104], kind: 'dungeon', lights: [], torches: [], mode: 'full', t: 0, ...o })
+
+  it('with no light look the fog is as it was: the cell out of sight and the guessed one', () => {
+    const today = fogRects(null)
+    assert.equal(today.length, 2, JSON.stringify(today))
+    assert.deepEqual(today, [[Math.round(3 * 32 + 16), 0, 32, 32], [Math.round(3 * 32 + 16), 64, 32, 32]])
+  })
+
+  it('in a dark dungeon the cell out of sight is not fogged; the guessed one still is', () => {
+    assert.deepEqual(fogRects(look()), [fogRects(null)[1]])
+  })
+
+  it('where the pass draws no dark of its own the fog stays: no dark, out of doors, indoors', () => {
+    const today = fogRects(null)
+    assert.deepEqual(fogRects(look({ dark: 0 })), today)
+    assert.deepEqual(fogRects(look({ dark: 0, ambient: [0, 0, 0], kind: 'open' })), today)
+    assert.deepEqual(fogRects(look({ dark: 0, ambient: [0, 0, 0], kind: 'interior' })), today)
+  })
+})
+
 describe('drawEntity — the wand hand', () => {
   const psprites = { player_base: 'BASE', player_magic: 'MAGIC', player_ranged: 'RANGED',
                      weapon_sword: 'SWORD', weapon_frostwand: 'WAND', weapon_hunterbow: 'BOW' }

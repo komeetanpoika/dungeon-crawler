@@ -11,7 +11,9 @@
 //
 // Fog of war (explored but out of sight) still draws per frame, since it
 // moves with the player — but as one rect per horizontal run of fogged
-// cells instead of one per cell.
+// cells instead of one per cell. In a dark dungeon the light pass's dark
+// says what is out of sight, and the Renderer asks for no such fog
+// (`sightFog` false; render/canvas.js).
 //
 // Land only guessed at (behind a dune crest: `guessed` and not explored,
 // systems/entities.js computePlayerFOV) is baked as plain desert ground
@@ -131,15 +133,17 @@ function viewCells(map, S, camX, camY, W, H) {
 }
 
 // `over`: the fog of the cells walked under (drawOver) or of all the others
-// (draw), with the land only guessed at
-function drawFogRuns(ctx, map, S, camX, camY, { c0, c1, r0, r1 }, fogAlpha, over = false) {
+// (draw), with the land only guessed at. `sightFog` false: no fog over cells
+// explored and out of sight (where the light pass draws the dark, render/
+// canvas.js); the land only guessed at is fogged all the same.
+function drawFogRuns(ctx, map, S, camX, camY, { c0, c1, r0, r1 }, fogAlpha, over = false, sightFog = true) {
   ctx.fillStyle = `rgba(0,0,0,${fogAlpha})`
   for (let row = r0; row < r1; row++) {
     const cells = map[row]
     let run = -1
     for (let col = c0; col < c1; col++) {
       const t = cells[col]
-      const fogged = (t.explored ? !t.visible && !t.over === !over : !over && !!t.guessed) && !isStair(t.tile)
+      const fogged = (t.explored ? sightFog && !t.visible && !t.over === !over : !over && !!t.guessed) && !isStair(t.tile)
       if (fogged) { if (run < 0) run = col; continue }
       if (run >= 0) { ctx.fillRect(Math.round(run * S - camX), Math.round(row * S - camY), (col - run) * S, S); run = -1 }
     }
@@ -313,7 +317,8 @@ export function makeTileLayer(createCanvas) {
       layer.chunks = next
       layer.map = map
     },
-    draw(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1) {
+    // sightFog: false where the light pass draws the dark (drawFogRuns)
+    draw(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1, sightFog = true) {
       if (map !== layer.map) { layer.map = map; layer.chunks.clear() }
       const sc = layer.scenery
       const dirty = takeDirtyTiles(map)
@@ -385,7 +390,7 @@ export function makeTileLayer(createCanvas) {
           layer.chunks.delete(key)
         }
       }
-      drawFogRuns(ctx, map, S, camX, camY, viewCells(map, S, camX, camY, W, H), fogAlpha)
+      drawFogRuns(ctx, map, S, camX, camY, viewCells(map, S, camX, camY, W, H), fogAlpha, false, sightFog)
     },
     // how many chunk images are held
     canvases() {
@@ -395,7 +400,7 @@ export function makeTileLayer(createCanvas) {
     },
     // What is walked under, over the people: the tops of the chunks draw()
     // just baked (call it after draw, in the same frame), then their fog.
-    drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1) {
+    drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1, sightFog = true) {
       if (map !== layer.map) return
       const CS = CHUNK * S
       // in a trip a top turns colour in the frame its chunk's ground does (so
@@ -418,7 +423,7 @@ export function makeTileLayer(createCanvas) {
           for (const r of top.rects) ctx.drawImage(img, r.x, r.y, r.w, r.h, ox + r.x, oy + r.y, r.w, r.h)
         }
       }
-      if (any) drawFogRuns(ctx, map, S, camX, camY, viewCells(map, S, camX, camY, W, H), fogAlpha, true)
+      if (any && sightFog) drawFogRuns(ctx, map, S, camX, camY, viewCells(map, S, camX, camY, W, H), fogAlpha, true)
     },
   }
   return layer
@@ -432,7 +437,7 @@ export function makeDirectTileLayer() {
     scenery: null,
     rekey() {},
     setScenery(given) { layer.scenery = useScenery(given) },
-    draw(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1) {
+    draw(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1, sightFog = true) {
       const cells = viewCells(map, S, camX, camY, W, H)
       const sc = layer.scenery, nameAt = sc ? artOf(map) : null
       let late = null, stand = null
@@ -454,9 +459,9 @@ export function makeDirectTileLayer() {
         const items = onSeenGround(itemsIn(sc.look, nameAt, cells.c0 - BOX.side, cells.r0 - BOX.down, cells.c1 + BOX.side, cells.r1 + BOX.up, sc.offX, sc.offY, sc.seed, seen), sc.pictures, seen)
         drawOverGround(ctx, sc, items, stand, late, S, sprites, Math.round(camX), Math.round(camY))
       }
-      drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha)
+      drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha, false, sightFog)
     },
-    drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha) {
+    drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1, sightFog = true) {
       const cells = viewCells(map, S, camX, camY, W, H)
       let any = false
       for (let row = cells.r0; row < cells.r1; row++) {
@@ -467,7 +472,7 @@ export function makeDirectTileLayer() {
           drawTile(ctx, t.tile, Math.round(col * S - camX), Math.round(row * S - camY), S, sprites, t, 'over')
         }
       }
-      if (any) drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha, true)
+      if (any && sightFog) drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha, true)
     },
   }
   return layer
