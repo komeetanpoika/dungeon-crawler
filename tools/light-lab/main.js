@@ -36,6 +36,10 @@ const CORRIDOR_SHOT = { kind: 'fireball', from: [52, 25], to: { x: 56.5 * S, y: 
 const SIX_FIRES = [[45, 22], [49, 22], [45, 24], [51, 24], [45, 27], [51, 27]]
 // The budget's gates: what the Light panel's frame may cost over the Today
 // panel's, on a 1024 x 704 view, in ms. The dark is the game's own (0.4).
+// `placeLights`: the catacombs' own lights, its wall torches and the stairs'
+// glow (systems/light.js), on for the mode. They are off in the others, so
+// those weigh what they always weighed (quiet: the hero's light alone); the
+// panels on the page show them, as the game does.
 const MODES = [
   { id: 'quiet', place: 'dungeon', gate: 2, frames: 150, text: 'catacombs: the dark, the hero walking with his light' },
   { id: 'one', place: 'dungeon', gate: 4, shot: 0, text: 'catacombs: the same and a fireball’s flight, burst and fire (in the open: its fire is lit by one light)' },
@@ -44,6 +48,7 @@ const MODES = [
   { id: 'day', place: 'day', gate: 0, frames: 150, text: 'village by day, no lights: the pass must not run' },
   { id: 'night', place: 'night', gate: null, shot: 0, text: 'village by night, its campfire and a fireball (for information: the night wash still draws the night)' },
   { id: 'fires', place: 'dungeon', gate: null, frames: 150, fires: SIX_FIRES, text: 'catacombs: six fires burning in the pillar room and the hero walking (for information: still lights, kept, take no place under the cap)' },
+  { id: 'torches', place: 'dungeon', gate: null, frames: 150, placeLights: true, text: 'catacombs: the hero walking among the place’s own lights, its wall torches and the stairs’ glow (for information: still lights, kept, as the fires)' },
 ]
 
 // The mode's campfires into the dungeon's state, any other mode's out.
@@ -72,8 +77,9 @@ function usePlace(key) {
 // What the light pass is told this frame (systems/light.js lightLook), the
 // dark slider standing in for a dungeon's own dark. Out of doors the pass
 // draws no dark of its own (the night wash does), so the slider is off there.
-function lookFor(st, mode, dark) {
-  const look = lightLook(st, { t: sim.t, mode })
+// placeLights: false leaves out the place's own lights (a bench mode's switch).
+function lookFor(st, mode, dark, placeLights = true) {
+  const look = lightLook(st, { t: sim.t, mode, placeLights })
   if (look && look.kind === 'dungeon') look.dark = dark
   return look
 }
@@ -81,12 +87,12 @@ function lookFor(st, mode, dark) {
 // One panel's frame as game.js draws it: the camera on the place's middle,
 // state.light set for this draw only. Returns the look it was drawn with.
 // (The weather's look is the caller's: it is the same for both panels.)
-function draw(p, { mode = opts.mode, dark = opts.dark } = {}) {
+function draw(p, { mode = opts.mode, dark = opts.dark, placeLights = true } = {}) {
   const r = p.r, st = scene.state
   if (r.viewW === 0) return null
   r.camX = Math.round(scene.cam.x * S - r.viewW / 2)
   r.camY = Math.round(scene.cam.y * S - r.viewH / 2)
-  st.light = p.lit ? lookFor(st, mode, dark) : null
+  st.light = p.lit ? lookFor(st, mode, dark, placeLights) : null
   r.render(st)
   const look = st.light
   st.light = null
@@ -187,7 +193,8 @@ function benchLayer() {
 // One timed run of a mode on one panel: ms a frame (the draw and the frame
 // forced out of the browser's queue by reading a pixel back, so the time is
 // the whole cost of the frame and not just the JS), and for a shot each
-// phase's own mean, with the most lights the pass worked in full and drew plain.
+// phase's own mean, with the most lights the pass worked in full and drew
+// plain, and the most in view at once (the two together in one frame).
 function runMode(m, p) {
   const st = () => scene.state
   const setup = () => {
@@ -210,27 +217,29 @@ function runMode(m, p) {
   const flush = () => p.r.ctx.getImageData(0, 0, 1, 1)
   p.r.lightLayer = benchLayer()
   setup()
-  for (let f = 0; f < WARM; f++) { advance(); draw(p, { mode: 'full', dark: DUNGEON_DARK[2].dark }); flush() }   // tiles baked, pictures made
+  const how = { mode: 'full', dark: DUNGEON_DARK[2].dark, placeLights: !!m.placeLights }
+  for (let f = 0; f < WARM; f++) { advance(); draw(p, how); flush() }   // tiles baked, pictures made
   setup()
   p.r.lightLayer.js = 0
   const phases = { flight: [], burst: [], fire: [] }
-  let sum = 0, n = 0, lit = 0, full = 0, plain = 0
+  let sum = 0, n = 0, lit = 0, full = 0, plain = 0, inView = 0
   const burntOut = () => !st().projectiles.length && !st().shockwaves.length && !st().fireZones.length
   const done = () => (m.shot !== undefined ? burntOut() || n >= SHOT_MAX : n >= m.frames)
   while (!done()) {
     advance()
     const phase = st().projectiles.length ? 'flight' : st().shockwaves.length ? 'burst' : 'fire'
     const t0 = performance.now()
-    const look = draw(p, { mode: 'full', dark: DUNGEON_DARK[2].dark })
+    const look = draw(p, how)
     flush()
     const ms = performance.now() - t0
     sum += ms; n++
     if (m.shot !== undefined) phases[phase].push(ms)
     if (look) lit++
-    full = Math.max(full, p.r.lightLayer.stats.full); plain = Math.max(plain, p.r.lightLayer.stats.plain)
+    const ls = p.r.lightLayer.stats
+    full = Math.max(full, ls.full); plain = Math.max(plain, ls.plain); inView = Math.max(inView, ls.full + ls.plain)
   }
   const mean = a => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN)
-  return { ms: sum / n, js: p.r.lightLayer.js / n, frames: n, lit, full, plain,
+  return { ms: sum / n, js: p.r.lightLayer.js / n, frames: n, lit, full, plain, inView,
     phases: m.shot === undefined ? null : Object.fromEntries(Object.entries(phases).map(([k, a]) => [k, mean(a)])) }
 }
 
@@ -266,7 +275,7 @@ async function measure({ rounds = 3 } = {}) {
       }
       const [today, light] = best
       modes[m.id] = { today: r2(today.ms), light: r2(light.ms), over: r2(light.ms - today.ms), gate: m.gate, js: r2(light.js),
-        frames: light.frames, lit: light.lit, full: light.full, plain: light.plain,
+        frames: light.frames, lit: light.lit, full: light.full, plain: light.plain, inView: light.inView,
         ...(light.phases && { phases: Object.fromEntries(Object.keys(light.phases).map(k => [k, r2(light.phases[k] - today.phases[k])])) }) }
     }
   } finally {
@@ -284,11 +293,11 @@ async function measure({ rounds = 3 } = {}) {
 function benchTable(modes) {
   const verdict = m => (m.gate === null ? 'for information' : m.gate === 0 ? (m.lit === 0 ? 'met: the pass never ran' : `MISSED: the pass ran on ${m.lit} frames`)
     : m.over <= m.gate ? 'met' : 'MISSED')
-  return '<table><tr><th>what is on screen</th><th>Today ms</th><th>Light ms</th><th>light costs</th><th>gate</th><th></th><th>lights full / plain</th></tr>' +
+  return '<table><tr><th>what is on screen</th><th>Today ms</th><th>Light ms</th><th>light costs</th><th>gate</th><th></th><th>lights full / plain (in view)</th></tr>' +
     MODES.filter(d => modes[d.id]).map(d => {
       const m = modes[d.id]
       return `<tr><td>${d.text}</td><td>${m.today.toFixed(2)}</td><td>${m.light.toFixed(2)}</td><td>${m.over >= 0 ? '+' : ''}${m.over.toFixed(2)}</td>` +
-        `<td>${m.gate === null ? '' : '≤ ' + m.gate.toFixed(1)}</td><td>${verdict(m)}</td><td>${m.full} / ${m.plain}</td></tr>`
+        `<td>${m.gate === null ? '' : '≤ ' + m.gate.toFixed(1)}</td><td>${verdict(m)}</td><td>${m.full} / ${m.plain} (${m.inView})</td></tr>`
     }).join('') + '</table>'
 }
 $('run').onclick = async () => {
@@ -310,7 +319,7 @@ function showKept(kept) {
     if (!here.length) { el.textContent = ''; continue }
     if (el.dataset.cost === 'today') el.textContent = `${best[here[0].id].today.toFixed(1)} ms a frame`
     else {
-      const name = { quiet: 'quiet', one: 'a shot', 'one-corridor': 'a shot in a corridor', cap: 'at the cap', day: 'by day', night: 'a shot by night', fires: 'six fires' }
+      const name = { quiet: 'quiet', one: 'a shot', 'one-corridor': 'a shot in a corridor', cap: 'at the cap', day: 'by day', night: 'a shot by night', fires: 'six fires', torches: 'torches' }
       const over = v => (Math.abs(v) < 0.05 ? '±0.0' : (v > 0 ? '+' : '') + v.toFixed(1))
       el.textContent = here.map(m => `${over(best[m.id].over)} ms ${name[m.id]}`).join(' · ') +
         (kept.provisional ? ' (provisional)' : '')

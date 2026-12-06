@@ -8,7 +8,7 @@
 // — the software replay of every drawImage/fillRect the frame recorded) and
 // DOM style/layout.
 //
-//   node tools/perf/trace.mjs [depth=12|wilds|wilds:forest|pvp|bench:<name>] [seconds=5] [--party] [--fight] [--look <name>] [--light=off|plain]
+//   node tools/perf/trace.mjs [depth=12|wilds|wilds:forest|pvp|bench:<name>] [seconds=5] [--party] [--fight] [--look <name>] [--light=off|plain|full]
 //
 // `wilds:forest` is `wilds` with the hero set down in the thickest wood of
 // the starting window, all of it seen (the scenery's worst case: every
@@ -43,9 +43,12 @@
 // --light=off|plain types the `lux` cheat once the run has started, as often
 // as it takes from full (full, plain, off), so the light pass's "before"
 // (`--light=off`, the game as it was without it) and its plain path can be
-// traced beside a run with it on (no --light). It stops with a FAIL if the
+// traced beside a run with it on (no --light, or --light=full: it types
+// nothing, but launches as the other two do). It stops with a FAIL if the
 // cheat did not say that mode. The cheat turns the pass's cost readout on:
-// it is turned off again, so its text is not in the trace.
+// it is turned off again, so its text is not in the trace. In a dungeon a
+// run with --light prints the wall torches and stair cells on screen whose
+// cells are seen (systems/torches.js), when the trace starts.
 //
 // --party, --fight and --light (and `wilds`) launch with --dcdebug, for
 // window.__dc.
@@ -70,9 +73,9 @@ const forest = level === 'wilds:forest'
 const fresh = process.argv.includes('--fresh')
 const wilds = level === 'wilds' || forest
 // how many times `lux` is typed for each --light mode
-const LUX_TIMES = { plain: 1, off: 2 }
+const LUX_TIMES = { full: 0, plain: 1, off: 2 }
 const light = process.argv.find(a => a.startsWith('--light='))?.slice('--light='.length) ?? null
-if (light !== null && !(light in LUX_TIMES)) { console.log(`FAIL --light=${light}: it takes off or plain`); process.exit(1) }
+if (light !== null && !(light in LUX_TIMES)) { console.log(`FAIL --light=${light}: it takes full, plain or off`); process.exit(1) }
 const debug = party || fight || wilds || light !== null
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const WILDS_BASE = '/tmp/dc-perf-wilds-base'
@@ -135,12 +138,23 @@ if (debug) {
   if (!up) await fail(app, `no run started at ${level}`)
 }
 // the light pass stepped to the mode asked for; the cheat says which in its banner
+let torches = null
 if (light) {
-  for (let i = 0; i < LUX_TIMES[light]; i++) { await page.keyboard.type('lux', { delay: 60 }); await sleep(300) }
-  const said = await page.evaluate(() => window.__dc.state.feedback?.banner?.text ?? null)
-  if (said !== `The light pass: ${light}.`) await fail(app, `the lux cheat said ${JSON.stringify(said)}, not the light pass ${light}`)
-  await page.evaluate(() => { window.__dc.renderer.lightCostOn = false })
+  if (LUX_TIMES[light] > 0) {
+    for (let i = 0; i < LUX_TIMES[light]; i++) { await page.keyboard.type('lux', { delay: 60 }); await sleep(300) }
+    const said = await page.evaluate(() => window.__dc.state.feedback?.banner?.text ?? null)
+    if (said !== `The light pass: ${light}.`) await fail(app, `the lux cheat said ${JSON.stringify(said)}, not the light pass ${light}`)
+    await page.evaluate(() => { window.__dc.renderer.lightCostOn = false })
+  }
   await sleep(2700)   // and its banner (2.5 s) gone before the trace
+  // in a depth: the wall torches and glowing stair cells on screen whose cells are seen, and all the map has
+  if (!wilds && !bench && level !== 'pvp') torches = await page.evaluate(async () => {
+    const { torchesOf, stairsOf } = await import('./systems/torches.js')
+    const r = window.__dc.renderer, m = window.__dc.state.map, W = r.viewW, H = r.viewH
+    const seen = t => m[t.y][t.x].explored && (t.x + 1) * 32 > r.camX && t.x * 32 < r.camX + W && (t.y + 1) * 32 > r.camY && t.y * 32 < r.camY + H
+    const all = torchesOf(m), stairs = stairsOf(m)
+    return { onScreen: all.filter(seen).length, onMap: all.length, stairsOnScreen: stairs.filter(seen).length }
+  })
 }
 // into the thickest wood of the window, all of it seen
 let wood = null
@@ -259,7 +273,7 @@ for (const [s, t] of tasks) {
   if (!cur || s > cur[1]) { if (cur) busy += cur[1] - cur[0]; cur = [s, t] } else cur[1] = Math.max(cur[1], t)
 }
 if (cur) busy += cur[1] - cur[0]
-console.log(JSON.stringify({ level, ...(light ? { light } : {}), ...(fresh ? { fresh } : {}), ...(wood ? { wood } : {}), ...(scenery ? { scenery } : {}), ...(party ? { party: members } : {}),
+console.log(JSON.stringify({ level, ...(light ? { light } : {}), ...(torches ? { torches } : {}), ...(fresh ? { fresh } : {}), ...(wood ? { wood } : {}), ...(scenery ? { scenery } : {}), ...(party ? { party: members } : {}),
   ...(fight ? { fight: { wolves: placed, alive, samples, noticing, aims, downs } } : {}),
   wallMs: Math.round(wall), frames, fps: +(frames / wall * 1000).toFixed(1), mainBusyPct: Math.round(busy / 1000 / wall * 100) }))
 // the long frames: a chunk baked in a frame shows here, not in the mean
