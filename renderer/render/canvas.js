@@ -1449,14 +1449,11 @@ export class Renderer {
     this.viewH = canvas.height
     this.camX = 0
     this.camY = 0
-    // The debug overlay: the light pass's cost in the corner (_drawDebug).
     this.debug = false
-    // Under it the noise map and every cell's coordinates, only when set by
-    // hand (__dc.renderer.debugCells): every tool launched with --dcdebug
-    // has the overlay on, and these would cover its screenshots.
-    this.debugCells = false
-    // The light pass's time each frame of the last second, for the overlay
-    // ({ t, ms }; t by `now`, in ms).
+    // The light pass's cost in the corner (_drawLightCost), on its own switch
+    // so the tools' --dcdebug pictures stay as they were; and its time each
+    // frame of the last second ({ t, ms }; t by `now`, in ms).
+    this.lightCostOn = false
     this.lightCost = []
     this.now = () => performance.now()
     // Under a full sandstorm the world is drawn only where the haze lets it
@@ -1894,6 +1891,7 @@ export class Renderer {
     this._drawFeedback(state)
 
     if (this.debug) this._drawDebug(state, c0, c1, r0, r1)
+    if (this.lightCostOn) this._drawLightCost()
   }
 
   // Prominent message layer: rising damage/heal numbers, the city people's
@@ -1997,8 +1995,6 @@ export class Renderer {
 
   _drawDebug(state, c0, c1, r0, r1) {
     const { ctx, S, camX, camY } = this
-    this._drawLightCost()
-    if (!this.debugCells) return
     if (state.noiseMap) {
       for (const [key, val] of Object.entries(state.noiseMap)) {
         const [x, y] = key.split(',').map(Number)

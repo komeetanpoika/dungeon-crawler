@@ -404,11 +404,11 @@ window.addEventListener('keydown', e => {
     partyCheat()
   }
   // "lux": the light pass's next mode, full, plain or off (today's look), and
-  // its cost shown in the corner from now on (the debug overlay)
+  // its cost shown in the corner from now on
   if (parseLightCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
     lightMode = nextLightMode(lightMode)
-    renderer.debug = true
+    renderer.lightCostOn = true
     announce(state, `The light pass: ${lightMode}.`)
   }
 })
@@ -469,7 +469,9 @@ let net = null
 let bench = null
 // The light pass's mode (systems/light.js), for a developer weighing its look
 // and cost: 'full', 'plain' (every light that moves drawn plain) or 'off'
-// (today's look). `?light=plain` or `?light=off` at load; the "lux" cheat steps it.
+// (today's look). `?light=plain` or `?light=off` at load (any other value is
+// full); the "lux" cheat steps it. The query (in init) and the cheat both put
+// the pass's cost in the corner.
 let lightMode = lightModeOf(new URLSearchParams(location.search).get('light'))
 // Tooling hook (verify-npcs.mjs etc.): only wired up when launched with
 // --dcdebug (main.cjs passes it through as a ?dcdebug query param), so a
@@ -3347,8 +3349,9 @@ async function endRun(won) {
 async function init() {
   const canvas = document.getElementById('game-canvas')
   renderer = new Renderer(canvas)
-  // a launch for the tools (--dcdebug) shows the debug overlay: the light pass's cost
-  renderer.debug = new URLSearchParams(location.search).has('dcdebug')
+  // the light pass's cost in the corner whenever `?light=` is given at all
+  // (`?light=full` shows it with the full pass, which is how a phone sees it)
+  renderer.lightCostOn = new URLSearchParams(location.search).has('light')
   renderer.resize()
   // Watched from here on, before anything is loaded: a phone shows "Rotate
   // your device" while the sprites come in, and a turn (or the first tap's
