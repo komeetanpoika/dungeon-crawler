@@ -3,7 +3,7 @@
 // the heart), rgb is 0..255. Tune here; nothing else holds a light's number.
 export const LIGHT = {
   band: 0.2, faceBack: 0.3, bodyShade: 0.45, shadowLen: 44, reachArt: 112, bins: 720,
-  cap: 3,                       // lights worked in full per frame (4 ran the worst case over its budget)
+  cap: 4,                       // lights worked in full per frame
   keep: 24,                     // the work of lights that stand still, kept for at most this many
   dayShare: 0.35,               // the share of its strength a light keeps in full daylight
   zone: { max: 3, gap: 3 },     // a fire patch: at most 3 lights, none further than 3 tiles from a tile of it
