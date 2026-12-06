@@ -11,6 +11,7 @@ import { weatherLook } from '/systems/weather.js'
 import { DUNGEON_DARK } from '/data/light.js'
 import { S, CLOCK, loadData, dungeonScene, villageScene } from '/lab/scene.js'
 import { makeSim, resetSim, step, fire, walkHero, circle } from '/lab/sim.js'
+import { makeCampfire } from '/systems/campfire.js'
 
 const $ = id => document.getElementById(id)
 const PANELS = [
@@ -26,15 +27,30 @@ const PLACES = {
   day: { scene: 'village', clock: CLOCK.day },
 }
 
+// A mode's `shot` is one of the place's scripted shots (by index) or its own,
+// cast from `from` (a cell) instead of the hero's home: no path from the
+// pillar room into the east corridor misses its column and its monster, so
+// the corridor shot is cast from the corridor's mouth. `fires`: cells where
+// campfires burn for the mode (eternal), taken away after it.
+const CORRIDOR_SHOT = { kind: 'fireball', from: [52, 25], to: { x: 56.5 * S, y: 25.5 * S } }
+const SIX_FIRES = [[45, 22], [49, 22], [45, 24], [51, 24], [45, 27], [51, 27]]
 // The budget's gates: what the Light panel's frame may cost over the Today
 // panel's, on a 1024 x 704 view, in ms. The dark is the game's own (0.4).
 const MODES = [
   { id: 'quiet', place: 'dungeon', gate: 2, frames: 150, text: 'catacombs: the dark, the hero walking with his light' },
-  { id: 'one', place: 'dungeon', gate: 4, shot: 0, text: 'catacombs: the same and a fireball’s flight, burst and fire' },
+  { id: 'one', place: 'dungeon', gate: 4, shot: 0, text: 'catacombs: the same and a fireball’s flight, burst and fire (in the open: its fire is lit by one light)' },
+  { id: 'one-corridor', place: 'dungeon', gate: 4, shot: CORRIDOR_SHOT, text: 'catacombs: the same, the fireball bursting down the east corridor (its fire is lit by three lights)' },
   { id: 'cap', place: 'dungeon', gate: 6, frames: 150, circle: 7, text: 'catacombs: the same and seven fireballs in flight (the cap’s worth worked per pixel, the rest plain)' },
   { id: 'day', place: 'day', gate: 0, frames: 150, text: 'village by day, no lights: the pass must not run' },
   { id: 'night', place: 'night', gate: null, shot: 0, text: 'village by night, its campfire and a fireball (for information: the night wash still draws the night)' },
+  { id: 'fires', place: 'dungeon', gate: null, frames: 150, fires: SIX_FIRES, text: 'catacombs: six fires burning in the pillar room and the hero walking (for information: still lights, kept, take no place under the cap)' },
 ]
+
+// The mode's campfires into the dungeon's state, any other mode's out.
+function labFires(sc, cells = []) {
+  sc.state.entities = [...sc.state.entities.filter(e => !e.labFire),
+    ...cells.map(([x, y]) => Object.assign(makeCampfire(x, y, { eternal: true }), { labFire: true }))]
+}
 
 const data = await loadData()
 const scenes = { dungeon: dungeonScene(data), village: villageScene() }
@@ -176,7 +192,15 @@ function runMode(m, p) {
   const st = () => scene.state
   const setup = () => {
     usePlace(m.place)
-    if (m.shot !== undefined) { const s = scene.shots[m.shot]; fire(scene, s.kind, s.to) }
+    labFires(scene, m.fires)
+    if (m.shot !== undefined) {
+      const s = typeof m.shot === 'number' ? scene.shots[m.shot] : m.shot
+      if (s.from) {
+        const [x, y] = s.from
+        Object.assign(st().player, { x, y, px: x * S + S / 2, py: y * S + S / 2 })
+      }
+      fire(scene, s.kind, s.to)
+    }
   }
   const advance = () => {
     if (m.circle) { sim.t += 1 / 60; circle(scene, sim.t, m.circle) } else step(sim, scene, 1 / 60, { auto: false })
@@ -247,6 +271,7 @@ async function measure({ rounds = 3 } = {}) {
     }
   } finally {
     box.replaceChildren()
+    labFires(scenes.dungeon)
     usePlace(opts.place)
     held = false
     last = performance.now()
@@ -285,7 +310,7 @@ function showKept(kept) {
     if (!here.length) { el.textContent = ''; continue }
     if (el.dataset.cost === 'today') el.textContent = `${best[here[0].id].today.toFixed(1)} ms a frame`
     else {
-      const name = { quiet: 'quiet', one: 'a shot', cap: 'at the cap', day: 'by day', night: 'a shot by night' }
+      const name = { quiet: 'quiet', one: 'a shot', 'one-corridor': 'a shot in a corridor', cap: 'at the cap', day: 'by day', night: 'a shot by night', fires: 'six fires' }
       const over = v => (Math.abs(v) < 0.05 ? '±0.0' : (v > 0 ? '+' : '') + v.toFixed(1))
       el.textContent = here.map(m => `${over(best[m.id].over)} ms ${name[m.id]}`).join(' · ') +
         (kept.provisional ? ' (provisional)' : '')
