@@ -231,6 +231,32 @@ function cliffs({ rocks = 0.07, trees = 0.06 } = {}) {
   return { recipes: Object.fromEntries(MASS_TILES.map(t => [t, recipe])), pictures: [...names] }
 }
 
+// The crags (the user's mixture, 2026-12-06: "cliffs but decorate the edges
+// with stones how it looks in peaks ... the unwalkable mountains with the
+// peaks ... so you get a sense of height"): the tableland as the foot of a
+// range, the peaks' stones along its edges, and the peaks themselves standing
+// on its top, so the land steps up: ground, the table, the peaks.
+function crags({ great = 0.14, tall = 0.55, edge = 0.85, brow = 0.7 } = {}) {
+  const table = cliffs({ rocks: 0, trees: 0 })
+  const S = seqOf('pk_s', 4), M = seqOf('pk_m', 4), N = seqOf('pk_n', 2), L = seqOf('pk_l', 3)
+  const south = near => (!isMass(near(0, 1)) ? 0 : !isMass(near(0, 2)) ? 1 : 2)
+  const recipe = (near, name) => {
+    const m = massAt(near), s = south(near), base = table.recipes[name](near)
+    // a face is left bare (it is what shows the height); the row over it
+    // carries stones on its edge; every other edge cell carries them where it stands
+    if (s === 0) return base
+    const lip = m.north === 0 || !m.w || !m.e
+    if (s === 1) return [...base, ...(m.north ? [{ pics: S, chance: brow, dx: [m.w ? -4 : 0, m.e ? 4 : 0], dy: [-9, -7], salt: 4 }] : [])]
+    return [
+      ...base,
+      ...(m.three ? [{ pics: L, chance: great, dx: [-2, 2], dy: [-2, 0], salt: 2 }] : []),
+      ...(m.two ? [{ pics: m.three ? [...M, ...M, ...M, ...N] : M, chance: tall, dx: [-3, 3], dy: [-3, 0], salt: 3 }] : []),
+      ...(lip ? [{ pics: S, chance: edge, dx: [m.w ? -3 : 0, m.e ? 3 : 0], dy: [m.north ? -3 : 0, 0], salt: 4 }] : [{ pics: S, chance: 0.3, dx: [-4, 4], dy: [-4, 0], salt: 4 }]),
+    ]
+  }
+  return { recipes: Object.fromEntries(MASS_TILES.map(t => [t, recipe])), pictures: [...table.pictures, ...S, ...M, ...N, ...L] }
+}
+
 // the game's wood (the user's pick of round 1), which every mountain look keeps
 const DEEPWOOD = wood({ tones: ['b', 'c'], gaps: 'closed', count: [2, 3], fir: 0.35, floor: true })
 const withWood = m => ({ recipes: { ...DEEPWOOD.recipes, ...m.recipes }, pictures: [...DEEPWOOD.pictures, ...m.pictures] })
@@ -252,6 +278,7 @@ export const LOOKS = {
   // Round 2, the mountains: each is the game's wood with a way of drawing rock.
   massif: { about: 'The mountain sheet\'s own rock, at the size it was drawn: heaps of cones, heap behind heap, the great ones deep in the range.', cover: 'ghost', ...withWood(massif()) },
   cliffs: { about: 'A tableland: the mass is a raised table of rock, a flat top with a cliff face along its southern rims, a rock or a tree on top.', cover: 'ghost', ...withWood(cliffs()) },
+  crags: { about: 'The tableland as the foot of a range: stones along its edges, peaks standing on its top, so the land steps up from the ground to the table to the peaks.', cover: 'ghost', ...withWood(crags()) },
   peaks: { about: 'Peaks in the hand of the trees: grey rock with an ink outline, rocks at the rim, peaks behind, the great ones under snow.', cover: 'ghost', ...withWood(peaks()) },
 }
 
