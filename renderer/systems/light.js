@@ -8,6 +8,7 @@ import { TILE } from './entities.js'
 import { isStructure } from '../wilds/over.js'
 import { tileVersion } from './tile-dirty.js'
 import { visibleFollowers } from './party.js'
+import { INTERIOR_DEPTH } from './houses.js'
 
 const TILE_SIZE = 32
 const WHITE = [255, 255, 255]
@@ -22,10 +23,13 @@ export function rgbOf(colour) {
 // Where the player is, as light sees it. `dark` is what the pass itself
 // draws; `scale` is the dark a light's strength is scaled by (a dungeon is
 // always at full strength, out of doors the weather's dark, underground 0).
+// `kind` says what blocks light there (cellClass): a house, inn, church or
+// castle floor has walls of its own making, unlike the open maps.
 export function placeOf(state, { bench = false } = {}) {
   const row = DUNGEON_DARK[state.level]
   if (row && !bench) return { dark: row.dark, ambient: row.ambient, scale: 1, heroLight: true, kind: 'dungeon' }
-  return { dark: 0, ambient: [0, 0, 0], scale: state.cave ? 0 : (state.weather?.look?.dark ?? 0), heroLight: false, kind: 'open' }
+  return { dark: 0, ambient: [0, 0, 0], scale: state.cave ? 0 : (state.weather?.look?.dark ?? 0), heroLight: false,
+    kind: state.level === INTERIOR_DEPTH ? 'interior' : 'open' }
 }
 
 // A fire patch is lit by a few lights, not one at its middle: the burst cell
@@ -142,12 +146,15 @@ export function lightLook(state, { bench = false, t = 0, mode = 'full' } = {}) {
 
 // What a cell is to light: 0 open, 1 tall (throws a long shadow), 2 low (a
 // bush, a fence, a barrel: it only shades the ground just behind it).
-// Underground only walls and columns block. Out of doors a cell is tall when
+// Underground only walls and columns block. Indoors a wall is tall and a
+// thing that blocks the way but is seen over (`losClear`: a table, a bed, a
+// barred door; interior/furnish.js) is low. Out of doors a cell is tall when
 // it is walk-behind scenery, a structure or a tree, low when it is any other
 // blocked scenery, and water and bare ground are open.
 export function cellClass(cell, kind) {
   if (cell.tile === TILE.COLUMN) return 1
   if (kind === 'dungeon') return cell.tile === TILE.WALL ? 1 : 0
+  if (kind === 'interior') return cell.tile !== TILE.WALL ? 0 : cell.losClear ? 2 : 1
   if (cell.over === true) return 1
   if (cell.tile !== TILE.WALL) return 0
   const n = cell.overlay ?? cell.deco ?? ''

@@ -5,6 +5,7 @@ import { solidOf, shadowMap } from '../renderer/systems/light.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { markTileDirty } from '../renderer/systems/tile-dirty.js'
 import { recordingCtx, fakeCanvas } from './helpers/recording-ctx.js'
+import { generateInterior, specFor } from '../renderer/interior/index.js'
 
 const S = 32, ART = 16   // a cell is 32 world px, 16 art pixels
 
@@ -20,10 +21,10 @@ const lightAt = (cx, cy, r, a = 1, o = {}) =>
   ({ x: cx * S, y: cy * S, r: r * S, rgb: [255, 255, 255], a, still: false, core: false, carrier: null, id: null, ...o })
 // shadeBox over a buffer whose corner is the world's, covering the map (or
 // `bufCells` cells), worked as one box.
-function shade(map, lights, mul, { bufCells = [map[0].length, map.length], bodies = [] } = {}) {
+function shade(map, lights, mul, { bufCells = [map[0].length, map.length], bodies = [], kind = 'dungeon' } = {}) {
   const w = bufCells[0] * ART, h = bufCells[1] * ART
   const mulData = new Uint8ClampedArray(w * h * 4), addData = new Uint8ClampedArray(w * h * 4)
-  shadeBox({ ox: 0, oy: 0, w, h }, [0, 0, w, h], lights, solidOf(map, 'dungeon'), bodies, map, mul, mulData, addData)
+  shadeBox({ ox: 0, oy: 0, w, h }, [0, 0, w, h], lights, solidOf(map, kind), bodies, map, mul, mulData, addData)
   return { mulData, addData }
 }
 // The byte of the art pixel at the middle of cell (x, y) in a buffer `cells` cells wide.
@@ -83,6 +84,21 @@ describe('shadeBox', () => {
     assert.equal(cellSum(far, 10, 5), cellSum(shade(room(12, 12), [lightAt(5.5, 5.5, 6)], [0, 0, 0]).mulData, 10, 5), 'gone 44 px behind it')
     const carried = cellSum(shade(room(12, 12), [lightAt(5.5, 5.5, 6, 1, { carrier: who })], [0, 0, 0], { bodies: [body] }).mulData, 8, 5)
     assert.equal(carried, open, 'its own light is not shaded by it')
+  })
+
+  it('indoors a light in one room does not reach the next through the wall', () => {
+    // house seed 1: three rooms side by side, walls down columns 4 and 9;
+    // the light in the middle room at (6, 4), every cell seen
+    const { map } = generateInterior(specFor({ seed: 1 }))
+    for (const row of map) for (const c of row) c.explored = true
+    const floor = (x, y) => map[y][x].tile !== TILE.WALL
+    assert.ok(floor(6, 4) && floor(2, 4) && floor(10, 4) && floor(6, 8), 'the house is laid out as this test expects')
+    assert.ok(!floor(4, 4) && !map[4][4].losClear && !floor(9, 4) && !map[4][9].losClear, 'a wall each side')
+    const cells = map[0].length
+    const { mulData } = shade(map, [lightAt(6.5, 4.5, 6)], [0, 0, 0], { kind: 'interior' })
+    assert.ok(cellSum(mulData, 6, 8, cells) > 16 * 16 * 20, 'its own room is lit four cells off')
+    assert.equal(cellSum(mulData, 10, 4, cells), 0, 'the room east, four cells off behind the wall, is not')
+    assert.equal(cellSum(mulData, 2, 4, cells), 0, 'nor the room west')
   })
 })
 

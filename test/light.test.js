@@ -5,6 +5,9 @@ import { STRIKE_LIFE } from '../renderer/systems/spells/lightning.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { markTileDirty } from '../renderer/systems/tile-dirty.js'
 import { makeCampfire } from '../renderer/systems/campfire.js'
+import { INTERIOR_DEPTH } from '../renderer/systems/houses.js'
+import { generateInterior, specFor } from '../renderer/interior/index.js'
+import { buildBuilding } from '../renderer/interior/buildings/index.js'
 
 const stateWith = (o = {}) => ({ level: 0, map: [], entities: [], projectiles: [], fireZones: [], shockwaves: [], strikes: [],
   player: { px: 100, py: 100 }, ...o })
@@ -198,6 +201,27 @@ describe('light: what blocks it', () => {
     assert.equal(s.g[1 * 6 + 1], 1); assert.equal(s.g[2 * 6 + 2], 2); assert.equal(s.g[3 * 6 + 3], 0)
     const bodies = bodiesOf({ map, entities: [], player: { x: 0, y: 0 } }, s, { camX: 0, camY: 0, W: 192, H: 192 })
     assert.ok(bodies.some(b => b.e === null && b.x === 2.5 * 32))
+  })
+  it('indoors is a place of its own, with no dark and no hero’s light', () => {
+    const place = placeOf(stateWith({ level: INTERIOR_DEPTH, cave: {} }))
+    assert.equal(place.kind, 'interior')
+    assert.equal(place.dark, 0)
+    assert.equal(place.heroLight, false)
+    assert.equal(place.scale, 0, 'a light keeps its daylight share, as underground')
+  })
+  it('indoors a wall is tall, a thing that blocks but is seen over is low, a floor is open', () => {
+    const floors = [['a house', generateInterior(specFor({ seed: 1 })).map],
+      ...buildBuilding('church', { seed: 1, strict: false }).floors.map(f => [`the church's ${f.id}`, f.map])]
+    for (const [name, map] of floors) {
+      const s = solidOf(map, 'interior')
+      const n = { walls: 0, things: 0, floor: 0, wrong: 0 }
+      for (let y = 0; y < map.length; y++) for (let x = 0; x < map[0].length; x++) {
+        const c = map[y][x], g = s.g[y * s.w + x]
+        if (c.tile !== TILE.WALL) { n.floor++; if (g !== 0) n.wrong++ } else if (c.losClear) { n.things++; if (g !== 2) n.wrong++ } else { n.walls++; if (g !== 1) n.wrong++ }
+      }
+      assert.ok(n.walls > 0 && n.things > 0 && n.floor > 0, `${name}: ${JSON.stringify(n)}`)
+      assert.equal(n.wrong, 0, `${name}: ${JSON.stringify(n)}`)
+    }
   })
 })
 
