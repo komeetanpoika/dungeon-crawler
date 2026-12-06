@@ -61,6 +61,8 @@ if (!window.saveAPI) {
       return defs.filter(Boolean)
     },
     loadStructures: async () => bakedOr('structures', './data/structures.json', {}),
+    // Asked for only when a scenery look that draws pictures is on (render/canvas.js).
+    loadSceneryPictures: async () => bakedOr('scenery-pictures', './data/scenery-pictures.json', {}),
     loadArenaConfig: async () => null,   // arena testing is a desktop/dev feature
     openEditor: async () => {},          // no editor in the web release
     quitApp: async () => {},

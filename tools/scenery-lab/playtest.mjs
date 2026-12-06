@@ -1,0 +1,97 @@
+// A walkable build of the scenery: a copy of the committed tree (so work
+// going on in the checkout does not show in it), the web game served from
+// the copy, the gallery beside it, and a door page that sets the hero down
+// in the deep wood and opens the game, as it is or under another look.
+//
+//   node tools/scenery-lab/playtest.mjs <dir> [--port 5194] [--lab-port 5199]
+//
+// <dir> is made new (it must not exist, or be empty). The two servers run
+// until this process is stopped: it prints its process id; stop it with
+// `kill <pid>`, never by a pattern (other playtest servers run node too).
+// In the game F6 goes to the next look (only in a game opened with ?look=).
+import { spawn, execFileSync } from 'node:child_process'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const args = process.argv.slice(2)
+const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback }
+const dir = args.find((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
+const port = Number(opt('--port', 5194)), labPort = Number(opt('--lab-port', 5199))
+if (!dir) { console.error('usage: playtest.mjs <dir> [--port 5194] [--lab-port 5199]'); process.exit(1) }
+const out = path.resolve(dir)
+if (fs.existsSync(out) && fs.readdirSync(out).length) { console.error(`${out} is not empty`); process.exit(1) }
+fs.mkdirSync(out, { recursive: true })
+
+// the committed tree, and the checkout's node_modules by a link
+const tar = path.join(out, '.tree.tar')
+execFileSync('git', ['archive', '-o', tar, 'HEAD'], { cwd: REPO })
+execFileSync('tar', ['-xf', tar, '-C', out])
+fs.rmSync(tar)
+fs.symlinkSync(fs.realpathSync(path.join(REPO, 'node_modules')), path.join(out, 'node_modules'))
+const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO }).toString().trim()
+
+// The door page. It lives only in the copy: the game's own tree has no such page.
+const { LOOKS, DEFAULT_LOOK } = await import(path.join(out, 'renderer/data/scenery.js'))
+const { spotById, SEED } = await import(path.join(out, 'tools/scenery-lab/spots.mjs'))
+// where the door can set the hero down: the deep wood, and the mountain spots of round 2
+const spots = ['deep', 'pass', 'range', 'cave', 'mrim'].map(spotById).filter(Boolean)
+const looks = Object.keys(LOOKS)
+fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenery playtest</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; background: #1d2a22; color: #e8efe6; max-width: 40rem; margin: 2rem auto; padding: 0 1rem }
+  a, button { font: inherit; color: #1d2a22; background: #9fd47f; border: 0; border-radius: 6px; padding: .5rem .9rem; margin: .25rem .25rem .25rem 0; display: inline-block; text-decoration: none; cursor: pointer }
+  a.plain { background: none; color: #9fd47f; padding: 0; text-decoration: underline }
+  small { color: #a9b8a6 } code { background: #0004; padding: 0 .3em; border-radius: 3px }
+</style>
+<h1>Scenery playtest</h1>
+<p><small>Build ${commit}. The game here is the branch <code>scenery-layer</code>; its saves are this address's own and touch no other playtest.</small></p>
+<h2>1. Stand somewhere</h2>
+<p>${spots.map((s, i) => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')} <span id="said"></span><br>
+<small>Writes a new Adventure save for this address (seed ${SEED}), standing where that spot's gallery picture was taken. Skip it to walk from the village.</small></p>
+<h2>2. Walk it</h2>
+<p><a href="index.html">Play</a> The game as it now is: its look is <b>${DEFAULT_LOOK}</b>. Choose Adventure on the title.</p>
+<h2>To compare: the same game under each look</h2>
+${looks.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
+<p><small>Opened from one of these, <b>F6</b> goes to the next look while you play.</small></p>
+<h2>The same spots side by side</h2>
+<p><a class="plain" id="lab" href="#">The gallery</a>: every spot under every look, desktop and phone size. <a class="plain" id="lab2" href="#">Only the mountains</a>.</p>
+<script type="module">
+  import { makeWorld, exportWorld } from './wilds/world.js'
+  import { generatePiece } from './wilds/piece.js'
+  import { PIECE } from './wilds/layout.js'
+  import { normalizeAdventureSave } from './systems/adventure.js'
+  import { isWalkable } from './systems/entities.js'
+  document.getElementById('lab').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=all'
+  document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
+  for (const button of document.querySelectorAll('button.put')) button.addEventListener('click', () => {
+    const spot = JSON.parse(button.dataset.spot), seed = ${SEED}
+    const cells = generatePiece(seed, spot.wx, spot.wy).cells
+    // the free cell nearest the spot
+    let at = null
+    for (let r = 0; r < 12 && !at; r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r; dx++) {
+      const c = cells[spot.y + dy]?.[spot.x + dx]
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === r && c && isWalkable(c.tile, c) && !c.overlay) { at = { x: spot.x + dx, y: spot.y + dy }; break }
+    }
+    const world = makeWorld(null, { seed })
+    world.pos = { X: spot.wx * PIECE + at.x, Y: spot.wy * PIECE + at.y }
+    const save = normalizeAdventureSave(null)
+    save.wilds = exportWorld(world)
+    localStorage.setItem('dungeon-crawler-wilds', JSON.stringify(save))
+    document.getElementById('said').textContent = 'Done (' + button.textContent + '): now pick a look below.'
+  })
+</script>
+`)
+
+const kids = [
+  spawn(process.execPath, ['tools/web-server.mjs'], { cwd: out, env: { ...process.env, PORT: String(port) }, stdio: 'inherit' }),
+  spawn(process.execPath, ['tools/scenery-lab/serve.mjs'], { cwd: out, env: { ...process.env, PORT: String(labPort) }, stdio: 'inherit' }),
+]
+const stop = () => { for (const k of kids) k.kill(); process.exit(0) }
+process.on('SIGINT', stop)
+process.on('SIGTERM', stop)
+for (const k of kids) k.on('exit', code => { if (code) { console.error('a server stopped'); stop() } })
+console.log(`scenery playtest ${commit} (pid ${process.pid}): door http://localhost:${port}/scenery.html   gallery http://localhost:${labPort}/tools/scenery-lab/?spot=all`)
