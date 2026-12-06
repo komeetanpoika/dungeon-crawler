@@ -10,7 +10,6 @@
 //
 // Everything is worked out from numbers, none of it random: a second run
 // writes the same files.
-import { readPng } from './png-read.mjs'
 import { writePng } from './png-write.mjs'
 import { fileURLToPath } from 'node:url'
 import * as path from 'node:path'
@@ -146,125 +145,6 @@ for (let v = 0; v < 4; v++) write(`sc_pk_m${v}`, 32, 32, peak(32, 32, 31 + v, { 
 for (let v = 0; v < 2; v++) write(`sc_pk_n${v}`, 32, 32, peak(32, 32, 51 + v, { horns: 1 + v, snow: 7 }))
 for (let v = 0; v < 3; v++) write(`sc_pk_l${v}`, 48, 48, peak(48, 48, 71 + v, { horns: 2 + (v % 2), snow: 11 }))
 for (let v = 0; v < 2; v++) write(`sc_pk_foot${v}`, 32, 32, foot(['#6a6f6f', '#5f6465'], v))
-// ---- the massif: the concept sheet's own heaps of cones, at their size -------
-// assets/mountainpass2.png (the sheet the mountain tiles were cut from,
-// tools/extract-mountain-tiles.mjs) draws its fill as heaps of cones about
-// 62 px across. The tiles shrink a cone to a few pixels; here a heap is kept
-// whole and stood as one picture: three cells wide (nearly the size it was
-// drawn at), two, or one.
-const SHEET = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../assets/mountainpass2.png')
-function massif() {
-  const src = readPng(SHEET), ch = src.pixels.length / (src.width * src.height)
-  const px = (x, y) => { const i = (y * src.width + x) * ch; return [src.pixels[i], src.pixels[i + 1], src.pixels[i + 2]] }
-  const far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])
-  const BG = [21, 24, 29], isArt = (x, y) => far(px(x, y), BG) > 40
-  const runs = (n, on) => { const out = []; let start = -1; for (let i = 0; i <= n; i++) { const v = i < n && on(i); if (v && start < 0) start = i; if (!v && start >= 0) { if (i - start >= 40) out.push([start, i - 1]); start = -1 } } return out }
-  // the sheet's rows of cells, then the cells of a row (as the tile cutter finds them)
-  const bands = runs(src.height, y => { for (let x = 30; x < 95; x += 3) if (isArt(x, y)) return true; return false }).slice(0, 6)
-  const cellsOf = ([y0, y1]) => runs(src.width, x => { for (let y = y0; y <= y1; y += 3) if (isArt(x, y)) return true; return false }).map(([x0, x1]) => ({ x0: x0 + 2, y0: y0 + 2, x1: x1 - 2, y1: y1 - 2 }))
-  // one cell with its own backdrop keyed out from the border in, cut to what is left
-  function heap({ x0, y0, x1, y1 }) {
-    const w = x1 - x0 + 1, h = y1 - y0 + 1, ring = []
-    for (let x = 0; x < w; x++) ring.push(px(x0 + x, y0), px(x0 + x, y1))
-    for (let y = 0; y < h; y++) ring.push(px(x0, y0 + y), px(x1, y0 + y))
-    const bd = [0, 1, 2].map(c => ring.map(p => p[c]).sort((a, b) => a - b)[ring.length >> 1])
-    const solid = new Uint8Array(w * h).fill(1), stack = []
-    for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x)
-    for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1)
-    while (stack.length) {
-      const p = stack.pop(), x = p % w, y = (p - x) / w
-      if (!solid[p] || far(px(x0 + x, y0 + y), bd) >= 30) continue
-      solid[p] = 0
-      if (x > 0) stack.push(p - 1); if (x < w - 1) stack.push(p + 1); if (y > 0) stack.push(p - w); if (y < h - 1) stack.push(p + w)
-    }
-    // the heap alone: specks the keying left beside it go (whatever is not joined to the largest piece)
-    const piece = new Int32Array(w * h), sizes = [0]
-    for (let p0 = 0; p0 < w * h; p0++) {
-      if (!solid[p0] || piece[p0]) continue
-      const id = sizes.length, todo = [p0]
-      sizes.push(0)
-      piece[p0] = id
-      while (todo.length) {
-        const p = todo.pop(), x = p % w, y = (p - x) / w
-        sizes[id]++
-        for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1]) if (q >= 0 && solid[q] && !piece[q]) { piece[q] = id; todo.push(q) }
-      }
-    }
-    const main = sizes.indexOf(Math.max(...sizes))
-    for (let p = 0; p < w * h; p++) if (piece[p] !== main) solid[p] = 0
-    let ax = w, ay = h, bx = -1, by = -1
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (solid[y * w + x]) { ax = Math.min(ax, x); ay = Math.min(ay, y); bx = Math.max(bx, x); by = Math.max(by, y) }
-    return { w: bx - ax + 1, h: by - ay + 1, at: (x, y) => (solid[(ay + y) * w + ax + x] ? px(x0 + ax + x, y0 + ay + y) : null) }
-  }
-  // a heap drawn `wide` art pixels across on a canvas W x H, standing on its bottom row
-  function stand(f, wide, W, H) {
-    const k = f.w / wide, tall = Math.min(H - 1, Math.round(f.h / k)), ox = Math.floor((W - wide) / 2), oy = H - 1 - tall
-    const out = new Uint8Array(W * H * 4)
-    for (let Y = 0; Y < tall; Y++) for (let X = 0; X < wide; X++) {
-      let r = 0, g = 0, b = 0, a = 0, n = 0
-      for (let y = Math.floor(Y * k); y < Math.max(Math.floor(Y * k) + 1, Math.floor((Y + 1) * k)); y++) for (let x = Math.floor(X * k); x < Math.max(Math.floor(X * k) + 1, Math.floor((X + 1) * k)); x++) {
-        n++
-        const c = x < f.w && y < f.h ? f.at(x, y) : null
-        if (c) { r += c[0]; g += c[1]; b += c[2]; a++ }
-      }
-      if (a * 2 >= n) out.set([Math.round(r / a), Math.round(g / a), Math.round(b / a), 255], ((oy + Y) * W + ox + X) * 4)
-    }
-    return out
-  }
-  const rows = bands.map(cellsOf)
-  const heaps = [...rows[3], ...rows[4]].map(heap)   // the two full rows of heaps
-  ;[0, 3, 6, 9, 16, 20].forEach((n, v) => write(`sc_mf_l${v}`, 48, 48, stand(heaps[n], 46, 48, 48)))
-  ;[1, 4, 7, 10, 17, 21].forEach((n, v) => write(`sc_mf_m${v}`, 32, 32, stand(heaps[n], 31, 32, 32)))
-  ;[2, 5, 8, 11].forEach((n, v) => write(`sc_mf_s${v}`, 16, 16, stand(heaps[n], 16, 16, 16)))
-}
-massif()
-for (let v = 0; v < 2; v++) write(`sc_mf_foot${v}`, 32, 32, foot(['#4a4039', '#3f3631'], v))
-// ---- cliffs: a tableland ----------------------------------------------------
-// The mass as a raised table of rock seen from the south: a flat top, and a
-// face a cell and a half tall along every southern rim. One tile to a cell,
-// named for what the cell is (`face`: the mass ends south of it; `brow`: one
-// cell further in, half top and half face; `top`), whether the mass ends
-// north of it (n), and what lies west and east of it (o open, f face,
-// b brow, t top): where the two differ a line is drawn between them.
-const CL = { top: '#98a88c', speck: '#88997e', lit: '#b9c7aa', face: '#857362', faceDark: '#6c5b4d', deep: '#54463c' }
-const FACE_ROWS = { f: 16, b: 8, t: 0 }
-function cliff(kind, n, wt, et, v = 0) {
-  const out = new Uint8Array(16 * 16 * 4), ink = hex(INK)
-  const hash = (x, y) => { let k = (x * 374761393 + y * 668265263 + v * 1013904223) | 0; k = (k ^ (k >>> 13)) * 1274126177; return ((k ^ (k >>> 16)) >>> 0) / 4294967296 }
-  // (a wall one cell thick keeps a strip of top above its face)
-  const faceFrom = 16 - (kind === 'f' && n ? 12 : FACE_ROWS[kind])
-  const mine = y => (y >= faceFrom ? 'face' : 'top')
-  const theirs = (t, y) => (t === 'o' ? 'open' : y >= 16 - FACE_ROWS[t] ? 'face' : 'top')
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-    const m = mine(y)
-    let c
-    if (m === 'top') {
-      c = faceFrom < 16 && y === faceFrom - 1 ? CL.lit : hash(x >> 1, y >> 1) < 0.1 ? CL.speck : hash(x + 40, y + 9) < 0.02 ? CL.lit : CL.top
-    } else {
-      // the face: bands two pixels wide, each darker or lighter for a stretch, the foot in shade
-      const band = hash(x >> 1, 77 + ((y + (hash(x >> 1, 3) * 6 | 0)) >> 3))
-      c = y >= 14 ? CL.deep : band < 0.4 ? CL.faceDark : CL.face
-      if (y === faceFrom && faceFrom > 0) c = CL.faceDark
-    }
-    // a line where this cell and the one beside it differ; and where the top
-    // ends in the open (north, or to a side) a lip of rock three pixels
-    // thick, so the top reads as walled and not as ground one could step onto
-    const side = x === 0 ? wt : x === 15 ? et : null
-    if (side && theirs(side, y) !== m) c = INK
-    if (m === 'top') {
-      const lipW = wt === 'o' && x < 4, lipE = et === 'o' && x > 11, lipN = n && y < 4
-      if (lipW || lipE || lipN) {
-        const d = Math.min(lipN ? y : 9, lipW ? x : 9, lipE ? 15 - x : 9)
-        c = d === 0 ? INK : d === 3 ? CL.deep : d === 1 ? CL.face : CL.faceDark
-      }
-    }
-    if (kind === 'f' && y === 15) c = INK
-    out.set([...(c === INK ? ink : hex(c)), 255], (y * 16 + x) * 4)
-  }
-  return out
-}
-for (const kind of ['f', 'b', 't']) for (const n of [0, 1]) for (const wt of 'ofbt') for (const et of 'ofbt') write(`sc_cl_${kind}${n}${wt}${et}`, 16, 16, cliff(kind, n, wt, et))
-for (const v of [1, 2]) write(`sc_cl_t0tt_${v}`, 16, 16, cliff('t', 0, 't', 't', v))
 console.log(`wrote ${written.length} tiles into ${TILES}`)
 
 // one picture of them all, six times the size, on the mountain's own ground colour

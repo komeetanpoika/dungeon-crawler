@@ -20,7 +20,7 @@ const pieces = SPOTS.map(s => ({ spot: s, cells: generatePiece(SEED, s.wx, s.wy)
 const placed = (look, p) => itemsIn(LOOKS[look], artOf(p.cells), 0, 0, PIECE, PIECE, p.spot.wx * PIECE, p.spot.wy * PIECE, SEED)
 
 test('three looks besides today; the game draws the deep wood, and today is still there to compare with', () => {
-  assert.equal(DEFAULT_LOOK, 'deepwood')
+  assert.equal(DEFAULT_LOOK, 'peaks')
   assert.deepEqual(LOOKS.today.recipes, {})
   assert.ok(NEW.length >= 3, `looks: ${NEW}`)
   for (const name of NEW) assert.ok(['front', 'ghost'].includes(LOOKS[name].cover))
@@ -147,7 +147,7 @@ test('a mountain keeps to its own cells: the ground beside a range is never unde
     for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) {
       if (!isMass(nameAt(x, y))) continue
       for (const it of sceneryOf(LOOKS[name], nameAt, x, y, p.spot.wx * PIECE + x, p.spot.wy * PIECE + y, SEED)) {
-        if (it.under && !it.pic.startsWith('cl_')) continue   // (the dark foot under a range is ground, and lies only well inside it)
+        if (it.under) continue   // (the dark foot under a range is ground, and lies only well inside it)
         rock++
         const b = pictureBox(PICTURES[it.pic]), x0 = it.x - b.fx, x1 = x0 + b.w, y0 = it.y - b.fy, y1 = y0 + b.h
         for (let cy = Math.floor(y0 / CELL); cy <= Math.floor((y1 - 1) / CELL); cy++) for (let cx = Math.floor(x0 / CELL); cx <= Math.floor((x1 - 1) / CELL); cx++) {
@@ -167,7 +167,7 @@ test('the floor of a wood keeps off a road\'s verge and off whatever is to stay 
     const nameAt = artOf(p.cells)
     for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) {
       if (nameAt.deco(x, y)) verges++
-      if (!sceneryOf(LOOKS[DEFAULT_LOOK], nameAt, x, y, x, y, SEED).some(it => it.under)) continue
+      if (!sceneryOf(LOOKS[DEFAULT_LOOK], nameAt, x, y, x, y, SEED).some(it => it.under && it.pic.startsWith('floor'))) continue
       floors++
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         assert.equal(nameAt.deco(x + dx, y + dy), null, `${p.spot.id} ${x},${y}: a floor by a verge`)
