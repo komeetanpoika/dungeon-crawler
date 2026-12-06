@@ -8,7 +8,7 @@
 // — the software replay of every drawImage/fillRect the frame recorded) and
 // DOM style/layout.
 //
-//   node tools/perf/trace.mjs [depth=12|wilds|wilds:forest|pvp|bench:<name>] [seconds=5] [--party] [--fight] [--look <name>] [--light=off|plain|full]
+//   node tools/perf/trace.mjs [depth=12|wilds|wilds:forest|pvp|bench:<name>] [seconds=5] [--party] [--fight] [--look <name>] [--light=off|plain|full] [--torches]
 //
 // `wilds:forest` is `wilds` with the hero set down in the thickest wood of
 // the starting window, all of it seen (the scenery's worst case: every
@@ -47,8 +47,14 @@
 // nothing, but launches as the other two do). It stops with a FAIL if the
 // cheat did not say that mode. The cheat turns the pass's cost readout on:
 // it is turned off again, so its text is not in the trace. In a dungeon a
-// run with --light prints the wall torches and stair cells on screen whose
+// run with --light prints the wall torches and stair runs on screen whose
 // cells are seen (systems/torches.js), when the trace starts.
+//
+// --torches (in a depth, with --light) sets the hero down before the trace
+// on the room floor with the most wall torches within a screen of it (16
+// cells either side, 10 above and below), all of that seen as a walk round
+// it would have it: the trace then walks among them (the start, by the
+// entrance's stairs, has no torch on screen). A boss's room is passed over.
 //
 // --party, --fight and --light (and `wilds`) launch with --dcdebug, for
 // window.__dc.
@@ -76,6 +82,8 @@ const wilds = level === 'wilds' || forest
 const LUX_TIMES = { full: 0, plain: 1, off: 2 }
 const light = process.argv.find(a => a.startsWith('--light='))?.slice('--light='.length) ?? null
 if (light !== null && !(light in LUX_TIMES)) { console.log(`FAIL --light=${light}: it takes full, plain or off`); process.exit(1) }
+const toTorches = process.argv.includes('--torches')
+if (toTorches && light === null) { console.log('FAIL --torches goes with --light=off|plain|full'); process.exit(1) }
 const debug = party || fight || wilds || light !== null
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const WILDS_BASE = '/tmp/dc-perf-wilds-base'
@@ -147,13 +155,44 @@ if (light) {
     await page.evaluate(() => { window.__dc.renderer.lightCostOn = false })
   }
   await sleep(2700)   // and its banner (2.5 s) gone before the trace
-  // in a depth: the wall torches and glowing stair cells on screen whose cells are seen, and all the map has
-  if (!wilds && !bench && level !== 'pvp') torches = await page.evaluate(async () => {
-    const { torchesOf, stairsOf } = await import('./systems/torches.js')
+  const inDepth = !wilds && !bench && level !== 'pvp'
+  if (toTorches && inDepth) {
+    const room = await page.evaluate(async () => {
+      const { torchesOf } = await import('./systems/torches.js')
+      const { canMoveTo } = await import('./systems/nav.js')
+      const s = window.__dc.state, m = s.map, ts = torchesOf(m), SX = 16, SY = 10
+      const boss = new Set(s.entities.filter(e => e.isBoss).map(e => m[e.y]?.[e.x]?.roomId))
+      // room floor with room to walk the square (three free cells east and south)
+      const free = (x, y) => canMoveTo(m, x * 32 + 16, y * 32 + 16, 8)
+      let best = null
+      for (let y = 1; y < m.length - 4; y++) for (let x = 1; x < m[0].length - 4; x++) {
+        const id = m[y][x].roomId
+        if (id == null || boss.has(id) || !free(x, y)) continue
+        if (![1, 2, 3].every(d => free(x + d, y) && free(x + 3, y + d))) continue
+        const n = ts.filter(t => Math.abs(t.x - x) <= SX - 2 && Math.abs(t.y + 1 - y) <= SY - 2).length
+        if (!best || n > best.n) best = { x, y, n }
+      }
+      if (!best) return null
+      for (let y = best.y - SY; y <= best.y + SY; y++) for (let x = best.x - SX; x <= best.x + SX; x++) {
+        if (!m[y]?.[x]) continue
+        let near = false
+        for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) { const c = m[y + dy]?.[x + dx]; if (c && c.tile !== 0) { near = true; break } }
+        if (near) m[y][x].explored = true
+      }
+      for (const b of [s.player, ...Object.values(s.party?.members ?? {})]) { b.x = best.x; b.y = best.y; b.px = best.x * 32 + 16; b.py = best.y * 32 + 16 }
+      return { at: [best.x, best.y], torchesNear: best.n }
+    })
+    if (!room) await fail(app, `no room with a torch to stand in at ${level}`)
+    console.log('torch room', JSON.stringify(room))
+    await sleep(1500)
+  }
+  // in a depth: the wall torches and glowing stair runs on screen whose cells are seen, and all the map has
+  if (inDepth) torches = await page.evaluate(async () => {
+    const { torchesOf, stairRunsOf } = await import('./systems/torches.js')
     const r = window.__dc.renderer, m = window.__dc.state.map, W = r.viewW, H = r.viewH
     const seen = t => m[t.y][t.x].explored && (t.x + 1) * 32 > r.camX && t.x * 32 < r.camX + W && (t.y + 1) * 32 > r.camY && t.y * 32 < r.camY + H
-    const all = torchesOf(m), stairs = stairsOf(m)
-    return { onScreen: all.filter(seen).length, onMap: all.length, stairsOnScreen: stairs.filter(seen).length }
+    const all = torchesOf(m), runs = stairRunsOf(m)
+    return { onScreen: all.filter(seen).length, onMap: all.length, stairRunsOnScreen: runs.filter(run => run.cells.some(seen)).length }
   })
 }
 // into the thickest wood of the window, all of it seen

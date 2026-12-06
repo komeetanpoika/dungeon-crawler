@@ -33,6 +33,8 @@
   <h1>LIGHT LAB</h1>
   <label>place <select id="place"><option value="dungeon">catacombs</option><option value="night">village by night</option><option value="day">village by day</option></select></label>
   <label>dark <input id="dark" type="range" min="0" max="0.92" step="0.01"><span class="val" id="darkV"></span></label>
+  <label>hero <input id="hero" type="range" min="0" max="1" step="0.01"><span class="val" id="heroV"></span></label>
+  <label>torch <input id="torch" type="range" min="0" max="1" step="0.01"><span class="val" id="torchV"></span></label>
   <label>mode <select id="mode"><option value="full">full</option><option value="plain">plain</option></select></label>
   <label>speed <select id="speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.2">⅕×</option><option value="0">paused</option></select></label>
   <label><input id="auto" type="checkbox" checked> shots by themselves</label>
@@ -44,8 +46,10 @@
   Both panels are the game's own Renderer and its own light pass, nothing of the lab's: tune the numbers in
   <code>renderer/data/light.js</code> and reload. Click a picture to cast a fireball there (shift: a spark).
   Click a name to see that one alone, large; click again for both.
-  The dark slider stands in for a dungeon level's own dark (<code>DUNGEON_DARK</code>, 0.4); out of doors the night
-  wash makes the night and the pass only adds light, so it is off there. Mode <i>plain</i> draws every light that
+  The dark slider stands in for a dungeon level's own dark (<code>DUNGEON_DARK</code>), the hero and torch sliders
+  for the strengths of the hero's light and of the wall torches (<code>LIGHTS.hero</code>, <code>LIGHTS.torch</code>);
+  each starts at the game's own number and can be set in the address, as <code>?dark=0.7&amp;hero=0.5&amp;torch=0.7</code>.
+  Out of doors the night wash makes the night and the pass only adds light, so they are off there. Mode <i>plain</i> draws every light that
   moves as a ready-made picture, as the pass does on a machine too slow for it (the bench always weighs the full pass).
   "Measure this browser" times both panels on a 1024 × 704 view against the budget's gates; the figures by the
   names are the desktop build's kind of canvas (software), kept in <code>bench.json</code>.

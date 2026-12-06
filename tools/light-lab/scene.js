@@ -1,13 +1,14 @@
 // The lab's places, built with the game's own generators: a seeded catacombs
 // level at depth 2 (the room with four pillars, its corridors and
-// neighbours), and Koivula, the Wilds' first village, by night and by day.
+// neighbours, five wall torches lighting into the bench's view and a run of
+// stairs), and Koivula, the Wilds' first village, by night and by day.
 // Each comes back as a state the real Renderer draws and the game's
 // lightLook reads, a camera centre, and the shots the script fires.
 import { generateLevel } from '/systems/map.js'
 import { decorateMap, rulesetHasOverlays } from '/systems/decorate.js'
 import { DEPTH_THEMES, LEVEL_CONFIG } from '/data/levels.js'
 import { DAY_LENGTH } from '/data/weather.js'
-import { TILE, makeMonster, makeGuard, makeChest, makePlayer } from '/systems/entities.js'
+import { TILE, makeMonster, makeGuard, makeChest, makePlayer, maybeComputeFOV } from '/systems/entities.js'
 import { makeNpc } from '/systems/npc.js'
 import { makeCampfire } from '/systems/campfire.js'
 import { generatePiece } from '/wilds/piece.js'
@@ -57,13 +58,19 @@ export function dungeonScene({ rulesets, structures }) {
     decorateMap(lvl.map, rulesets[theme.ruleset])
     return lvl
   })
-  // seen: every floor and the walls round it, as a player who walked it all has it
+  // explored: every floor and the walls round it, as a player who walked it
+  // all has it; in sight, what the hero sees from where he stands (sight)
   const open = (x, y) => { const c = map[y]?.[x]; return !!c && c.tile !== TILE.WALL }
   for (let y = 0; y < map.length; y++) for (let x = 0; x < map[0].length; x++) {
     let near = false
     for (let oy = -1; oy <= 1 && !near; oy++) for (let ox = -1; ox <= 1; ox++) if (open(x + ox, y + oy)) { near = true; break }
-    map[y][x].explored = near; map[y][x].visible = near
+    map[y][x].explored = near; map[y][x].visible = false
   }
+  // a run of stairs three wide under the west room's top wall, the lab's own
+  // (the level's own are far off, in its north-west corner): so the place's
+  // own lights on screen are torches and a stair run's glow, in a room the
+  // hero has seen and cannot see from where he stands
+  for (let col = 0; col < 3; col++) Object.assign(map[22][34 + col], { tile: TILE.STAIR, stairWidth: 3, stairCol: col, skin: null, overlay: null })
   const entities = entitySpawns.flatMap(s => {
     if (s.kind === 'guard') return [at(makeGuard(s.x, s.y), s.x, s.y)]
     if (s.kind === 'prop') return [{ type: 'prop', propType: s.propType, x: s.x, y: s.y }]
@@ -80,6 +87,7 @@ export function dungeonScene({ rulesets, structures }) {
     makeChest(51, 22, { type: 'potion', amount: 4 }),
   )
   const player = hero(47, 26, 'north')
+  maybeComputeFOV(map, player)
   return {
     key: 'dungeon', name: 'Catacombs', state: baseState(map, player, entities, theme, { level: depth }), cam: { x: 48.5, y: 22 },
     // from the hero: up the north corridor, east down the long corridor into
@@ -92,6 +100,12 @@ export function dungeonScene({ rulesets, structures }) {
       { kind: 'spark', to: T(45.2, 22.4) },
     ],
   }
+}
+
+// What the hero sees, worked out again as game.js does once he is on
+// another cell: in the catacombs only (every cell of the village is in sight).
+export function sight(scene) {
+  if (scene.key === 'dungeon') maybeComputeFOV(scene.state.map, scene.state.player)
 }
 
 // The village has a day clock as the Wilds do (systems/weather.js
