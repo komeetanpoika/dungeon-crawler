@@ -11,6 +11,7 @@ import { buildBuilding } from '../renderer/interior/buildings/index.js'
 import { registerMonsters, clearMonsters, isDrawn } from '../renderer/systems/monsters.js'
 import { CREATURE_ALPHA } from '../renderer/systems/creatures.js'
 import { makeWizard, updateWizard } from '../renderer/systems/wizard.js'
+import { torchesOf } from '../renderer/systems/torches.js'
 
 const stateWith = (o = {}) => ({ level: 0, map: [], entities: [], projectiles: [], fireZones: [], shockwaves: [], strikes: [],
   player: { px: 100, py: 100 }, ...o })
@@ -370,5 +371,76 @@ describe('light: the watchdog', () => {
     says.push(w.note(400, 1 / 60))
     for (let i = 0; i < 300; i++) says.push(w.note(1, 1 / 60))
     assert.ok(says.every(m => m === 'full'), `${says.filter(m => m !== 'full').length} frames said plain`)
+  })
+})
+
+// ---- what belongs to a dark dungeon: torches on its walls, a glow at its stairs ----
+
+describe('light: a dark dungeon’s own lights', () => {
+  // a corridor down row 4 of a 120 × 9 map, every cell seen: its torches hang on row 3
+  const corridor = () => Array.from({ length: 9 }, (_, y) => Array.from({ length: 120 }, (_, x) =>
+    ({ tile: y === 4 && x > 0 && x < 119 ? TILE.FLOOR : TILE.WALL, explored: true, visible: true })))
+  const at = (level, map, o = {}) => stateWith({ level, map, ...o })
+  const placeLit = (s, opts) => lightsOf(s, { ...placeOf(s), heroLight: false }, 0.7, opts)
+  const torchLights = ls => ls.filter(l => l.id?.startsWith('t'))
+
+  it('a torch is a still light known by its cell, warm, just south of its wall', () => {
+    const map = corridor(), s = at(2, map)
+    const ts = torchesOf(map)
+    assert.ok(ts.length >= 5, `${ts.length} torches`)
+    const ls = torchLights(placeLit(s))
+    assert.equal(ls.length, ts.length)
+    for (const [i, t] of ts.entries()) {
+      const l = ls[i]
+      assert.equal(l.id, `t${t.x},${t.y}`)
+      assert.equal(l.still, true); assert.equal(l.core, false); assert.equal(l.carrier, null)
+      assert.deepEqual(l.rgb, [255, 170, 90])
+      assert.equal(l.r, 3.4 * 32)
+      assert.equal(l.x, (t.x + 0.5) * 32)
+      assert.equal(l.y, (t.y + 1) * 32 + 3, 'three px into the floor below its wall')
+      assert.ok(Math.abs(l.a / 0.9 - 1) <= 0.11 + 1e-9, `strength ${l.a}`)
+    }
+  })
+
+  it('its strength flickers, each torch on its own beat; its place and id stay', () => {
+    const s = at(2, corridor())
+    const frames = [0, 0.05, 0.1, 0.15].map(t => torchLights(lightsOf(s, { ...placeOf(s), heroLight: false }, t)))
+    assert.ok(new Set(frames.map(f => f[0].a)).size > 1, 'it flickers')
+    for (const f of frames) for (const [i, l] of f.entries()) { assert.equal(l.id, frames[0][i].id); assert.equal(l.x, frames[0][i].x); assert.equal(l.y, frames[0][i].y) }
+    assert.ok(new Set(frames[0].map(l => l.a.toFixed(4))).size > 1, 'torches are not in step')
+  })
+
+  it('only in a dark dungeon: no torch on level 0, 6, out of doors, indoors, on the bench', () => {
+    for (const level of [0, 6, 20, INTERIOR_DEPTH]) assert.equal(torchLights(placeLit(at(level, corridor()))).length, 0, `level ${level}`)
+    const bench = at(2, corridor())
+    assert.equal(torchLights(lightsOf(bench, placeOf(bench, { bench: true }), 0)).length, 0, 'the bench')
+    assert.ok(torchLights(placeLit(at(3, corridor(), { cave: { label: 'cave' } }))).length > 0, 'a Wilds cave, a dungeon at its depth, has them')
+  })
+
+  it('only a torch whose wall is explored gives light, and the look draws exactly those', () => {
+    const map = corridor(), s = at(2, map)
+    const [first, ...rest] = torchesOf(map)
+    map[first.y][first.x].explored = false
+    const ls = torchLights(placeLit(s))
+    assert.deepEqual(ls.map(l => l.id), rest.map(t => t.id))
+    const look = lightLook(s, { t: 0.7 })
+    assert.equal(look.torches.length, rest.length)
+    for (const [i, t] of look.torches.entries()) assert.ok(t === rest[i], 'the torch itself, with its x, y and phase')
+    assert.equal(look.t, 0.7, 'and the clock it was lit at')
+  })
+
+  it('a torch on a wall where a thing already hangs (a gargoyle) gives none', () => {
+    const map = corridor(), [first] = torchesOf(map)
+    const s = at(2, map, { entities: [{ type: 'prop', propType: 'prop_gargoyle_dry', x: first.x, y: first.y }] })
+    assert.ok(!torchLights(placeLit(s)).some(l => l.id === first.id))
+    assert.ok(!lightLook(s).torches.includes(first))
+  })
+
+  it('the lab can switch the place’s lights off for a measure (in the game they are always on)', () => {
+    const s = at(2, corridor())
+    assert.equal(torchLights(placeLit(s, { placeLights: false })).length, 0)
+    const look = lightLook(s, { placeLights: false })
+    assert.equal(look.torches.length, 0)
+    assert.equal(look.dark, 0.4)
   })
 })

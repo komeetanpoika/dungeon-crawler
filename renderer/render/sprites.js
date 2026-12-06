@@ -72,6 +72,9 @@ export const SPRITES = {
   prop_hearth_lit:  'prop_hearth_lit',
   // the copper mountain's braziers (tools/make-sampo-tiles.mjs): a fire on one is drawn as the lit bowl
   prop_brazier_cold: 'prop_brazier_cold', prop_brazier_lit: 'prop_brazier_lit',
+  // a dark dungeon's wall torch (render/canvas.js drawTorches): the houses' own, loaded
+  // from the start under its file name, as the interiors' tiles look it up later
+  in_torch: 'in_torch',
   // floor variants
   sand:                'tile_0048',
   // props — civilisation gradient

@@ -26,7 +26,13 @@ export const LIGHTS = {
   campfire: { rgb: [255, 160, 60],  r: 4.5, a: 1.0 },
   blueFire: { rgb: [120, 170, 255], r: 4.5, a: 1.0 },
   hero:     { rgb: [255, 205, 150], r: 3.2, a: 0.72, flick: 0.03 },
+  torch:    { rgb: [255, 170, 90],  r: 3.4, a: 0.9, core: false },   // on a dark dungeon's wall (systems/torches.js)
 }
+
+// Where torches hang on a dark dungeon's walls (systems/torches.js): a wall
+// over open floor takes one when its cell's hash is under `share` and no
+// torch taken before it is within `gap` cells. Tune with `share`.
+export const TORCH = { share: 0.17, gap: 6 }
 
 // By state.level (Dungeon Rush and the Wilds' caves); a level not here has no
 // dark. Level 6 is the old overworld (systems/map.js generateOverworld), open

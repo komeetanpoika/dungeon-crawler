@@ -23,6 +23,7 @@ import { getMonsterDef, drawGeneratedMonster, isStoryCreature, drawMonsterFx, dr
 import { STRIKE_LIFE, LIGHTNING } from '../systems/spells/lightning.js'
 import { makeWeatherLayer, drawNight, drawFog, drawHaze, drawHeat, hazeClearRect } from './weather.js'
 import { makeLightLayer } from './light.js'
+import { torchFlicker } from '../systems/torches.js'
 import { makeTranceLayer, makeHueWheel, drawRainbow, drawWash } from './trance.js'
 import { isPoisoned } from '../systems/poison.js'
 import { isFrog } from '../systems/hex.js'
@@ -1443,6 +1444,33 @@ export function drawBossBySkin(ctx, e, camX, camY, S, sprites,
   else impl.vector(ctx, e, camX, camY, S)
 }
 
+// A dark dungeon's wall torches, those the light pass lit this frame
+// (state.light.torches, systems/light.js), drawn after the pass so their
+// flames stay bright in the dark. Each is the interiors' wall torch
+// (in_torch, 16 × 16 art at the tile's scale) on its wall cell, low on the
+// face; its flame (the art's top rows) is drawn mirrored while the light's
+// flicker dips (systems/torches.js torchFlicker), mirrored about the torch's
+// middle column (art x 8), so it leans the other way: two frames, no new art.
+// (art rows: 0-5 the flame, 6-14 the head and handle, 15 empty; drawn 2 CSS
+// px down the cell, so the handle's foot is on the wall's)
+const TORCH_ART = 16, TORCH_FLAME = 6, TORCH_FOOT = 15, TORCH_LOW = 2
+function drawTorches(ctx, torches, sprites, t, camX, camY, S, W, H) {
+  const img = sprites.in_torch
+  if (!img) return
+  const k = S / TORCH_ART, fh = TORCH_FLAME * k
+  for (const tc of torches) {
+    const x = Math.round(tc.x * S - camX), y = Math.round(tc.y * S - camY) + TORCH_LOW
+    if (x + S <= 0 || x >= W || y + S <= 0 || y >= H) continue
+    ctx.drawImage(img, 0, TORCH_FLAME, TORCH_ART, TORCH_FOOT - TORCH_FLAME, x, y + fh, S, (TORCH_FOOT - TORCH_FLAME) * k)
+    if (torchFlicker(t, tc.ph) >= 0) { ctx.drawImage(img, 0, 0, TORCH_ART, TORCH_FLAME, x, y, S, fh); continue }
+    ctx.save()
+    ctx.translate(2 * x + 17 * k, 0)   // x ↦ 2 (x + 8.5 k) − x: art column c lands on column 16 − c
+    ctx.scale(-1, 1)
+    ctx.drawImage(img, 0, 0, TORCH_ART, TORCH_FLAME, x, y, S, fh)
+    ctx.restore()
+  }
+}
+
 export class Renderer {
   // `weatherLayer` is injectable for tests; in the app it is the pair of
   // quarter-resolution offscreen canvases the weather passes paint through.
@@ -1911,6 +1939,8 @@ export class Renderer {
     this.lightLayer?.draw(ctx, state, { camX, camY, W, H, S, dpr: this.viewDpr ?? 1 })
     // Kalevanlinna's lit windows and the smith's sparks stay bright in the dark
     if (state.cityRun && !state.cave) drawCityGlow(ctx, state, sprites, look, camX, camY, S)
+    // and so do a dark dungeon's wall torches, as the fire's flames below
+    if (state.light?.torches?.length) drawTorches(ctx, state.light.torches, sprites, state.light.t ?? 0, camX, camY, S, W, H)
 
     // Fireball zones: flickering flames per burning tile. Deterministic
     // flicker seeded by zone age + tile coords (no wall-clock), fading over

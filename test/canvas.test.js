@@ -981,6 +981,55 @@ describe('Renderer.render: no sight fog where the light pass draws the dark', ()
   })
 })
 
+// The torches the light pass lit (state.light.torches, systems/light.js
+// lightLook) are drawn after it, so their flames stay bright in the dark.
+describe('Renderer.render: the wall torches', () => {
+  // the 4 × 3 scene (camera at -16, 0) drawn with a light layer that marks
+  // where it ran; drawImage recorded with its numbers
+  function torchFrame(light, { sprites = { in_torch: 'TORCH' } } = {}) {
+    const ctx = orderCtx()
+    ctx.drawImage = (img, ...a) => ctx.ops.push({ name: 'drawImage', img, a, gco: ctx.globalCompositeOperation })
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const lightLayer = { draw: c => c.ops.push({ name: 'LIGHT' }) }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer(), lightLayer })
+    r.viewW = 128; r.viewH = 96
+    r.sprites = { ...r.sprites, ...sprites }
+    const state = scene(null, [], { light })
+    r.updateCamera(state.player, 0)
+    r.render(state, null)
+    return ctx.ops
+  }
+  const look = (torches, t = 0) => ({ dark: 0.4, ambient: [52, 56, 104], kind: 'dungeon', lights: [], torches, mode: 'full', t })
+  const torchDraws = ops => ops.filter(o => o.name === 'drawImage' && o.img === 'TORCH')
+
+  it('a torch is drawn on its wall cell after the light pass, before the fire’s flames', () => {
+    const ops = torchFrame(look([{ x: 2, y: 0, ph: 0 }]))
+    const draws = torchDraws(ops)
+    assert.equal(draws.length, 2, 'its handle and its flame')
+    const light = ops.findIndex(o => o.name === 'LIGHT'), flame = ops.findIndex(o => o.name === 'fillRect' && o.fs === '#ef4444')
+    for (const d of draws) assert.ok(ops.indexOf(d) > light && ops.indexOf(d) < flame, 'after the pass, before the flames')
+    for (const d of draws) {
+      const [, , , , dx, dy, dw, dh] = d.a
+      assert.ok(dx === 2 * 32 + 16 && dw === 32, `across the wall cell (${dx}, ${dw})`)
+      assert.ok(dy >= 0 && dy + dh <= 32, `within its height (${dy} + ${dh})`)
+    }
+    assert.ok(draws[0].a[5] + draws[0].a[7] >= 30, 'low on its face: the handle reaches its foot')
+  })
+
+  it('none when the light look is null (the pass off), or out of view, or with no picture', () => {
+    assert.equal(torchDraws(torchFrame(null)).length, 0)
+    assert.equal(torchDraws(torchFrame(look([{ x: 9, y: 0, ph: 0 }]))).length, 0)
+    assert.equal(torchFrame(look([{ x: 2, y: 0, ph: 0 }]), { sprites: {} }).filter(o => o.name === 'drawImage' && o.img === undefined).length, 0)
+  })
+
+  it('its flame flickers in two frames: drawn as it is, then mirrored, as the light dips', () => {
+    // ph 0: the light's flicker 0.07 sin 9t + 0.04 sin 23t is 0 at t 0 and below 0 at t 0.4
+    const mirrored = t => torchFrame(look([{ x: 2, y: 0, ph: 0 }], t)).some(o => o.name === 'scale' && o.args[0] === -1)
+    assert.equal(mirrored(0), false)
+    assert.equal(mirrored(0.4), true)
+  })
+})
+
 describe('drawEntity — the wand hand', () => {
   const psprites = { player_base: 'BASE', player_magic: 'MAGIC', player_ranged: 'RANGED',
                      weapon_sword: 'SWORD', weapon_frostwand: 'WAND', weapon_hunterbow: 'BOW' }

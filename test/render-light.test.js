@@ -438,7 +438,8 @@ describe('makeLightLayer: lights that stand still', () => {
 describe('makeLightLayer: the cap and the lights that stand still', () => {
   // A 1-wide corridor down row 4 of a 40 × 9 map, every cell seen, the hero
   // three cells west of where a fireball has just burst: the game's own blast
-  // and zone (16 tiles down the corridor: three zone lights).
+  // and zone (16 tiles down the corridor: three zone lights). The corridor's
+  // wall torches are left out (the lab's switch): this is the fire and the cap.
   function corridorFire() {
     const map = Array.from({ length: 9 }, (_, y) => Array.from({ length: 40 }, () => ({ tile: y === 4 ? TILE.FLOOR : TILE.WALL, explored: true, visible: true })))
     const tiles = computeBlastTiles(map, 20, 4)
@@ -449,7 +450,7 @@ describe('makeLightLayer: the cap and the lights that stand still', () => {
     let t = 0
     const layer = makeLightLayer(fakeCanvas, { shadowMap: spy, now: () => t })
     const frame = () => {
-      state.light = lightLook(state)
+      state.light = lightLook(state, { placeLights: false })
       layer.draw(recordingCtx(), state, viewOf(1280, 288))
       state.shockwaves = state.shockwaves.filter(w => (w.t += 1 / 60) < w.dur)
       for (const z of state.fireZones) z.age += 1 / 60
@@ -461,7 +462,7 @@ describe('makeLightLayer: the cap and the lights that stand still', () => {
 
   it('a fireball burst in a corridor: by the second frame no light is plain', () => {
     const { state, spy, frame } = corridorFire()
-    assert.equal(lightLook(state).lights.filter(l => l.still).length, 3, 'three zone lights')
+    assert.equal(lightLook(state, { placeLights: false }).lights.filter(l => l.still).length, 3, 'three zone lights')
     assert.deepEqual(frame(), { full: 4, plain: 1 }, 'the first frame: the hero’s, the burst, two zone lights; the third waits a frame')
     assert.deepEqual(frame(), { full: 5, plain: 0 }, 'the second: the two kept spend no place, so the third is worked')
     assert.equal(spy.calls, 7, 'each zone light worked once; the hero’s and the burst each frame')
@@ -705,5 +706,25 @@ describe('makeLightLayer: at a fractional pixel ratio', () => {
       makeLightLayer(fakeCanvas).draw(ctx, seamState(), seamView(dpr))
       assert.deepEqual(plainOps(ctx), plainOps(none), `at ${dpr}`)
     }
+  })
+})
+
+// ---- a wall torch (systems/torches.js, lit by systems/light.js lightsOf) ----
+
+describe('a wall torch', () => {
+  it('lights the floor south of its wall and its wall’s face, not the cell north of the wall', () => {
+    // a 120 × 12 floor with a wall across row 5, every cell seen: torches hang on the wall
+    const W = 120, map = room(W, 12)
+    for (let x = 0; x < W; x++) map[5][x].tile = TILE.WALL
+    const state = { level: 2, map, entities: [], projectiles: [], fireZones: [], shockwaves: [], strikes: [], player: { x: 1, y: 1, px: 48, py: 48 } }
+    const look = lightLook(state)
+    const torch = look.torches[0]
+    assert.ok(torch && torch.y === 5, 'a torch on the wall')
+    const light = look.lights.find(l => l.id === torch.id)
+    const flat = Math.round(0.4 * 255)
+    const { mulData } = shade(map, [light], [0.4, 0.4, 0.6])
+    assert.ok(red(mulData, cellCentre(torch.x, 7, W)) > flat + 40, `two cells south: ${red(mulData, cellCentre(torch.x, 7, W))}`)
+    assert.ok(cellSum(mulData, torch.x, 5, W) > 16 * 16 * flat * 1.5, 'its wall’s face is lit')
+    assert.equal(cellSum(mulData, torch.x, 4, W), 16 * 16 * flat, 'the cell north of the wall is the flat dark')
   })
 })

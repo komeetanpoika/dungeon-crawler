@@ -10,8 +10,10 @@ import { tileVersion } from './tile-dirty.js'
 import { visibleFollowers } from './party.js'
 import { INTERIOR_DEPTH } from './houses.js'
 import { isDrawn } from './monsters.js'
+import { torchesOf, torchFlicker } from './torches.js'
 
 const TILE_SIZE = 32
+const TORCH_BELOW = 3   // a torch's light sits this far (px) into the floor below its wall, so the wall does not block it
 const WHITE = [255, 255, 255]
 
 // '#f97316' -> [249, 115, 22]; anything else is white, never NaN.
@@ -56,7 +58,11 @@ const clamp01 = v => Math.max(0, Math.min(1, v))
 const centre = tile => (tile + 0.5) * TILE_SIZE
 
 // Every light there is this instant (strengths already scaled by the place).
-export function lightsOf(state, place, t) {
+// torches: an array the torches lit this instant are put in (for the
+// Renderer to draw), or null. placeLights: false leaves out the lights that
+// belong to the place (the light lab's switch, to weigh the hero's light
+// alone; in the game they are always on).
+export function lightsOf(state, place, t, { torches = null, placeLights = true } = {}) {
   const out = []
   const push = (def, x, y, o = {}) => {
     out.push({ x, y, r: (o.r ?? def.r) * TILE_SIZE, rgb: o.rgb ?? def.rgb, a: o.a ?? def.a, still: !!o.still,
@@ -104,6 +110,7 @@ export function lightsOf(state, place, t) {
       push(d, e.px, e.py, { a: d.a * campfireAlpha(e), still: true, id: `c${e.x},${e.y}` })
     }
   }
+  if (placeLights && place.kind === 'dungeon' && place.dark > 0 && state.map?.length) placeLightsOf(state, t, push, torches)
   if (place.heroLight && state.player) {
     const d = LIGHTS.hero
     push(d, state.player.px, state.player.py - 4, { a: d.a * (1 + d.flick * Math.sin(t * 7)), carrier: state.player })
@@ -115,6 +122,33 @@ export function lightsOf(state, place, t) {
     if (l.a > 0.01) lit.push(l)
   }
   return lit
+}
+
+// What belongs to a dark dungeon itself (levels 1-5 and the Wilds' caves):
+// the torches on its walls (systems/torches.js), still lights known by their
+// cell. Only a torch whose wall has been seen gives light, and only those go
+// into `lit` to be drawn: an unexplored cell takes no light anyway, and the
+// torch must not show through the black. A torch on a wall where a thing
+// already stands (a gargoyle's head: map.js hangs its fountain on a room's
+// top wall) is not lit. Its strength flickers, which costs nothing: a kept
+// box holds none.
+function placeLightsOf(state, t, push, lit) {
+  const map = state.map, d = LIGHTS.torch
+  let taken = null
+  for (const tc of torchesOf(map)) {
+    if (!map[tc.y][tc.x].explored) continue
+    taken ??= wallThings(state)
+    if (taken.has(tc.y * map[0].length + tc.x)) continue
+    push(d, centre(tc.x), (tc.y + 1) * TILE_SIZE + TORCH_BELOW, { a: d.a * (1 + torchFlicker(t, tc.ph)), still: true, id: tc.id })
+    lit?.push(tc)
+  }
+}
+
+// The wall cells something stands on, by y × width + x.
+function wallThings(state) {
+  const map = state.map, w = map[0].length, out = new Set()
+  for (const e of state.entities ?? []) if (map[e.y]?.[e.x]?.tile === TILE.WALL) out.add(e.y * w + e.x)
+  return out
 }
 
 // Which lights are worked in full this frame. Lights that move are ranked
@@ -148,12 +182,15 @@ export const lightModeOf = query => (MODES.includes(query) ? query : 'full')
 export const nextLightMode = mode => MODES[(MODES.indexOf(mode) + 1) % MODES.length]
 
 // What the render pass is told this frame, or null when it has nothing to do.
-export function lightLook(state, { bench = false, t = 0, mode = 'full' } = {}) {
+// `torches` are the wall torches lit (the Renderer draws exactly those), `t`
+// the clock they flicker by. placeLights: lightsOf's (the light lab's switch).
+export function lightLook(state, { bench = false, t = 0, mode = 'full', placeLights = true } = {}) {
   if (mode === 'off') return null
   const place = placeOf(state, { bench })
-  const lights = lightsOf(state, place, t)
+  const torches = []
+  const lights = lightsOf(state, place, t, { torches, placeLights })
   if (place.dark === 0 && !lights.length) return null
-  return { dark: place.dark, ambient: place.ambient, kind: place.kind, lights, mode }
+  return { dark: place.dark, ambient: place.ambient, kind: place.kind, lights, torches, mode, t }
 }
 
 // ---- what blocks light --------------------------------------------------
