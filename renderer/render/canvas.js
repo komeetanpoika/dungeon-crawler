@@ -1445,6 +1445,25 @@ export function drawBossBySkin(ctx, e, camX, camY, S, sprites,
   else impl.vector(ctx, e, camX, camY, S)
 }
 
+// A depth's tint on the cells that are walked under (their tops are drawn
+// after the people, so the frame's own tint fill missed them): one fill for
+// each run of such cells along a row.
+export function tintOver(ctx, map, tint, S, camX, camY, W, H) {
+  const c0 = Math.max(0, Math.floor(camX / S)), c1 = Math.min(map[0].length - 1, Math.floor((camX + W) / S))
+  const r0 = Math.max(0, Math.floor(camY / S)), r1 = Math.min(map.length - 1, Math.floor((camY + H) / S))
+  ctx.fillStyle = tint
+  for (let y = r0; y <= r1; y++) {
+    const row = map[y]
+    for (let x = c0; x <= c1; x++) {
+      if (!row[x].over || !row[x].explored) continue
+      let end = x
+      while (end < c1 && row[end + 1].over && row[end + 1].explored) end++
+      ctx.fillRect(Math.round(x * S - camX), Math.round(y * S - camY), (end - x + 1) * S, S)
+      x = end
+    }
+  }
+}
+
 export class Renderer {
   // `weatherLayer` is injectable for tests; in the app it is the pair of
   // quarter-resolution offscreen canvases the weather passes paint through.
@@ -1668,9 +1687,13 @@ export class Renderer {
   // it). Clip him at every side whose neighbour is solid and not walked under.
   // Returns true if the context was saved and clipped (restore it after).
   clipBehind(map, x, y) {
-    if (!map[y]?.[x]?.over) return false
+    const here = map[y]?.[x]
+    // (north of a dungeon wall that is not walked under, he stands behind it
+    // all the same: his feet are cut at its edge, dungeon/dress.js `footBehind`)
+    if (!here?.over && !here?.footBehind) return false
     const shut = (dx, dy) => { const c = map[y + dy]?.[x + dx]; return !!c && !c.over && !isWalkable(c.tile, c) }
-    const w = shut(-1, 0), e = shut(1, 0), n = shut(0, -1), s = shut(0, 1)
+    const under = !!here.over
+    const w = under && shut(-1, 0), e = under && shut(1, 0), n = under && shut(0, -1), s = shut(0, 1)
     if (!w && !e && !n && !s) return false
     const { ctx, S, camX, camY } = this, FAR = 1e5
     const l = w ? Math.round(x * S - camX) : -FAR, r = e ? Math.round((x + 1) * S - camX) : FAR
@@ -1856,6 +1879,10 @@ export class Renderer {
     // them. Whoever stands there is behind it.
     this.tileLayer.drawOver?.(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
       worldHue, 1 + 0.6 * colour)
+    // (a depth's tint was laid over the tiles before the people: what is drawn
+    // over them gets it here, or the back of a dungeon wall would be another
+    // colour than the wall it belongs to)
+    if (theme.tint) tintOver(ctx, map, theme.tint, S, camX, camY, W, H)
     if (state.cityRun && !state.cave) drawCityOver(ctx, state, sprites, camX, camY, S, W, H)
     // Health bars after that, so the bar of someone under a roof still shows above it.
     drawHealthBars(ctx, entities, map, camX, camY, S, state)

@@ -13,10 +13,22 @@
 //           Which rim is the mask of its eight neighbours (a face counts
 //           as an end: the mass stops above it).
 //
-// A kit (data/dungeon-kits.js) names the tile for each; the dressing only
-// sets `skin`, `deco`, `overlay` and `seeUp` on cells: it never changes what
-// a cell is, so walking, sight and the generator's tests are untouched.
-// Cells a painted structure owns (`locked`) keep their painting.
+// A kit (data/dungeon-kits.js) names the tile for each; the dressing sets
+// `skin`, `deco`, `overlay`, `seeUp` and `core` on cells. Cells a painted
+// structure owns (`locked`) keep their painting.
+//
+// It changes what a cell IS in one case, the back of a wall. A face is a
+// wall seen standing one cell tall, so the top drawn over it lies a row north
+// of where the wall stands: the northmost row of a mass (floor north of it,
+// wall south) is its top's far edge with open ground under it. That row is
+// walked under, as the north row of a wall or a roof is in the city
+// (wilds/over.js): the cell becomes floor with `over: true`, its top's
+// picture kept as its `overlay`, and the renderer draws that over whoever
+// stands there (render/tile-layer.js drawOver), and cuts him at the wall
+// behind it (render/canvas.js clipBehind). One row, never two; it never
+// joins two places, because the row south of it stays wall. `shut` names
+// cells that stay closed (the ends of a band of spike plates, or one would
+// walk round the band unseen).
 import { TILE } from '../systems/entities.js'
 
 export const N = 1, E = 2, S = 4, W = 8, NE = 16, SE = 32, SW = 64, NW = 128
@@ -46,8 +58,9 @@ const pick = (list, r) => {
 }
 
 // opts: depth (which floors the kit lays), rng, taken (a Set of "x,y" where
-// something will stand: no prop is put there)
-export function dressDungeon(map, kit, { depth = 1, rng = Math.random, taken = null } = {}) {
+// something will stand: no prop is put there), shut (a Set of "x,y" that
+// are not opened to walk under), behind (false: no wall is walked behind)
+export function dressDungeon(map, kit, { depth = 1, rng = Math.random, taken = null, shut = null, behind = true } = {}) {
   if (!kit) return map
   const { w, h, solid, isFace, mask } = wallsOf(map)
   const floors = kit.floors?.(depth) ?? null
@@ -88,6 +101,36 @@ export function dressDungeon(map, kit, { depth = 1, rng = Math.random, taken = n
     const c = map[y][x]
     if (c.tile !== TILE.WALL || c.locked || isFace(x, y) || c.seeUp) continue
     if ((isFace(x - 1, y) && map[y][x - 1].seeUp) || (isFace(x + 1, y) && map[y][x + 1].seeUp)) c.seeUp = 1
+  }
+  // The back of a wall (see the head of this file). Chosen on the walls as
+  // they stood, then opened together: opening one row must not make the next
+  // row a back.
+  if (behind && kit.behind !== false) {
+    const backs = []
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const c = map[y][x], north = map[y - 1][x]
+      if (c.tile !== TILE.WALL || c.locked || isFace(x, y) || !solid(x, y + 1)) continue
+      if (!FLOORS.has(north.tile) || north.locked || shut?.has(`${x},${y}`)) continue
+      // (ground beside it must be the ground north of it, round the corner:
+      // else opening it would join two places that only met at a corner)
+      if ((!solid(x - 1, y) && solid(x - 1, y - 1)) || (!solid(x + 1, y) && solid(x + 1, y - 1))) continue
+      backs.push(c, north)
+    }
+    for (let i = 0; i < backs.length; i += 2) {
+      const c = backs[i], north = backs[i + 1]
+      c.overlay = c.skin
+      c.skin = north.skin ?? (north.tile === TILE.SAND ? 'sand' : 'floor')
+      c.tile = north.tile
+      c.over = true
+      delete c.seeUp
+    }
+    // A wall that stayed shut (one cell thick, or kept shut) is stood behind
+    // all the same: whoever stands north of it has his feet cut at its edge,
+    // not drawn on its top (render/canvas.js clipBehind).
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const c = map[y][x]
+      if (FLOORS.has(c.tile) && !c.over && !c.locked && map[y + 1][x].tile === TILE.WALL && !map[y + 1][x].locked) c.footBehind = 1
+    }
   }
   // The middle of a small rock: mass that no floor touches, shut in by walls
   // one does see. Left unseen it would show as a hole in the rock, so it is

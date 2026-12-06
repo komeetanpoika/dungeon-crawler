@@ -10,6 +10,7 @@ import { generateLevel } from '../../renderer/systems/map.js'
 import { decorateMap, rulesetHasOverlays } from '../../renderer/systems/decorate.js'
 import { LEVEL_CONFIG, DEPTH_THEMES } from '../../renderer/data/levels.js'
 import { dressDungeon, seeable } from '../../renderer/dungeon/dress.js'
+import { shutBy } from '../../renderer/dungeon/dressed.js'
 import { kitFor, kitTiles, bgOf } from '../../renderer/data/dungeon-kits.js'
 import { SPRITES, loadMoreSprites } from '../../renderer/render/sprites.js'
 import { isWalkable } from '../../renderer/systems/entities.js'
@@ -83,7 +84,7 @@ function levelOf(spot) {
     { x: e.x, y: e.y, tile: e.kind === 'prop' || e.kind.startsWith('fountain') ? SPRITES[e.propType] ?? SPRITES[`prop_${e.propType}`] : e.kind === 'monster' ? MONSTER[e.variant] : THING[e.kind] ?? FOE[e.kind] },
     ...(e.kind === 'tomb' ? [{ x: e.x, y: e.y - 1, tile: 'in_tomb_t' }] : []),
   ]).filter(t => t.tile)
-  const level = { depth, seed, theme, map, mid, cast, things, taken: new Set(entitySpawns.map(e => `${e.x},${e.y}`)) }
+  const level = { depth, seed, theme, map, mid, cast, things, taken: new Set(entitySpawns.map(e => `${e.x},${e.y}`)), shut: shutBy(entitySpawns) }
   levels.set(spot.id, level)
   return level
 }
@@ -94,7 +95,7 @@ export function dungeonOf(spot, lookName) {
   if (dressed.has(key)) return dressed.get(key)
   const level = levelOf(spot), kit = kitFor(level.depth, LOOKS[lookName]?.dungeon)
   const map = level.map.map(row => row.map(c => ({ ...c })))
-  dressDungeon(map, kit, { depth: level.depth, rng: mulberry(level.seed * 7919 + 1), taken: level.taken })
+  dressDungeon(map, kit, { depth: level.depth, rng: mulberry(level.seed * 7919 + 1), taken: level.taken, shut: level.shut })
   for (const c of seeable(map)) { c.explored = true; c.visible = true }
   const made = { ...level, map, theme: kit ? { ...level.theme, bgColor: bgOf(kit, level.theme.fogAlpha) } : level.theme }
   dressed.set(key, made)
@@ -124,6 +125,8 @@ export function drawDungeon(canvas, renderer, sprites, pictures, spot, lookName,
   ctx.fillStyle = theme.bgColor ?? '#000'
   ctx.fillRect(0, 0, w, h)
   renderer.tileLayer.draw(ctx, map, sprites, S, camX, camY, w, h, theme.fogAlpha ?? 0.65)
+  // (the backs of the walls, which the game draws over the people: here nobody stands under one)
+  renderer.tileLayer.drawOver?.(ctx, map, sprites, S, camX, camY, w, h, theme.fogAlpha ?? 0.65)
   // (as the game does: the depth's tint over the tiles, under what stands on them)
   if (theme.tint) { ctx.fillStyle = theme.tint; ctx.fillRect(0, 0, w, h) }
   for (const t of made.things) if (sprites[t.tile]) ctx.drawImage(sprites[t.tile], t.x * S - camX, t.y * S - camY, S, S)

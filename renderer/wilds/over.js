@@ -138,7 +138,7 @@ export function clearOfTops(map, x, y) {
     if (q.d >= 8) break
     for (const [dx, dy] of WAYS) {
       const nx = q.x + dx, ny = q.y + dy, k = `${nx},${ny}`, c = map[ny]?.[nx]
-      if (seen.has(k) || !c || c.tile !== TILE.FLOOR) continue
+      if (seen.has(k) || !c || (c.tile !== TILE.FLOOR && c.tile !== TILE.SAND)) continue   // (sand: a dungeon's sand halls, dungeon/dress.js)
       if (!c.over) return { x: nx, y: ny }
       seen.add(k)
       queue.push({ x: nx, y: ny, d: q.d + 1 })

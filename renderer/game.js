@@ -699,11 +699,13 @@ function cullEntities() {
     ].filter(Boolean)
     // in a crypt the dead leave their bones, and get up from them (systems/dungeon-mechanics.js)
     const bones = bonesOf(state, e, d => d.type === 'guard' || d.type === 'monster' || !!getMonsterDef(d.type))
-    if (bones) state.entities.unshift(bones)
+    if (bones) state.entities.unshift(Object.assign(bones, clearOfTops(state.map, bones.x, bones.y)))
     // and in the Wilds, whoever carried a purse drops it (systems/coin.js purseOf)
     // (the Miser's Ring on the driven member makes it heavier: systems/worn.js)
     const coins = runMode === 'wilds' ? Math.ceil(purseOf(e) * purseMul(leadOf(state))) : 0
     if (coins > 0) drops.push({ kind: 'floating_pickup', contents: { type: 'coins', count: coins }, x: e.x, y: e.y })
+    // (what falls behind a wall or under a roof's edge lands beside it, in sight: wilds/over.js)
+    for (const d of drops) if (Number.isInteger(d.x) && Number.isInteger(d.y)) Object.assign(d, clearOfTops(state.map, d.x, d.y))
     if (drops.length) state.entities.push(...buildEntities(drops, state.map, e.lootDepth ?? 1))
   }
   state.entities = cullDead(state.entities, isRegistryMonster)
