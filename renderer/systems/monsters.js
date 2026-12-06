@@ -34,6 +34,7 @@ const RESERVED_NAMES = new Set([
   'trap', 'puzzle', 'weapon', 'ranged', 'potion', 'door', 'exit_door', 'chest',
   'prop', 'dungeon_entrance', 'fountain_wall', 'fountain_basin', 'talent_trigger',
   'wild_mushroom', 'floating_pickup', 'echo', 'creature', 'ware',
+  'spikes', 'tomb', 'rockfall', 'crystal', 'bones',
 ])
 
 const defaultLoadRig = id => import(`../render/monster-rigs/${id}.js`)

@@ -11,11 +11,12 @@ describe('LEVEL_CONFIG (5-level run)', () => {
     assert.ok(LEVEL_CONFIG.some(c => c.depth === 0), 'depth-0 debug arena present')
   })
 
-  it('L1 is 50x32 and L2 is 64x40, L3-5 are 80x50', () => {
+  it('L1 is 50x32 and L2 is 64x40, L3-4 are 80x50, and the cave under them (L5) is 104x64', () => {
     const byDepth = Object.fromEntries(LEVEL_CONFIG.map(c => [c.depth, c]))
     assert.deepEqual([byDepth[1].mapW, byDepth[1].mapH], [50, 32])
     assert.deepEqual([byDepth[2].mapW, byDepth[2].mapH], [64, 40])
-    for (const d of [3, 4, 5]) assert.deepEqual([byDepth[d].mapW, byDepth[d].mapH], [80, 50])
+    for (const d of [3, 4]) assert.deepEqual([byDepth[d].mapW, byDepth[d].mapH], [80, 50])
+    assert.deepEqual([byDepth[5].mapW, byDepth[5].mapH, byDepth[5].caves], [104, 64, true])
   })
 
   it('maps each level to its boss lair / arena', () => {

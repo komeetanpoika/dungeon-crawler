@@ -11,12 +11,18 @@
 //   pillar             what stands on a column's cell (over a floor)
 //   hung(depth, r)     what hangs on a face, or null
 //   litter(depth, where, r)  what lies on a floor cell, or null
-//   bg                 the colour of what was never seen: the mass's own, as dark as
-//                      a wall top out of sight, so unknown ground reads as solid rock
+//   fill, bg           the colour of the mass (a wall top's own), and of what was never
+//                      seen under the usual fog (0.65): as dark as a wall top out of
+//                      sight, so unknown ground reads as solid rock. A depth with a
+//                      deeper fog darkens it to match: bgOf(kit, fogAlpha)
 //
 // Three were made for the user to pick from (round 3 of the scenery
-// overhaul); a look (data/scenery.js) names its kit as `dungeon`.
+// overhaul); they liked all three, one to a kind of level: DEPTH_KITS. A look
+// (data/scenery.js) may name one kit for every depth as `dungeon`, or 'none'
+// for the dungeons as they were drawn before.
 import { canon } from '../dungeon/dress.js'
+import { LEVEL_CONFIG } from './levels.js'
+import { THING_TILES } from '../render/dungeon-things.js'
 
 const seq = (stem, n) => Array.from({ length: n }, (_, i) => `${stem}${i}`)
 const MASKS = [...new Set(Array.from({ length: 256 }, (_, m) => canon(m)))]
@@ -33,6 +39,7 @@ const KEEP_FLOORS = {
 }
 const keep = {
   name: 'keep',
+  fill: '#5e3038',
   bg: '#211114',
   top: m => `dg_keep_t_${m}`,
   // (in a run: now and then darker brick, a banner in the lairs, a grate where it is wet)
@@ -60,6 +67,7 @@ const CRYPT_FLOORS = {
 }
 const crypt = {
   name: 'crypt',
+  fill: '#424250',
   bg: '#17171c',
   top: m => `in_wall_grey_${~m & 15}`,
   face: ends => `in_facel_grey_${ends}`,
@@ -79,6 +87,7 @@ const crypt = {
 const CAVE_FLOORS = [['dg_cave_floor_0', 10], ['dg_cave_floor_1', 5], ['dg_cave_floor_2', 6], ['dg_cave_floor_3', 1.5]]
 const cavern = {
   name: 'cavern',
+  fill: '#2f2a3a',
   bg: '#100f14',
   top: m => `dg_cave_t_${m}`,
   face: (ends, r) => (ends === 'm' ? `dg_cave_f_m_${Math.floor(r * 3)}` : `dg_cave_f_${ends}`),
@@ -94,4 +103,12 @@ const cavern = {
 }
 
 export const KITS = { keep, crypt, cavern }
-export const kitTiles = () => [...new Set(Object.values(KITS).flatMap(k => k.tiles))]
+// The way down: the keep's cellars, the crypt under them, halls the sand got
+// into, the drowned crypt, and under everything the cave the dragon lies in.
+// A depth's kit is its kind's (data/levels.js LEVEL_CONFIG `kind`).
+const hex2 = v => Math.round(v).toString(16).padStart(2, '0')
+export const bgOf = (kit, fogAlpha = 0.65) => (kit?.fill ? `#${[1, 3, 5].map(i => hex2(parseInt(kit.fill.slice(i, i + 2), 16) * (1 - fogAlpha))).join('')}` : kit?.bg ?? null)
+export const kindOf = depth => LEVEL_CONFIG.find(c => c.depth === depth)?.kind ?? null
+export const kitFor = (depth, forced = undefined) => (forced === 'none' ? null : KITS[forced ?? kindOf(depth)] ?? null)
+// (with the tiles of what the kinds of dungeon hold: render/dungeon-things.js)
+export const kitTiles = () => [...new Set([...Object.values(KITS).flatMap(k => k.tiles), ...THING_TILES])]

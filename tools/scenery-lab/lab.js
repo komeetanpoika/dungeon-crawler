@@ -7,6 +7,7 @@
 //          &plain=1 (one bare canvas of the first spot and look, for shoot.mjs)
 import { SPOTS, DUNGEON_SPOTS, SEED, SIZES, SETS, spotById, spotsOf } from './spots.mjs'
 import { loadDungeon, drawDungeon, dungeonLegend } from './dungeon-view.js'
+import { kitFor } from '../../renderer/data/dungeon-kits.js'
 import { generatePiece } from '../../renderer/wilds/piece.js'
 import { PIECE } from '../../renderer/wilds/layout.js'
 import { Renderer } from '../../renderer/render/canvas.js'
@@ -98,8 +99,8 @@ const renderer = new Renderer(scratch, { tileLayer: makeTileLayer(() => document
 // a dungeon spot is shown under the game's look (the dungeon as it is) and the
 // looks that dress dungeons; an open-land spot under every look that does not
 const looksFor = (spot, looks) => {
-  const fit = looks.filter(n => (spot.dungeon ? n === DEFAULT_LOOK || LOOKS[n].dungeon : !LOOKS[n].dungeon))
-  return fit.length ? fit : spot.dungeon ? [DEFAULT_LOOK, ...Object.keys(LOOKS).filter(n => LOOKS[n].dungeon)] : [DEFAULT_LOOK]
+  if (spot.dungeon) return ['today', DEFAULT_LOOK]
+  return looks.length ? looks : [DEFAULT_LOOK]
 }
 const load = spot => (spot.dungeon ? loadDungeon(sprites, spot).then(() => loadFor([])) : loadFor(pieceOf(spot).withCast))
 
@@ -128,7 +129,8 @@ function drawView(canvas, spot, lookName, size, withCast) {
   }
 }
 
-const caption = (name, spot) => (spot?.dungeon && !LOOKS[name].dungeon ? `<b>${name}</b> — The dungeon as the game draws it today.` : `<b>${name}</b> — ${LOOKS[name].about ?? ''}`)
+const caption = (name, spot) => (!spot?.dungeon ? `<b>${name}</b> — ${LOOKS[name].about ?? ''}`
+  : LOOKS[name].dungeon === 'none' ? '<b>before</b> — The dungeon as it was drawn.' : `<b>now</b> — Depth ${spot.dungeon.depth} in its kit: ${kitFor(spot.dungeon.depth)?.name ?? 'none'}.`)
 
 const lookList = () => {
   const asked = (q.get('look') ?? '').split(',').filter(n => Object.hasOwn(LOOKS, n))

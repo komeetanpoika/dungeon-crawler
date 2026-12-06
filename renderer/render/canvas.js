@@ -40,6 +40,7 @@ import { activeLook } from '../scenery/look.js'
 import { buildPictures, ready, pictureDefsFromFile, wholeDefs } from '../scenery/pictures.js'
 import { itemsIn, artOf, BOX, CELL } from '../scenery/place.js'
 import { drawItems, coverItems } from '../scenery/draw.js'
+import { THING_TYPES, drawDungeonThing, mimicLift } from './dungeon-things.js'
 
 // how solid a crown is drawn over whoever stands behind it (a look with cover 'ghost')
 const COVER_ALPHA = 0.5
@@ -199,7 +200,8 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
     return
   }
   if (entity.type === 'key') {
-    // Placeholder: the 🔑 emoji centered in the tile (no sprite asset).
+    // (tools/make-dungeon-tiles.mjs draws it; the emoji only where its tile is not loaded)
+    if (sprites.dg_key) { ctx.drawImage(sprites.dg_key, px, py, S, S); return }
     ctx.save()
     ctx.font = `${Math.round(S * 0.9)}px serif`
     ctx.textAlign = 'center'
@@ -220,9 +222,10 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
   }
   if (entity.type === 'chest') {
     const s = sprites[`chest_${entity.frame}`]
-    if (s) ctx.drawImage(s, px, py, S, S)
+    if (s) ctx.drawImage(s, px, py - mimicLift(entity, S), S, S)
     return
   }
+  if (THING_TYPES.has(entity.type)) return drawDungeonThing(ctx, entity, px, py, S, sprites)
   if (entity.type === 'dragon') {
     if (sprites.dragon) {
       const ds = S * 3

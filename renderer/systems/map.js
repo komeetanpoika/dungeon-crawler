@@ -4,6 +4,8 @@ import { generateOverworld } from './overworld.js'
 import { buildOpenMap } from './openmap.js'
 import { OPEN_MAPS } from '../data/open-maps.js'
 import { monstersForDepth, getMonsterDef } from './monsters.js'
+import { carveCaves } from './cavegen.js'
+import { furnish } from './dungeon-features.js'
 
 const MAP_W = 80
 const MAP_H = 50
@@ -111,7 +113,7 @@ function carveRoomSunken(map, room) {
   return { x: x + Math.floor(w / 2), y: y + 1 }
 }
 
-function carveEntrancePassage(map, rooms) {
+function carveEntrancePassage(map, rooms, join = null) {
   const col = 2
   for (let row = 1; row <= 8; row++) {
     if (!map[row]?.[col]) continue
@@ -125,7 +127,9 @@ function carveEntrancePassage(map, rooms) {
     const c = center(r), d = Math.abs(c.x - col) + Math.abs(c.y - 9)
     return d < best.d ? { d, r } : best
   }, { d: Infinity, r: rooms[0] })
-  carveCorridor(map, center(nearest.r).x, center(nearest.r).y, col, 9)
+  // (a level of caves winds its own way to a point under the stair's foot)
+  if (join) { join(center(nearest.r).x, center(nearest.r).y, col + 1, 11); carveCorridor(map, col + 1, 11, col, 9) }
+  else carveCorridor(map, center(nearest.r).x, center(nearest.r).y, col, 9)
   // Guarantee the connection tile at the passage foot is floor (carveCorridor stops before y2)
   if (map[9]?.[col]) map[9][col].tile = TILE.FLOOR
 
@@ -203,7 +207,7 @@ export function templateHasBoss(template) {
   return template.tiles.some(row => [...row].some(ch => TEMPLATE_LEGEND[ch]?.isBoss))
 }
 
-export function placeTemplate(map, template, ox, oy, roomId) {
+export function placeTemplate(map, template, ox, oy, roomId, { open = false } = {}) {
   const spawns = []
   // Shared across ALL `single: true` legend entries, not tracked per spawn
   // kind. This is deliberate for the common case — a multi-cell block of the
@@ -220,6 +224,8 @@ export function placeTemplate(map, template, ox, oy, roomId) {
       const entry = TEMPLATE_LEGEND[ch]
       if (!entry) return
       if (entry.kind === 'tile') {
+        // (`open`: the lair stands in a cave already cut for it, which keeps its own rim)
+        if (open && entry.tile === TILE.WALL) return
         map[ty][tx].tile = entry.tile
         if (entry.tile !== TILE.WALL) map[ty][tx].roomId = roomId
         return
@@ -608,13 +614,22 @@ export function generateLevel(depth, width = MAP_W, height = MAP_H, { skipProps 
     const entitySpawns = []
     let roomId = 0
 
-    const leaves = bspSplit({ x: 0, y: 0, w: width, h: height })
-    const rooms = buildRooms(leaves, roomId, depth)
+    // A level of caves (cfg.caves: systems/cavegen.js) cuts its chambers and
+    // tunnels in one go, with a great hall for the depth's lair; any other
+    // level is rooms in a split box joined by straight corridors.
+    const lairTemplate = cfg.caves && cfg.landmark && !structures[cfg.landmark] ? TEMPLATES[cfg.landmark] : null
+    const cave = cfg.caves ? carveCaves(map, { hall: lairTemplate ? { w: lairTemplate.width, h: lairTemplate.height } : null }) : null
+    let rooms
+    if (cave) {
+      rooms = cave.rooms
+    } else {
+      const leaves = bspSplit({ x: 0, y: 0, w: width, h: height })
+      rooms = buildRooms(leaves, roomId, depth)
+      rooms.forEach(r => carveRoomShaped(map, r))
+      rooms.forEach(r => { if (r.shape === 'rect' && Math.random() < 0.5) placeColumns(map, r) })
+      connectRoomsMST(map, rooms)
+    }
     roomId += rooms.length
-    rooms.forEach(r => carveRoomShaped(map, r))
-    rooms.forEach(r => { if (r.shape === 'rect' && Math.random() < 0.5) placeColumns(map, r) })
-
-    connectRoomsMST(map, rooms)
 
     const staircaseWidth = cfg.staircaseWidth ?? 1
 
@@ -625,9 +640,10 @@ export function generateLevel(depth, width = MAP_W, height = MAP_H, { skipProps 
     }, rooms[0])
     const spawnC = center(spawnRoom)
 
-    // Landmark room: random, not spawn
+    // Landmark room: random, not spawn (a level of caves: the hall cut for it)
     const landmarkCandidates = rooms.filter(r => r !== spawnRoom)
-    const landmarkRoom = landmarkCandidates.length > 0
+    const landmarkRoom = cave?.hall ? cave.hall.room
+      : landmarkCandidates.length > 0
       ? landmarkCandidates[Math.floor(Math.random() * landmarkCandidates.length)]
       : null
 
@@ -652,7 +668,10 @@ export function generateLevel(depth, width = MAP_W, height = MAP_H, { skipProps 
       landmark = { w: t.width, h: t.height, place: (ox, oy, rid) => placeTemplate(map, t, ox, oy, rid) }
     }
 
-    if (landmark && landmarkRoom) {
+    if (landmark && cave?.hall) {
+      // the lair in its hall: its floor and what stands on it, the hall's own rim round it
+      entitySpawns.push(...placeTemplate(map, lairTemplate, cave.hall.ox, cave.hall.oy, cave.hall.room.id, { open: true }))
+    } else if (landmark && landmarkRoom) {
       const lc = center(landmarkRoom)
       const ox = Math.max(0, Math.min(width  - landmark.w, lc.x - Math.floor(landmark.w / 2)))
       const oy = Math.max(0, Math.min(height - landmark.h, lc.y - Math.floor(landmark.h / 2)))
@@ -742,7 +761,7 @@ export function generateLevel(depth, width = MAP_W, height = MAP_H, { skipProps 
     // centre (buildCaveState stamps it TILE.STAIRS_UP on the way out — see
     // systems/cave.js), so the dungeon-descent passage is skipped entirely and
     // every walkable cell stays a plain carved floor.
-    const entranceSpawn = config ? null : carveEntrancePassage(map, rooms)
+    const entranceSpawn = config ? null : carveEntrancePassage(map, rooms, cave ? (x1, y1, x2, y2) => cave.tunnel(x1, y1, x2, y2, 'passage') : null)
 
     if (!isFullyConnected(map)) continue
 
@@ -763,10 +782,16 @@ export function generateLevel(depth, width = MAP_W, height = MAP_H, { skipProps 
     const playerSpawn = entranceSpawn ?? spawnC
     const occupiedKeys = new Set(entitySpawns.map(s => `${s.x},${s.y}`))
     occupiedKeys.add(`${playerSpawn.x},${playerSpawn.y}`)
+    // (a cave's nooks are kept for the chests that stand in them)
+    for (const n of cave?.nooks ?? []) occupiedKeys.add(`${n.x},${n.y}`)
 
+    // (a cave's hall is its lair's alone: nothing is scattered in it, and it
+    // does not count toward how much the level holds)
+    const hallId = cave?.hall?.room.id ?? null
     const farTiles = shuffle(floorTiles.filter(t =>
       Math.abs(t.x - spawnC.x) + Math.abs(t.y - spawnC.y) > 6 &&
-      !occupiedKeys.has(`${t.x},${t.y}`)
+      !occupiedKeys.has(`${t.x},${t.y}`) &&
+      !(hallId != null && map[t.y][t.x].roomId === hallId)
     ))
 
     const guardCount = Math.min(cfg.guardCount ?? 2, farTiles.length)
@@ -813,8 +838,11 @@ export function generateLevel(depth, width = MAP_W, height = MAP_H, { skipProps 
         entitySpawns.push({ kind: 'floating_pickup', ...farTiles[idx], contents: { type: 'weapon', ...weaponContents(wt) } })
       }
     } else {
-      for (let i = 0; i < weaponCount + potionCount && idx < farTiles.length; i++, idx++) {
-        entitySpawns.push({ kind: 'chest', ...farTiles[idx] })
+      // (a cave's dead ends are worth the walk: the first chests stand in them)
+      const nooks = (cave?.nooks ?? []).filter(n => isWalkable(map[n.y][n.x].tile) && !entitySpawns.some(e => e.x === n.x && e.y === n.y))
+      for (let i = 0; i < weaponCount + potionCount && idx < farTiles.length; i++) {
+        if (i < nooks.length) { entitySpawns.push({ kind: 'chest', x: nooks[i].x, y: nooks[i].y }); continue }
+        entitySpawns.push({ kind: 'chest', ...farTiles[idx++] })
       }
     }
 
@@ -850,9 +878,11 @@ export function generateLevel(depth, width = MAP_W, height = MAP_H, { skipProps 
     // Place paired gargoyle+basin fountains on stone-floor levels only —
     // never in a house interior (a `config` override): a wall gargoyle in
     // somebody's kitchen reads as dungeon dressing.
-    if (theme?.floorTile !== 'sand' && !config) {
+    // (a keep has them in one room out of three; a crypt and a cave have none)
+    const fountainChance = cfg.kind === 'keep' ? 0.3 : cfg.kind ? 0 : 0.6
+    if (theme?.floorTile !== 'sand' && !config && !cave && fountainChance > 0) {
       for (const room of rooms) {
-        if (Math.random() > 0.6) continue  // 60% chance per room
+        if (Math.random() > fountainChance) continue
 
         // Inner top wall: room.y is the top wall row; floor is at room.y + 1
         const candidates = []
@@ -892,6 +922,10 @@ export function generateLevel(depth, width = MAP_W, height = MAP_H, { skipProps 
         for (let col = 0; col < width; col++)
           if (map[row][col].tile === TILE.FLOOR) map[row][col].tile = TILE.FLOOR_WOOD
     }
+
+    // What the kind of place holds: a keep's spike plates and mimics, a crypt's
+    // tombs, a cavern's loose roof, crystals and bats (systems/dungeon-features.js).
+    if (cfg.kind && !config) furnish({ map, rooms, entitySpawns, cfg, spawnC, cave })
 
     return { map, entitySpawns, playerSpawn, rooms }
   }

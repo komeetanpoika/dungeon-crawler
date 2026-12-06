@@ -232,6 +232,150 @@ for (let v = 0; v < 4; v++) write(`dg_cave_floor_${v}`, caveFloor(v))
   write('dg_cave_pillar', out)
 }
 
+// ---- what the kinds of dungeon hold (systems/dungeon-features.js) -------------
+// drawn from a map of letters: '.' is clear, each other letter a colour
+function fromMap(rows, colours) {
+  const out = new Uint8Array(T * T * 4)
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (colours[ch]) out.set([...colours[ch], 255], (y * T + x) * 4) }))
+  return out
+}
+{
+  // a keep's spike plate: the pack's own (tile_0041) off its sand, up; then
+  // with only its points showing; then down, the holes they stand in
+  const NAVY = hex('#262b44')
+  const up = recolour(pack(41), [[SAND, null]])
+  const isSpike = (x, y) => (x === 5 || x === 10 || x === 4 || x === 9) && ((y >= 2 && y <= 5) || (y >= 7 && y <= 10))
+  const down = new Uint8Array(up), warn = new Uint8Array(up)
+  for (let y = 2; y <= 10; y++) for (let x = 3; x <= 12; x++) {
+    const i = (y * T + x) * 4
+    if (!same(up, i, LIGHT) || !isSpike(x, y)) continue
+    // (a point's top pixel stays for the warning; the rest is the plate's own stone; down: the hole)
+    const tip = y === 2 || y === 7
+    warn.set(tip ? LIGHT : MID, i)
+    down.set(tip || y === 3 || y === 8 ? NAVY : DARK, i)
+  }
+  write('dg_spikes_0', down)
+  write('dg_spikes_1', warn)
+  write('dg_spikes_2', up)
+}
+{
+  // a crypt's tomb, opened: the house kit's standing tomb with its lid gone
+  // and the dark inside it (closed, it is in_tomb_t over in_tomb_b)
+  const HOLLOW = hex('#1d1a22'), HOLLOW_LIP = hex('#35313c'), BONE = hex('#cfc9b8')
+  const t = load('in_tomb_t'), b = load('in_tomb_b')
+  for (let y = 3; y < T; y++) for (let x = 3; x <= 12; x++) t.set([...(y === 3 || x === 3 ? HOLLOW_LIP : HOLLOW), 255], (y * T + x) * 4)
+  for (let y = 0; y <= 9; y++) for (let x = 3; x <= 12; x++) b.set([...(x === 3 ? HOLLOW_LIP : HOLLOW), 255], (y * T + x) * 4)
+  for (const [x, y] of [[6, 6], [7, 6], [8, 7], [9, 7], [6, 8], [10, 5]]) b.set([...BONE, 255], (y * T + x) * 4)
+  write('dg_tomb_open_t', t)
+  write('dg_tomb_open_b', b)
+  // what the dead leave: a skull on crossed bones
+  const pile = load('in_bones'), skull = load('in_skull')
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const i = (y * T + x) * 4; if (skull[i + 3] && y >= 2) pile.set(skull.subarray(i, i + 4), ((y - 2) * T + x) * 4) }
+  write('dg_bones', pile)
+}
+{
+  // a cavern's loose roof, on the floor under it: grit and a few fallen
+  // pebbles, for whoever looks; the rock that comes down; what is left of it
+  const c = { i: CAVE.ink, l: CAVE.lipLit, m: CAVE.lip, d: CAVE.lipDark }
+  write('dg_roof_loose', fromMap([
+    '................',
+    '................',
+    '.....d..........',
+    '..........ml....',
+    '...lm.....dd....',
+    '...dd...........',
+    '................',
+    '.......d........',
+    '............d...',
+    '..m.............',
+    '..d.....lm......',
+    '........dd...m..',
+    '.............d..',
+    '....d...........',
+    '................',
+    '................',
+  ], c))
+  write('dg_rock', fromMap([
+    '................',
+    '.....iiiiii.....',
+    '...iillllmmii...',
+    '..illllmmmmmdi..',
+    '..illlmmmmmddi..',
+    '.illlmmmmmmdddi.',
+    '.illmmmmmmdddi..',
+    '.ilmmmmmmmdddi..',
+    '.immmmmmmddddi..',
+    '.immmmmmdddddi..',
+    '..immmmddddddi..',
+    '..iimdddddddi...',
+    '....iiddddii....',
+    '......iiii......',
+    '................',
+    '................',
+  ], c))
+  write('dg_roof_fallen', fromMap([
+    '................',
+    '................',
+    '................',
+    '................',
+    '......iiii......',
+    '....iilllmii....',
+    '...illlmmmmdi...',
+    '..illmmmmmddi.ii',
+    '.iiimmmmdddi.ilm',
+    '.ilmiiiddii.imdi',
+    'illmmdiiiilliidi',
+    'ilmmddilllmmdii.',
+    'immdddilmmmddi..',
+    '.iiddiimmdddi...',
+    '...ii..iiiii....',
+    '................',
+  ], c))
+  // a glow crystal broken: the stumps it leaves
+  const C = { i: CAVE.ink, l: hex('#b8fff2'), m: hex('#5fd6cf'), d: hex('#2a8ea0') }
+  write('dg_crystal_stub', fromMap([
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '..........i.....',
+    '....i....imi..i.',
+    '...ili...imdi.m.',
+    '...imdi.ilmdi...',
+    '..ilmdiiilmdi.d.',
+    '..iiiiiiiiiii...',
+  ], C))
+}
+
+{
+  // the key a level's boss drops (it was an emoji)
+  const K = { i: hex('#3f2631'), l: hex('#ffe9a3'), m: hex('#f2c14e'), d: hex('#b8832f') }
+  write('dg_key', fromMap([
+    '................',
+    '................',
+    '....iiii........',
+    '...illlli.......',
+    '..ilmiimmi......',
+    '..ilmi.imi......',
+    '..ilmiimdi......',
+    '...immmdiii.....',
+    '....iiiimmdi....',
+    '.......immdi....',
+    '........immdi...',
+    '.........immdii.',
+    '.........imdimi.',
+    '.........iiimdi.',
+    '...........iii..',
+    '................',
+  ], K))
+}
+
 console.log(`wrote ${written.length} tiles into ${TILES}`)
 const at = process.argv.indexOf('--sheet')
 if (at > 0) {

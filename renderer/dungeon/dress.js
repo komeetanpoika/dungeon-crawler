@@ -89,17 +89,45 @@ export function dressDungeon(map, kit, { depth = 1, rng = Math.random, taken = n
     if (c.tile !== TILE.WALL || c.locked || isFace(x, y) || c.seeUp) continue
     if ((isFace(x - 1, y) && map[y][x - 1].seeUp) || (isFace(x + 1, y) && map[y][x + 1].seeUp)) c.seeUp = 1
   }
+  // The middle of a small rock: mass that no floor touches, shut in by walls
+  // one does see. Left unseen it would show as a hole in the rock, so it is
+  // marked `core` and seen with the walls round it (systems/entities.js
+  // computePlayerFOV). The inside of a great mass stays unseen: it is the dark.
+  const seen = new Set(seeable(map)), done = new Set()
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (seen.has(map[y][x]) || done.has(map[y][x]) || map[y][x].locked) continue
+    const pocket = [], queue = [[x, y]]
+    let small = true
+    done.add(map[y][x])
+    while (queue.length) {
+      const [cx, cy] = queue.pop()
+      pocket.push(map[cy][cx])
+      if (pocket.length > CORE_MAX) small = false
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = map[cy + dy]?.[cx + dx]
+        if (!n) { small = false; continue }                  // (it runs to the map's edge)
+        if (seen.has(n) || done.has(n)) continue
+        done.add(n)
+        queue.push([cx + dx, cy + dy])
+      }
+    }
+    if (small) for (const c of pocket) c.core = 1
+  }
   return map
 }
 
+const CORE_MAX = 8
+
 // every cell a player can ever have seen: the open cells, the walls round
-// them, and the rim rows over the faces (for a picture of a whole level)
+// them, the rim rows over the faces, and the middles of small rocks once
+// dressDungeon has marked them (for a picture of a whole level)
 export function seeable(map) {
   const { w, h, solid } = wallsOf(map), out = []
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let near = false
     for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) if (!solid(x + dx, y + dy)) { near = true; break }
     if (near) { out.push(map[y][x]); const up = map[y].length && map[y][x].seeUp ? map[y - 1]?.[x] : null; if (up) out.push(up) }
+    else if (map[y][x].core) out.push(map[y][x])
   }
   return out
 }

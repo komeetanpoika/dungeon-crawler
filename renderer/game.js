@@ -27,6 +27,7 @@ import { heroPortrait } from './render/hero-look.js'
 import { wantsPictures, lookAsked, nextLook } from './scenery/look.js'
 import { pictureTiles } from './data/scenery.js'
 import { dressLevel } from './dungeon/dressed.js'
+import { tickDungeon, bonesOf, wakeMimic, glowSight, MIMIC_BITE } from './systems/dungeon-mechanics.js'
 import { kitTiles } from './data/dungeon-kits.js'
 import { makeFeedback, tickFeedback, addFloat, speak, speakFrom, speakAt, think, announce, queueToast, drainToasts, ageHitEffects } from './systems/feedback.js'
 import { makeSfx, sfx, drainSfx } from './systems/sfx.js'
@@ -617,6 +618,26 @@ function persistIfSurface() {
   if (mapDataFor(state.cave ? state.cave.surface.level : state.level)) persistRun()
 }
 
+// What a kind of dungeon does goes through these (systems/dungeon-mechanics.js):
+// a plate or a rock hurts as a blow does, a foe it kills is nobody's kill.
+const DUNGEON_LINES = {
+  mimic: 'That was no chest!',
+  glow: 'The crystal\'s light clings to us. We see further.',
+  'tomb-dead': 'Something was still in there!',
+  'glow-end': 'The crystal\'s light has left us.',
+}
+const cellPos = at => ({ px: at.x * TILE_SIZE + TILE_SIZE / 2, py: at.y * TILE_SIZE + TILE_SIZE / 2 })
+const dungeonApi = {
+  members: () => partyBodies(state),
+  hurtHero: (hero, amount) => damagePlayer(state, amount, 'hit', null, hero),
+  hurtFoe: (e, amount) => hurtEntity(e, amount, { source: 'watch', hitCue: 'melee-hit' }),
+  sfx: (name, at) => sfx(state, name, cellPos(at)),
+  say: key => throttledThink(`dungeon-${key}`, DUNGEON_LINES[key], 20),
+  loot: () => rollChestLoot(state.level, Math.random, leadOf(state)),
+  build: spawns => buildEntities(spawns, state.map, state.level),
+  dust: at => state.shockwaves.push({ ...cellPos(at), t: 0, dur: 0.4, maxRadius: TILE_SIZE * 1.4, color: '#b8a898' }),
+}
+
 // One thought per key per `secs`, so a held key or a stood-on tile can't
 // spam the bubble. Returns whether it spoke; tickMsgCooldowns runs the
 // clocks down every frame.
@@ -674,8 +695,11 @@ function cullEntities() {
     const def = getMonsterDef(e.type)
     const drops = [
       e.dropped ? null : deathDrop(e, def, depth => rollChestLoot(depth, Math.random, leadOf(state))),
-      def ? carriedDrop(e) : null,
+      def || e.loot ? carriedDrop(e) : null,
     ].filter(Boolean)
+    // in a crypt the dead leave their bones, and get up from them (systems/dungeon-mechanics.js)
+    const bones = bonesOf(state, e, d => d.type === 'guard' || d.type === 'monster' || !!getMonsterDef(d.type))
+    if (bones) state.entities.unshift(bones)
     // and in the Wilds, whoever carried a purse drops it (systems/coin.js purseOf)
     // (the Miser's Ring on the driven member makes it heavier: systems/worn.js)
     const coins = runMode === 'wilds' ? Math.ceil(purseOf(e) * purseMul(leadOf(state))) : 0
@@ -1051,6 +1075,7 @@ function buildEntities(spawns, map, depth, player = state?.player ?? null) {
       case 'monster': {
         const m = hpOverride({ ...makeMonster(s.x, s.y, s.variant), px: cx, py: cy, facing: 'east', ...aiInit() })
         if (s.variant === 'medium') m.shootCooldown = Math.random() * SPIDER_SHOOT_COOLDOWN
+        if (s.loot) m.loot = s.loot   // (a mimic carries what its chest held: systems/drops.js carriedDrop)
         return [m]
       }
       case 'dragon':  return [hpOverride({ ...makeDragon(s.x, s.y, s.roomId), px: cx, py: cy, facing: 'east',
@@ -1064,7 +1089,12 @@ function buildEntities(spawns, map, depth, player = state?.player ?? null) {
       case 'potion': return [makeChest(s.x, s.y, { type: 'potion', amount: 4 })]
       case 'door':    return [makeDoor(s.x, s.y)]
       case 'exit_door': return [makeExitDoor(s.x, s.y)]
-      case 'chest':   return [makeChest(s.x, s.y, s.contents ?? rollChestLoot(depth, Math.random, player))]
+      case 'chest':   return [{ ...makeChest(s.x, s.y, s.contents ?? rollChestLoot(depth, Math.random, player)), ...(s.mimic && { mimic: true }) }]
+      // what a kind of dungeon holds (systems/dungeon-features.js lays it out, systems/dungeon-mechanics.js runs it)
+      case 'spikes':   return [{ type: 'spikes', x: s.x, y: s.y, off: s.off ?? 0, frame: 0 }]
+      case 'tomb':     return [{ type: 'tomb', x: s.x, y: s.y, holds: s.holds === 'dead' ? 'dead' : 'loot', opened: false }]
+      case 'rockfall': return [{ type: 'rockfall', x: s.x, y: s.y, state: 'idle', t: 0 }]
+      case 'crystal':  return [{ type: 'crystal', x: s.x, y: s.y, broken: false }]
       case 'cyclops': return [hpOverride({ ...makeCyclops(s.x, s.y), px: cx, py: cy, ...(s.isBoss && { isBoss: true }) })]
       case 'wizard':  return [hpOverride({ ...makeWizard(s.x, s.y),  px: cx, py: cy, ...(s.isBoss && { isBoss: true }) })]
       case 'crab':    return [hpOverride({ ...makeCrab(s.x, s.y),    px: cx, py: cy, ...(s.isBoss && { isBoss: true }) })]
@@ -2073,7 +2103,9 @@ function buildCampfire(fuel = 'lumber') {
 }
 
 function gameLoop(timestamp) {
-  const delta = Math.min(timestamp - lastTime, 100) / 1000
+  // (never negative: the first frame's stamp can lie before the clock read that started the loop,
+  // which only shows when a run is already under way on that frame, as ?depth=N makes it)
+  const delta = Math.max(0, Math.min(timestamp - lastTime, 100)) / 1000
   lastTime = timestamp
   // Only the PLAYING phase animates. While paused / on the title / game-over
   // screens the near-opaque menu overlay covers a frozen frame, so re-rendering
@@ -2347,7 +2379,15 @@ function update(delta) {
   // Chest interaction (walk onto chest tile)
   const chestIdx = !onFoot ? -1 : state.entities.findIndex(e =>
     e.type === 'chest' && !e.opening && e.x === player.x && e.y === player.y)
-  if (chestIdx !== -1) {
+  if (chestIdx !== -1 && state.entities[chestIdx].mimic) {
+    // a keep's mimic: it bites whoever lifts its lid and gets up, carrying what it held
+    const chest = state.entities[chestIdx]
+    state.entities = state.entities.filter((_, i) => i !== chestIdx)
+    state.entities.push(...buildEntities([wakeMimic(chest)], map, state.level))
+    damagePlayer(state, MIMIC_BITE, 'hit')
+    sfx(state, 'mimic', { px: player.px, py: player.py })
+    throttledThink('mimic', DUNGEON_LINES.mimic, 20)
+  } else if (chestIdx !== -1) {
     const chest = state.entities[chestIdx]
     // Open chest — item jumps to adjacent floor tile
     const adj = [[-1,0],[1,0],[0,-1],[0,1]].map(([dx,dy]) => ({ x: chest.x+dx, y: chest.y+dy }))
@@ -2375,6 +2415,13 @@ function update(delta) {
     }
     if (granted) state.entities = state.entities.map((e, i) => i === chestIdx ? { ...e, opening: true, frame: 2 } : e)
     if (granted && chest.sunReward && wildsWorld && state.wilds && state.cave) { wildsWorld.looted.add(state.cave.label); persistRun() }
+  }
+
+  // What the kind of dungeon does: plates, tombs, bones, loose roof, crystals
+  if (state.theme?.kind && onFoot) {
+    const living = plainFoes()
+    tickDungeon(state, delta, dungeonApi)
+    if (plainFoes() !== living || state.entities.some(e => e.hp <= 0 && e.maxHp !== undefined)) cullEntities()
   }
 
   // Floating item pickup (step onto landing tile once arc completes)
@@ -3079,7 +3126,7 @@ function render() {
   } else {
     // The bench lights its whole arena: the monster spawns 11 tiles out and
     // its wind-ups must read from across the room.
-    maybeComputeFOV(state.map, state.player, (bench ? 40 : surface ? 14 : 8) + sightBonus(state.player, darkNow()), { los: !surface })
+    maybeComputeFOV(state.map, state.player, (bench ? 40 : surface ? 14 : 8) + sightBonus(state.player, darkNow()) + glowSight(state), { los: !surface })
   }
   const fx = riteVisuals(state)
   if (state.weather) state.weather.look = state.cave ? null : weatherLook(state, activeSave)
@@ -3387,6 +3434,10 @@ async function init() {
       startArena: cfg => beginRun(0, 'arena', cfg),
       spawn: spawns => { state.entities.push(...buildEntities(spawns, state.map, state.level, state.player)) } })
   } else goTitle()
+  // ?depth=N (1 to 5): Dungeon Rush from that depth, as the level<N> cheat
+  // typed on the title does: for a phone, which has no keys to type it on.
+  const startDepth = Number(new URLSearchParams(location.search).get('depth'))
+  if (!bench && Number.isInteger(startDepth) && startDepth >= 1 && startDepth <= FINAL_DEPTH) beginRun(startDepth)
   // A tab reloaded mid-match goes straight back to its hero (4b spec §2).
   const seat = window.saveAPI?.isWeb ? loadSeat() : null
   if (seat) startNet({ kind: 'quick', resume: seat })

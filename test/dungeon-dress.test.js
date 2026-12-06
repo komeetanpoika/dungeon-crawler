@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { generateLevel } from '../renderer/systems/map.js'
-import { TILE, isWalkable } from '../renderer/systems/entities.js'
+import { TILE, isWalkable, computePlayerFOV } from '../renderer/systems/entities.js'
 import { LEVEL_CONFIG } from '../renderer/data/levels.js'
 import { dressDungeon, wallsOf, seeable, canon, N, E, S, W, NE, SE, SW, NW } from '../renderer/dungeon/dress.js'
 import { KITS, kitTiles } from '../renderer/data/dungeon-kits.js'
@@ -56,9 +56,10 @@ test('every tile a kit can name is listed by it and is on disk', () => {
   for (const name of kitTiles()) assert.ok(has(name), name)
 })
 
-test('a look names a kit that is there; the game\'s look names none yet', () => {
-  for (const [name, look] of Object.entries(LOOKS)) if (look.dungeon) assert.ok(KITS[look.dungeon], `${name}: ${look.dungeon}`)
+test('a look that names a kit names one that is there (or none: the dungeons as they were); the game\'s look leaves each depth its own', () => {
+  for (const [name, look] of Object.entries(LOOKS)) if (look.dungeon) assert.ok(look.dungeon === 'none' || KITS[look.dungeon], `${name}: ${look.dungeon}`)
   assert.equal(LOOKS[DEFAULT_LOOK].dungeon, undefined)
+  assert.equal(LOOKS.today.dungeon, 'none')
 })
 
 test('dressing changes what a cell is drawn with, never what it is', () => {
@@ -70,7 +71,8 @@ test('dressing changes what a cell is drawn with, never what it is', () => {
       assert.equal(now.tile, was.tile)
       assert.equal(now.roomId, was.roomId)
       assert.equal(isWalkable(now.tile, now), isWalkable(was.tile, was))
-      for (const key of Object.keys(now)) assert.ok(['skin', 'overlay', 'deco', 'seeUp'].includes(key) || now[key] === was[key], `${kit.name}: ${key} changed at ${x},${y}`)
+      for (const key of Object.keys(now)) assert.ok(['skin', 'overlay', 'deco', 'seeUp', 'core'].includes(key) || now[key] === was[key], `${kit.name}: ${key} changed at ${x},${y}`)
+      if (now.core) assert.equal(now.tile, TILE.WALL)
       for (const name of [now.skin, now.overlay, now.deco]) if (name) assert.ok(has(name), `${kit.name} depth ${l.depth}: no file for ${name}`)
     }
   }
@@ -145,4 +147,44 @@ test('what can be seen of a level: the open cells, the walls round them, the rim
     if (isFace(x, y) && map[y][x].seeUp) assert.ok(seen.has(map[y - 1][x]), `the rim over the face at ${x},${y}`)
   }
   assert.ok(seen.size < map.length * map[0].length, 'the inside of the mass is never seen')
+})
+
+test('underground, whoever sees a floor sees the wall it ends at, past the light\'s rim too', () => {
+  // a corridor twelve cells long, one wide, the hero at its west end with a light of three
+  const map = Array.from({ length: 5 }, (_, y) => Array.from({ length: 14 }, (_, x) => ({ tile: y === 2 && x >= 1 && x <= 12 ? TILE.FLOOR : TILE.WALL, visible: false, explored: false })))
+  const hero = { x: 1, y: 2 }
+  computePlayerFOV(map, hero, 3, { los: true })
+  for (let x = 1; x <= 4; x++) {
+    assert.ok(map[2][x].visible, `the floor at ${x}`)
+    assert.ok(map[1][x].visible && map[3][x].visible, `the walls beside the floor at ${x}`)
+  }
+  // the last lit floor cell is three off; the walls at its corners, four off, are lit with it
+  assert.ok(map[1][5].visible && map[3][5].visible)
+  assert.ok(!map[2][5].visible, 'floor past the light')
+  assert.ok(!map[1][7].visible)
+  assert.ok(!map[0][2].visible, 'rock behind the wall')
+  // out of doors the rule does not hold: there a wall is lit only by the light itself
+  const open = map.map(row => row.map(c => ({ ...c, visible: false, explored: false })))
+  computePlayerFOV(open, { x: 1, y: 2 }, 3, { los: false })
+  assert.ok(!open[1][5].visible)
+})
+
+test('the middle of a small rock is marked to be seen with the rock; the inside of a great mass is not', () => {
+  // a room with a 3x3 rock standing in it, in a great mass of wall
+  const map = Array.from({ length: 16 }, (_, y) => Array.from({ length: 16 }, (_, x) => ({ tile: x >= 4 && x <= 11 && y >= 4 && y <= 11 && !(x >= 7 && x <= 9 && y >= 6 && y <= 8) ? TILE.FLOOR : TILE.WALL, roomId: null, visible: false, explored: false })))
+  dressDungeon(map, KITS.cavern, { depth: 5, rng: mulberry(1) })
+  // (its bottom row are faces, the row over them their rim: the rock's top row has no middle to hide)
+  const cores = []
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (map[y][x].core) cores.push(`${x},${y}`)
+  assert.deepEqual(cores, [], 'a rock three deep has no hidden middle')
+  const big = Array.from({ length: 18 }, (_, y) => Array.from({ length: 18 }, (_, x) => ({ tile: x >= 3 && x <= 14 && y >= 3 && y <= 14 && !(x >= 6 && x <= 10 && y >= 6 && y <= 10) ? TILE.FLOOR : TILE.WALL, roomId: null, visible: false, explored: false })))
+  dressDungeon(big, KITS.cavern, { depth: 5, rng: mulberry(1) })
+  const mid = []
+  for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) if (big[y][x].core) mid.push(`${x},${y}`)
+  assert.ok(mid.length >= 3 && mid.every(k => { const [x, y] = k.split(',').map(Number); return x >= 7 && x <= 9 && y >= 7 && y <= 8 }), `the middle of a rock five wide: ${mid}`)
+  assert.equal(big[0][0].core, undefined)
+  // standing by the rock, its middle is seen with its walls
+  computePlayerFOV(big, { x: 4, y: 8 }, 3, { los: true })
+  for (const k of mid) { const [x, y] = k.split(',').map(Number); assert.ok(big[y][x].visible, `the middle at ${k}`) }
+  assert.ok(!big[1][1].visible)
 })

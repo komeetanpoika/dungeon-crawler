@@ -10,7 +10,7 @@ import { generateLevel } from '../../renderer/systems/map.js'
 import { decorateMap, rulesetHasOverlays } from '../../renderer/systems/decorate.js'
 import { LEVEL_CONFIG, DEPTH_THEMES } from '../../renderer/data/levels.js'
 import { dressDungeon, seeable } from '../../renderer/dungeon/dress.js'
-import { KITS, kitTiles } from '../../renderer/data/dungeon-kits.js'
+import { kitFor, kitTiles, bgOf } from '../../renderer/data/dungeon-kits.js'
 import { SPRITES, loadMoreSprites } from '../../renderer/render/sprites.js'
 import { isWalkable } from '../../renderer/systems/entities.js'
 import { LOOKS } from '../../renderer/data/scenery.js'
@@ -26,7 +26,10 @@ function seeded(seed, fn) {
 // the aliases a cell without a skin is drawn by (render/tiles.js), and what a level holds
 const ALIASES = ['floor', 'floor_wood', 'wall', 'sand', 'column', 'stairs_up', 'stairs_dn', 'treasure', 'shrine', 'stair', 'stair_left', 'stair_mid', 'stair_right',
   ...Object.keys(SPRITES).filter(k => k.startsWith('prop_'))]
-const THING = { chest: 'tile_0089', exit_door: 'tile_0045' }
+// (what a kind of dungeon holds, as it lies there before anybody comes: render/dungeon-things.js draws it in the game)
+const THING = { chest: 'tile_0089', exit_door: 'tile_0045', spikes: 'dg_spikes_2', tomb: 'in_tomb_b', rockfall: 'dg_roof_loose', crystal: 'dg_cave_crystal_0' }
+const FOE = { guard: 'tile_0085', crab: 'tile_0110', wizard: 'tile_0084', cyclops: 'tile_0109' }
+const MONSTER = { weak: 'tile_0120', medium: 'tile_0121', strong: 'tile_0122' }
 const CAST = [
   { label: 'the hero', tile: 'tile_0097' },
   { label: 'a helper', tile: 'tile_0112' },
@@ -62,6 +65,7 @@ function levelOf(spot) {
   const mid = at === 'start' ? { x: playerSpawn.x + 13, y: playerSpawn.y + 8 }
     : at === 'big' ? list.reduce((a, b) => (b.n > a.n ? b : a))
     : at === 'lair' && boss ? { x: boss.x, y: boss.y }
+    : at === 'mid' ? { x: map[0].length >> 1, y: map.length >> 1 }
     : list.reduce((a, b) => (from(b.x, b.y) > from(a.x, a.y) ? b : a))
   // the cast: the free cells nearest the middle, two apart
   const free = (x, y) => { const c = map[y]?.[x]; return !!c && isWalkable(c.tile, c) && !entitySpawns.some(e => e.x === x && e.y === y) }
@@ -75,7 +79,10 @@ function levelOf(spot) {
     }
     if (best) cast.push({ ...who, ...best })
   }
-  const things = entitySpawns.map(e => ({ x: e.x, y: e.y, tile: e.kind === 'prop' || e.kind.startsWith('fountain') ? SPRITES[e.propType] ?? SPRITES[`prop_${e.propType}`] : THING[e.kind] })).filter(t => t.tile)
+  const things = entitySpawns.flatMap(e => [
+    { x: e.x, y: e.y, tile: e.kind === 'prop' || e.kind.startsWith('fountain') ? SPRITES[e.propType] ?? SPRITES[`prop_${e.propType}`] : e.kind === 'monster' ? MONSTER[e.variant] : THING[e.kind] ?? FOE[e.kind] },
+    ...(e.kind === 'tomb' ? [{ x: e.x, y: e.y - 1, tile: 'in_tomb_t' }] : []),
+  ]).filter(t => t.tile)
   const level = { depth, seed, theme, map, mid, cast, things, taken: new Set(entitySpawns.map(e => `${e.x},${e.y}`)) }
   levels.set(spot.id, level)
   return level
@@ -85,11 +92,11 @@ function levelOf(spot) {
 export function dungeonOf(spot, lookName) {
   const key = `${spot.id} ${lookName}`
   if (dressed.has(key)) return dressed.get(key)
-  const level = levelOf(spot), kit = KITS[LOOKS[lookName]?.dungeon] ?? null
+  const level = levelOf(spot), kit = kitFor(level.depth, LOOKS[lookName]?.dungeon)
   const map = level.map.map(row => row.map(c => ({ ...c })))
   dressDungeon(map, kit, { depth: level.depth, rng: mulberry(level.seed * 7919 + 1), taken: level.taken })
   for (const c of seeable(map)) { c.explored = true; c.visible = true }
-  const made = { ...level, map, theme: kit?.bg ? { ...level.theme, bgColor: kit.bg } : level.theme }
+  const made = { ...level, map, theme: kit ? { ...level.theme, bgColor: bgOf(kit, level.theme.fogAlpha) } : level.theme }
   dressed.set(key, made)
   return made
 }

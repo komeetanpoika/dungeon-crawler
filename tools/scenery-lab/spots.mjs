@@ -38,12 +38,14 @@ export const SPOTS = [
 // (the room farthest from the way in: the one with the door down), `lair`
 // (the boss's hall). tools/scenery-lab/dungeon-view.js makes and draws them.
 export const DUNGEON_SPOTS = [
-  { id: 'd1start', set: 'dungeons', title: 'Catacombs (depth 1): the way in', dungeon: { depth: 1, seed: 11, at: 'start' } },
-  { id: 'd1room', set: 'dungeons', title: 'Catacombs (depth 1): the largest room', dungeon: { depth: 1, seed: 11, at: 'big' } },
-  { id: 'd2far', set: 'dungeons', title: 'Catacombs (depth 2): rooms and corridors', dungeon: { depth: 2, seed: 23, at: 'far' } },
-  { id: 'd3sand', set: 'dungeons', title: 'The sand (depth 3): the largest room', dungeon: { depth: 3, seed: 5, at: 'big' } },
-  { id: 'd4lair', set: 'dungeons', title: 'The deep (depth 4): the lair', dungeon: { depth: 4, seed: 8, at: 'lair' } },
-  { id: 'd5lair', set: 'dungeons', title: 'The last depth (5): the great lair', dungeon: { depth: 5, seed: 3, at: 'lair' } },
+  { id: 'd1start', set: 'dungeons', title: 'The keep (depth 1): the way in', dungeon: { depth: 1, seed: 11, at: 'start' } },
+  { id: 'd1room', set: 'dungeons', title: 'The keep (depth 1): the largest room', dungeon: { depth: 1, seed: 11, at: 'big' } },
+  { id: 'd2far', set: 'dungeons', title: 'The crypt (depth 2): rooms and corridors', dungeon: { depth: 2, seed: 23, at: 'far' } },
+  { id: 'd3sand', set: 'dungeons', title: 'The sand halls (depth 3): the largest room', dungeon: { depth: 3, seed: 5, at: 'big' } },
+  { id: 'd4lair', set: 'dungeons', title: 'The drowned crypt (depth 4): the lair', dungeon: { depth: 4, seed: 8, at: 'lair' } },
+  { id: 'd5start', set: 'dungeons', title: 'The dragon\'s cave (depth 5): the way in', dungeon: { depth: 5, seed: 3, at: 'start' } },
+  { id: 'd5mid', set: 'dungeons', title: 'The dragon\'s cave (depth 5): chambers and tunnels', dungeon: { depth: 5, seed: 3, at: 'mid' } },
+  { id: 'd5lair', set: 'dungeons', title: 'The dragon\'s cave (depth 5): the hall', dungeon: { depth: 5, seed: 3, at: 'lair' } },
 ]
 
 export const spotById = id => SPOTS.find(s => s.id === id) ?? DUNGEON_SPOTS.find(s => s.id === id) ?? null

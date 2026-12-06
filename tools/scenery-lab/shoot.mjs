@@ -26,7 +26,7 @@ const outDir = args[0]
 if (!outDir) { console.error('usage: shoot.mjs <outDir> [--looks a,b] [--spots a,b] [--sizes desktop,phone] [--no-cast]'); process.exit(1) }
 fs.mkdirSync(outDir, { recursive: true })
 
-const PORT = 5198
+const PORT = +(process.env.SHOOT_PORT ?? 5198)   // (another playtest may hold the usual one)
 const server = spawn(process.execPath, [path.join(HERE, 'serve.mjs')], { env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'inherit'] })
 await new Promise((resolve, reject) => { server.stdout.once('data', resolve); server.once('exit', () => reject(new Error('the lab server did not start'))) })
 const browser = await chromium.launch()
