@@ -129,15 +129,18 @@ function addLight(buf, box, l, solid, bodies, castShadows) {
 // on the light's art pixel ax, ay) what it takes of the light, the walls'
 // shadows and the face rule in it; no colour, no strength, no bodies, no
 // sight. Made into `e` (its array reused when the size is the same) or anew.
+// e.lit: [x0, y0, x1, y1] the part of the box it lights (a torch lights
+// nothing north of its wall), in the box's pixels, or null if none.
 function workTerm(e, l, ax, ay, solid, map, castShadows) {
   const r = Math.min(l.r, RMAX), br = Math.ceil(r / 2), n = 2 * br + 1
-  if (!e || e.n !== n) e = { ax: 0, ay: 0, r: 0, map: null, version: -1, br, n, term: new Float32Array(n * n) }
+  if (!e || e.n !== n) e = { ax: 0, ay: 0, r: 0, map: null, version: -1, br, n, term: new Float32Array(n * n), lit: null }
   e.ax = ax; e.ay = ay; e.r = l.r; e.map = map; e.version = solid.version
   const lx = ax * 2 + 1, ly = ay * 2 + 1
   at.x = lx; at.y = ly; at.r = l.r; at.carrier = l.carrier
   castShadows(at, solid, NO_BODIES, marks)   // the bodies are laid on each frame (layBodyShadows)
   const wall = marks.wall, g = solid.g, sw = solid.w, sh = solid.h, term = e.term
   const fallK = FALL_N / r, lightRow = ly / TILE_SIZE
+  let x0 = n, y0 = n, x1 = 0, y1 = 0
   for (let py = -br, j = 0; py <= br; py++) {
     const wy = ly + py * 2, cy = wy >> 5
     const rowSolid = wy >= 0 && cy < sh ? cy * sw : -1
@@ -152,8 +155,13 @@ function workTerm(e, l, ax, ay, solid, map, castShadows) {
       if (d > wall[k] + (inSolid ? TILE_SIZE * 1.05 : 0.5)) { term[j] = 0; continue }
       const f = FALL_AT[(d * fallK) | 0]
       term[j] = inSolid && behind ? f * LIGHT.faceBack : f
+      if (f > 0) {
+        const tx = px + br, ty = py + br
+        if (tx < x0) x0 = tx; if (tx >= x1) x1 = tx + 1; if (ty < y0) y0 = ty; if (ty >= y1) y1 = ty + 1
+      }
     }
   }
+  e.lit = x1 > x0 ? [x0, y0, x1, y1] : null
   return e
 }
 
@@ -288,17 +296,18 @@ function composite(buf, box, map, mul, mulData, addData, base = null) {
 }
 
 // A chunk's fixed light (nums: its summed light, CHUNK × CHUNK × 3) into its
-// picture, RGBA `data`: as composite shades a box, on the world's art pixels
-// (a chunk's corner is one), and what passes daylight cut there: a fixed
-// light never lays a colour-dodge.
-function shadeChunk(cx, cy, nums, map, mul, data) {
+// picture, RGBA `data`, in rect r ([x0, y0, x1, y1] of the chunk's pixels):
+// as composite shades a box, on the world's art pixels (a chunk's corner is
+// one), and what passes daylight cut there: a fixed light never lays a
+// colour-dodge.
+function shadeChunk(cx, cy, nums, map, mul, data, r) {
   const ax0 = cx * CHUNK, ay0 = cy * CHUNK
   const flatR = mul[0] * 255, flatG = mul[1] * 255, flatB = mul[2] * 255
-  for (let y = 0, i = 0, o = 0; y < CHUNK; y++) {
+  for (let y = r[1]; y < r[3]; y++) {
     const ay = ay0 + y
     const row = map[(ay * 2 + 1) >> 5]
     let cellX = NaN, seen = false
-    for (let x = 0; x < CHUNK; x++, i += 3, o += 4) {
+    for (let x = r[0], i = (y * CHUNK + x) * 3, o = (y * CHUNK + x) * 4; x < r[2]; x++, i += 3, o += 4) {
       const col = ((ax0 + x) * 2 + 1) >> 5
       if (col !== cellX) { cellX = col; seen = !!(row && row[col] && row[col].explored) }
       if (!seen) { data[o] = flatR; data[o + 1] = flatG; data[o + 2] = flatB; data[o + 3] = 255; continue }
@@ -525,12 +534,15 @@ function makeStamps(createCanvas) {
 // time of the call, mode 'plain' while moving lights are drawn plain (the
 // look's mode, or the watchdog's), else the look's; full and plain how many
 // lights were worked out per pixel (kept or anew) and how many drawn plain;
-// fixed how many fixed lights reach into the view, baked how many chunks of
-// them were baked this frame and bakeMs in how long (of ms); shaded how many
-// pixels were shaded one by one this frame (in the boxes).
+// fixed how many fixed lights reach into the view, chunks how many chunks of
+// their light were laid, baked how many of those were baked this frame and
+// bakeMs in how long (of ms), summed how many fixed lights' kept work was
+// added up into those bakes and shadedBake how many of their pixels were
+// shaded; shaded how many pixels were shaded one by one this frame in the
+// boxes.
 // shadowMap: what a light looks round itself with (a test counts the calls).
 export function makeLightLayer(createCanvas, { now = () => performance.now(), shadowMap: castShadows = shadowMap } = {}) {
-  const stats = { ms: 0, mode: null, full: 0, plain: 0, fixed: 0, baked: 0, bakeMs: 0, shaded: 0 }
+  const stats = { ms: 0, mode: null, full: 0, plain: 0, fixed: 0, chunks: 0, baked: 0, bakeMs: 0, summed: 0, shadedBake: 0, shaded: 0 }
   const stamps = makeStamps(createCanvas)
   const flat = [1, 1, 1]
   const buf = { ox: 0, oy: 0, w: 0, h: 0 }
@@ -555,9 +567,12 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
   const watchdog = makeWatchdog()
   let dogSays = 'full', lastT = null
   // The bakes of the fixed lights, by chunk (cy × 65536 + cx), all of one
-  // map (keptMap's): { cx, cy, nums, canvas, g, lights, count, version,
-  // flat }, what it was baked with being the last five. One image is written
-  // and put into each chunk's canvas in turn. `reach`: for each chunk of the
+  // map (keptMap's): { cx, cy, nums, canvas, g, rects, lights, count,
+  // version, flat }; rects where in the chunk its lights reach (the rest of
+  // its picture is the flat dark, left to the fill: on the software canvas
+  // a blit costs half as much again as the fill a pixel), and what it was
+  // baked with the last four. One image is written and put into each
+  // chunk's canvas in turn. `reach`: for each chunk of the
   // view this frame, the fixed lights that reach into it (reused).
   const bakes = new Map()
   let bakeImg = null
@@ -615,21 +630,38 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
   }
 
   // The chunk (cx, cy) baked: its fixed lights' kept work added up into its
-  // numbers, at their colour and strength, and shaded into its picture.
+  // numbers, at their colour and strength, and shaded into its picture where
+  // they reach (rects). With the same lights and walls as its last bake (a
+  // cell explored, the dark changed) its numbers stand and it is shaded alone.
   function bake(rec, cx, cy, lights, count, solid, map, t) {
     if (!rec) {
       const canvas = createCanvas()
       canvas.width = CHUNK; canvas.height = CHUNK
-      rec = { cx, cy, nums: new Float32Array(CHUNK * CHUNK * 3), canvas, g: canvas.getContext('2d'), lights: null, count: 0, version: 0, flat: [0, 0, 0] }
+      rec = { cx, cy, nums: new Float32Array(CHUNK * CHUNK * 3), canvas, g: canvas.getContext('2d'), rects: null, lights: null, count: 0, version: -1, flat: [0, 0, 0] }
       bakes.set(cy * 65536 + cx, rec)
     }
-    rec.nums.fill(0)
-    const at = { ox: cx * CHUNK_PX, oy: cy * CHUNK_PX, w: CHUNK }
-    for (const l of lights) addTerm(at, WHOLE_CHUNK, keptWorkOf(l, solid, map, t), l, rec.nums)
+    if (rec.version !== solid.version || !rec.lights || !sameLights(rec.lights, lights)) {
+      rec.nums.fill(0)
+      const at = { ox: cx * CHUNK_PX, oy: cy * CHUNK_PX, w: CHUNK }
+      const rects = []
+      for (const l of lights) {
+        const e = keptWorkOf(l, solid, map, t)
+        addTerm(at, WHOLE_CHUNK, e, l, rec.nums)
+        if (!e.lit) continue
+        const x0 = e.ax - e.br - cx * CHUNK, y0 = e.ay - e.br - cy * CHUNK
+        const r = [Math.max(0, x0 + e.lit[0]), Math.max(0, y0 + e.lit[1]), Math.min(CHUNK, x0 + e.lit[2]), Math.min(CHUNK, y0 + e.lit[3]), NONE, NONE]
+        if (r[2] > r[0] && r[3] > r[1]) rects.push(r)
+      }
+      rec.rects = joinBoxes(rects)
+      rec.lights = lights.map(l => ({ id: l.id, x: l.x, y: l.y, r: l.r, a: l.a, rgb: l.rgb.slice() }))
+      stats.summed += lights.length
+    }
     bakeImg ??= rec.g.createImageData(CHUNK, CHUNK)
-    shadeChunk(cx, cy, rec.nums, map, flat, bakeImg.data)
-    rec.g.putImageData(bakeImg, 0, 0)
-    rec.lights = lights.map(l => ({ id: l.id, x: l.x, y: l.y, r: l.r, a: l.a, rgb: l.rgb.slice() }))
+    for (const r of rec.rects) {
+      shadeChunk(cx, cy, rec.nums, map, flat, bakeImg.data, r)
+      rec.g.putImageData(bakeImg, 0, 0, r[0], r[1], r[2] - r[0], r[3] - r[1])
+      stats.shadedBake += (r[2] - r[0]) * (r[3] - r[1])
+    }
     rec.count = count; rec.version = solid.version
     rec.flat[0] = flat[0]; rec.flat[1] = flat[1]; rec.flat[2] = flat[2]
     return rec
@@ -735,7 +767,7 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
     // work kept on another map is never right on this one
     if (state.map !== keptMap) { kept.clear(); bakes.clear(); keptMap = state.map; heroWas.map = null; owing.clear() }
     const look = state.light
-    stats.fixed = 0; stats.baked = 0; stats.bakeMs = 0; stats.shaded = 0
+    stats.fixed = 0; stats.chunks = 0; stats.baked = 0; stats.bakeMs = 0; stats.summed = 0; stats.shadedBake = 0; stats.shaded = 0
     if (!look) { stats.ms = 0; stats.mode = null; stats.full = 0; stats.plain = 0; return }
     const t0 = now()
     const { camX, camY, W, H } = view
@@ -766,6 +798,7 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
     }
     if (!heroSeen) heroWas.map = null
     const baked = fixedOn ? chunksOf(look, state.map, solid, view, ox >> 1, oy >> 1, w, h, t0) : NONE
+    stats.chunks = baked.length
     trimKept()
     joinBoxes(boxes)
     // each box's place on the screen, [left, top, right, bottom] in CSS px on
@@ -773,14 +806,17 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
     // box's two blits all use it
     const screenOf = (x0, y0, x1, y1) => [onDevice(sx + x0 * 2, dpr), onDevice(sy + y0 * 2, dpr), onDevice(sx + x1 * 2, dpr), onDevice(sy + y1 * 2, dpr)]
     for (const box of boxes) box[6] = screenOf(box[0], box[1], box[2], box[3])
-    // each baked chunk's parts outside the boxes, [chunk, x0, y0 (in its
-    // picture), screen rect]: each is a hole in the fill and a blit of its
-    // picture, through the same rounding as the boxes
+    // each baked chunk's lit parts outside the boxes, [chunk, x0, y0, w, h
+    // (in its picture), screen rect]: each is a hole in the fill and a blit
+    // of its picture, through the same rounding as the boxes
     const parts = []
     for (const c of baked) {
       const cu = c.cx * CHUNK - (ox >> 1), cv = c.cy * CHUNK - (oy >> 1)
-      const whole = [Math.max(0, cu), Math.max(0, cv), Math.min(w, cu + CHUNK), Math.min(h, cv + CHUNK)]
-      for (const p of outside(whole, boxes)) parts.push([c, p[0] - cu, p[1] - cv, p[2] - p[0], p[3] - p[1], screenOf(p[0], p[1], p[2], p[3])])
+      for (const r of c.rects) {
+        const lit = [Math.max(0, cu + r[0]), Math.max(0, cv + r[1]), Math.min(w, cu + r[2]), Math.min(h, cv + r[3])]
+        if (lit[2] <= lit[0] || lit[3] <= lit[1]) continue
+        for (const p of outside(lit, boxes)) parts.push([c, p[0] - cu, p[1] - cv, p[2] - p[0], p[3] - p[1], screenOf(p[0], p[1], p[2], p[3])])
+      }
     }
     if (isDark || boxes.length) {
       ctx.save()

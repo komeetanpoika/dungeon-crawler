@@ -768,8 +768,8 @@ const flatOf = look => look.ambient.map(c => 1 + (c / 255 - 1) * look.dark)
 const multiplyBlits = ctx => ctx.ops.filter(o => o.name === 'drawImage' && o.gco === 'multiply')
 // A chunk's picture is 256 × 256 art pixels (the views here are of other sizes, so the boxes' buffers are not)
 const isChunk = blit => blit.img.width === 256 && blit.img.height === 256
-// What a chunk's canvas was last given (it is put whole: three arguments)
-const chunkPicture = blit => blit.img.ctx.ops.filter(o => o.name === 'putImageData' && o.args.length === 2).at(-1).img
+// What a chunk's canvas was last given (the image its lit parts are put from)
+const chunkPicture = blit => blit.img.ctx.ops.filter(o => o.name === 'putImageData').at(-1).img
 // What a box's buffer was given this frame (a dirty-rect put)
 const boxPicture = blit => blit.img.ctx.ops.filter(o => o.name === 'putImageData' && o.args.length === 6).at(-1).img
 const overlap = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]))
@@ -790,6 +790,7 @@ describe('makeLightLayer: fixed lights are baked', () => {
     assert.equal(layer.stats.shaded, 0, 'no pixel shaded')
     assert.equal(layer.stats.baked, 0)
     assert.equal(layer.stats.fixed, 5); assert.equal(layer.stats.full, 0); assert.equal(layer.stats.plain, 0)
+    assert.equal(layer.stats.chunks, 2, 'two chunks laid')
     assert.equal(ctx.ops.filter(o => o.name === 'fill').length, 1, 'one fill')
     const blits = ctx.ops.filter(o => o.name === 'drawImage')
     assert.equal(blits.length, 2, 'one blit a chunk')
@@ -805,11 +806,40 @@ describe('makeLightLayer: fixed lights are baked', () => {
     const look = lookOf({ lights })
     const ctx = recordingCtx()
     makeLightLayer(fakeCanvas).draw(ctx, stateOf(look, map), viewOf(520, 520))
-    const baked = chunkPicture(multiplyBlits(ctx).find(isChunk)).data
+    const blits = multiplyBlits(ctx).filter(isChunk), baked = chunkPicture(blits[0]).data
     const still = lights.map(l => ({ ...l, fixed: false }))
     // (light past daylight is cut in both: the multiply image holds at most 255)
-    assert.equal(pixelsApart(baked, shade(map, still, flatOf(look), { bufCells: [16, 16] }).mulData), 0)
-    assert.ok(pixelsApart(baked, shade(map, [], flatOf(look), { bufCells: [16, 16] }).mulData) > 2000, 'and it holds the light')
+    const old = shade(map, still, flatOf(look), { bufCells: [16, 16] }).mulData, dark = shade(map, [], flatOf(look), { bufCells: [16, 16] }).mulData
+    // what the frame shows: the chunk's picture where it is laid (camera at 0: screen px = 2 × art px), the fill elsewhere
+    const laid = new Uint8Array(256 * 256)
+    for (const b of blits) { const [u, v, w, h] = b.a; for (let y = v; y < v + h; y++) for (let x = u; x < u + w; x++) laid[y * 256 + x] = 1 }
+    let apart = 0, lit = 0, n = 0
+    for (let i = 0; i < 256 * 256; i++) {
+      const shown = laid[i] ? baked : dark, j = i * 4
+      if (shown[j] !== old[j] || shown[j + 1] !== old[j + 1] || shown[j + 2] !== old[j + 2]) apart++
+      if (laid[i]) { n++; if (baked[j] !== dark[j]) lit++ }
+    }
+    assert.equal(apart, 0)
+    assert.ok(lit > 2000, `and it holds the light (${lit} of the ${n} pixels laid)`)
+  })
+
+  it('a chunk baked again for a cell explored adds nothing up again and shades only where its lights reach', () => {
+    const map = room(40, 15)
+    map[5][6].explored = false
+    const layer = makeLightLayer(fakeCanvas)
+    const state = stateOf(lookOf({ lights: [torchAt(5.5, 5.5)] }), map)
+    layer.draw(recordingCtx(), state, viewOf())
+    assert.equal(layer.stats.baked, 1)
+    assert.equal(layer.stats.summed, 1, 'its light added up')
+    assert.equal(layer.stats.shadedBake, 109 * 109, 'shaded over the box its light reaches, not the chunk')
+    map[5][6].explored = true
+    const ctx = recordingCtx()
+    layer.draw(ctx, state, viewOf())
+    assert.equal(layer.stats.baked, 1)
+    assert.equal(layer.stats.summed, 0, 'nothing added up again')
+    assert.equal(layer.stats.shadedBake, 109 * 109)
+    const blit = multiplyBlits(ctx).find(isChunk), puts = blit.img.ctx.ops.filter(o => o.name === 'putImageData')
+    assert.deepEqual(puts.at(-1).args, [0, 0, 34, 34, 109, 109], 'and only that part is put')
   })
 
   it('a moving light over a baked chunk: its box starts from the bake, and no area is laid twice or missed', () => {
@@ -864,6 +894,34 @@ describe('makeLightLayer: fixed lights are baked', () => {
     }
   })
 
+  it('a chunk is laid only where its lights reach; the rest of it is the fill’s', () => {
+    // one torch in the open: it reaches 54 art pixels each way of its art pixel (88, 88), under its 108.8 px
+    const ctx = recordingCtx()
+    makeLightLayer(fakeCanvas).draw(ctx, stateOf(lookOf({ lights: [torchAt(5.5, 5.5)] }), room(20, 15)), viewOf())
+    const blits = multiplyBlits(ctx)
+    assert.equal(blits.length, 1)
+    assert.deepEqual(blits[0].a, [34, 34, 109, 109, 68, 68, 218, 218])
+    const fillAt = ctx.ops.findIndex(o => o.name === 'fill')
+    assert.deepEqual(ctx.ops.slice(0, fillAt).filter(o => o.name === 'rect').map(o => o.args), [[0, 0, 400, 300], [68, 68, 218, 218]])
+    // a torch on a wall: nothing north of the wall's cell is lit, so nothing there is laid
+    const walled = room(20, 15)
+    for (let x = 0; x < 20; x++) walled[4][x].tile = TILE.WALL
+    const c2 = recordingCtx()
+    makeLightLayer(fakeCanvas).draw(c2, stateOf(lookOf({ lights: [torchAt(5.5, 5.1)] }), walled), viewOf())
+    const [ux, uy, uw, uh] = multiplyBlits(c2)[0].a
+    assert.ok(uy >= 62 && uy <= 64, `from the wall cell's top, art pixel 64 (${uy})`)
+    assert.deepEqual([ux, uw], [34, 109])
+    assert.ok(uy + uh <= 81 + 55, 'down to its reach')
+    // two torches whose boxes meet are laid as one rect round both; apart, as two
+    const rects = lights => {
+      const c = recordingCtx()
+      makeLightLayer(fakeCanvas).draw(c, stateOf(lookOf({ lights }), room(40, 15)), viewOf(1000, 400))
+      return multiplyBlits(c).map(b => b.a.slice(4))
+    }
+    assert.deepEqual(rects([torchAt(5.5, 5.5), torchAt(9.5, 6.5)]), [[68, 68, 346, 250]])
+    assert.equal(rects([torchAt(5.5, 5.5), torchAt(12.5, 5.5)]).length, 2)
+  })
+
   it('a cell explored re-bakes its chunk alone, with no shadow map; a wall changed re-bakes with one', () => {
     const spy = countingShadowMap()
     const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
@@ -880,9 +938,10 @@ describe('makeLightLayer: fixed lights are baked', () => {
     layer.draw(ctx, state, view)
     assert.equal(layer.stats.baked, 1, 'one chunk')
     assert.equal(spy.calls, 2, 'no shadow map')
-    const puts = x => chunkPuts(multiplyBlits(ctx).find(b => isChunk(b) && b.a[4] === x))
-    const chunkPuts = blit => blit.img.ctx.ops.filter(o => o.name === 'putImageData').length
-    assert.equal(puts(512), 2, 'the chunk with the cell, baked again'); assert.equal(puts(0), 1, 'the other, not')
+    // each chunk's canvas, by where its blit lies (the chunk is the blit's left edge over 512)
+    const canvasAt = cx => multiplyBlits(ctx).find(b => isChunk(b) && Math.floor(b.a[4] / 512) === cx).img
+    const puts = cx => canvasAt(cx).ctx.ops.filter(o => o.name === 'putImageData').length
+    assert.equal(puts(1), 2, 'the chunk with the cell, baked again'); assert.equal(puts(0), 1, 'the other, not')
     // one torch, a wall put up in its reach
     const spy1 = countingShadowMap()
     const one = makeLightLayer(fakeCanvas, { shadowMap: spy1 })
@@ -905,11 +964,11 @@ describe('makeLightLayer: fixed lights are baked', () => {
       baked.push(layer.stats.baked)
       const chunks = multiplyBlits(ctx).filter(isChunk)
       laid.push(chunks.length)
-      if (f === 0) first.push(...chunks.map(b => b.a.slice(4, 6).join(',')))
+      if (f === 0) first.push(...chunks.map(b => `${Math.floor(b.a[4] / 512)},${Math.floor(b.a[5] / 512)}`))
     }
     assert.deepEqual(baked, [2, 2, 2, 0, 0])
     assert.deepEqual(laid, [2, 4, 6, 6, 6], 'a chunk waiting is the flat dark')
-    assert.deepEqual(first.sort(), ['512,0', '512,512'], 'the two nearest the middle first')
+    assert.deepEqual(first.sort(), ['1,0', '1,1'], 'the two nearest the middle first')
     // every chunk to bake again (the dark changed): one waiting its turn is laid as it was baked, not
     // flat for a frame (or a torch's pool would flash out each time a cell near it was explored)
     state.light = lookOf({ lights, dark: 0.5 })
