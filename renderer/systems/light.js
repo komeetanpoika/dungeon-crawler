@@ -79,12 +79,15 @@ export function lightsOf(state, place, t) {
     if (u <= 0) continue
     push(d, w.px, w.py, { r: d.r * (0.7 + 0.3 * u), a: d.a * u * u })
   }
-  ;(state.fireZones ?? []).forEach((z, zi) => {
+  // a zone light is known by its tile alone: its kept work (render/light.js)
+  // holds no colour and no strength, so it stays right when an earlier fire
+  // ends, and two fires on one tile share it
+  for (const z of state.fireZones ?? []) {
     const d = LIGHTS.zone, fade = clamp01((FIRE_DURATION - z.age) / 0.7)
     for (const c of zoneLights(z.tiles)) {
-      push(d, centre(c.x), centre(c.y), { a: d.a * fade, still: true, id: `z${zi}:${c.x},${c.y}` })
+      push(d, centre(c.x), centre(c.y), { a: d.a * fade, still: true, id: `z${c.x},${c.y}` })
     }
-  })
+  }
   for (const s of state.strikes ?? []) {
     if (s.t >= STRIKE_LIFE) continue
     const d = LIGHTS.strike
@@ -112,20 +115,28 @@ export function lightsOf(state, place, t) {
   return lit
 }
 
-// Which lights are worked in full this frame: the hero's always, then the
-// strongest (a x r) up to the cap; the rest are drawn plain. A light whose
-// reach is wholly outside the view is dropped.
+// Which lights are worked in full this frame. Lights that move are ranked
+// against the cap: the hero's always, then the strongest (a x r); the rest
+// of them are drawn plain. Lights that stand still (`still`, with an id to
+// keep their work by) are not ranked here but handed back as `still`, the
+// strongest first: whether one takes a place under the cap depends on
+// whether the render pass has kept its work, which only the pass knows
+// (render/light.js choose). A light whose reach is wholly outside the view
+// is dropped.
 export function pickLights(lights, view, cap = LIGHT.cap) {
   const { camX, camY, W, H } = view
   const mx = camX + W / 2, my = camY + H / 2
   const seen = lights.filter(l => l.carrier ||
     (l.x + l.r > camX && l.x - l.r < camX + W && l.y + l.r > camY && l.y - l.r < camY + H))
   const hero = seen.filter(l => l.carrier)
-  const rest = seen.filter(l => !l.carrier)
+  const still = seen.filter(l => !l.carrier && l.still && l.id)
+  const rest = seen.filter(l => !l.carrier && !(l.still && l.id))
   const dist = l => Math.hypot(l.x - mx, l.y - my)
-  rest.sort((a, b) => (b.a * b.r) - (a.a * a.r) || dist(a) - dist(b))
+  const strongest = (a, b) => (b.a * b.r) - (a.a * a.r) || dist(a) - dist(b)
+  rest.sort(strongest)
+  still.sort(strongest)
   const room = Math.max(0, cap - hero.length)
-  return { full: [...hero, ...rest.slice(0, room)], plain: rest.slice(room) }
+  return { full: [...hero, ...rest.slice(0, room)], plain: rest.slice(room), still }
 }
 
 // The pass's modes, as a developer switches them (game.js): from `?light=` at

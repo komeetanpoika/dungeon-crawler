@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { shadeBox, makeLightLayer } from '../renderer/render/light.js'
-import { solidOf, shadowMap } from '../renderer/systems/light.js'
+import { solidOf, shadowMap, lightLook } from '../renderer/systems/light.js'
+import { computeBlastTiles } from '../renderer/systems/fire.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { markTileDirty } from '../renderer/systems/tile-dirty.js'
 import { recordingCtx, fakeCanvas } from './helpers/recording-ctx.js'
@@ -261,10 +262,14 @@ describe('makeLightLayer', () => {
 
 // ---- what is kept between frames, what is plain, the watchdog -------------
 
-// A shadowMap that counts its calls: how many times a light was worked out.
+// A shadowMap that counts its calls: how many times a light was worked out,
+// and of those how many were worked to be kept (with no bodies: they are laid
+// over kept work each frame, while a light worked anew always has at least
+// the hero's body in its way).
 function countingShadowMap() {
-  const spy = (...args) => { spy.calls++; return shadowMap(...args) }
+  const spy = (light, solid, bodies, out) => { spy.calls++; if (!bodies.length) spy.kept++; return shadowMap(light, solid, bodies, out) }
   spy.calls = 0
+  spy.kept = 0
   return spy
 }
 // A layer whose small canvases all draw into one recorder.
@@ -346,23 +351,44 @@ describe('makeLightLayer: lights that stand still', () => {
     assert.ok(pixelsApart(moved[0], movedAnew[0]) <= 2, `and lies where it does worked anew (${pixelsApart(moved[0], movedAnew[0])} apart)`)
   })
 
-  it('the hero’s light is kept while he stands, and worked anew while he walks', () => {
-    const spy = countingShadowMap()
-    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
+  // The hero's light drawn at a clock the test moves (ms), `ms` apart.
+  function heroFrames(spy) {
+    let t = 1000
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy, now: () => t })
     const state = stateOf(null)
     const hero = state.player
-    const frame = () => {
+    const frame = (ms = 20) => {
       state.light = lookOf({ lights: [lightAt(hero.px / S, (hero.py - 4) / S, 3.2, 0.72, { carrier: hero, rgb: [255, 205, 150] })] })
       layer.draw(recordingCtx(), state, viewOf())
+      t += ms
     }
-    frame(); frame(); frame(); frame()
-    assert.equal(spy.calls, 2, 'the first frame as a moving light, kept from the second')
-    hero.px += 0.5; frame()
-    assert.equal(spy.calls, 2, 'half a pixel on is the same art pixel')
-    for (let i = 0; i < 3; i++) { hero.px += 2; frame() }
-    assert.equal(spy.calls, 5, 'walking: worked anew every frame')
+    return { hero, frame }
+  }
+
+  it('the hero’s light is kept once he has stood 0.1 s, and worked anew while he walks', () => {
+    const spy = countingShadowMap()
+    const { hero, frame } = heroFrames(spy)
+    for (let i = 0; i < 5; i++) frame()
+    assert.equal(spy.calls, 5, 'standing under 0.1 s: worked anew each frame')
+    assert.equal(spy.kept, 0, 'and nothing kept')
     frame(); frame(); frame()
-    assert.equal(spy.calls, 6, 'standing again: kept again')
+    assert.equal(spy.calls, 6, 'at 0.1 s it is worked once to keep, then kept')
+    assert.equal(spy.kept, 1)
+    hero.px += 0.5; frame()
+    assert.equal(spy.calls, 6, 'half a pixel on is the same art pixel')
+    for (let i = 0; i < 3; i++) { hero.px += 2; frame() }
+    assert.equal(spy.calls, 9, 'walking: worked anew every frame')
+    for (let i = 0; i < 8; i++) frame()
+    assert.equal(spy.calls, 14, 'standing again (from the last step’s frame): anew for 0.1 s, then kept again')
+    assert.equal(spy.kept, 2)
+  })
+
+  it('a hero who creeps a pixel a frame (a slowed walk, a 144 Hz screen) never has a box worked to be thrown away', () => {
+    const spy = countingShadowMap()
+    const { hero, frame } = heroFrames(spy)
+    for (let i = 0; i < 40; i++) { hero.px += 1; frame(7) }
+    assert.equal(spy.calls, 40)
+    assert.equal(spy.kept, 0, 'his art pixel holds two frames at a time, never 0.1 s')
   })
 
   it('at most 24 boxes are kept, the one longest unused goes first', () => {
@@ -406,6 +432,83 @@ describe('makeLightLayer: lights that stand still', () => {
     const after = drawPuts(sl, state)[0]
     assert.ok(after[at] > before[at] + 20, `lit once explored (${after[at]})`)
     assert.equal(spy.calls, 1)
+  })
+})
+
+describe('makeLightLayer: the cap and the lights that stand still', () => {
+  // A 1-wide corridor down row 4 of a 40 × 9 map, every cell seen, the hero
+  // three cells west of where a fireball has just burst: the game's own blast
+  // and zone (16 tiles down the corridor: three zone lights).
+  function corridorFire() {
+    const map = Array.from({ length: 9 }, (_, y) => Array.from({ length: 40 }, () => ({ tile: y === 4 ? TILE.FLOOR : TILE.WALL, explored: true, visible: true })))
+    const tiles = computeBlastTiles(map, 20, 4)
+    const state = { level: 2, map, entities: [], projectiles: [], strikes: [],
+      fireZones: [{ tiles, age: 0.05 }], shockwaves: [{ px: 20.5 * S, py: 4.5 * S, t: 0.05, dur: 0.35, light: 'burst' }],
+      player: { x: 17, y: 4, px: 17.5 * S, py: 4.5 * S } }
+    const spy = countingShadowMap()
+    let t = 0
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy, now: () => t })
+    const frame = () => {
+      state.light = lightLook(state)
+      layer.draw(recordingCtx(), state, viewOf(1280, 288))
+      state.shockwaves = state.shockwaves.filter(w => (w.t += 1 / 60) < w.dur)
+      for (const z of state.fireZones) z.age += 1 / 60
+      t += 17
+      return { full: layer.stats.full, plain: layer.stats.plain }
+    }
+    return { state, spy, frame }
+  }
+
+  it('a fireball burst in a corridor: by the second frame no light is plain', () => {
+    const { state, spy, frame } = corridorFire()
+    assert.equal(lightLook(state).lights.filter(l => l.still).length, 3, 'three zone lights')
+    assert.deepEqual(frame(), { full: 4, plain: 1 }, 'the first frame: the hero’s, the burst, two zone lights; the third waits a frame')
+    assert.deepEqual(frame(), { full: 5, plain: 0 }, 'the second: the two kept spend no place, so the third is worked')
+    assert.equal(spy.calls, 7, 'each zone light worked once; the hero’s and the burst each frame')
+    for (let i = 0; i < 30; i++) assert.equal(frame().plain, 0)
+    assert.equal(spy.kept, 4, 'kept lights survive: each zone light worked once to keep, and the hero’s once he had stood 0.1 s')
+  })
+
+  it('a second fireball while a fire burns: only lights that move are ever over the cap', () => {
+    const { state, frame } = corridorFire()
+    frame(); frame()
+    state.shockwaves = []
+    state.projectiles = [{ px: 12.5 * S, py: 4.5 * S, shape: 'bolt', color: '#f97316', explodes: true }]
+    assert.deepEqual(frame(), { full: 5, plain: 0 }, 'the hero’s, the shot and the three kept')
+    // five sparks more: seven lights move, three over the cap; the fire's three stay full
+    for (let i = 0; i < 5; i++) state.projectiles.push({ px: (8.5 + i) * S, py: 4.5 * S, shape: 'spark', color: '#22d3ee' })
+    assert.deepEqual(frame(), { full: 7, plain: 3 })
+  })
+
+  it('a still light the cap leaves out is worked the next frame, whatever the lights that move ask', () => {
+    const spy = countingShadowMap()
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy, now: () => 0 })   // the hero never stands 0.1 s
+    const state = stateOf(null)
+    const moving = [lightAt(3.5, 3.4, 3.2, 0.72, { carrier: state.player }), ...[6, 9, 12].map(cx => lightAt(cx + 0.5, 4.5, 2, 0.8))]
+    const frame = () => {
+      state.light = lookOf({ lights: [...moving, campfireAt(14.5, 9.5)] })
+      layer.draw(recordingCtx(), state, viewOf(640, 480))
+      return { full: layer.stats.full, plain: layer.stats.plain }
+    }
+    assert.deepEqual(frame(), { full: 4, plain: 1 }, 'four that move fill the cap: the fire is plain this frame')
+    assert.deepEqual(frame(), { full: 5, plain: 0 }, 'and worked the next, over the cap')
+    assert.deepEqual(frame(), { full: 5, plain: 0 }, 'then kept')
+    assert.equal(spy.kept, 1)
+    assert.equal(spy.calls, 4 * 3 + 1)
+  })
+
+  it('in plain mode the lights that stand still stay full, kept ones taking no place', () => {
+    const spy = countingShadowMap()
+    const sl = sharedLayer({ shadowMap: spy })
+    const state = stateOf(null)
+    const fires = [2, 5, 8, 11, 14, 17].map(cx => campfireAt(cx + 0.5, 9.5))
+    const moving = [lightAt(3.5, 3.4, 3.2, 0.72, { carrier: state.player }), lightAt(6.5, 4.5, 3.8, 1.2, { core: true })]
+    state.light = lookOf({ mode: 'plain', lights: [...moving, ...fires] })
+    sl.layer.draw(recordingCtx(), state, viewOf(640, 480))
+    assert.deepEqual([sl.layer.stats.full, sl.layer.stats.plain], [4, 4], 'four fires worked, two wait; both lights that move are plain')
+    sl.layer.draw(recordingCtx(), state, viewOf(640, 480))
+    assert.deepEqual([sl.layer.stats.full, sl.layer.stats.plain], [6, 2], 'all six fires full: four kept, two worked')
+    assert.equal(spy.calls, 6)
   })
 })
 

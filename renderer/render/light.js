@@ -22,9 +22,11 @@
 //   light while he stands) keeps its work between frames: one number an art
 //   pixel round it, what that pixel takes of it with the walls in the way.
 //   Each frame that is added in at the light's colour and strength of the
-//   moment, and the bodies of the frame lay their shadows over it.
-// - Lights over the cap are drawn plain: a glow, and in the dark a round
-//   opening, both ready-made pictures, so they cost a blit or two each.
+//   moment, and the bodies of the frame lay their shadows over it. Such a
+//   light takes no place under LIGHT.cap; one not kept yet waits a frame at
+//   most when the cap is full.
+// - Moving lights over the cap are drawn plain: a glow, and in the dark a
+//   round opening, both ready-made pictures, so they cost a blit or two each.
 // - A watchdog times the pass; on a machine too slow for it every moving
 //   light is drawn plain until the pass has been quick for a while.
 import { LIGHT } from '../data/light.js'
@@ -406,10 +408,18 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
   // HERO), the one longest unused first; all of one map.
   const kept = new Map()
   let keptMap = null
-  // Where the hero's light was last frame: once it is on the same art pixel
-  // two frames running he is standing, and its work is kept.
-  const heroWas = { ax: 0, ay: 0, r: 0, map: null, version: -1 }
+  // Where the hero's light was last frame, and since when (ms) it has been
+  // there: once he has stood LIGHT.heroKeep its work is kept. (Kept from his
+  // second frame on one art pixel, a hero who creeps a pixel every other
+  // frame, slowed or on a 144 Hz screen, had a box worked to be kept and
+  // thrown away the next frame, which costs more than working it anew.)
+  const heroWas = { ax: 0, ay: 0, r: 0, map: null, version: -1, since: 0 }
   let heroSeen = false
+  // The ids of still lights the cap left plain last frame, owed a place this
+  // frame, and those it leaves plain this frame; and the ids chosen to be
+  // worked this frame (two fires on one tile share one id and one work).
+  let owed = new Set(), owing = new Set()
+  const working = new Set()
   const watchdog = makeWatchdog()
   let dogSays = 'full', lastT = null
 
@@ -426,53 +436,77 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
     mulI = mulG.createImageData(buf.w, buf.h); addI = addG.createImageData(buf.w, buf.h)
   }
 
+  // Whether kept work e is still right for light l: on the same art pixel,
+  // of the same reach, on this map with these walls.
+  const fits = (e, l, solid, map) => !!e && e.ax === Math.floor(l.x / 2) && e.ay === Math.floor(l.y / 2) &&
+    e.r === l.r && e.map === map && e.version === solid.version
+
   // A light's kept work, made now if it is not kept yet or no longer fits
   // (it moved, its reach changed, a wall went), or null when the light is
   // worked out anew this frame. Kept: a light that stands still, by its id;
-  // the hero's light from its second frame on one art pixel.
-  function keptWorkOf(l, solid, map) {
+  // the hero's light once he has stood LIGHT.heroKeep (t: this frame, ms).
+  function keptWorkOf(l, solid, map, t) {
     const ax = Math.floor(l.x / 2), ay = Math.floor(l.y / 2)
     let id
     if (l.still && l.id) id = l.id
     else if (l.carrier) {
       heroSeen = true
-      const standing = heroWas.map === map && heroWas.ax === ax && heroWas.ay === ay && heroWas.r === l.r && heroWas.version === solid.version
-      heroWas.map = map; heroWas.ax = ax; heroWas.ay = ay; heroWas.r = l.r; heroWas.version = solid.version
-      if (!standing) return null
+      const same = heroWas.map === map && heroWas.ax === ax && heroWas.ay === ay && heroWas.r === l.r && heroWas.version === solid.version
+      if (!same) { heroWas.map = map; heroWas.ax = ax; heroWas.ay = ay; heroWas.r = l.r; heroWas.version = solid.version; heroWas.since = t }
+      if (t - heroWas.since < LIGHT.heroKeep * 1000) return null
       id = HERO
     } else return null
     let e = kept.get(id)
-    if (!(e && e.ax === ax && e.ay === ay && e.r === l.r && e.map === map && e.version === solid.version)) {
-      e = workTerm(e, l, ax, ay, solid, map, castShadows)
-    }
+    if (!fits(e, l, solid, map)) e = workTerm(e, l, ax, ay, solid, map, castShadows)
     // the most lately used goes last, so the first is the one longest unused
     kept.delete(id); kept.set(id, e)
     if (kept.size > LIGHT.keep) kept.delete(kept.keys().next().value)
     return e
   }
 
-  // Which lights are worked out per pixel and which are drawn plain. In plain
-  // mode only lights that stand still are worked out (their work is kept, so
-  // it costs little); every light that moves, the hero's too, is plain.
-  function choose(lights, view, plainMode) {
-    if (!plainMode) return pickLights(lights, view, LIGHT.cap)
-    const still = [], moving = []
-    for (const l of lights) (l.still && l.id ? still : moving).push(l)
-    const pick = pickLights(still, view, LIGHT.cap)
-    // with no cap, every moving light in view comes back as `full`
-    return { full: pick.full, plain: pick.plain.concat(pickLights(moving, view, Infinity).full) }
+  // Which lights are worked out per pixel this frame and which are drawn
+  // plain, from pickLights' choice (systems/light.js; made with no cap in
+  // plain mode). Lights that move are ranked against the cap there, the
+  // hero's first; in plain mode every one of them is plain, the hero's too.
+  // A light that stands still takes no place under the cap once its work is
+  // kept: each frame that is an add of kept numbers, while the cap is there
+  // to bound the shadow maps and per-pixel work done anew. One not kept yet
+  // takes a place in the frame it is worked; when none is left it is plain
+  // for that frame and owed one the next, which it takes over the cap if it
+  // must, so no still light is plain two frames running.
+  function choose(pick, plainMode, solid, map) {
+    const full = plainMode ? [] : pick.full, plain = plainMode ? pick.full : pick.plain
+    let room = LIGHT.cap - full.length
+    const was = owed
+    owed = owing; owing = was
+    owing.clear(); working.clear()
+    const rest = []
+    for (const l of pick.still) {
+      if (working.has(l.id) || fits(kept.get(l.id), l, solid, map)) full.push(l)
+      else if (owed.has(l.id)) { full.push(l); working.add(l.id); room-- }
+      else rest.push(l)
+    }
+    for (const l of rest) {
+      if (working.has(l.id)) full.push(l)
+      else if (room > 0) { full.push(l); working.add(l.id); room-- }
+      else { plain.push(l); owing.add(l.id) }
+    }
+    return { full, plain }
   }
 
   function draw(ctx, state, view) {
     // work kept on another map is never right on this one
-    if (state.map !== keptMap) { kept.clear(); keptMap = state.map; heroWas.map = null }
+    if (state.map !== keptMap) { kept.clear(); keptMap = state.map; heroWas.map = null; owing.clear() }
     const look = state.light
     if (!look) { stats.ms = 0; stats.mode = null; stats.full = 0; stats.plain = 0; return }
     const t0 = now()
     const { camX, camY, W, H } = view
     const dpr = view.dpr ?? 1
     const plainMode = look.mode === 'plain' || dogSays === 'plain'
-    const { full, plain } = choose(look.lights, view, plainMode)
+    const pick = pickLights(look.lights, view, plainMode ? Infinity : LIGHT.cap)
+    // the walls, if any light may be worked out per pixel
+    const solid = ((plainMode ? 0 : pick.full.length) + pick.still.length) > 0 ? solidOf(state.map, look.kind) : null
+    const { full, plain } = choose(pick, plainMode, solid, state.map)
     const isDark = look.dark > 0
     for (let c = 0; c < 3; c++) flat[c] = 1 + (look.ambient[c] / 255 - 1) * look.dark
     // the buffer's pixels are the world's art pixels: its corner sits on an
@@ -481,7 +515,6 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
     const w = Math.ceil((camX + W - ox) / 2), h = Math.ceil((camY + H - oy) / 2)
     // where the buffer's corner lands on the screen, rounded as the tile layer rounds the map's
     const sx = Math.round(ox - camX), sy = Math.round(oy - camY)
-    const solid = full.length ? solidOf(state.map, look.kind) : null
     // each light on a pixel of the art, with the box of the buffer it reaches, and its kept work if it has any
     heroSeen = false
     const boxes = []
@@ -489,7 +522,7 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
       const r = Math.min(l.r, RMAX)
       const bx = Math.floor((l.x - ox) / 2), by = Math.floor((l.y - oy) / 2), br = Math.ceil(r / 2)
       const x0 = Math.max(0, bx - br), x1 = Math.min(w, bx + br + 1), y0 = Math.max(0, by - br), y1 = Math.min(h, by + br + 1)
-      if (x1 > x0 && y1 > y0) boxes.push([x0, y0, x1, y1, [l], [keptWorkOf(l, solid, state.map)]])
+      if (x1 > x0 && y1 > y0) boxes.push([x0, y0, x1, y1, [l], [keptWorkOf(l, solid, state.map, t0)]])
     }
     if (!heroSeen) heroWas.map = null
     joinBoxes(boxes)

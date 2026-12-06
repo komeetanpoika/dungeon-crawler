@@ -65,10 +65,17 @@ describe('light', () => {
     const fresh = at(0)
     assert.equal(fresh.length, 1)
     assert.equal(fresh[0].still, true)
-    assert.equal(fresh[0].id, 'z0:3,4')
+    assert.equal(fresh[0].id, 'z3,4')
     assert.equal(fresh[0].x, 3.5 * 32)
     assert.ok(at(2.65)[0].a < fresh[0].a)
     assert.equal(at(3).length, 0)
+  })
+  it('a fire zone’s light is known by its tile alone, so it keeps its id when an earlier fire ends', () => {
+    const first = { tiles: [{ x: 3, y: 4 }], age: 2 }, second = { tiles: [{ x: 9, y: 4 }], age: 0.5 }
+    const place = { ...placeOf(stateWith({ level: 2 })), heroLight: false }
+    const ids = zones => lightsOf(stateWith({ level: 2, fireZones: zones }), place, 0).map(l => l.id)
+    assert.deepEqual(ids([first, second]), ['z3,4', 'z9,4'])
+    assert.deepEqual(ids([second]), ['z9,4'])
   })
   it('by day a light keeps 35 %, in a dungeon all of it', () => {
     const fb = { px: 10, py: 10, shape: 'bolt', explodes: true }
@@ -87,6 +94,21 @@ describe('light', () => {
     assert.equal(full.length, 4)
     assert.equal(plain.length, 6)
     assert.ok(full.some(l => l.carrier === s.player))
+  })
+  it('lights that stand still are not ranked against the cap: they come back for the pass to choose, the strongest first', () => {
+    const s = stateWith({ level: 2,
+      projectiles: [{ px: 90, py: 100, shape: 'bolt', explodes: true }, { px: 120, py: 100, shape: 'spark', color: '#22d3ee' }],
+      fireZones: Array.from({ length: 5 }, (_, i) => ({ tiles: [{ x: 1 + i * 2, y: 2 }], age: 0.5 + i * 0.5 })) })
+    const { full, plain, still } = pickLights(lightsOf(s, placeOf(s), 0), { camX: 0, camY: 0, W: 400, H: 300 })
+    assert.equal(full.length, 3, 'the hero’s and the two shots')
+    assert.ok(full[0].carrier === s.player, 'the hero’s first')
+    assert.equal(plain.length, 0)
+    assert.equal(still.length, 5)
+    assert.ok(still.every(l => l.still && l.id))
+    for (let i = 1; i < still.length; i++) assert.ok(still[i - 1].a * still[i - 1].r >= still[i].a * still[i].r)
+    // a still light with no id cannot be kept, so it is ranked as one that moves
+    const odd = { x: 50, y: 50, r: 64, a: 1, rgb: [255, 255, 255], still: true, id: null, carrier: null }
+    assert.equal(pickLights([odd], { camX: 0, camY: 0, W: 400, H: 300 }, 0).plain.length, 1)
   })
   it('a light wholly off the screen is dropped', () => {
     const s = stateWith({ level: 2, projectiles: [{ px: 5000, py: 5000, shape: 'bolt', explodes: true }] })
