@@ -4,7 +4,7 @@
 export const LIGHT = {
   band: 0.2, faceBack: 0.3, bodyShade: 0.45, shadowLen: 44, reachArt: 112, bins: 720,
   cap: 4,                       // lights worked anew in full per frame (a still light whose work is kept takes no place)
-  keep: 24,                     // the work of lights that stand still, kept for at most this many
+  keep: 40,                     // the work of lights that stand still, kept for at most this many (more while all are in use)
   heroKeep: 0.1,                // the hero's light is kept once he has stood this long (s)
   dayShare: 0.35,               // the share of its strength a light keeps in full daylight
   zone: { max: 3, gap: 3 },     // a fire patch: at most 3 lights, none further than 3 tiles from a tile of it

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { shadeBox, makeLightLayer } from '../renderer/render/light.js'
 import { solidOf, shadowMap, lightLook } from '../renderer/systems/light.js'
+import { LIGHT } from '../renderer/data/light.js'
 import { computeBlastTiles } from '../renderer/systems/fire.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { markTileDirty } from '../renderer/systems/tile-dirty.js'
@@ -391,22 +392,53 @@ describe('makeLightLayer: lights that stand still', () => {
     assert.equal(spy.kept, 0, 'his art pixel holds two frames at a time, never 0.1 s')
   })
 
-  it('at most 24 boxes are kept, the one longest unused goes first', () => {
+  it(`at most LIGHT.keep (${LIGHT.keep}) boxes are kept, the one longest unused goes first`, () => {
     const spy = countingShadowMap()
     const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
     const map = room(20, 15)
-    const fire = i => campfireAt(2.5 + (i % 5) * 3, 2.5 + Math.floor(i / 5) * 2.5, { id: `c${i}` })
+    const fire = i => campfireAt(1.5 + (i % 7) * 2.5, 1.5 + Math.floor(i / 7) * 2.2, { id: `c${i}` })
     const draw = i => layer.draw(recordingCtx(), stateOf(lookOf({ lights: [fire(i)] }), map), viewOf(640, 480))
-    for (let i = 0; i < 24; i++) draw(i)
-    assert.equal(spy.calls, 24)
+    const K = LIGHT.keep
+    for (let i = 0; i < K; i++) draw(i)
+    assert.equal(spy.calls, K)
     draw(0)
-    assert.equal(spy.calls, 24, 'the oldest is used again')
-    draw(24)
-    assert.equal(spy.calls, 25, 'the 25th')
+    assert.equal(spy.calls, K, 'the oldest is used again')
+    draw(K)
+    assert.equal(spy.calls, K + 1, `the ${K + 1}th`)
     draw(0)
-    assert.equal(spy.calls, 25, 'the oldest, used again, is still kept')
+    assert.equal(spy.calls, K + 1, 'the oldest, used again, is still kept')
     draw(1)
-    assert.equal(spy.calls, 26, 'the second-oldest, unused the longest, went when the 25th came')
+    assert.equal(spy.calls, K + 2, `the second-oldest, unused the longest, went when the ${K + 1}th came`)
+  })
+
+  // 30 is the owner's screen of torches and stairs; 45 is more than the store keeps
+  for (const n of [30, 45]) {
+    it(`${n} still lights in view are held whole: from the third frame none is worked anew`, () => {
+      const spy = countingShadowMap()
+      const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
+      const map = room(20, 15)
+      const lights = Array.from({ length: n }, (_, i) => campfireAt(1.2 + (i % 9) * 2, 1.2 + Math.floor(i / 9) * 2.8, { id: `c${i}`, r: 2 * S }))
+      const state = stateOf(lookOf({ lights }), map)
+      const frame = () => { layer.draw(recordingCtx(), state, viewOf(640, 480)); return { full: layer.stats.full, plain: layer.stats.plain } }
+      assert.deepEqual(frame(), { full: LIGHT.cap, plain: n - LIGHT.cap }, 'the first frame: the cap\'s worth worked, the rest owed')
+      assert.deepEqual(frame(), { full: n, plain: 0 }, 'the second: the owed ones worked over the cap')
+      assert.equal(spy.calls, n)
+      for (let i = 0; i < 8; i++) assert.deepEqual(frame(), { full: n, plain: 0 })
+      assert.equal(spy.calls, n, 'kept, every one: none was put out by another in its own frame')
+    })
+  }
+
+  it('a box where no pixel passes daylight lays no colour-dodge; one that does lays it', () => {
+    // a torch's colour at 0.2 over the dark (0.68 at most) never passes 1, even stepped
+    // up a band by the dither; a burst does. (A torch at its own 0.9 does, at its heart.)
+    const blits = light => {
+      const ctx = recordingCtx()
+      makeLightLayer(fakeCanvas).draw(ctx, stateOf(lookOf({ lights: [light] })), viewOf())
+      return ctx.ops.filter(o => o.name === 'drawImage').map(o => o.gco)
+    }
+    assert.deepEqual(blits(lightAt(6.5, 5.5, 3.4, 0.2, { rgb: [255, 170, 90] })), ['multiply'], 'one blit: the dark')
+    assert.deepEqual(blits(lightAt(6.5, 5.5, 6.2, 1.9, { rgb: [255, 205, 130] })), ['multiply', 'color-dodge'], 'a burst: two')
+    assert.deepEqual(blits(lightAt(6.5, 5.5, 3.4, 0.9, { rgb: [255, 170, 90] })), ['multiply', 'color-dodge'], 'a torch at its strength: two')
   })
 
   it('a still light whose reach changes is worked anew', () => {

@@ -220,12 +220,15 @@ function layBodyShadows(buf, box, e, l, solid, bodies) {
 // A pixel whose cell is off the map or never explored gets the flat dark and
 // nothing added: light shows nothing sight has not. (So a kept light needs no
 // sight of its own: a room explored after it was kept lights up at once.)
+// True when some pixel passes daylight, so addData holds something to lay on;
+// with none the box's colour-dodge would change nothing and is not drawn.
 function composite(buf, box, map, mul, mulData, addData) {
   const { ox, oy, w } = buf
   const ux0 = box[0], uy0 = box[1], ux1 = box[2], uy1 = box[3]
   const md = mulData, ad = addData
   const ax0 = ox >> 1, ay0 = oy >> 1
   const flatR = mul[0] * 255, flatG = mul[1] * 255, flatB = mul[2] * 255
+  let over = false
   for (let y = uy0; y < uy1; y++) {
     let i = (y * w + ux0) * 3, o = (y * w + ux0) * 4
     const ay = ay0 + y
@@ -249,17 +252,19 @@ function composite(buf, box, map, mul, mulData, addData) {
       const R = mul[0] + r, G = mul[1] + g, B = mul[2] + b
       md[o] = R >= 1 ? 255 : R * 255; md[o + 1] = G >= 1 ? 255 : G * 255; md[o + 2] = B >= 1 ? 255 : B * 255; md[o + 3] = 255
       ad[o] = R > 1 ? (R - 1) * ADD_K : 0; ad[o + 1] = G > 1 ? (G - 1) * ADD_K : 0; ad[o + 2] = B > 1 ? (B - 1) * ADD_K : 0; ad[o + 3] = 255
+      if (R > 1 || G > 1 || B > 1) over = true
     }
   }
+  return over
 }
 
 // The box's lights worked out anew, all of them, into mulData / addData.
-// lights: those that reach the box.
+// lights: those that reach the box. True when some pixel passes daylight.
 export function shadeBox(buf, box, lights, solid, bodies, map, mul, mulData, addData) {
   clearBox(buf, box)
   for (const l of lights) addLight(buf, box, l, solid, bodies, shadowMap)
   at.carrier = null   // hold no hero between frames
-  composite(buf, box, map, mul, mulData, addData)
+  return composite(buf, box, map, mul, mulData, addData)
 }
 
 // An edge (CSS px) moved onto a whole device pixel. Every edge the pass draws
@@ -404,9 +409,10 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
   const buf = { ox: 0, oy: 0, w: 0, h: 0 }
   let viewW = -1, viewH = -1, mulC = null, addC = null, mulG = null, addG = null, mulI = null, addI = null
   // The kept work of lights that stand still, by id (the hero's light by
-  // HERO), the one longest unused first; all of one map.
+  // HERO), the one longest unused first; all of one map. `frame` counts the
+  // draws, and each piece of work holds the last it was used in (`used`).
   const kept = new Map()
-  let keptMap = null
+  let keptMap = null, frame = 0
   // Where the hero's light was last frame, and since when (ms) it has been
   // there: once he has stood LIGHT.heroKeep its work is kept. (Kept from his
   // second frame on one art pixel, a hero who creeps a pixel every other
@@ -457,10 +463,24 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
     } else return null
     let e = kept.get(id)
     if (!fits(e, l, solid, map)) e = workTerm(e, l, ax, ay, solid, map, castShadows)
+    e.used = frame
     // the most lately used goes last, so the first is the one longest unused
     kept.delete(id); kept.set(id, e)
-    if (kept.size > LIGHT.keep) kept.delete(kept.keys().next().value)
     return e
+  }
+
+  // Once a frame's lights have all been looked up: the store back to
+  // LIGHT.keep, the longest unused first, but never one used this frame. With
+  // more still lights in view than that (a screen of torches) it holds them
+  // all, or each would put out another and be worked anew the next frame;
+  // trimming as each is looked up would put out, one by one, those not yet
+  // looked up. (If the first was used this frame, so was every one after it.)
+  function trimKept() {
+    while (kept.size > LIGHT.keep) {
+      const [oldest, old] = kept.entries().next().value
+      if (old.used === frame) break
+      kept.delete(oldest)
+    }
   }
 
   // Which lights are worked out per pixel this frame and which are drawn
@@ -494,6 +514,7 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
   }
 
   function draw(ctx, state, view) {
+    frame++
     // work kept on another map is never right on this one
     if (state.map !== keptMap) { kept.clear(); keptMap = state.map; heroWas.map = null; owing.clear() }
     const look = state.light
@@ -524,6 +545,7 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
       if (x1 > x0 && y1 > y0) boxes.push([x0, y0, x1, y1, [l], [keptWorkOf(l, solid, state.map, t0)]])
     }
     if (!heroSeen) heroWas.map = null
+    trimKept()
     joinBoxes(boxes)
     // each box's place on the screen, [left, top, right, bottom] in CSS px on
     // whole device pixels, kept as the box's index 6: the fill's hole and the
@@ -561,7 +583,7 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
             if (work[i]) { addTerm(buf, box, work[i], lights[i]); layBodyShadows(buf, box, work[i], lights[i], solid, bodies) }
             else addLight(buf, box, lights[i], solid, bodies, castShadows)
           }
-          composite(buf, box, state.map, flat, mulI.data, addI.data)
+          const over = composite(buf, box, state.map, flat, mulI.data, addI.data)
           // at a fractional ratio its art pixels come out a device pixel wider or narrower here and there, as the tiles' do
           const [ux0, uy0, ux1, uy1] = box, [dl, dt, dr, db] = box[6]
           const bw = ux1 - ux0, bh = uy1 - uy0
@@ -570,6 +592,8 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
             ctx.globalCompositeOperation = 'multiply'
             ctx.drawImage(mulC, ux0, uy0, bw, bh, dl, dt, dr - dl, db - dt)
           }
+          // what passes daylight; a box with none would lay zeros, a blit for nothing
+          if (!over) continue
           addG.putImageData(addI, 0, 0, ux0, uy0, bw, bh)
           ctx.globalCompositeOperation = 'color-dodge'
           ctx.drawImage(addC, ux0, uy0, bw, bh, dl, dt, dr - dl, db - dt)
