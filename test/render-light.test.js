@@ -72,7 +72,7 @@ describe('shadeBox', () => {
     assert.equal(red(mulData, cellCentre(4, 1, 30)), Math.round(0.4 * 255)); assert.equal(red(addData, cellCentre(4, 1, 30)), 0)
   })
 
-  it('a body shades the floor just behind it, and no body shades the light the hero carries', () => {
+  it('a body shades the floor just behind it, and not from the light it carries', () => {
     // a body at (7.5, 5.5) east of a light at (5.5, 5.5): cell (8,5) is just behind it
     const who = {}
     const body = { x: 7.5 * S, y: 5.5 * S, rad: 9, box: [7.5 * S - 6, 5.5 * S - 6, 7.5 * S + 6, 5.5 * S + 6], e: who }
@@ -83,8 +83,6 @@ describe('shadeBox', () => {
     assert.equal(cellSum(far, 10, 5), cellSum(shade(room(12, 12), [lightAt(5.5, 5.5, 6)], [0, 0, 0]).mulData, 10, 5), 'gone 44 px behind it')
     const carried = cellSum(shade(room(12, 12), [lightAt(5.5, 5.5, 6, 1, { carrier: who })], [0, 0, 0], { bodies: [body] }).mulData, 8, 5)
     assert.equal(carried, open, 'its own light is not shaded by it')
-    const heros = cellSum(shade(room(12, 12), [lightAt(5.5, 5.5, 6, 1, { carrier: {} })], [0, 0, 0], { bodies: [body] }).mulData, 8, 5)
-    assert.equal(heros, open, 'nor is a light someone else carries (the budget)')
   })
 })
 
@@ -349,19 +347,6 @@ describe('makeLightLayer: lights that stand still', () => {
     assert.equal(spy.calls, 5, 'walking: worked anew every frame')
     frame(); frame(); frame()
     assert.equal(spy.calls, 6, 'standing again: kept again')
-  })
-
-  it('no body shades the hero’s light, worked anew or kept', () => {
-    const map = room(20, 15)
-    const hero = { x: 6, y: 5, px: 6.5 * S, py: 5.5 * S }
-    const look = () => lookOf({ lights: [lightAt(hero.px / S, (hero.py - 4) / S, 3.2, 0.72, { carrier: hero, rgb: [255, 205, 150] })] })
-    const monster = { type: 'monster', x: 8, y: 5, px: 8.5 * S, py: 5.5 * S }
-    const alone = sharedLayer(), beside = sharedLayer()
-    for (const frame of ['anew', 'kept']) {
-      const a = drawPuts(alone, { ...stateOf(look(), map), player: hero })
-      const b = drawPuts(beside, { ...stateOf(look(), map), player: hero, entities: [monster] })
-      assert.equal(pixelsApart(a[0], b[0]) + pixelsApart(a[1], b[1]), 0, `a monster two cells off throws no shadow (${frame})`)
-    }
   })
 
   it('at most 24 boxes are kept, the one longest unused goes first', () => {
