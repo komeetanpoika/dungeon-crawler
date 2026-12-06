@@ -1,9 +1,8 @@
 // A live check of walking behind a dungeon's walls (dungeon/dress.js: the
 // back row of a mass of wall is walked under), in the running web build.
-// At each depth the hero is set down north of a back, walked south under it
-// and pushed on against the wall behind it; a picture of each pose, cut to
-// the place, and how much of him still shows (he is found by comparing the
-// frame with one taken with the party moved away).
+// At each depth the hero is set down north of a back, a third and then half
+// behind it (the wall turns see-through past 40 %), walked south under it
+// and pushed on against the wall behind it; a picture of each pose.
 //
 //   PORT=5196 node tools/web-server.mjs &        (stop it by its own PID)
 //   node tools/scenery-lab/behind-check.mjs http://localhost:5196 <outDir> [--depths 1,5]
@@ -64,6 +63,29 @@ try {
     await place(cx, (y - 2 + 0.5) * S, away)
     await page.waitForTimeout(500)
     await clip('1-open')
+    // The wall is solid until more than 40 % of him is behind it, then the
+    // stretch over him turns see-through (render/see-behind.js).
+    // (a helper who has walked behind a wall himself opens it too: `helpers` counts those)
+    const seen = () => page.evaluate(([x, y]) => {
+      const s = window.__dc.state, m = window.__dc.renderer._see, S = 32
+      const on = b => [[-15, -15], [15, -15], [-15, 15], [15, 15]].some(([dx, dy]) => s.map[Math.floor((b.py + dy) / S)]?.[Math.floor((b.px + dx) / S)]?.over)
+      const helpers = Object.values(s.party?.members ?? {}).filter(b => b !== s.player && on(b)).length
+      return { size: m?.size ?? 0, here: m?.get(y * 65536 + x) ?? 1, helpers }
+    }, [x, y])
+    await place(cx, y * S - S / 2 + 10, away)            // 10 of 32 pixels behind
+    await page.waitForTimeout(450)
+    await clip('1-a-third-behind')
+    let see = await seen()
+    check(see.size === 0 || see.helpers > 0, `31 % behind: the wall is solid (${see.size} tops open, ${see.helpers} helpers behind one)`)
+    await place(cx, y * S - S / 2 + 16, away)            // half behind
+    await page.waitForTimeout(450)
+    await clip('1-half-behind')
+    see = await seen()
+    check(see.here > 0.39 && see.here < 0.41, `half behind: the top over him is see-through (drawn at ${see.here.toFixed(2)})`)
+    await place(cx, (y - 2 + 0.5) * S, away)
+    await page.waitForTimeout(450)
+    see = await seen()
+    check(see.size === 0 || see.helpers > 0, `back in the open: solid again (${see.size} tops open, ${see.helpers} helpers behind one)`)
     // on the cell north of the back, then walked south under it by the keys
     await place(cx, (y - 1 + 0.5) * S, away)
     await page.waitForTimeout(300)

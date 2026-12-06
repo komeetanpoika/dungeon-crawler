@@ -1482,6 +1482,34 @@ describe('behind a dungeon wall', () => {
     assert.equal(r.clipBehind(map, 3, 1), false, 'a plain cell is not cut')
   })
 
+  it('a member seen through a top is seen whole: what the wall behind cut of him is drawn again, as faint as the top is open', () => {
+    const map = grid()
+    map[1][2].over = true
+    map[2][2].tile = TILE.WALL
+    const ops = []
+    const ctx = { globalAlpha: 1, save: () => ops.push(['save', ctx.globalAlpha]), restore: () => { ops.push(['restore']); ctx.globalAlpha = 1 }, beginPath() {}, rect: (...a) => ops.push(['rect', ...a]), clip: rule => ops.push(['clip', rule]) }
+    const r = rendererOn(new Proxy(ctx, { get: (t, p) => (p in t ? t[p] : () => {}), set: (t, p, v) => { t[p] = v; return true } }))
+    let drawn = []
+    const draw = () => drawn.push(r.ctx.globalAlpha)
+    r.drawCutAway(map, { x: 2, y: 1 }, draw)
+    assert.deepEqual(drawn, [], 'a solid top: nothing more of him is drawn')
+    r._see = new Map([[1 * 65536 + 2, 0.4]])
+    r.drawCutAway(map, { x: 2, y: 1 }, draw)
+    assert.equal(drawn.length, 1)
+    assert.ok(Math.abs(drawn[0] - 0.6) < 1e-9, `at 1 - 0.4: ${drawn[0]}`)
+    assert.deepEqual(ops.find(o => o[0] === 'clip'), ['clip', 'evenodd'], 'outside the box clipBehind kept')
+    const inner = ops.filter(o => o[0] === 'rect')[1]
+    assert.equal(inner[2] + inner[4], 2 * r.S, 'the box ends at the wall\'s top edge')
+    assert.equal(r.ctx.globalAlpha, 1)
+    // on a plain cell, or a cell whose top is open but cuts nothing of him: nothing
+    drawn = []
+    r._see.set(1 * 65536 + 3, 0.4)
+    map[1][3].over = true
+    r.drawCutAway(map, { x: 3, y: 1 }, draw)
+    r.drawCutAway(map, { x: 1, y: 1 }, draw)
+    assert.deepEqual(drawn, [])
+  })
+
   it('a depth\'s tint is laid on what is walked under too: one fill for each run of seen tops', async () => {
     const { tintOver } = await import('../renderer/render/canvas.js')
     const map = grid()
