@@ -17,7 +17,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 // Redone: the date a round's look became the game's default (none has yet).
 // `order` is the user's own order for the first three rounds; the rest go by age.
 export const FAMILIES = [
-  { id: 'forests', title: 'Forests: pines, autumn trees, small trees, bushes, stumps, dead and grey trees', order: 1, redone: null,
+  { id: 'forests', title: 'Forests: pines, autumn trees, small trees, bushes, stumps, dead and grey trees', order: 1, redone: '2026-12-06',
     match: /^(ow_tree_(pine|small|autumn|apple)|ow_bush|ow_deadtree|ow_greytree|ow_stump|ow_prop_stump|ow_prop_log|ow_mushroom|sc_)/ },
   { id: 'mountains', title: 'Mountains: rock mass, faces, rims, lone rocks', order: 2, redone: null, match: /^ow_(mtn|outcrop|rock_|landmark_(spire|cairn))/ },
   { id: 'dungeons', title: 'Dungeons: walls, floors, doors, stairs, props', order: 3, redone: null, match: /^(tile_\d+|floor|wall|door|stairs?)/ },
