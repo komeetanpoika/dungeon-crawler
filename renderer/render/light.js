@@ -11,8 +11,8 @@
 // (its face), and only LIGHT.faceBack when the light is behind it (north).
 // The sum goes into bands of LIGHT.band, dithered on the world's art pixels.
 //
-// Ported from the light lab's pixel lightmap (tools/light-lab/tech.js,
-// makePixels and makeStamps), its dithered style only.
+// It began as the dithered one of the pixel lightmaps the light lab
+// (tools/light-lab) compared; the lab now draws with this pass itself.
 //
 // Kept cheap: a light sits on a pixel of the art, so a pixel's direction and
 // distance from it come out of two tables made once (no atan2, no sqrt in the
@@ -37,7 +37,7 @@ const TILE_SIZE = 32
 const BINS = LIGHT.bins, TAU = Math.PI * 2
 const LR = LIGHT.reachArt, LN = 2 * LR + 1          // art pixels a light may reach, and the tables' side
 const RMAX = LR * 2 - 2                              // so a light is worked out to at most this many px
-const { addK: ADD_K, glowK: GLOW_K, glowMax: GLOW_MAX } = LIGHT
+const { addK: ADD_K, glowK: GLOW_K } = LIGHT
 const DT_MAX = 0.1                                   // a frame counts for the watchdog as at most this long (s): a pause is no slow frame
 const HERO = Symbol('the hero’s light')              // its place among the kept boxes
 
@@ -302,7 +302,8 @@ function keepToSeen(ctx, map, x, y, r, camX, camY, dpr) {
 }
 
 // Boxes [x0, y0, x1, y1, lights, kept] that touch, joined, until none touch
-// (kept: each light's kept work or null, in the lights' order).
+// (kept: each light's kept work or null, in the lights' order). A joined
+// box gets a seventh element in draw, its place on the screen.
 function joinBoxes(boxes) {
   for (let again = true; again;) {
     again = false
@@ -329,9 +330,8 @@ function joinBoxes(boxes) {
 //   the lightmap has it. At an alpha a up to 1 it turns f into exactly
 //   f + a l, so one picture serves those strengths. The pass cuts what it
 //   lays at 1 (a plain light at daylight, the heart's glow at full), so each
-//   picture is one blit; lay() would lay a stronger one again (compounding,
-//   up to LIGHT.glowMax), but nothing asks it to. Openings that overlap one
-//   another or a box only lift each other's light the more, never darken it.
+//   picture is one blit. Openings that overlap one another or a box only
+//   lift each other's light the more, never darken it.
 //
 // The picture is an odd number of art pixels across, and its middle pixel is
 // laid on the light's own art pixel (the one the lightmap lights it from),
@@ -364,16 +364,15 @@ function makeStamps(createCanvas) {
     kept.set(key, c)
     return c
   }
-  // x, y, r in world px; a picture with a strength over 1 is laid on again, up to GLOW_MAX
+  // x, y in world px; laid once, at strength a up to 1 (one too faint to see is not laid)
   function lay(ctx, img, x, y, rArt, a, camX, camY) {
+    if (a <= 0.01) return
     const side = (2 * rArt + 1) * 2
     // the world px of the light's art pixel's corner, as the lightmap snaps it
     const ax = Math.floor(x / 2) * 2, ay = Math.floor(y / 2) * 2
     const dx = Math.round(ax - camX) - rArt * 2, dy = Math.round(ay - camY) - rArt * 2
-    for (let k = Math.min(a, GLOW_MAX); k > 0.01; k -= 1) {
-      ctx.globalAlpha = Math.min(1, k)
-      ctx.drawImage(img, dx, dy, side, side)
-    }
+    ctx.globalAlpha = Math.min(1, a)
+    ctx.drawImage(img, dx, dy, side, side)
   }
   const reachArt = r => Math.max(4, Math.round(r / 4) * 2)   // radius in art pixels, in steps of two
   return {
@@ -526,8 +525,9 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
     }
     if (!heroSeen) heroWas.map = null
     joinBoxes(boxes)
-    // each box's place on the screen, [left, top, right, bottom] on whole
-    // device pixels: the fill's hole and the box's two blits all use it
+    // each box's place on the screen, [left, top, right, bottom] in CSS px on
+    // whole device pixels, kept as the box's index 6: the fill's hole and the
+    // box's two blits all use it
     for (const box of boxes) {
       box[6] = [onDevice(sx + box[0] * 2, dpr), onDevice(sy + box[1] * 2, dpr), onDevice(sx + box[2] * 2, dpr), onDevice(sy + box[3] * 2, dpr)]
     }

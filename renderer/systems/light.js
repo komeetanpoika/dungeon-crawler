@@ -64,6 +64,8 @@ export function lightsOf(state, place, t) {
   }
   for (const p of state.projectiles ?? []) {
     if (p.light === false) continue
+    // a shot may bring its own light { r, a, rgb } (r in tiles), each part a
+    // spark's when it is left out, rgb then the shot's own colour (the wizard's)
     if (p.light && typeof p.light === 'object') {
       push({ ...LIGHTS.spark, ...p.light }, p.px, p.py, { rgb: p.light.rgb ?? rgbOf(p.color) })
     } else if (p.explodes) {

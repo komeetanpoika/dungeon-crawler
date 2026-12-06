@@ -11,7 +11,6 @@ export const LIGHT = {
   core: { r: 0.3, a: 0.7 },
   addK: 120,                    // what is past daylight, laid on at this much of a byte per unit
   glowK: 0.62,                  // a glow stamp lays this share of its colour on at its heart
-  glowMax: 1.35,                // a stamp is laid on again for a strength over 1, up to this
   // the pass goes plain when its last 2 s took over 4 ms a frame on the mean, full again after 10 s under
   // 2 ms; a trip within `again` s of going full holds plain twice as long (up to `maxOver` s), `calm` s full
   // with no trip brings the hold back to 10 s, and a frame counts as at most `clip` × 4 ms (one hitch is not slow)
@@ -29,9 +28,11 @@ export const LIGHTS = {
   hero:     { rgb: [255, 205, 150], r: 3.2, a: 0.72, flick: 0.03 },
 }
 
-// By state.level; a level not here has no dark.
+// By state.level (Dungeon Rush and the Wilds' caves); a level not here has no
+// dark. Level 6 is the old overworld (systems/map.js generateOverworld), open
+// air, so it has none.
 export const DUNGEON_DARK = {
   1: { dark: 0.4, ambient: [52, 56, 104] }, 2: { dark: 0.4, ambient: [52, 56, 104] },
   3: { dark: 0.4, ambient: [96, 72, 48] },  4: { dark: 0.4, ambient: [36, 44, 96] },
-  5: { dark: 0.4, ambient: [96, 40, 40] },  6: { dark: 0.4, ambient: [72, 76, 92] },
+  5: { dark: 0.4, ambient: [96, 40, 40] },
 }

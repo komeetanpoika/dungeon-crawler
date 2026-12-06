@@ -10,16 +10,21 @@ import { generateInterior, specFor } from '../renderer/interior/index.js'
 import { buildBuilding } from '../renderer/interior/buildings/index.js'
 import { registerMonsters, clearMonsters, isDrawn } from '../renderer/systems/monsters.js'
 import { CREATURE_ALPHA } from '../renderer/systems/creatures.js'
+import { makeWizard, updateWizard } from '../renderer/systems/wizard.js'
 
 const stateWith = (o = {}) => ({ level: 0, map: [], entities: [], projectiles: [], fireZones: [], shockwaves: [], strikes: [],
   player: { px: 100, py: 100 }, ...o })
 
 describe('light', () => {
-  it('a dungeon level is dark at 0.4 with the hero’s light; depth 0, 19, 20 and the bench are not', () => {
+  it('a dungeon level is dark at 0.4 with the hero’s light; depth 0, 6 (the old overworld), 19, 20 and the bench are not', () => {
     assert.equal(placeOf(stateWith({ level: 2 })).dark, 0.4)
     assert.deepEqual(placeOf(stateWith({ level: 2 })).ambient, [52, 56, 104])
     assert.equal(placeOf(stateWith({ level: 2 })).heroLight, true)
-    for (const level of [0, 19, 20]) assert.equal(placeOf(stateWith({ level })).dark, 0)
+    for (const level of [1, 2, 3, 4, 5]) assert.equal(placeOf(stateWith({ level })).dark, 0.4, `level ${level}`)
+    for (const level of [0, 6, 19, 20]) {
+      assert.equal(placeOf(stateWith({ level })).dark, 0, `level ${level}`)
+      assert.equal(placeOf(stateWith({ level })).heroLight, false, `level ${level}`)
+    }
     assert.equal(placeOf(stateWith({ level: 2 }), { bench: true }).dark, 0)
   })
   it('the dark comes from the level, not the theme', () => {
@@ -44,6 +49,21 @@ describe('light', () => {
     assert.equal(ls.length, 1)
     assert.equal(ls[0].r, 32)
     assert.deepEqual(ls[0].rgb, [255, 0, 0])
+  })
+  it('the wizard’s magic shots light in their own colour; a spider’s shot does not', () => {
+    const map = room(20, 20, [])
+    const wizard = makeWizard(5, 5)
+    wizard.px = 5.5 * 32; wizard.py = 5.5 * 32
+    const s = stateWith({ level: 2, map, entities: [wizard], player: { x: 9, y: 5, px: 9.5 * 32, py: 5.5 * 32, hp: 10, grabbed: false } })
+    for (const index of [0, 2]) { wizard.spellCooldown = 0; wizard.spellIndex = index; updateWizard(wizard, s, 0.016) }
+    assert.equal(s.projectiles.length, 4, 'a bolt and a spread of three')
+    const place = { ...placeOf(s), heroLight: false }
+    const ls = lightsOf(s, place, 0)
+    assert.equal(ls.length, 4)
+    for (const l of ls) { assert.deepEqual(l.rgb, [168, 85, 247]); assert.equal(l.r, 2.0 * 32); assert.equal(l.core, true) }
+    // the spider's shot (game.js), as it is made
+    const spider = stateWith({ level: 2, projectiles: [{ px: 50, py: 50, dx: 150, dy: 0, damage: 1, friendly: false, maxDist: 200, distTraveled: 0, color: '#a855f7' }] })
+    assert.equal(lightsOf(spider, place, 0).length, 0)
   })
   it('rgbOf never gives NaN', () => {
     for (const c of [undefined, '', 'rgb(1,2,3)', '#12']) assert.deepEqual(rgbOf(c), [255, 255, 255])
@@ -181,6 +201,7 @@ describe('light: what blocks it', () => {
     const out = makeShadowMap()
     shadowMap({ x: 16, y: 16, r: 4 * 32, carrier: null }, solidOf(room(1, 1, []), 'dungeon'), [], out)
     assert.ok(out.wall.every(d => d <= 32))          // a one-cell map: every direction ends within the cell
+    assert.ok(Math.abs(out.wall[360] - 16) < 0.01, `east from the middle, the cell's edge is 16 px off (${out.wall[360]})`)
   })
   it('the grid is kept, and rebuilt after markTileDirty', () => {
     const map = room(8, 8, [[3, 3]])

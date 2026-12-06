@@ -575,7 +575,7 @@ describe('makeLightLayer: plain lights and the watchdog', () => {
     assert.equal(sl.shared.ops.slice(from).filter(o => o.name === 'putImageData' && o.args.length === 6).length, 0, 'no light buffer put')
     assert.equal(spy.calls, 0)
     assert.equal(sl.layer.stats.mode, 'plain'); assert.equal(sl.layer.stats.full, 0); assert.equal(sl.layer.stats.plain, 2)
-    // two openings, the hero's light's among them (the fireball's, of strength 1.2, is laid on twice)
+    // two openings, the hero's light's among them (the fireball's, of strength 1.2, laid once, cut at daylight)
     assert.equal(new Set(picturesOf(ctx, 'color-dodge').map(o => o.a.join())).size, 2, 'the hero’s light is plain too')
     // a still light keeps its kept box
     state.light = lookOf({ mode: 'plain', lights: [...lights, campfireAt(12.5, 6.5)] })
