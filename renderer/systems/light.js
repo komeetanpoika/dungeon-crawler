@@ -10,7 +10,7 @@ import { tileVersion } from './tile-dirty.js'
 import { visibleFollowers } from './party.js'
 import { INTERIOR_DEPTH } from './houses.js'
 import { isDrawn } from './monsters.js'
-import { torchesOf, torchFlicker } from './torches.js'
+import { torchesOf, stairsOf, torchFlicker } from './torches.js'
 
 const TILE_SIZE = 32
 const TORCH_BELOW = 3   // a torch's light sits this far (px) into the floor below its wall, so the wall does not block it
@@ -125,13 +125,14 @@ export function lightsOf(state, place, t, { torches = null, placeLights = true }
 }
 
 // What belongs to a dark dungeon itself (levels 1-5 and the Wilds' caves):
-// the torches on its walls (systems/torches.js), still lights known by their
-// cell. Only a torch whose wall has been seen gives light, and only those go
-// into `lit` to be drawn: an unexplored cell takes no light anyway, and the
-// torch must not show through the black. A torch on a wall where a thing
-// already stands (a gargoyle's head: map.js hangs its fountain on a room's
-// top wall) is not lit. Its strength flickers, which costs nothing: a kept
-// box holds none.
+// the torches on its walls and a cool glow over its stairs (systems/
+// torches.js), still lights known by their cell. Only what has been seen
+// gives light, and only the torches seen go into `lit` to be drawn: an
+// unexplored cell takes no light anyway, and a torch must not show through
+// the black. A torch on a wall where a thing already stands (a gargoyle's
+// head: map.js hangs its fountain on a room's top wall) is not lit. A
+// torch's strength flickers and a stair's breathes slowly, which costs
+// nothing: a kept box holds no strength.
 function placeLightsOf(state, t, push, lit) {
   const map = state.map, d = LIGHTS.torch
   let taken = null
@@ -141,6 +142,10 @@ function placeLightsOf(state, t, push, lit) {
     if (taken.has(tc.y * map[0].length + tc.x)) continue
     push(d, centre(tc.x), (tc.y + 1) * TILE_SIZE + TORCH_BELOW, { a: d.a * (1 + torchFlicker(t, tc.ph)), still: true, id: tc.id })
     lit?.push(tc)
+  }
+  const s = LIGHTS.stairs, breath = 1 + 0.08 * Math.sin(t * 1.3)
+  for (const sc of stairsOf(map)) {
+    if (map[sc.y][sc.x].explored) push(s, centre(sc.x), centre(sc.y), { a: s.a * breath, still: true, id: sc.id })
   }
 }
 

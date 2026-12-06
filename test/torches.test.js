@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { torchesOf, cellHash } from '../renderer/systems/torches.js'
+import { torchesOf, stairsOf, cellHash } from '../renderer/systems/torches.js'
 import { TORCH } from '../renderer/data/light.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { markTileDirty } from '../renderer/systems/tile-dirty.js'
@@ -94,6 +94,13 @@ describe('wall torches', () => {
     const after = torchesOf(map)
     assert.ok(after !== first)
     assert.ok(!after.some(u => u.x === t.x && u.y === t.y), 'no torch over the new wall')
+  })
+
+  it('stairs: every stair cell, by its cell', () => {
+    const map = carved(12, 12, [[1, 1, 11, 11]])
+    map[2][3].tile = TILE.STAIR; map[1][3].tile = TILE.STAIRS_UP; map[9][9].tile = TILE.STAIRS_DOWN
+    assert.deepEqual(stairsOf(map).map(s => s.id).sort(), ['s3,1', 's3,2', 's9,9'])
+    assert.ok(stairsOf(map) === stairsOf(map))
   })
 
   it('on two levels a depth as the game makes them, a screen holds two to five on average and at most ten', () => {

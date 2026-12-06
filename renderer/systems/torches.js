@@ -1,9 +1,9 @@
 // The torches on a dark dungeon's walls (systems/light.js lightsOf lights
-// them, render/canvas.js draws them). Where they hang is worked out from the
-// map alone: no rng, no clock, nothing generated, nothing saved. So a Wilds
-// cave's generator makes what it always made (GEN stays), a Rush save is as
-// it was, and the same map has the same torches on every load and every
-// machine.
+// them, render/canvas.js draws them), and its stair cells, which glow. Where
+// they are is worked out from the map alone: no rng, no clock, nothing
+// generated, nothing saved. So a Wilds cave's generator makes what it always
+// made (GEN stays), a Rush save is as it was, and the same map has the same
+// torches on every load and every machine.
 //
 // A torch hangs on a wall over open floor a hero can stand on: the wall shows
 // its face to that floor and the light falls into it. Walls are taken in row
@@ -37,25 +37,35 @@ function hangsOn(map, x, y) {
   return c.tile === TILE.WALL && !c.overlay && !!below && OPEN_FLOOR.has(below.tile) && !below.voidZone
 }
 
-// Kept a map, until a cell of it is marked dirty (systems/tile-dirty.js).
-const kept = new WeakMap()
+const isStair = tile => tile === TILE.STAIR || tile === TILE.STAIRS_UP || tile === TILE.STAIRS_DOWN
 
-// The map's torches, [{ x, y, ph, id }]: x, y the wall cell, ph its flicker's
-// phase (radians, from another hash of the cell), id its light's (`t<x>,<y>`).
-// The same array until the map changes.
-export function torchesOf(map) {
+// The map's torches and stairs, kept a map until a cell of it is marked dirty
+// (systems/tile-dirty.js).
+const kept = new WeakMap()
+function fixturesOf(map) {
   const version = tileVersion(map)
   const k = kept.get(map)
-  if (k && k.version === version) return k.torches
-  const torches = []
+  if (k && k.version === version) return k
+  const torches = [], stairs = []
   const { share, gap } = TORCH
   for (let y = 0; y < map.length; y++) {
     for (let x = 0; x < map[y].length; x++) {
+      if (isStair(map[y][x].tile)) stairs.push({ x, y, id: `s${x},${y}` })
       if (cellHash(x, y) >= share || !hangsOn(map, x, y)) continue
       if (torches.some(t => Math.abs(t.x - x) <= gap && Math.abs(t.y - y) <= gap)) continue
       torches.push({ x, y, ph: cellHash(x, y, 1) * TAU, id: `t${x},${y}` })
     }
   }
-  kept.set(map, { version, torches })
-  return torches
+  const fresh = { version, torches, stairs }
+  kept.set(map, fresh)
+  return fresh
 }
+
+// The map's torches, [{ x, y, ph, id }]: x, y the wall cell, ph its flicker's
+// phase (radians, from another hash of the cell), id its light's (`t<x>,<y>`).
+// The same array until the map changes.
+export const torchesOf = map => fixturesOf(map).torches
+
+// The map's stair cells, [{ x, y, id }] (id `s<x>,<y>`), each glowing cool in
+// a dark dungeon (systems/light.js), kept as the torches are.
+export const stairsOf = map => fixturesOf(map).stairs

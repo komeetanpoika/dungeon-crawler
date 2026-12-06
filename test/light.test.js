@@ -443,4 +443,21 @@ describe('light: a dark dungeon’s own lights', () => {
     assert.equal(look.torches.length, 0)
     assert.equal(look.dark, 0.4)
   })
+
+  it('a stair cell glows cool once explored, and not before', () => {
+    const map = corridor(), s = at(2, map)
+    map[4][10].tile = TILE.STAIR
+    map[4][10].explored = false
+    const stairs = ls => ls.filter(l => l.id?.startsWith('s'))
+    assert.equal(stairs(placeLit(s)).length, 0)
+    map[4][10].explored = true
+    const [l, ...more] = stairs(placeLit(s))
+    assert.equal(more.length, 0)
+    assert.equal(l.id, 's10,4'); assert.equal(l.still, true)
+    assert.deepEqual(l.rgb, [150, 190, 255]); assert.equal(l.r, 2.4 * 32)
+    assert.equal(l.x, 10.5 * 32); assert.equal(l.y, 4.5 * 32)
+    assert.ok(Math.abs(l.a / 0.5 - 1) <= 0.08 + 1e-9)
+    assert.equal(stairs(placeLit(at(20, map))).length, 0, 'none out of doors')
+    assert.equal(stairs(placeLit(s, { placeLights: false })).length, 0, 'none with the lab\'s switch off')
+  })
 })

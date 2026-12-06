@@ -27,6 +27,7 @@ export const LIGHTS = {
   blueFire: { rgb: [120, 170, 255], r: 4.5, a: 1.0 },
   hero:     { rgb: [255, 205, 150], r: 3.2, a: 0.72, flick: 0.03 },
   torch:    { rgb: [255, 170, 90],  r: 3.4, a: 0.9, core: false },   // on a dark dungeon's wall (systems/torches.js)
+  stairs:   { rgb: [150, 190, 255], r: 2.4, a: 0.5, core: false },   // over each stair cell of a dark dungeon
 }
 
 // Where torches hang on a dark dungeon's walls (systems/torches.js): a wall
