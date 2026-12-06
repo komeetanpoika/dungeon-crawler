@@ -1449,7 +1449,16 @@ export class Renderer {
     this.viewH = canvas.height
     this.camX = 0
     this.camY = 0
+    // The debug overlay: the light pass's cost in the corner (_drawDebug).
     this.debug = false
+    // Under it the noise map and every cell's coordinates, only when set by
+    // hand (__dc.renderer.debugCells): every tool launched with --dcdebug
+    // has the overlay on, and these would cover its screenshots.
+    this.debugCells = false
+    // The light pass's time each frame of the last second, for the overlay
+    // ({ t, ms }; t by `now`, in ms).
+    this.lightCost = []
+    this.now = () => performance.now()
     // Under a full sandstorm the world is drawn only where the haze lets it
     // show (render()); false draws it all, for a side-by-side check.
     this.clipToHaze = true
@@ -1988,6 +1997,8 @@ export class Renderer {
 
   _drawDebug(state, c0, c1, r0, r1) {
     const { ctx, S, camX, camY } = this
+    this._drawLightCost()
+    if (!this.debugCells) return
     if (state.noiseMap) {
       for (const [key, val] of Object.entries(state.noiseMap)) {
         const [x, y] = key.split(',').map(Number)
@@ -2002,5 +2013,31 @@ export class Renderer {
     for (let row = r0; row < r1; row++)
       for (let col = c0; col < c1; col++)
         ctx.fillText(`${col},${row}`, Math.round(col * S - camX), Math.round(row * S - camY) + 9)
+  }
+
+  // One line in the bottom left corner: the light pass's own time (its stats,
+  // render/light.js) as the mean of the last second, its mode, and how many
+  // lights it worked out in full and drew plain. None while it has nothing to do.
+  _drawLightCost() {
+    const stats = this.lightLayer?.stats
+    if (!stats) return
+    const now = this.now(), kept = this.lightCost
+    if (stats.mode) kept.push({ t: now, ms: stats.ms })
+    while (kept.length && kept[0].t <= now - 1000) kept.shift()
+    if (!stats.mode || !kept.length) return
+    let sum = 0
+    for (const k of kept) sum += k.ms
+    const text = `light ${(sum / kept.length).toFixed(2)} ms · ${stats.mode} · ${stats.full} full, ${stats.plain} plain`
+    const { ctx } = this
+    ctx.save()
+    ctx.font = 'bold 12px monospace'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'bottom'
+    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(0,0,0,0.8)'
+    ctx.strokeText(text, 10, this.viewH - 10)
+    ctx.fillStyle = '#f8fafc'
+    ctx.fillText(text, 10, this.viewH - 10)
+    ctx.restore()
   }
 }

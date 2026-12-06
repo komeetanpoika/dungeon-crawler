@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { placeOf, lightsOf, zoneLights, pickLights, lightLook, rgbOf, solidOf, bodiesOf, makeShadowMap, shadowMap, stepOf, makeWatchdog } from '../renderer/systems/light.js'
+import { placeOf, lightsOf, zoneLights, pickLights, lightLook, rgbOf, solidOf, bodiesOf, makeShadowMap, shadowMap, stepOf, makeWatchdog, lightModeOf, nextLightMode } from '../renderer/systems/light.js'
 import { STRIKE_LIFE } from '../renderer/systems/spells/lightning.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { markTileDirty } from '../renderer/systems/tile-dirty.js'
@@ -92,6 +92,20 @@ describe('light', () => {
     assert.equal(lightLook(stateWith({ level: 20 })), null)
     assert.equal(lightLook(stateWith({ level: 2 }), { mode: 'off' }), null)
     assert.equal(lightLook(stateWith({ level: 2 })).dark, 0.4)
+  })
+  it('the look carries its mode: asked plain, it is plain', () => {
+    assert.equal(lightLook(stateWith({ level: 2 }), { mode: 'plain' }).mode, 'plain')
+    assert.equal(lightLook(stateWith({ level: 2 })).mode, 'full')
+  })
+  it('the developer switch: ?light=plain or off at load, else full; the cheat goes full, plain, off, full', () => {
+    assert.equal(lightModeOf(null), 'full')
+    assert.equal(lightModeOf('plain'), 'plain')
+    assert.equal(lightModeOf('off'), 'off')
+    assert.equal(lightModeOf('full'), 'full')
+    assert.equal(lightModeOf('bright'), 'full')
+    assert.equal(nextLightMode('full'), 'plain')
+    assert.equal(nextLightMode('plain'), 'off')
+    assert.equal(nextLightMode('off'), 'full')
   })
   it('a burst shockwave is 6.2 tiles wide at once and gone when it ends', () => {
     const s = stateWith({ level: 2, shockwaves: [{ px: 50, py: 50, t: 0, dur: 0.35, light: 'burst' }, { px: 60, py: 60, t: 0, dur: 0.35 }] })

@@ -62,6 +62,22 @@ describe('parseGearCheat', () => {
   })
 })
 
+describe('parseLightCheat', () => {
+  it('matches the lux suffix, whatever was typed before', async () => {
+    const { parseLightCheat } = await import('../renderer/systems/cheats.js')
+    assert.equal(parseLightCheat('xxlux'), true)
+    assert.equal(parseLightCheat('LUX'), true)
+    assert.equal(parseLightCheat('lu'), false)
+    assert.equal(parseLightCheat('luxe'), false)
+  })
+  // The cheat buffer reads keys only while the game plays: a letter bound
+  // to the bag or the map pauses it, and the rest of the word is lost.
+  it('holds no letter the game binds', async () => {
+    const { ACTIONS } = await import('../renderer/systems/bindings.js')
+    for (const ch of 'lux') assert.ok(!ACTIONS.some(a => a.native.includes(ch)), ch)
+  })
+})
+
 describe('parseWeaponCheat', () => {
   it('matches the mauno suffix regardless of earlier keystrokes', async () => {
     const { parseWeaponCheat } = await import('../renderer/systems/cheats.js')

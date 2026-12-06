@@ -858,6 +858,57 @@ describe('Renderer.render: the light pass', () => {
     assert.ok(calls[0].state === state)
     assert.deepEqual(calls[0].view, { camX: r.camX, camY: r.camY, W: 128, H: 96, S: 32 })
   })
+
+  // The debug overlay's one line: the pass's mean time over the last second,
+  // its mode and its counts. frames: [clock ms, stats the pass leaves] each;
+  // returns the text the last frame wrote.
+  function readout(frames, { debug = true, debugCells = false } = {}) {
+    const lightLayer = { stats: { ms: 0, mode: null, full: 0, plain: 0 }, draw() { Object.assign(lightLayer.stats, at) } }
+    let at = null, clock = 0
+    const ctx = orderCtx()
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer(), lightLayer })
+    r.viewW = 128; r.viewH = 96
+    r.debug = debug; r.debugCells = debugCells
+    r.now = () => clock
+    const state = scene(null)
+    r.updateCamera(state.player, 0)
+    let texts = []
+    for (const [t, stats] of frames) {
+      clock = t; at = stats
+      const from = ctx.ops.length
+      r.render(state, null)
+      texts = ctx.ops.slice(from).filter(o => o.name === 'fillText').map(o => o.args[0])
+    }
+    return texts
+  }
+  const full = ms => ({ ms, mode: 'full', full: 2, plain: 1 })
+  const lines = texts => texts.filter(s => s.startsWith('light'))
+
+  it('the readout is the mean of the last second, the mode and the counts', () => {
+    const texts = readout([[0, full(4)], [500, full(2)], [1200, full(3)]])
+    const line = lines(texts)
+    assert.equal(line.length, 1, JSON.stringify(texts))
+    assert.match(line[0], /2\.50 ms/)          // 4 ms at 0 s is over a second old: (2 + 3) / 2
+    assert.match(line[0], /· full ·/)
+    assert.match(line[0], /2 full, 1 plain/)
+  })
+
+  it('the readout says plain while the pass is plain', () => {
+    const [line] = lines(readout([[0, { ms: 1, mode: 'plain', full: 0, plain: 3 }]]))
+    assert.match(line, /· plain ·/)
+    assert.match(line, /0 full, 3 plain/)
+  })
+
+  it('no readout while the pass has nothing to do, or with the overlay off', () => {
+    assert.deepEqual(lines(readout([[0, full(2)], [16, { ms: 0, mode: null, full: 0, plain: 0 }]])), [])
+    assert.deepEqual(lines(readout([[0, full(2)]], { debug: false })), [])
+  })
+
+  it('the cells\' coordinates only when asked for', () => {
+    assert.ok(!readout([[0, full(2)]]).some(s => s === '0,0'))
+    assert.ok(readout([[0, full(2)]], { debugCells: true }).some(s => s === '0,0'))
+  })
 })
 
 describe('drawEntity — the wand hand', () => {

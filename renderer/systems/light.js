@@ -123,6 +123,12 @@ export function pickLights(lights, view, cap = LIGHT.cap) {
   return { full: [...hero, ...rest.slice(0, room)], plain: rest.slice(room) }
 }
 
+// The pass's modes, as a developer switches them (game.js): from `?light=` at
+// load, anything but plain or off being full, and a cheat steps to the next.
+const MODES = ['full', 'plain', 'off']
+export const lightModeOf = query => (MODES.includes(query) ? query : 'full')
+export const nextLightMode = mode => MODES[(MODES.indexOf(mode) + 1) % MODES.length]
+
 // What the render pass is told this frame, or null when it has nothing to do.
 export function lightLook(state, { bench = false, t = 0, mode = 'full' } = {}) {
   if (mode === 'off') return null
