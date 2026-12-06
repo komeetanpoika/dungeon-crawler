@@ -831,7 +831,32 @@ describe('Renderer.render weather layers', () => {
     const canvas = { width: 0, height: 0, offsetWidth: 200, offsetHeight: 100, getContext: () => ctx }
     const r = new Renderer(canvas)
     assert.equal(r.weatherLayer, null)
+    assert.equal(r.lightLayer, null)
     assert.doesNotThrow(() => r.resize())
+  })
+})
+
+describe('Renderer.render: the light pass', () => {
+  it('is drawn after the night wash and before the flames, with the camera and the view', () => {
+    const calls = []
+    const lightLayer = { draw: (ctx, state, view) => { ctx.ops.push({ name: 'LIGHT' }); calls.push({ state, view }) } }
+    const ctx = orderCtx()
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer(), lightLayer })
+    r.viewW = 128; r.viewH = 96
+    const look = { dark: 0.85, ambient: [40, 60, 120], fog: 0, t: 0, lights: [] }
+    const state = scene({ dayCycle: true, t: 0, fog: { cx: 1, cy: 1, radius: 2, cells: [] }, look })
+    r.updateCamera(state.player, 0)
+    r.render(state, null)
+    const light = ctx.ops.findIndex(o => o.name === 'LIGHT')
+    const wash = ctx.ops.findIndex(o => o.name === 'fillRect' && o.gco === 'multiply')
+    const flame = ctx.ops.findIndex(o => o.name === 'fillRect' && o.fs === '#ef4444')
+    assert.ok(wash >= 0 && flame >= 0, 'the wash and the flames are drawn')
+    assert.ok(light > wash, 'after the night wash')
+    assert.ok(light < flame, 'before the flames')
+    assert.equal(calls.length, 1)
+    assert.ok(calls[0].state === state)
+    assert.deepEqual(calls[0].view, { camX: r.camX, camY: r.camY, W: 128, H: 96, S: 32 })
   })
 })
 

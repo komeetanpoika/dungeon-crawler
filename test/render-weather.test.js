@@ -5,36 +5,7 @@ import { makeWeather, weatherLook } from '../renderer/systems/weather.js'
 import { tickStorm, stormOfDay, STORM } from '../renderer/wilds/storm.js'
 import { windAt } from '../renderer/wilds/desert-art.js'
 import { makeSfx } from '../renderer/systems/sfx.js'
-
-// Records every draw with the composite op / alpha / smoothing in force at
-// the time. Unknown methods are recorded generically via the Proxy.
-function recordingCtx() {
-  const ops = []
-  let alpha = 1, gco = 'source-over', filter = 'none', fillStyle = '', smooth = false
-  const stack = []
-  const base = {
-    ops,
-    drawImage: (img, ...a) => ops.push({ name: 'drawImage', img, a, gco, alpha, smooth, filter }),
-    fillRect: (...a) => ops.push({ name: 'fillRect', a, gco, alpha, filter, fillStyle }),
-    clearRect: (...a) => ops.push({ name: 'clearRect', a }),
-    createRadialGradient: () => ({ stops: [], addColorStop(o, c) { this.stops.push([o, c]) } }),
-    save: () => stack.push({ gco, alpha, filter, smooth }),
-    restore: () => { const s = stack.pop(); if (s) ({ gco, alpha, filter, smooth } = s) },
-    get imageSmoothingEnabled() { return smooth }, set imageSmoothingEnabled(v) { smooth = v },
-    get globalAlpha() { return alpha }, set globalAlpha(v) { alpha = v },
-    get globalCompositeOperation() { return gco }, set globalCompositeOperation(v) { gco = v },
-    get filter() { return filter }, set filter(v) { filter = v },
-    get fillStyle() { return fillStyle }, set fillStyle(v) { fillStyle = v },
-  }
-  return new Proxy(base, {
-    get(t, p, r) { if (p in t) return Reflect.get(t, p, r); return (...args) => { ops.push({ name: p, args }) } },
-  })
-}
-
-function fakeCanvas() {
-  const ctx = recordingCtx()
-  return { width: 0, height: 0, ctx, getContext: () => ctx }
-}
+import { recordingCtx, fakeCanvas } from './helpers/recording-ctx.js'
 
 function layerWith(viewW = 400, viewH = 300) {
   const layer = makeWeatherLayer(fakeCanvas)
