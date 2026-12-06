@@ -1804,7 +1804,7 @@ export class Renderer {
     // The light pass where the night is: a dark dungeon, and what fires and
     // spells light, with the walls' shadows. state.light (systems/light.js
     // lightLook) is null where there is nothing to light.
-    this.lightLayer?.draw(ctx, state, { camX, camY, W, H, S })
+    this.lightLayer?.draw(ctx, state, { camX, camY, W, H, S, dpr: this.viewDpr ?? 1 })
     // Kalevanlinna's lit windows and the smith's sparks stay bright in the dark
     if (state.cityRun && !state.cave) drawCityGlow(ctx, state, sprites, look, camX, camY, S)
 

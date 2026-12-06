@@ -524,3 +524,52 @@ describe('makeLightLayer: plain lights and the watchdog', () => {
     assert.ok(glows[0].a[2] < 2 * S, 'small: the core, not the reach')
   })
 })
+
+// ---- fractional pixel ratios --------------------------------------------
+
+describe('makeLightLayer: at a fractional pixel ratio', () => {
+  // A kept light 3 tiles round in the open, and a plain light whose reach has
+  // an unexplored cell in it (so a sight clip is made), in a 401 × 301 view
+  // with the camera at (1, 1): the box's edges and the cells' fall on odd CSS
+  // px, which at 1.5 (or 1.25) are not whole device pixels, and so is the
+  // view's own right and bottom edge.
+  const seamState = () => {
+    const map = room(20, 15); map[4][11].explored = false
+    return stateOf(lookOf({ mode: 'plain', lights: [campfireAt(5.5, 4.5, { r: 3 * S }), lightAt(10.5, 4.5, 2, 0.8)] }), map)
+  }
+  const seamView = dpr => ({ ...viewOf(401, 301, 1, 1), ...(dpr === undefined ? {} : { dpr }) })
+  const whole = (v, dpr) => Math.abs(v * dpr - Math.round(v * dpr)) < 1e-9
+
+  it('the fill’s holes, the blits and the sight clip all sit on whole device pixels, and a hole is its box’s blit', () => {
+    for (const dpr of [1.5, 1.25]) {
+      const ctx = recordingCtx()
+      makeLightLayer(fakeCanvas).draw(ctx, seamState(), seamView(dpr))
+      const fillAt = ctx.ops.findIndex(o => o.name === 'fill')
+      const holes = ctx.ops.slice(0, fillAt).filter(o => o.name === 'rect').map(o => o.args)
+      const clipAt = ctx.ops.findIndex(o => o.name === 'clip')
+      const clip = ctx.ops.slice(fillAt, clipAt).filter(o => o.name === 'rect').map(o => o.args)
+      const blits = ctx.ops.filter(o => o.name === 'drawImage' && o.a.length === 8).map(o => ({ gco: o.gco, rect: o.a.slice(4) }))
+      assert.equal(holes.length, 2, `${dpr}: the view and the kept light's box`)
+      assert.ok(clip.length > 0, `${dpr}: a sight clip`)
+      assert.deepEqual(blits.map(b => b.gco), ['multiply', 'color-dodge'])
+      for (const [x, y, w, h] of [...holes, ...clip, ...blits.map(b => b.rect)]) {
+        for (const e of [x, y, x + w, y + h]) assert.ok(whole(e, dpr), `${dpr}: an edge at ${e} CSS px is ${e * dpr} device px`)
+      }
+      assert.deepEqual(holes[0].slice(2).map(v => Math.round(v * dpr)), [Math.round(401 * dpr), Math.round(301 * dpr)],
+        `${dpr}: the dark reaches the buffer's last device pixel`)
+      assert.deepEqual(holes[1], blits[0].rect, `${dpr}: the hole is the blit's rect`)
+      assert.deepEqual(blits[1].rect, blits[0].rect, `${dpr}: multiply and color-dodge on the same rect`)
+    }
+  })
+
+  it('at ratio 1 and 2 it draws what it draws with no ratio given', () => {
+    const plainOps = ctx => ctx.ops.map(o => JSON.stringify([o.name, o.gco ?? null, o.alpha ?? null, o.args ?? o.a ?? null]))
+    const none = recordingCtx()
+    makeLightLayer(fakeCanvas).draw(none, seamState(), seamView())
+    for (const dpr of [1, 2]) {
+      const ctx = recordingCtx()
+      makeLightLayer(fakeCanvas).draw(ctx, seamState(), seamView(dpr))
+      assert.deepEqual(plainOps(ctx), plainOps(none), `at ${dpr}`)
+    }
+  })
+})

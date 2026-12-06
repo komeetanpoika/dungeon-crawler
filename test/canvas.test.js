@@ -856,7 +856,21 @@ describe('Renderer.render: the light pass', () => {
     assert.ok(light < flame, 'before the flames')
     assert.equal(calls.length, 1)
     assert.ok(calls[0].state === state)
-    assert.deepEqual(calls[0].view, { camX: r.camX, camY: r.camY, W: 128, H: 96, S: 32 })
+    assert.deepEqual(calls[0].view, { camX: r.camX, camY: r.camY, W: 128, H: 96, S: 32, dpr: 1 })
+  })
+
+  it('is handed the pixel ratio the buffer was sized for', () => {
+    const views = []
+    const lightLayer = { draw: (ctx, state, view) => views.push(view) }
+    const ctx = orderCtx()
+    const canvas = { width: 192, height: 144, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer(), lightLayer })
+    r.viewW = 128; r.viewH = 96; r.viewDpr = 1.5
+    const state = scene(null)
+    r.updateCamera(state.player, 0)
+    r.render(state, null)
+    assert.equal(views.length, 1)
+    assert.equal(views[0].dpr, 1.5)
   })
 
   // The light readout, one line on its own switch (lightCostOn): the pass's

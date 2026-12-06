@@ -260,12 +260,20 @@ export function shadeBox(buf, box, lights, solid, bodies, map, mul, mulData, add
   composite(buf, box, map, mul, mulData, addData)
 }
 
+// An edge (CSS px) moved onto a whole device pixel. Every edge the pass draws
+// a dark or a light up to goes through this one rounding: at a pixel ratio
+// such as 1.5 an odd CSS px is half a device pixel, where a path's edge is
+// antialiased and a blit's is not, so the flat dark's hole and its box's blit
+// would both lay their dark on that row. At ratio 1 and 2 it changes nothing.
+const onDevice = (v, dpr) => Math.round(v * dpr) / dpr
+
 // What is drawn next kept to the explored cells a plain light reaches, as
 // the lightmap keeps to them (light shows nothing sight has not): a clip of
 // the runs of explored cells in each row, put on the screen as the tile
-// layer puts the map. False when there is none of them. With every cell
+// layer puts the map and then on whole device pixels (a clip's edge is
+// antialiased too). False when there is none of them. With every cell
 // explored there is no clip, since a clip costs a mask on a software canvas.
-function keepToSeen(ctx, map, x, y, r, camX, camY) {
+function keepToSeen(ctx, map, x, y, r, camX, camY, dpr) {
   const reach = r + 8   // the pictures reach a few px past r: theirs is rounded to steps of 4 px, at least 8
   const c0 = Math.floor((x - reach) / TILE_SIZE), c1 = Math.floor((x + reach) / TILE_SIZE)
   const r0 = Math.floor((y - reach) / TILE_SIZE), r1 = Math.floor((y + reach) / TILE_SIZE)
@@ -279,7 +287,12 @@ function keepToSeen(ctx, map, x, y, r, camX, camY) {
     let run = -1
     for (let col = c0; col <= c1 + 1; col++) {
       if (col <= c1 && cells[col]?.explored) { if (run < 0) run = col; continue }
-      if (run >= 0) { ctx.rect(Math.round(run * TILE_SIZE - camX), Math.round(row * TILE_SIZE - camY), (col - run) * TILE_SIZE, TILE_SIZE); run = -1 }
+      if (run >= 0) {
+        const left = Math.round(run * TILE_SIZE - camX), top = Math.round(row * TILE_SIZE - camY)
+        const x0 = onDevice(left, dpr), y0 = onDevice(top, dpr)
+        ctx.rect(x0, y0, onDevice(left + (col - run) * TILE_SIZE, dpr) - x0, onDevice(top + TILE_SIZE, dpr) - y0)
+        run = -1
+      }
     }
   }
   ctx.clip()
@@ -376,7 +389,8 @@ function makeStamps(createCanvas) {
 
 // The pass, made once a Renderer. draw(ctx, state, view) lights the frame by
 // state.light (systems/light.js lightLook; nothing when it is null), view:
-// { camX, camY, W, H, S } in CSS px. stats is written every draw: ms the JS
+// { camX, camY, W, H, S } in CSS px, and dpr the device pixels a CSS px
+// (1 when not given). stats is written every draw: ms the JS
 // time of the call, mode 'plain' while moving lights are drawn plain (the
 // look's mode, or the watchdog's), else the look's; full and plain how many
 // lights were worked out per pixel (kept or anew) and how many drawn plain.
@@ -455,6 +469,7 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
     if (!look) { stats.ms = 0; stats.mode = null; stats.full = 0; stats.plain = 0; return }
     const t0 = now()
     const { camX, camY, W, H } = view
+    const dpr = view.dpr ?? 1
     const plainMode = look.mode === 'plain' || dogSays === 'plain'
     const { full, plain } = choose(look.lights, view, plainMode)
     const isDark = look.dark > 0
@@ -477,18 +492,25 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
     }
     if (!heroSeen) heroWas.map = null
     joinBoxes(boxes)
+    // each box's place on the screen, [left, top, right, bottom] on whole
+    // device pixels: the fill's hole and the box's two blits all use it
+    for (const box of boxes) {
+      box[6] = [onDevice(sx + box[0] * 2, dpr), onDevice(sy + box[1] * 2, dpr), onDevice(sx + box[2] * 2, dpr), onDevice(sy + box[3] * 2, dpr)]
+    }
     if (isDark || boxes.length) {
       ctx.save()
       if (isDark) {
         // the flat dark everywhere but in the boxes, in one fill (a plain
-        // light's opening is laid over it, below)
+        // light's opening is laid over it, below), out to the buffer's last
+        // device pixel
+        const right = onDevice(W, dpr), bottom = onDevice(H, dpr)
         ctx.globalCompositeOperation = 'multiply'
         ctx.fillStyle = `rgb(${Math.round(flat[0] * 255)},${Math.round(flat[1] * 255)},${Math.round(flat[2] * 255)})`
         ctx.beginPath()
-        ctx.rect(0, 0, W, H)
-        for (const [x0, y0, x1, y1] of boxes) {
-          const dx0 = Math.max(0, sx + x0 * 2), dy0 = Math.max(0, sy + y0 * 2)
-          const dx1 = Math.min(W, sx + x1 * 2), dy1 = Math.min(H, sy + y1 * 2)
+        ctx.rect(0, 0, right, bottom)
+        for (const box of boxes) {
+          const [l, t, r, b] = box[6]
+          const dx0 = Math.max(0, l), dy0 = Math.max(0, t), dx1 = Math.min(right, r), dy1 = Math.min(bottom, b)
           if (dx1 > dx0 && dy1 > dy0) ctx.rect(dx0, dy0, dx1 - dx0, dy1 - dy0)
         }
         ctx.fill('evenodd')
@@ -506,16 +528,17 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
             else addLight(buf, box, lights[i], solid, bodies, castShadows)
           }
           composite(buf, box, state.map, flat, mulI.data, addI.data)
-          const [ux0, uy0, ux1, uy1] = box
-          const bw = ux1 - ux0, bh = uy1 - uy0, dx = sx + ux0 * 2, dy = sy + uy0 * 2
+          // at a fractional ratio its art pixels come out a device pixel wider or narrower here and there, as the tiles' do
+          const [ux0, uy0, ux1, uy1] = box, [dl, dt, dr, db] = box[6]
+          const bw = ux1 - ux0, bh = uy1 - uy0
           if (isDark) {
             mulG.putImageData(mulI, 0, 0, ux0, uy0, bw, bh)
             ctx.globalCompositeOperation = 'multiply'
-            ctx.drawImage(mulC, ux0, uy0, bw, bh, dx, dy, bw * 2, bh * 2)
+            ctx.drawImage(mulC, ux0, uy0, bw, bh, dl, dt, dr - dl, db - dt)
           }
           addG.putImageData(addI, 0, 0, ux0, uy0, bw, bh)
           ctx.globalCompositeOperation = 'color-dodge'
-          ctx.drawImage(addC, ux0, uy0, bw, bh, dx, dy, bw * 2, bh * 2)
+          ctx.drawImage(addC, ux0, uy0, bw, bh, dl, dt, dr - dl, db - dt)
         }
         at.carrier = null   // hold no hero between frames
       }
@@ -526,7 +549,7 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
     // to the explored cells it reaches
     for (const l of plain) {
       ctx.save()
-      if (keepToSeen(ctx, state.map, l.x, l.y, l.r, camX, camY)) {
+      if (keepToSeen(ctx, state.map, l.x, l.y, l.r, camX, camY, dpr)) {
         ctx.imageSmoothingEnabled = false
         if (isDark) {
           ctx.globalCompositeOperation = 'color-dodge'
