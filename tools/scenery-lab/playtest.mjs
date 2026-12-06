@@ -48,14 +48,18 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
   small { color: #a9b8a6 } code { background: #0004; padding: 0 .3em; border-radius: 3px }
 </style>
 <h1>Scenery playtest</h1>
-<p><small>Build ${commit}. The game here is the branch <code>scenery-layer</code>; its saves are this address's own and touch no other playtest.</small></p>
+<p><small>Build ${commit}. Its saves are this address's own and touch no other playtest.</small></p>
+<h2>The dungeons (round 3)</h2>
+<p>${looks.filter(n => LOOKS[n].dungeon).map(n => `<a href="index.html?look=${n}">${n}</a>`).join(' ')} <a href="index.html">as it is today</a><br>
+<small>Open one, then choose <b>Dungeon Rush</b> on the title. A level is dressed when it is made, so F6 changes nothing underground. To see a deeper level without playing down to it, type <code>level3</code>, <code>level4</code> or <code>level5</code> while playing (the sand, the deep, the last depth). A cave of the open land (the Cave mouth button below, then walk into the arch) is a dungeon too.</small></p>
+<p><a class="plain" id="lab3" href="#">The dungeons side by side</a>: six views of five depths, as they are today and under each look.</p>
 <h2>1. Stand somewhere</h2>
 <p>${spots.map((s, i) => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')} <span id="said"></span><br>
 <small>Writes a new Adventure save for this address (seed ${SEED}), standing where that spot's gallery picture was taken. Skip it to walk from the village.</small></p>
 <h2>2. Walk it</h2>
 <p><a href="index.html">Play</a> The game as it now is: its look is <b>${DEFAULT_LOOK}</b>. Choose Adventure on the title.</p>
 <h2>To compare: the same game under each look</h2>
-${looks.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
+${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
 <p><small>Opened from one of these, <b>F6</b> goes to the next look while you play.</small></p>
 <h2>The same spots side by side</h2>
 <p><a class="plain" id="lab" href="#">The gallery</a>: every spot under every look, desktop and phone size. <a class="plain" id="lab2" href="#">Only the mountains</a>.</p>
@@ -67,6 +71,7 @@ ${looks.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ??
   import { isWalkable } from './systems/entities.js'
   document.getElementById('lab').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=all'
   document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
+  document.getElementById('lab3').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=dungeons'
   for (const button of document.querySelectorAll('button.put')) button.addEventListener('click', () => {
     const spot = JSON.parse(button.dataset.spot), seed = ${SEED}
     const cells = generatePiece(seed, spot.wx, spot.wy).cells

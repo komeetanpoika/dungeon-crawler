@@ -205,6 +205,11 @@ export const LOOKS = {
   // Round 2, the mountains: the game's wood with the peaks. (The looks not picked, a massif of the
   // mountain sheet's own cones and a tableland with cliff faces, are in the branch's history: d9258663.)
   peaks: { about: 'Peaks in the hand of the trees: grey rock with an ink outline, rocks at the rim, peaks behind, the great ones under snow.', cover: 'ghost', ...withWood(peaks()) },
+  // Round 3, the dungeons: the game's open land with a kit (data/dungeon-kits.js) that
+  // dresses a dungeon's walls and floors. Without `dungeon`, a dungeon is drawn as it was.
+  keep: { about: 'The dungeon pack as it was drawn: dark wall tops with a rim of stone, a face of brick one looks at, floors of each depth\'s own colour.', cover: 'ghost', ...withWood(peaks()), dungeon: 'keep' },
+  crypt: { about: 'Dressed grey stone in the hand of the houses and the church crypt: flagstones, bones, webs, candles.', cover: 'ghost', ...withWood(peaks()), dungeon: 'crypt' },
+  cavern: { about: 'Rock nobody built: a dark mass with a lit lip, rough faces, packed earth, stalagmites.', cover: 'ghost', ...withWood(peaks()), dungeon: 'cavern' },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and

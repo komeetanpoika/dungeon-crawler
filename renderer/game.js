@@ -26,6 +26,8 @@ import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, ar
 import { heroPortrait } from './render/hero-look.js'
 import { wantsPictures, lookAsked, nextLook } from './scenery/look.js'
 import { pictureTiles } from './data/scenery.js'
+import { dressLevel } from './dungeon/dressed.js'
+import { kitTiles } from './data/dungeon-kits.js'
 import { makeFeedback, tickFeedback, addFloat, speak, speakFrom, speakAt, think, announce, queueToast, drainToasts, ageHitEffects } from './systems/feedback.js'
 import { makeSfx, sfx, drainSfx } from './systems/sfx.js'
 import { makeAudio, playCues, setVolume } from './render/audio.js'
@@ -1205,7 +1207,7 @@ function resolveEpisode() {
 }
 
 function startNewRun(depth = 1, arenaCfg = null) {
-  const theme = DEPTH_THEMES.find(t => t.depths.includes(depth)) ?? DEPTH_THEMES[0]
+  let theme = DEPTH_THEMES.find(t => t.depths.includes(depth)) ?? DEPTH_THEMES[0]
   const cfg = LEVEL_CONFIG.find(c => c.depth === depth) ?? LEVEL_CONFIG[0]
   // The Wilds builds its own map once `state` exists (enterWilds below).
   const wilds = depth === WILDS_DEPTH
@@ -1273,6 +1275,8 @@ function startNewRun(depth = 1, arenaCfg = null) {
   // hearts): hp is never saved, so a loaded hero is made whole here.
   applyTalents(player)
   if (!wilds) decorateMap(map, rulesets[theme.ruleset])
+  // (a dungeon's walls and floors in the look's kit: dungeon/dress.js)
+  if (!wilds && !openMap) theme = dressLevel(map, depth, theme, entitySpawns)
   state = {
     level: depth,
     mode: runMode,
@@ -3115,10 +3119,11 @@ function enterCave(entrance) {
   }
   const depth = entrance.caveDepth
   const cfg = LEVEL_CONFIG.find(c => c.depth === depth) ?? LEVEL_CONFIG[1]
-  const theme = DEPTH_THEMES.find(t => t.depths.includes(depth)) ?? DEPTH_THEMES[0]
+  let theme = DEPTH_THEMES.find(t => t.depths.includes(depth)) ?? DEPTH_THEMES[0]
   const { map, entitySpawns, playerSpawn } =
     generateLevel(depth, cfg.mapW, cfg.mapH, { skipProps: rulesetHasOverlays(rulesets[theme.ruleset]), structures })
   decorateMap(map, rulesets[theme.ruleset])
+  theme = dressLevel(map, depth, theme, entitySpawns)
   state = buildCaveState(state, entrance, {
     map, entities: settleCaptive(buildEntities(entitySpawns, map, depth), map, playerSpawn, { wanted }), playerSpawn, theme,
   })
@@ -3298,11 +3303,12 @@ function travelToMap(depth) {
 function descendLevel() {
   if (state.level >= FINAL_DEPTH) return  // already on final level
   const next = state.level + 1
-  const theme = DEPTH_THEMES.find(t => t.depths.includes(next)) ?? DEPTH_THEMES[0]
+  let theme = DEPTH_THEMES.find(t => t.depths.includes(next)) ?? DEPTH_THEMES[0]
   const cfg = LEVEL_CONFIG.find(c => c.depth === next) ?? LEVEL_CONFIG[LEVEL_CONFIG.length - 1]
   const { map, entitySpawns, playerSpawn } =
     generateLevel(next, cfg.mapW, cfg.mapH, { skipProps: rulesetHasOverlays(rulesets[theme.ruleset]), structures })
   decorateMap(map, rulesets[theme.ruleset])
+  theme = dressLevel(map, next, theme, entitySpawns)
   state = {
     ...state,
     level: next,
@@ -3367,7 +3373,7 @@ async function init() {
   structures = (await window.saveAPI.loadStructures()) ?? {}
   // (the scenery's pictures are made of tiles too: the woods of the open maps and of the Wilds are drawn with them)
   await renderer.loadSprites([...rulesetTileNames(rulesets), ...structureTileNames(structures), ...ROAD_TILES, ...OPEN_MAP_SPRITES,
-    ...(wantsPictures() ? pictureTiles() : [])])
+    ...(wantsPictures() ? pictureTiles() : []), ...kitTiles()])
   pruneMissingTiles(rulesets, renderer.sprites)
   savedAdventure = normalizeAdventureSave(await window.saveAPI.loadCaves?.())
   savedTimewarp = normalizeTimewarpSave(await window.saveAPI.loadTimewarp?.(), savedAdventure.leaps, savedAdventure.npcs)

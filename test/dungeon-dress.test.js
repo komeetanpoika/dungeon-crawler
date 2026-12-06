@@ -1,0 +1,148 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { generateLevel } from '../renderer/systems/map.js'
+import { TILE, isWalkable } from '../renderer/systems/entities.js'
+import { LEVEL_CONFIG } from '../renderer/data/levels.js'
+import { dressDungeon, wallsOf, seeable, canon, N, E, S, W, NE, SE, SW, NW } from '../renderer/dungeon/dress.js'
+import { KITS, kitTiles } from '../renderer/data/dungeon-kits.js'
+import { LOOKS, DEFAULT_LOOK } from '../renderer/data/scenery.js'
+
+const TILES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../renderer/assets/tiles')
+const has = name => fs.existsSync(path.join(TILES, `${name}.png`))
+const mulberry = seed => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
+// a level of the game's generator from a seed (it rolls Math.random)
+function level(depth, seed) {
+  const real = Math.random, cfg = LEVEL_CONFIG.find(c => c.depth === depth)
+  Math.random = mulberry(seed)
+  try { return generateLevel(depth, cfg.mapW, cfg.mapH, {}) } finally { Math.random = real }
+}
+const LEVELS = [[1, 11], [2, 23], [3, 5], [4, 8], [5, 3]].map(([depth, seed]) => ({ depth, seed, ...level(depth, seed) }))
+const copy = map => map.map(row => row.map(c => ({ ...c })))
+const takenOf = l => new Set(l.entitySpawns.map(e => `${e.x},${e.y}`))
+
+test('the masks: 47 can be, an inner corner only where both its sides are closed', () => {
+  const all = new Set(Array.from({ length: 256 }, (_, m) => canon(m)))
+  assert.equal(all.size, 47)
+  assert.equal(canon(N | NE | NW | SE), N | SE)
+  assert.equal(canon(NE | SE | SW | NW), NE | SE | SW | NW)
+  assert.equal(canon(N | E | S | W | NE), N | E | S | W)
+})
+
+test('every tile a kit can name is listed by it and is on disk', () => {
+  const masks = [...new Set(Array.from({ length: 256 }, (_, m) => canon(m)))]
+  for (const kit of Object.values(KITS)) {
+    const listed = new Set(kit.tiles), named = new Set()
+    for (const m of masks) named.add(kit.top(m))
+    for (const ends of ['m', 'l', 'r', 'lr']) { named.add(kit.faceCap(ends)); for (let depth = 0; depth <= 5; depth++) for (let r = 0; r < 1; r += 0.004) named.add(kit.face(ends, r, depth)) }
+    for (let depth = 0; depth <= 5; depth++) {
+      for (const [name] of kit.floors(depth)) named.add(name)
+      for (let r = 0; r < 1; r += 0.002) {
+        named.add(kit.hung?.(depth, r))
+        for (const at of [{ byWall: false }, { byWall: true }, { byWall: true, corner: true, cornerNW: true }, { byWall: true, corner: true, cornerNE: true }, { byWall: true, underFace: true }]) named.add(kit.litter?.(depth, at, r))
+      }
+    }
+    for (const name of [kit.shade, kit.pillar]) named.add(name)
+    named.delete(null)
+    named.delete(undefined)
+    for (const name of named) {
+      assert.ok(listed.has(name), `${kit.name} names ${name} without listing it`)
+      assert.ok(has(name), `${kit.name}: no file for ${name}`)
+    }
+    assert.match(kit.bg, /^#[0-9a-f]{6}$/)
+  }
+  for (const name of kitTiles()) assert.ok(has(name), name)
+})
+
+test('a look names a kit that is there; the game\'s look names none yet', () => {
+  for (const [name, look] of Object.entries(LOOKS)) if (look.dungeon) assert.ok(KITS[look.dungeon], `${name}: ${look.dungeon}`)
+  assert.equal(LOOKS[DEFAULT_LOOK].dungeon, undefined)
+})
+
+test('dressing changes what a cell is drawn with, never what it is', () => {
+  for (const l of LEVELS) for (const kit of Object.values(KITS)) {
+    const map = copy(l.map)
+    dressDungeon(map, kit, { depth: l.depth, rng: mulberry(l.seed), taken: takenOf(l) })
+    for (let y = 0; y < map.length; y++) for (let x = 0; x < map[0].length; x++) {
+      const was = l.map[y][x], now = map[y][x]
+      assert.equal(now.tile, was.tile)
+      assert.equal(now.roomId, was.roomId)
+      assert.equal(isWalkable(now.tile, now), isWalkable(was.tile, was))
+      for (const key of Object.keys(now)) assert.ok(['skin', 'overlay', 'deco', 'seeUp'].includes(key) || now[key] === was[key], `${kit.name}: ${key} changed at ${x},${y}`)
+      for (const name of [now.skin, now.overlay, now.deco]) if (name) assert.ok(has(name), `${kit.name} depth ${l.depth}: no file for ${name}`)
+    }
+  }
+})
+
+test('every wall is a face or a top: a face where floor lies south, its rim seen with it', () => {
+  for (const l of LEVELS) for (const kit of Object.values(KITS)) {
+    const map = copy(l.map), { solid, isFace, mask } = wallsOf(map)
+    dressDungeon(map, kit, { depth: l.depth, rng: mulberry(l.seed), taken: takenOf(l) })
+    let faces = 0, tops = 0
+    for (let y = 0; y < map.length; y++) for (let x = 0; x < map[0].length; x++) {
+      const c = map[y][x]
+      if (c.tile !== TILE.WALL) { assert.equal(c.seeUp, undefined); continue }
+      assert.ok(c.skin, `${kit.name} depth ${l.depth}: a wall without a skin at ${x},${y}`)
+      if (isFace(x, y)) {
+        faces++
+        const backed = y > 0 && solid(x, y - 1)
+        assert.equal(c.seeUp, backed ? 1 : undefined, `face at ${x},${y}`)
+        // the cell over a backed face is a top whose south is open: it carries the rim
+        if (backed && !isFace(x, y - 1)) assert.ok(mask(x, y - 1) & S)
+      } else {
+        tops++
+        assert.equal(c.skin, kit.top(mask(x, y)))
+        assert.ok(!c.overlay, 'nothing hangs on a top')
+      }
+    }
+    assert.ok(faces > 20 && tops > faces, `${faces} faces, ${tops} tops`)
+  }
+})
+
+test('what lies about keeps off whatever the level holds, off corridors and off what blocks', () => {
+  for (const l of LEVELS) for (const kit of Object.values(KITS)) {
+    const map = copy(l.map), taken = takenOf(l)
+    dressDungeon(map, kit, { depth: l.depth, rng: mulberry(l.seed + 1), taken })
+    let lying = 0, hung = 0
+    for (let y = 0; y < map.length; y++) for (let x = 0; x < map[0].length; x++) {
+      const c = map[y][x]
+      if (!c.overlay || l.map[y][x].overlay) continue
+      assert.ok(!taken.has(`${x},${y}`), `${kit.name}: ${c.overlay} where something stands, ${x},${y}`)
+      if (c.tile === TILE.WALL) hung++
+      else if (c.tile === TILE.COLUMN) assert.equal(c.overlay, kit.pillar)
+      else { lying++; assert.ok(c.roomId != null && [TILE.FLOOR, TILE.SAND].includes(c.tile), `${kit.name}: ${c.overlay} at ${x},${y}`) }
+    }
+    assert.ok(lying > 0, `${kit.name} depth ${l.depth}: nothing lies about`)
+    assert.ok(hung >= 0)
+  }
+})
+
+test('a painted structure keeps its painting; no kit, no change', () => {
+  const l = LEVELS[0], map = copy(l.map)
+  const mine = map[10].slice(4, 12)
+  for (const c of mine) { c.locked = true; c.skin = 'tile_0000' }
+  dressDungeon(map, KITS.keep, { depth: 1, rng: mulberry(1) })
+  for (const c of mine) { assert.equal(c.skin, 'tile_0000'); assert.equal(c.overlay, undefined); assert.equal(c.seeUp, undefined) }
+  const plain = copy(l.map)
+  assert.deepEqual(dressDungeon(plain, null), l.map)
+})
+
+test('the same rolls dress a level the same way', () => {
+  const l = LEVELS[1], a = copy(l.map), b = copy(l.map)
+  dressDungeon(a, KITS.keep, { depth: 2, rng: mulberry(9) })
+  dressDungeon(b, KITS.keep, { depth: 2, rng: mulberry(9) })
+  assert.deepEqual(a.map(r => r.map(c => `${c.skin}|${c.overlay}|${c.deco}`)), b.map(r => r.map(c => `${c.skin}|${c.overlay}|${c.deco}`)))
+})
+
+test('what can be seen of a level: the open cells, the walls round them, the rims over the faces', () => {
+  const l = LEVELS[0], map = copy(l.map)
+  dressDungeon(map, KITS.keep, { depth: 1, rng: mulberry(2) })
+  const seen = new Set(seeable(map)), { solid, isFace } = wallsOf(map)
+  for (let y = 0; y < map.length; y++) for (let x = 0; x < map[0].length; x++) {
+    if (!solid(x, y)) assert.ok(seen.has(map[y][x]))
+    if (isFace(x, y) && map[y][x].seeUp) assert.ok(seen.has(map[y - 1][x]), `the rim over the face at ${x},${y}`)
+  }
+  assert.ok(seen.size < map.length * map[0].length, 'the inside of the mass is never seen')
+})

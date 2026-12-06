@@ -5,13 +5,14 @@
 //
 // Address: ?spot=<id>|all &look=a,b,c &size=desktop|phone &cast=0 &flip=1
 //          &plain=1 (one bare canvas of the first spot and look, for shoot.mjs)
-import { SPOTS, SEED, SIZES, SETS, spotById, spotsOf } from './spots.mjs'
+import { SPOTS, DUNGEON_SPOTS, SEED, SIZES, SETS, spotById, spotsOf } from './spots.mjs'
+import { loadDungeon, drawDungeon, dungeonLegend } from './dungeon-view.js'
 import { generatePiece } from '../../renderer/wilds/piece.js'
 import { PIECE } from '../../renderer/wilds/layout.js'
 import { Renderer } from '../../renderer/render/canvas.js'
 import { makeTileLayer } from '../../renderer/render/tile-layer.js'
 import { loadMoreSprites } from '../../renderer/render/sprites.js'
-import { LOOKS, PICTURES, pictureTiles } from '../../renderer/data/scenery.js'
+import { LOOKS, PICTURES, DEFAULT_LOOK, pictureTiles } from '../../renderer/data/scenery.js'
 import { buildPictures, pictureDefsFromFile, wholeDefs } from '../../renderer/scenery/pictures.js'
 import { isWalkable } from '../../renderer/systems/entities.js'
 
@@ -94,7 +95,16 @@ async function loadFor(cells) {
 const scratch = document.createElement('canvas')
 const renderer = new Renderer(scratch, { tileLayer: makeTileLayer(() => document.createElement('canvas')), weatherLayer: null, tranceLayer: null, hueWheel: null })
 
+// a dungeon spot is shown under the game's look (the dungeon as it is) and the
+// looks that dress dungeons; an open-land spot under every look that does not
+const looksFor = (spot, looks) => {
+  const fit = looks.filter(n => (spot.dungeon ? n === DEFAULT_LOOK || LOOKS[n].dungeon : !LOOKS[n].dungeon))
+  return fit.length ? fit : spot.dungeon ? [DEFAULT_LOOK, ...Object.keys(LOOKS).filter(n => LOOKS[n].dungeon)] : [DEFAULT_LOOK]
+}
+const load = spot => (spot.dungeon ? loadDungeon(sprites, spot).then(() => loadFor([])) : loadFor(pieceOf(spot).withCast))
+
 function drawView(canvas, spot, lookName, size, withCast) {
+  if (spot.dungeon) return drawDungeon(canvas, renderer, sprites, pictures, spot, lookName, SIZES[size], withCast)
   const { w, h } = SIZES[size]
   canvas.width = w
   canvas.height = h
@@ -118,7 +128,7 @@ function drawView(canvas, spot, lookName, size, withCast) {
   }
 }
 
-const caption = name => `<b>${name}</b> — ${LOOKS[name].about ?? ''}`
+const caption = (name, spot) => (spot?.dungeon && !LOOKS[name].dungeon ? `<b>${name}</b> — The dungeon as the game draws it today.` : `<b>${name}</b> — ${LOOKS[name].about ?? ''}`)
 
 const lookList = () => {
   const asked = (q.get('look') ?? '').split(',').filter(n => Object.hasOwn(LOOKS, n))
@@ -129,7 +139,7 @@ async function show() {
   const size = SIZES[$('size').value] ? $('size').value : 'desktop'
   const group = spotsOf($('spot').value)
   const spots = group.length ? group : [spotById($('spot').value) ?? SPOTS[0]]
-  const looks = [...document.querySelectorAll('#looks button.on')].map(b => b.dataset.look)
+  const chosen = [...document.querySelectorAll('#looks button.on')].map(b => b.dataset.look)
   const withCast = $('cast').checked, flip = $('flip').checked
   const main = $('main')
   main.textContent = ''
@@ -137,15 +147,16 @@ async function show() {
   for (const spot of spots) {
     $('status').textContent = `drawing ${spot.title}…`
     await new Promise(r => setTimeout(r))
-    await loadFor(pieceOf(spot).withCast)
+    await load(spot)
+    const looks = looksFor(spot, chosen)
     const section = document.createElement('section')
     const h2 = document.createElement('h2')
-    h2.textContent = `${spot.title} — seed ${SEED}, piece ${spot.wx},${spot.wy}, cell ${spot.x},${spot.y}`
+    h2.textContent = spot.dungeon ? `${spot.title} — seed ${spot.dungeon.seed}` : `${spot.title} — seed ${SEED}, piece ${spot.wx},${spot.wy}, cell ${spot.x},${spot.y}`
     const row = document.createElement('div')
     row.className = 'row'
     const figure = name => {
       const fig = document.createElement('figure'), cap = document.createElement('figcaption'), canvas = document.createElement('canvas')
-      cap.innerHTML = caption(name)
+      cap.innerHTML = caption(name, spot)
       drawView(canvas, spot, name, size, withCast)
       fig.append(cap, canvas)
       return { fig, cap, canvas }
@@ -155,14 +166,14 @@ async function show() {
       const f = figure(looks[0])
       f.canvas.addEventListener('click', () => {
         i = (i + 1) % looks.length
-        f.cap.innerHTML = caption(looks[i])
+        f.cap.innerHTML = caption(looks[i], spot)
         drawView(f.canvas, spot, looks[i], size, withCast)
       })
       row.append(f.fig)
     } else for (const name of looks) row.append(figure(name).fig)
     const legend = document.createElement('p')
     legend.className = 'legend'
-    legend.textContent = withCast ? `In the view: ${pieceOf(spot).cast.map(c => c.label).join(', ')}.` : ''
+    legend.textContent = !withCast ? '' : spot.dungeon ? dungeonLegend(spot) : `In the view: ${pieceOf(spot).cast.map(c => c.label).join(', ')}.`
     section.append(h2, row, legend)
     main.append(section)
   }
@@ -173,7 +184,7 @@ async function plain() {
   document.body.className = 'plain'
   document.querySelector('header').remove()
   const spot = spotById(q.get('spot')) ?? SPOTS[0], size = SIZES[q.get('size')] ? q.get('size') : 'desktop'
-  await loadFor(pieceOf(spot).withCast)
+  await load(spot)
   const canvas = document.createElement('canvas')
   canvas.id = 'view'
   drawView(canvas, spot, lookList()[0], size, q.get('cast') !== '0')
@@ -184,7 +195,7 @@ async function plain() {
 
 if (q.get('plain')) plain()
 else {
-  for (const s of [{ id: 'all', title: 'All spots' }, ...SETS.map(id => ({ id, title: `All: the ${id}` })), ...SPOTS]) $('spot').add(new Option(s.title, s.id))
+  for (const s of [{ id: 'all', title: 'All spots' }, ...SETS.map(id => ({ id, title: `All: the ${id}` })), ...SPOTS, ...DUNGEON_SPOTS]) $('spot').add(new Option(s.title, s.id))
   $('spot').value = q.get('spot') ?? 'deep'
   if (SIZES[q.get('size')]) $('size').value = q.get('size')
   $('cast').checked = q.get('cast') !== '0'
