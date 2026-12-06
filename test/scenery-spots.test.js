@@ -1,12 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SPOTS, SEED, SPOT_MARGIN, SIZES, spotById, viewStats } from '../tools/scenery-lab/spots.mjs'
+import { SPOTS, SEED, SPOT_MARGIN, SIZES, spotById, spotsOf, viewStats } from '../tools/scenery-lab/spots.mjs'
 import { generatePiece } from '../renderer/wilds/piece.js'
 import { PIECE, pieceBiome } from '../renderer/wilds/layout.js'
 import { isWalkable } from '../renderer/systems/entities.js'
 
 test('the gallery has its spots, each with its own id: the first six of round 1, then the other lands', () => {
-  assert.deepEqual(SPOTS.map(s => s.id), ['deep', 'edge', 'trail', 'village', 'autumn', 'marsh', 'foothill', 'coast', 'oasis'])
+  assert.deepEqual(spotsOf('woods').map(s => s.id), ['deep', 'edge', 'trail', 'village', 'autumn', 'marsh', 'foothill', 'coast', 'oasis'])
+  assert.deepEqual(spotsOf('mountains').map(s => s.id), ['foothill', 'range', 'mrim', 'pass', 'cave', 'lake', 'mdesert'])
+  assert.equal(spotsOf('all').length, new Set(SPOTS.map(s => s.id)).size)
+  assert.deepEqual(spotsOf('deep'), [])
   assert.ok(spotById('deep') === SPOTS[0])
   assert.equal(spotById('nowhere'), null)
 })
@@ -22,7 +25,12 @@ test('every spot stands on walkable ground in the land its title says, among tre
     const c = piece.cells[s.y][s.x]
     assert.ok(isWalkable(c.tile, c), `${s.id} is not walkable`)
     assert.equal(pieceBiome(SEED, s.wx, s.wy), s.land, s.id)
-    if (!s.sparse) assert.ok(viewStats(piece.cells, s.x, s.y).trees > 0.15, `${s.id} has few trees`)
+    if (s.set === 'mountains') {
+      // a mountain spot has a fifth of its view under rock
+      let mass = 0
+      for (let j = s.y - 11; j < s.y + 11; j++) for (let i = s.x - 20; i < s.x + 20; i++) if (piece.cells[j][i].overlay?.startsWith('ow_mtn_lat')) mass++
+      assert.ok(mass / 880 > 0.2, `${s.id} has little rock`)
+    } else if (!s.sparse) assert.ok(viewStats(piece.cells, s.x, s.y).trees > 0.15, `${s.id} has few trees`)
   }
   const stats = id => { const s = spotById(id); return viewStats(generatePiece(SEED, s.wx, s.wy).cells, s.x, s.y) }
   assert.ok(stats('deep').trees > 0.45)

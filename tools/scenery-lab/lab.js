@@ -5,7 +5,7 @@
 //
 // Address: ?spot=<id>|all &look=a,b,c &size=desktop|phone &cast=0 &flip=1
 //          &plain=1 (one bare canvas of the first spot and look, for shoot.mjs)
-import { SPOTS, SEED, SIZES, spotById } from './spots.mjs'
+import { SPOTS, SEED, SIZES, SETS, spotById, spotsOf } from './spots.mjs'
 import { generatePiece } from '../../renderer/wilds/piece.js'
 import { PIECE } from '../../renderer/wilds/layout.js'
 import { Renderer } from '../../renderer/render/canvas.js'
@@ -127,7 +127,8 @@ const lookList = () => {
 
 async function show() {
   const size = SIZES[$('size').value] ? $('size').value : 'desktop'
-  const spots = $('spot').value === 'all' ? SPOTS : [spotById($('spot').value) ?? SPOTS[0]]
+  const group = spotsOf($('spot').value)
+  const spots = group.length ? group : [spotById($('spot').value) ?? SPOTS[0]]
   const looks = [...document.querySelectorAll('#looks button.on')].map(b => b.dataset.look)
   const withCast = $('cast').checked, flip = $('flip').checked
   const main = $('main')
@@ -183,7 +184,7 @@ async function plain() {
 
 if (q.get('plain')) plain()
 else {
-  for (const s of [{ id: 'all', title: 'All spots' }, ...SPOTS]) $('spot').add(new Option(s.title, s.id))
+  for (const s of [{ id: 'all', title: 'All spots' }, ...SETS.map(id => ({ id, title: `All: the ${id}` })), ...SPOTS]) $('spot').add(new Option(s.title, s.id))
   $('spot').value = q.get('spot') ?? 'deep'
   if (SIZES[q.get('size')]) $('size').value = q.get('size')
   $('cast').checked = q.get('cast') !== '0'

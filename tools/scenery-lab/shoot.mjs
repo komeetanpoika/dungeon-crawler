@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SPOTS, SIZES } from './spots.mjs'
+import { SPOTS, SIZES, spotsOf } from './spots.mjs'
 import { LOOKS } from '../../renderer/data/scenery.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -18,7 +18,8 @@ const args = process.argv.slice(2)
 const flag = (name, dflt) => { const i = args.indexOf(name); if (i < 0) return dflt; const v = args[i + 1]; args.splice(i, 2); return v }
 const has = name => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true }
 const looks = flag('--looks', Object.keys(LOOKS).join(',')).split(',').filter(n => LOOKS[n])
-const spots = flag('--spots', SPOTS.map(s => s.id).join(',')).split(',').filter(id => SPOTS.some(s => s.id === id))
+// (--spots takes ids, or a round's name: woods, mountains)
+const spots = flag('--spots', SPOTS.map(s => s.id).join(',')).split(',').flatMap(id => (spotsOf(id).length ? spotsOf(id).map(s => s.id) : [id])).filter(id => SPOTS.some(s => s.id === id))
 const sizes = flag('--sizes', 'desktop,phone').split(',').filter(n => SIZES[n])
 const cast = !has('--no-cast')
 const outDir = args[0]
