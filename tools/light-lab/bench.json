@@ -1,0 +1,35 @@
+{
+ "note": "headless Chromium, GPU off (software canvas, as the Electron build), 1024x704, best of three, ms a frame",
+ "dungeon": {
+  "one": [
+   0.82,
+   2.45,
+   2.37,
+   3.05,
+   85.5
+  ],
+  "many": [
+   0.71,
+   3.97,
+   4.36,
+   7.74,
+   254.6
+  ]
+ },
+ "wilds": {
+  "one": [
+   2.38,
+   3.27,
+   4.06,
+   5.36,
+   112.6
+  ],
+  "many": [
+   1.82,
+   4.16,
+   4.62,
+   8.87,
+   251.8
+  ]
+ }
+}
