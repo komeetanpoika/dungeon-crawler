@@ -260,6 +260,32 @@ export function shadeBox(buf, box, lights, solid, bodies, map, mul, mulData, add
   composite(buf, box, map, mul, mulData, addData)
 }
 
+// What is drawn next kept to the explored cells a plain light reaches, as
+// the lightmap keeps to them (light shows nothing sight has not): a clip of
+// the runs of explored cells in each row, put on the screen as the tile
+// layer puts the map. False when there is none of them. With every cell
+// explored there is no clip, since a clip costs a mask on a software canvas.
+function keepToSeen(ctx, map, x, y, r, camX, camY) {
+  const reach = r + 8   // the pictures reach a few px past r: theirs is rounded to steps of 4 px, at least 8
+  const c0 = Math.floor((x - reach) / TILE_SIZE), c1 = Math.floor((x + reach) / TILE_SIZE)
+  const r0 = Math.floor((y - reach) / TILE_SIZE), r1 = Math.floor((y + reach) / TILE_SIZE)
+  let seen = 0
+  for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) if (map[row]?.[col]?.explored) seen++
+  if (seen === 0) return false
+  if (seen === (r1 - r0 + 1) * (c1 - c0 + 1)) return true
+  ctx.beginPath()
+  for (let row = Math.max(0, r0); row <= Math.min(map.length - 1, r1); row++) {
+    const cells = map[row]
+    let run = -1
+    for (let col = c0; col <= c1 + 1; col++) {
+      if (col <= c1 && cells[col]?.explored) { if (run < 0) run = col; continue }
+      if (run >= 0) { ctx.rect(Math.round(run * TILE_SIZE - camX), Math.round(row * TILE_SIZE - camY), (col - run) * TILE_SIZE, TILE_SIZE); run = -1 }
+    }
+  }
+  ctx.clip()
+  return true
+}
+
 // Boxes [x0, y0, x1, y1, lights, kept] that touch, joined, until none touch
 // (kept: each light's kept work or null, in the lights' order).
 function joinBoxes(boxes) {
@@ -285,9 +311,11 @@ function joinBoxes(boxes) {
 // - An opening in the flat dark f, laid on by 'color-dodge'. Its pixel is
 //   l / (f + l), l the light the pixel takes: colour-dodge divides the frame
 //   by 1 - l / (f + l) = f / (f + l), which turns the dark f into f + l, as
-//   the lightmap has it. At an alpha a it turns f into f + a l, so one
-//   picture serves every strength; and openings that overlap one another or
-//   a box only lift each other's light the more, never darken it.
+//   the lightmap has it. At an alpha a up to 1 it turns f into exactly
+//   f + a l, so one picture serves those strengths. Over 1 it is laid on a
+//   second time, which compounds (a little more than f + a l), and a
+//   strength over LIGHT.glowMax is cut there. Openings that overlap one
+//   another or a box only lift each other's light the more, never darken it.
 //
 // The picture is an odd number of art pixels across, and its middle pixel is
 // laid on the light's own art pixel (the one the lightmap lights it from),
@@ -494,26 +522,31 @@ export function makeLightLayer(createCanvas, { now = () => performance.now(), sh
       ctx.restore()
       ctx.imageSmoothingEnabled = false
     }
-    // a plain light's round opening in the dark
-    if (isDark && plain.length) {
+    // a plain light: in the dark its round opening, then its glow, both kept
+    // to the explored cells it reaches
+    for (const l of plain) {
       ctx.save()
-      ctx.globalCompositeOperation = 'color-dodge'
-      ctx.imageSmoothingEnabled = false
-      for (const l of plain) stamps.opening(ctx, l.x, l.y, l.r, l.rgb, flat, l.a, camX, camY)
+      if (keepToSeen(ctx, state.map, l.x, l.y, l.r, camX, camY)) {
+        ctx.imageSmoothingEnabled = false
+        if (isDark) {
+          ctx.globalCompositeOperation = 'color-dodge'
+          stamps.opening(ctx, l.x, l.y, l.r, l.rgb, flat, l.a, camX, camY)
+        }
+        ctx.globalCompositeOperation = 'lighter'
+        stamps.glow(ctx, l.x, l.y, l.r, l.rgb, l.a, camX, camY)
+      }
       ctx.restore()
       ctx.imageSmoothingEnabled = false
     }
     // the small glow at the heart of a light in the air (without it a fireball
-    // lights the room and is itself still a dull square), and a plain light's glow
-    if (plain.length || full.some(l => l.core)) {
+    // lights the room and is itself still a dull square); not kept to sight,
+    // since it is the shot itself, drawn wherever the shot is
+    if (full.some(l => l.core) || plain.some(l => l.core)) {
       ctx.save()
       ctx.globalCompositeOperation = 'lighter'
       ctx.imageSmoothingEnabled = false
       for (const l of full) if (l.core) stamps.glow(ctx, l.x, l.y, l.r * LIGHT.core.r, l.rgb, Math.min(1, l.a * LIGHT.core.a), camX, camY)
-      for (const l of plain) {
-        stamps.glow(ctx, l.x, l.y, l.r, l.rgb, l.a, camX, camY)
-        if (l.core) stamps.glow(ctx, l.x, l.y, l.r * LIGHT.core.r, l.rgb, Math.min(1, l.a * LIGHT.core.a), camX, camY)
-      }
+      for (const l of plain) if (l.core) stamps.glow(ctx, l.x, l.y, l.r * LIGHT.core.r, l.rgb, Math.min(1, l.a * LIGHT.core.a), camX, camY)
       ctx.restore()
       ctx.imageSmoothingEnabled = false
     }

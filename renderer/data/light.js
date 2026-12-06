@@ -11,7 +11,10 @@ export const LIGHT = {
   addK: 120,                    // what is past daylight, laid on at this much of a byte per unit
   glowK: 0.62,                  // a glow stamp lays this share of its colour on at its heart
   glowMax: 1.35,                // a stamp is laid on again for a strength over 1, up to this
-  watchdog: { tripMs: 4, tripOver: 2, clearMs: 2, clearOver: 10 },
+  // the pass goes plain when its last 2 s took over 4 ms a frame on the mean, full again after 10 s under
+  // 2 ms; a trip within `again` s of going full holds plain twice as long (up to `maxOver` s), `calm` s full
+  // with no trip brings the hold back to 10 s, and a frame counts as at most `clip` × 4 ms (one hitch is not slow)
+  watchdog: { tripMs: 4, tripOver: 2, clearMs: 2, clearOver: 10, again: 30, maxOver: 320, calm: 60, clip: 4 },
 }
 
 export const LIGHTS = {

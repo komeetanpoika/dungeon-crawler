@@ -355,12 +355,41 @@ describe('makeLightLayer: lights that stand still', () => {
     const map = room(20, 15)
     const fire = i => campfireAt(2.5 + (i % 5) * 3, 2.5 + Math.floor(i / 5) * 2.5, { id: `c${i}` })
     const draw = i => layer.draw(recordingCtx(), stateOf(lookOf({ lights: [fire(i)] }), map), viewOf(640, 480))
-    for (let i = 0; i < 25; i++) draw(i)
-    assert.equal(spy.calls, 25)
-    draw(1)
-    assert.equal(spy.calls, 25, 'the second is still kept')
+    for (let i = 0; i < 24; i++) draw(i)
+    assert.equal(spy.calls, 24)
     draw(0)
-    assert.equal(spy.calls, 26, 'the first went when the 25th came')
+    assert.equal(spy.calls, 24, 'the oldest is used again')
+    draw(24)
+    assert.equal(spy.calls, 25, 'the 25th')
+    draw(0)
+    assert.equal(spy.calls, 25, 'the oldest, used again, is still kept')
+    draw(1)
+    assert.equal(spy.calls, 26, 'the second-oldest, unused the longest, went when the 25th came')
+  })
+
+  it('a still light whose reach changes is worked anew', () => {
+    const spy = countingShadowMap()
+    const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
+    const map = room(20, 15)
+    const draw = r => layer.draw(recordingCtx(), stateOf(lookOf({ lights: [campfireAt(6.5, 5.5, { r: r * S })] }), map), viewOf())
+    draw(4.5); draw(4.5)
+    assert.equal(spy.calls, 1)
+    draw(4)
+    assert.equal(spy.calls, 2)
+  })
+
+  it('a kept box lights a cell explored after it was kept, with no rework', () => {
+    const spy = countingShadowMap()
+    const sl = sharedLayer({ shadowMap: spy })
+    const map = room(20, 15); map[5][8].explored = false
+    const state = stateOf(lookOf({ lights: [campfireAt(6.5, 5.5)] }), map)
+    const at = ((5 * ART + ART / 2) * 201 + 8 * ART + ART / 2) * 4   // the middle of cell (8, 5) in a buffer 201 pixels wide
+    const before = drawPuts(sl, state)[0]
+    assert.equal(before[at], Math.round(0.6 * 255 + 0.4 * 52), 'unexplored: the flat dark')   // 255 × (1 + (52 / 255 − 1) × 0.4)
+    map[5][8].explored = true
+    const after = drawPuts(sl, state)[0]
+    assert.ok(after[at] > before[at] + 20, `lit once explored (${after[at]})`)
+    assert.equal(spy.calls, 1)
   })
 })
 
@@ -372,13 +401,17 @@ describe('makeLightLayer: plain lights and the watchdog', () => {
     const lights = [80, 224, 368, 512, 656, 800].map(x => lightAt(x / S, 4.5, 2, 0.8))
     layer.draw(ctx, stateOf(lookOf({ lights }), room(32, 15)), viewOf(1000, 300))
     assert.equal(layer.stats.full, 4); assert.equal(layer.stats.plain, 2)
-    assert.equal(ctx.ops.filter(o => o.name === 'rect').length, 5, 'the view and four boxes: no box for a plain light')
+    const fillAt = ctx.ops.findIndex(o => o.name === 'fill')
+    assert.equal(ctx.ops.slice(0, fillAt).filter(o => o.name === 'rect').length, 5, 'the view and four boxes: no box for a plain light')
     // the two furthest from the middle are plain: at x 80 and 800, each opened round its art pixel's middle
     const openings = picturesOf(ctx, 'color-dodge')
     assert.deepEqual(openings.map(o => [o.a[0] + o.a[2] / 2, o.a[1] + o.a[3] / 2]).sort((p, q) => p[0] - q[0]), [[81, 145], [801, 145]])
     for (const o of openings) assert.equal(o.alpha, 0.8, 'at the light’s strength')
-    assert.ok(ctx.ops.findIndex(o => o.name === 'fill') < ctx.ops.indexOf(openings[0]), 'after the dark')
-    assert.ok(ctx.ops.indexOf(openings[1]) < ctx.ops.indexOf(picturesOf(ctx, 'lighter')[0]), 'before the glows')
+    assert.ok(fillAt < ctx.ops.indexOf(openings[0]), 'after the dark')
+    for (const o of openings) {
+      const glow = ctx.ops.slice(ctx.ops.indexOf(o)).find(p => p.name === 'drawImage' && p.gco === 'lighter')
+      assert.deepEqual(glow.a, o.a, 'each opening, then its light’s glow, on the same square')
+    }
     // colour-dodge by l / (f + l) turns the flat dark f into f + l: at the heart a white light's l is 1
     const pic = openings[0].img.ctx.ops.find(o => o.name === 'putImageData').img, n = pic.width, mid = ((n * n - 1) / 2) * 4
     const flat = [52, 56, 104].map(c => 1 + (c / 255 - 1) * 0.4)
@@ -430,5 +463,64 @@ describe('makeLightLayer: plain lights and the watchdog', () => {
     layer.draw(recordingCtx(), state, viewOf())
     assert.equal(spy.calls, calls, 'the moving light is no longer worked out')
     assert.equal(layer.stats.plain, 1)
+  })
+
+  // A recording context that also records save and restore, to see what a clip is held in.
+  function nestingCtx() {
+    const ctx = recordingCtx(), save = ctx.save, restore = ctx.restore
+    ctx.save = () => { ctx.ops.push({ name: 'save' }); save() }
+    ctx.restore = () => { ctx.ops.push({ name: 'restore' }); restore() }
+    return ctx
+  }
+
+  it('a plain light’s opening and glow fall only on explored cells', () => {
+    // a plain light at cell (5, 4), reaching 2 tiles; the cell east of it, (6, 4), never explored
+    const map = room(20, 15); map[4][6].explored = false
+    const ctx = nestingCtx()
+    makeLightLayer(fakeCanvas).draw(ctx, stateOf(lookOf({ mode: 'plain', lights: [lightAt(5.5, 4.5, 2, 0.8)] }), map), viewOf())
+    const clipAt = ctx.ops.findIndex(o => o.name === 'clip')
+    assert.ok(clipAt >= 0, 'a clip')
+    const pathAt = ctx.ops.slice(0, clipAt).map(o => o.name).lastIndexOf('beginPath')
+    const rects = ctx.ops.slice(pathAt, clipAt).filter(o => o.name === 'rect').map(o => o.args)
+    // its reach (and the pictures' few px more) covers cells 3..7 of rows 2..6: the runs of explored cells there
+    const runs = []
+    for (let row = 2; row <= 6; row++) {
+      if (row === 4) runs.push([3 * S, 4 * S, 3 * S, S], [7 * S, 4 * S, S, S])
+      else runs.push([3 * S, row * S, 5 * S, S])
+    }
+    assert.deepEqual(rects, runs)
+    assert.ok(!rects.some(([x, y, w, h]) => x < 7 * S && x + w > 6 * S && y < 5 * S && y + h > 4 * S), 'no rect over the unexplored cell')
+    // the opening and the glow are drawn inside the clip, which is undone after them
+    const saveAt = ctx.ops.slice(0, pathAt).map(o => o.name).lastIndexOf('save')
+    const restoreAt = ctx.ops.findIndex((o, i) => i > clipAt && o.name === 'restore')
+    assert.ok(saveAt >= 0 && restoreAt > clipAt)
+    const inside = { ops: ctx.ops.slice(clipAt, restoreAt) }
+    assert.equal(picturesOf(inside, 'color-dodge').length, 1, 'the opening')
+    assert.equal(picturesOf(inside, 'lighter').length, 1, 'the glow')
+    assert.equal(picturesOf(ctx, 'color-dodge').length + picturesOf(ctx, 'lighter').length, 2, 'and none outside it')
+    let depth = 0
+    for (const o of ctx.ops) { if (o.name === 'save') depth++; if (o.name === 'restore') depth--; assert.ok(depth >= 0) }
+    assert.equal(depth, 0, 'every save restored')
+    assert.equal(ctx.globalCompositeOperation, 'source-over'); assert.equal(ctx.globalAlpha, 1)
+    // with every cell under it explored there is nothing to clip
+    const open = recordingCtx()
+    makeLightLayer(fakeCanvas).draw(open, stateOf(lookOf({ mode: 'plain', lights: [lightAt(5.5, 4.5, 2, 0.8)] })), viewOf())
+    assert.equal(open.ops.filter(o => o.name === 'clip').length, 0)
+    assert.equal(picturesOf(open, 'color-dodge').length, 1)
+  })
+
+  it('a plain light wholly over unexplored cells draws no opening and no glow, but a shot’s small core still shows', () => {
+    const map = room(20, 15)
+    for (let y = 0; y < 15; y++) for (let x = 0; x < 9; x++) map[y][x].explored = false
+    const ctx = recordingCtx()
+    makeLightLayer(fakeCanvas).draw(ctx, stateOf(lookOf({ mode: 'plain', lights: [lightAt(5.5, 4.5, 2, 0.8)] }), map), viewOf())
+    assert.equal(picturesOf(ctx, 'color-dodge').length, 0)
+    assert.equal(picturesOf(ctx, 'lighter').length, 0)
+    const shot = recordingCtx()
+    makeLightLayer(fakeCanvas).draw(shot, stateOf(lookOf({ mode: 'plain', lights: [lightAt(5.5, 4.5, 2, 0.8, { core: true })] }), map), viewOf())
+    assert.equal(picturesOf(shot, 'color-dodge').length, 0)
+    const glows = picturesOf(shot, 'lighter')
+    assert.equal(glows.length, 1, 'the core alone')
+    assert.ok(glows[0].a[2] < 2 * S, 'small: the core, not the reach')
   })
 })

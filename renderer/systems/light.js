@@ -286,29 +286,44 @@ export function stepOf(m, ax, ay) {
 
 // Told how long the pass took each frame (ms) and how long the frame was (dt,
 // seconds), it says whether lights that move may still be worked out in full.
-// It goes plain once the frames of the last `tripOver` seconds took more than
-// `tripMs` on the mean (a single slow frame does not do it), and back to full
-// once the frames since then have taken under `clearMs` on the mean for
-// `clearOver` seconds; a stretch whose mean goes over starts the count again.
-export function makeWatchdog({ tripMs, tripOver, clearMs, clearOver } = LIGHT.watchdog) {
+// - It goes plain once the frames of the last `tripOver` seconds took more
+//   than `tripMs` on the mean. A frame counts as at most `clip` × `tripMs`, so
+//   neither one slow frame nor one long hitch does it.
+// - It goes back to full once the frames since then have taken under
+//   `clearMs` on the mean for the hold (at first `clearOver` seconds); a
+//   stretch whose mean goes over starts the count again.
+// - On a machine too slow for the full pass the plain pass is quick, so the
+//   hold always runs out and the full pass trips it again: a trip within
+//   `again` seconds of going full doubles the hold, up to `maxOver`, so the
+//   slow pass comes back ever more rarely. Full for `calm` seconds with no
+//   trip, and the hold is `clearOver` again.
+export function makeWatchdog({ tripMs, tripOver, clearMs, clearOver, again, maxOver, calm, clip } = LIGHT.watchdog) {
   const KEEP = 4096                          // frames held at most, so a clock that stands still cannot grow it
   const ms = new Float64Array(KEEP), dts = new Float64Array(KEEP)
   let head = 0, count = 0, secs = 0, sum = 0     // the frames held: how many, the seconds they cover, their ms summed
   let mode = 'full', calmFor = 0, calmSum = 0, calmN = 0
+  let clock = 0, hold = clearOver, wentFull = -Infinity, fullFor = 0
   return {
     note(frameMs, dt) {
+      const m = Math.min(frameMs, clip * tripMs)
+      clock += dt
       // the last tripOver seconds of frames, oldest at head
       if (count === KEEP) { secs -= dts[head]; sum -= ms[head]; head = (head + 1) % KEEP; count-- }
       const at = (head + count) % KEEP
-      ms[at] = frameMs; dts[at] = dt; count++; secs += dt; sum += frameMs
+      ms[at] = m; dts[at] = dt; count++; secs += dt; sum += m
       while (count > 1 && secs - dts[head] >= tripOver) { secs -= dts[head]; sum -= ms[head]; head = (head + 1) % KEEP; count-- }
       if (mode === 'full') {
-        if (secs >= tripOver && sum / count > tripMs) { mode = 'plain'; calmFor = 0; calmSum = 0; calmN = 0 }
+        fullFor += dt
+        if (fullFor >= calm) hold = clearOver
+        if (secs >= tripOver && sum / count > tripMs) {
+          if (clock - wentFull <= again) hold = Math.min(maxOver, hold * 2)
+          mode = 'plain'; calmFor = 0; calmSum = 0; calmN = 0
+        }
         return mode
       }
-      calmSum += frameMs; calmN++; calmFor += dt
+      calmSum += m; calmN++; calmFor += dt
       if (calmSum / calmN >= clearMs) { calmFor = 0; calmSum = 0; calmN = 0 }
-      else if (calmFor >= clearOver) mode = 'full'
+      else if (calmFor >= hold) { mode = 'full'; wentFull = clock; fullFor = 0 }
       return mode
     },
   }

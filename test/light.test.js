@@ -213,4 +213,50 @@ describe('light: the watchdog', () => {
     for (let i = 0; i < 280; i++) m = w.note(1, 1 / 60); assert.equal(m, 'plain', '9.7 s in')
     for (let i = 0; i < 30; i++) m = w.note(1, 1 / 60); assert.equal(m, 'full', '10.2 s in')
   })
+
+  // A watchdog run at 60 frames a second for `secs` seconds; msOf(mode, t) is
+  // how long the pass took in the mode it was told. Counts the frames run in
+  // full and notes when it went plain (trips) and full again (clears).
+  function drive(w, secs, msOf, s = { mode: 'full', t: 0, full: 0, frames: 0, trips: [], clears: [] }) {
+    for (let i = Math.round(secs * 60); i > 0; i--) {
+      if (s.mode === 'full') s.full++
+      s.frames++
+      const said = w.note(msOf(s.mode, s.t), 1 / 60)
+      s.t += 1 / 60
+      if (said !== s.mode) (said === 'plain' ? s.trips : s.clears).push(s.t)
+      s.mode = said
+    }
+    return s
+  }
+  const tooSlow = mode => (mode === 'full' ? 6 : 1)   // the full pass 6 ms, the plain 1 ms
+
+  it('on a machine too slow for the full pass it holds plain twice as long each time, up to 320 s', () => {
+    const s = drive(makeWatchdog(), 20 * 60, tooSlow)
+    assert.ok(s.full / s.frames < 0.02, `${(100 * s.full / s.frames).toFixed(1)} % of frames in the slow pass`)
+    const gaps = s.trips.slice(1).map((t, i) => t - s.trips[i])
+    for (let i = 1; i < gaps.length; i++) assert.ok(gaps[i] >= gaps[i - 1] - 1e-6, `gaps ${gaps.map(g => g.toFixed(1)).join(', ')}`)
+    assert.ok(gaps.at(-1) >= 320 && gaps.at(-1) < 325, `the last gap is ${gaps.at(-1).toFixed(1)} s`)
+  })
+
+  it('a machine that recovers is full again for good, and after a calm minute a new slow spell is held ten seconds', () => {
+    const w = makeWatchdog()
+    const s = drive(w, 30, tooSlow)
+    drive(w, 270, () => 1, s)
+    assert.equal(s.mode, 'full', '300 s in')
+    assert.ok(s.clears.at(-1) < 60, `full again at ${s.clears.at(-1).toFixed(1)} s`)
+    assert.ok(s.trips.every(t => t < 30), 'no trip once it recovered')
+    drive(w, 30, tooSlow, s)
+    const trip = s.trips.find(t => t > 300), clear = s.clears.find(t => t > trip)
+    assert.ok(trip < 305 && clear !== undefined, `tripped at ${trip}, cleared at ${clear}`)
+    assert.ok(clear - trip > 9.9 && clear - trip < 10.5, `held plain ${(clear - trip).toFixed(1)} s`)
+  })
+
+  it('a single 400 ms pass among quick ones does not trip it', () => {
+    const w = makeWatchdog()
+    const says = []
+    for (let i = 0; i < 300; i++) says.push(w.note(1, 1 / 60))
+    says.push(w.note(400, 1 / 60))
+    for (let i = 0; i < 300; i++) says.push(w.note(1, 1 / 60))
+    assert.ok(says.every(m => m === 'full'), `${says.filter(m => m !== 'full').length} frames said plain`)
+  })
 })
