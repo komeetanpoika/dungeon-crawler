@@ -12,8 +12,9 @@
 // (its face), and only LIGHT.faceBack when the light is behind it (north).
 // The sum goes into bands of LIGHT.band, dithered on the world's art pixels.
 //
-// Ported from the light lab's pixel lightmap (tools/light-lab/tech.js,
-// makePixels and makeStamps), its dithered style only.
+// Ported from the light lab's pixel lightmap (its tech.js, makePixels and
+// makeStamps, its dithered style only); the lab (tools/light-lab) now draws
+// with this pass itself and is where its numbers are tuned and timed.
 //
 // Kept cheap: a light sits on a pixel of the art, so a pixel's direction and
 // distance from it come out of two tables made once (no atan2, no sqrt in the

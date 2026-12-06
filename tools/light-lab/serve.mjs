@@ -1,7 +1,7 @@
-// Light lab: ways of making a fireball light the things round it, side by
-// side over a real dungeon room and a real Wilds village at night, each drawn
-// by the game's own Renderer with a different lighting pass laid over it.
-// Throwaway comparison tool: nothing in renderer/ reads it.
+// Light lab: the tuning page of the game's light pass. A real dungeon room
+// and a real Wilds village, by night and by day, each drawn by the game's own
+// Renderer without the pass and with it, side by side, with the bench that
+// weighs the pass against its frame budget. Nothing in renderer/ reads it.
 //
 //   node tools/light-lab/serve.mjs [port]   -> http://127.0.0.1:5197
 import * as http from 'node:http'

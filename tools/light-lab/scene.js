@@ -1,17 +1,17 @@
-// The lab's two places, built with the game's own generators: a seeded
-// catacombs level (the room with four pillars, its corridors and neighbours)
-// and Koivula, the Wilds' first village, at night. Each comes back as a
-// state the real Renderer draws, a camera centre, a grid of what stops light,
-// the shots the script fires and the lights that stand still.
+// The lab's places, built with the game's own generators: a seeded catacombs
+// level at depth 2 (the room with four pillars, its corridors and
+// neighbours), and Koivula, the Wilds' first village, by night and by day.
+// Each comes back as a state the real Renderer draws and the game's
+// lightLook reads, a camera centre, and the shots the script fires.
 import { generateLevel } from '/systems/map.js'
 import { decorateMap, rulesetHasOverlays } from '/systems/decorate.js'
 import { DEPTH_THEMES, LEVEL_CONFIG } from '/data/levels.js'
+import { DAY_LENGTH } from '/data/weather.js'
 import { TILE, makeMonster, makeGuard, makeChest, makePlayer } from '/systems/entities.js'
 import { makeNpc } from '/systems/npc.js'
 import { makeCampfire } from '/systems/campfire.js'
 import { generatePiece } from '/wilds/piece.js'
 import { WILDS_SKINS } from '/wilds/terrain.js'
-import { isStructure } from '/wilds/over.js'
 
 export const S = 32
 
@@ -32,28 +32,14 @@ function hero(x, y, facing = 'east') {
   return Object.assign(p, { px: x * S + S / 2, py: y * S + S / 2, facing, invulnTimer: 0 })
 }
 
-function baseState(map, player, entities, theme) {
+// The fields of a run's state the Renderer and the light pass read.
+// `level` is the depth: systems/light.js takes a dungeon's dark from it.
+function baseState(map, player, entities, theme, more = {}) {
   return { map, entities, player, theme, projectiles: [], shockwaves: [], hitEffects: [], zones: [], strikes: [], lightning: [],
-    arcs: [], fireZones: [], feedback: { floats: [], bubble: null, banner: null, toasts: [] }, weather: null }
+    arcs: [], fireZones: [], feedback: { floats: [], bubble: null, banner: null, toasts: [] }, weather: null, light: null, ...more }
 }
 
-// What stands in a light's way, one byte a cell: 0 open ground (and water),
-// 1 something tall that stops it (a wall, a pillar, a tree, a house), 2
-// something low that only shades the ground behind it (a bush, a fence, a
-// barrel, a well, a rock).
-function solidGrid(map, classOf) {
-  const h = map.length, w = map[0].length, g = new Uint8Array(w * h)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) g[y * w + x] = classOf(map[y][x])
-  return { w, h, g }
-}
-const wildsClass = c => {
-  if (c.over === true) return 1
-  if (c.tile !== TILE.WALL) return 0
-  const n = c.overlay ?? c.deco ?? ''
-  if (isStructure(c.overlay) || isStructure(c.deco) || n.startsWith('ow_tree_')) return 1
-  if (n.startsWith('ow_water') || n.startsWith('ow_pond') || n === '') return 0
-  return 2
-}
+const T = (x, y) => ({ x: x * S + S / 2, y: y * S + S / 2 })
 
 export async function loadData() {
   const [rulesets, structures] = await Promise.all(['/data/rulesets.json', '/data/structures.json'].map(u => fetch(u).then(r => r.json())))
@@ -94,26 +80,26 @@ export function dungeonScene({ rulesets, structures }) {
     makeChest(51, 22, { type: 'potion', amount: 4 }),
   )
   const player = hero(47, 26, 'north')
-  const state = baseState(map, player, entities, theme)
-  const T = (x, y) => ({ x: x * S + S / 2, y: y * S + S / 2 })
   return {
-    key: 'dungeon', name: 'Catacombs', state, cam: { x: 48.5, y: 22 },
-    solid: solidGrid(map, c => (c.tile === TILE.WALL || c.tile === TILE.COLUMN ? 1 : 0)),
-    night: null, ambient: [52, 56, 104], dark: 0.8,
-    statics: [],
+    key: 'dungeon', name: 'Catacombs', state: baseState(map, player, entities, theme, { level: depth }), cam: { x: 48.5, y: 22 },
     // from the hero: up the north corridor, east down the long corridor into
     // the far room, at the pillar, and across the room
     shots: [
-      { kind: 'fire', to: T(48, 14) },
-      { kind: 'frost', to: T(61, 25) },
-      { kind: 'fire', to: T(50, 23.2) },
-      { kind: 'fire', to: T(61, 25.2) },
-      { kind: 'frost', to: T(45.2, 22.4) },
+      { kind: 'fireball', to: T(48, 14) },
+      { kind: 'spark', to: T(61, 25) },
+      { kind: 'fireball', to: T(50, 23.2) },
+      { kind: 'fireball', to: T(61, 25.2) },
+      { kind: 'spark', to: T(45.2, 22.4) },
     ],
   }
 }
 
-export function wildsScene() {
+// The village has a day clock as the Wilds do (systems/weather.js
+// weatherLook reads `save.clock`): `night` and `day` set it to midnight and
+// noon. Its campfire burns for ever.
+export const CLOCK = { night: 0, day: DAY_LENGTH / 2 }
+
+export function villageScene() {
   const piece = generatePiece(7, 0, 0)
   const map = piece.cells
   for (const row of map) for (const c of row) { c.explored = true; c.visible = true }
@@ -125,22 +111,18 @@ export function wildsScene() {
     const e = makeNpc({ ...s, id: 'lab' + n++ })
     if (e) entities.push(Object.assign(e, { facing: 'south' }))
   }
-  const fire = makeCampfire(sp.x + 3, sp.y + 2, { eternal: true })
-  entities.push(fire)
+  entities.push(makeCampfire(sp.x + 3, sp.y + 2, { eternal: true }))
   const player = hero(sp.x - 2, sp.y + 1, 'east')
-  const state = baseState(map, player, entities, { bgColor: '#0d0f0c', tint: null, fogAlpha: 0.65 })
-  const T = (x, y) => ({ x: x * S + S / 2, y: y * S + S / 2 })
+  const weather = { dayCycle: true, t: 0, lightningT: 0, fog: null }
   return {
-    key: 'wilds', name: 'Koivula at night', state, cam: { x: sp.x + 0.5, y: sp.y - 0.5 },
-    solid: solidGrid(map, wildsClass),
-    night: { dark: 0.85, ambient: [40, 60, 120] }, ambient: [40, 60, 120], dark: 0.85,
-    statics: [{ kind: 'campfire', x: fire.px, y: fire.py }],
+    key: 'village', name: 'Koivula', state: baseState(map, player, entities, { bgColor: '#0d0f0c', tint: null, fogAlpha: 0.65 }, { weather }),
+    save: { clock: CLOCK.night }, cam: { x: sp.x + 0.5, y: sp.y - 0.5 },
     shots: [
-      { kind: 'fire', to: T(sp.x - 2, sp.y - 9) },
-      { kind: 'frost', to: T(sp.x + 12, sp.y - 6) },
-      { kind: 'fire', to: T(sp.x - 14, sp.y + 1.3) },
-      { kind: 'fire', to: T(sp.x + 6, sp.y + 8) },
-      { kind: 'frost', to: T(sp.x - 9, sp.y - 6) },
+      { kind: 'fireball', to: T(sp.x - 2, sp.y - 9) },
+      { kind: 'spark', to: T(sp.x + 12, sp.y - 6) },
+      { kind: 'fireball', to: T(sp.x - 14, sp.y + 1.3) },
+      { kind: 'fireball', to: T(sp.x + 6, sp.y + 8) },
+      { kind: 'spark', to: T(sp.x - 9, sp.y - 6) },
     ],
   }
 }

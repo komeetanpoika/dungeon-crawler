@@ -1,86 +1,98 @@
-// The lab's page: one panel a technique, all drawing the same instant of the
-// same scene with the game's Renderer and then lighting it their own way.
+// The light lab: the game's light pass beside the game without it, over the
+// same instant of the same place. Both panels are the game's own Renderer,
+// handed the frame as game.js hands it: "Today" with state.light null,
+// "Light" with systems/light.js lightLook set into state.light for the draw
+// and taken away after it. No light maths lives here: tune the numbers in
+// renderer/data/light.js and reload.
 import { Renderer } from '/render/canvas.js'
-import { S, loadData, dungeonScene, wildsScene } from '/lab/scene.js'
-import { makeSim, resetSim, step, fire, lightsOf, blockersOf, walkHero } from '/lab/sim.js'
-import { makeStamps, makeCells, makePixels } from '/lab/tech.js'
-import { makeGl } from '/lab/tech-gl.js'
+import { makeLightLayer } from '/render/light.js'
+import { lightLook } from '/systems/light.js'
+import { weatherLook } from '/systems/weather.js'
+import { DUNGEON_DARK } from '/data/light.js'
+import { S, CLOCK, loadData, dungeonScene, villageScene } from '/lab/scene.js'
+import { makeSim, resetSim, step, fire, walkHero, circle } from '/lab/sim.js'
 
 const $ = id => document.getElementById(id)
-const TECHS = [
-  { id: 'off', name: 'Today', text: 'The game as it is. A fireball is a small square; only fires that stand still open the night.' },
-  { id: 'stamp', name: 'A · Glow stamps', text: 'A ready-made picture of a glow added on at each light; the night pass the game has punches a hole for it. Knows nothing of walls.' },
-  { id: 'cells', name: 'B · Cell lightmap', text: 'One value of light a map cell, walls in the way, stretched smooth over the frame. Light keeps to the room it is in; no shadows, always soft.' },
-  { id: 'pixels', name: 'C · Pixel lightmap', text: 'Light worked out for every pixel of the art, in JS. Walls, pillars and trees throw shadows that swing as the shot flies by, bodies short ones; a wall’s face is lit only from in front.' },
-  { id: 'gl', name: 'D · Shader', text: 'Every screen pixel on the graphics card: what C does with soft-edged shadows, the stone’s own relief catching the light, and the air wavering over a fire. Needs a real graphics card.' },
+const PANELS = [
+  { id: 'today', name: 'Today', lit: false,
+    text: 'The game without the light pass (state.light null): a dungeon has no dark, and at night only the night wash’s holes round fires open it.' },
+  { id: 'light', name: 'Light', lit: true,
+    text: 'The game’s light pass: the dungeon’s dark and the hero’s light, and what fireballs, sparks and fire light, walls and bodies throwing shadows. In the corner: the pass’s own time, its mode, and how many lights it worked out in full and drew plain.' },
+]
+// Each place: the scene it is drawn from and, in the village, the hour.
+const PLACES = {
+  dungeon: { scene: 'dungeon', clock: null },
+  night: { scene: 'village', clock: CLOCK.night },
+  day: { scene: 'village', clock: CLOCK.day },
+}
+
+// The budget's gates: what the Light panel's frame may cost over the Today
+// panel's, on a 1024 x 704 view, in ms. The dark is the game's own (0.4).
+const MODES = [
+  { id: 'quiet', place: 'dungeon', gate: 2, frames: 150, text: 'catacombs: the dark, the hero walking with his light' },
+  { id: 'one', place: 'dungeon', gate: 4, shot: 0, text: 'catacombs: the same and a fireball’s flight, burst and fire' },
+  { id: 'cap', place: 'dungeon', gate: 6, frames: 150, circle: 7, text: 'catacombs: the same and seven fireballs in flight (the cap’s worth worked per pixel, the rest plain)' },
+  { id: 'day', place: 'day', gate: 0, frames: 150, text: 'village by day, no lights: the pass must not run' },
+  { id: 'night', place: 'night', gate: null, shot: 0, text: 'village by night, its campfire and a fireball (for information: the night wash still draws the night)' },
 ]
 
 const data = await loadData()
-const scenes = { dungeon: dungeonScene(data), wilds: wildsScene() }
-let scene = scenes.dungeon
+const scenes = { dungeon: dungeonScene(data), village: villageScene() }
+for (const sc of Object.values(scenes)) { const p = sc.state.player; sc.home = { px: p.px, py: p.py, x: p.x, y: p.y, facing: p.facing } }
 const sim = makeSim()
-const opts = { style: 'banded', dark: scene.dark, speed: 1, auto: true, lantern: false, cursorOn: false, cursor: null }
+const opts = { place: 'dungeon', dark: DUNGEON_DARK[2].dark, mode: 'full', speed: 1, auto: true, circle: 0 }
+let scene = scenes.dungeon
 
-function makePanel(tech, box) {
-  const canvas = document.createElement('canvas')
-  box.append(canvas)
-  const r = new Renderer(canvas, {})
-  const p = { tech, box, canvas, r, impl: null, glCanvas: null }
-  if (tech.id === 'stamp') p.impl = makeStamps()
-  if (tech.id === 'cells') p.impl = makeCells()
-  if (tech.id === 'pixels') p.impl = makePixels()
-  if (tech.id === 'gl') {
-    p.glCanvas = document.createElement('canvas')
-    box.append(p.glCanvas)
-    try { p.impl = makeGl(p.glCanvas) } catch (e) { console.error('shader:', e) }
-    if (!p.impl) { p.glCanvas.remove(); p.glCanvas = null }
-  }
-  return p
+// The place's state as it is at the start: no shots, the hero at home.
+function usePlace(key) {
+  const place = PLACES[key]
+  scene = scenes[place.scene]
+  if (place.clock !== null) scene.save.clock = place.clock
+  resetSim(sim, scene)
+  Object.assign(scene.state.player, scene.home)
+  sim.head = 0
 }
 
-// The dark as it multiplies the frame: white with none, the place's night colour at full.
-const mulOf = dark => scene.ambient.map(c => 1 + (c / 255 - 1) * dark)
-
-// What the game's own night pass is handed for this panel: nothing in the
-// lightmap panels (they do the dark themselves), the fires that stand still
-// as today, and in A every light as one more hole.
-function weatherFor(p, lights) {
-  const id = p.tech.id
-  if (id === 'cells' || id === 'pixels' || id === 'gl') return null
-  const dark = id === 'off' ? (scene.night ? scene.night.dark : 0) : opts.dark
-  if (!(dark > 0)) return null
-  const holes = id === 'off'
-    ? lights.filter(l => l.kind === 'campfire').map(l => ({ px: l.x, py: l.y, r: l.r / S, strength: 1, grey: false }))
-    : lights.map(l => ({ px: Math.round(l.x), py: Math.round(l.y), r: l.r / S * 1.1, strength: Math.min(1, l.a), glow: 0 }))
-  return { look: { dark, ambient: scene.ambient, fog: 0, t: sim.t, lights: holes, storm: null, heat: 0 }, fog: null }
+// What the light pass is told this frame (systems/light.js lightLook), the
+// dark slider standing in for a dungeon's own dark. Out of doors the pass
+// draws no dark of its own (the night wash does), so the slider is off there.
+function lookFor(st, mode, dark) {
+  const look = lightLook(st, { t: sim.t, mode })
+  if (look && look.kind === 'dungeon') look.dark = dark
+  return look
 }
 
-function draw(p, lights, blockers) {
-  const r = p.r
-  if (r.viewW === 0) return
+// One panel's frame as game.js draws it: the camera on the place's middle,
+// state.light set for this draw only. Returns the look it was drawn with.
+// (The weather's look is the caller's: it is the same for both panels.)
+function draw(p, { mode = opts.mode, dark = opts.dark } = {}) {
+  const r = p.r, st = scene.state
+  if (r.viewW === 0) return null
   r.camX = Math.round(scene.cam.x * S - r.viewW / 2)
   r.camY = Math.round(scene.cam.y * S - r.viewH / 2)
-  scene.state.weather = weatherFor(p, lights)
-  r.render(scene.state)
-  if (!p.impl) return
-  const ctx = r.ctx
-  p.impl.apply({ ctx, W: r.viewW, H: r.viewH, camX: r.camX, camY: r.camY, lights, blockers, scene,
-    style: opts.style, mul: mulOf(opts.dark), t: sim.t })
+  st.light = p.lit ? lookFor(st, mode, dark) : null
+  r.render(st)
+  const look = st.light
+  st.light = null
+  return look
 }
+const weatherNow = () => { const st = scene.state; if (st.weather) st.weather.look = weatherLook(st, scene.save) }
 
 // ---- the page ---------------------------------------------------------------------
-const panels = TECHS.map(tech => {
+const panels = PANELS.map(def => {
   const fig = document.createElement('figure')
   const box = document.createElement('div')
   box.className = 'view'
   const cap = document.createElement('figcaption')
-  cap.innerHTML = `<b>${tech.name}</b><span class="cost" data-cost="${tech.id}"></span>`
+  cap.innerHTML = `<b>${def.name}</b><span class="cost" data-cost="${def.id}"></span>`
   const text = document.createElement('p')
-  text.textContent = tech.text
+  text.textContent = def.text
   fig.append(box, cap, text)
   $('grid').append(fig)
-  const p = makePanel(tech, box)
-  p.fig = fig
+  const canvas = document.createElement('canvas')
+  box.append(canvas)
+  const p = { ...def, fig, box, r: new Renderer(canvas, {}) }
+  p.r.lightCostOn = def.lit
   cap.onclick = () => {
     const solo = $('grid').classList.contains('solo') && fig.classList.contains('on')
     for (const q of panels) q.fig.classList.remove('on')
@@ -92,38 +104,41 @@ const panels = TECHS.map(tech => {
     const b = box.getBoundingClientRect()
     return { x: (ev.clientX - b.left) / b.width * p.r.viewW + p.r.camX, y: (ev.clientY - b.top) / b.height * p.r.viewH + p.r.camY }
   }
-  box.onmousemove = ev => { opts.cursor = toWorld(ev) }
-  box.onmouseleave = () => { opts.cursor = null }
-  box.onclick = ev => fire(scene, ev.shiftKey ? 'frost' : 'fire', toWorld(ev))
+  box.onclick = ev => fire(scene, ev.shiftKey ? 'spark' : 'fireball', toWorld(ev))
   return p
 })
 const shown = p => p.box.offsetWidth > 0
 function fitAll() { for (const p of panels) if (shown(p)) p.r.resize() }
 addEventListener('resize', fitAll)
 
-function setScene(key) {
-  scene = scenes[key]
-  resetSim(sim, scene)
-  opts.dark = scene.dark
-  $('dark').value = opts.dark; $('darkV').textContent = opts.dark.toFixed(2)
+function showDark() {
+  const indoors = PLACES[opts.place].scene === 'dungeon'
+  $('dark').disabled = !indoors
+  $('dark').value = indoors ? opts.dark : 0
+  $('darkV').textContent = indoors ? opts.dark.toFixed(2) : '—'
 }
-$('scene').onchange = () => setScene($('scene').value)
-$('dark').oninput = () => { opts.dark = Number($('dark').value); $('darkV').textContent = opts.dark.toFixed(2) }
-$('style').onchange = () => { opts.style = $('style').value }
+function setPlace(key) {
+  opts.place = key
+  usePlace(key)
+  showDark()
+  showKept(keptBench)
+}
+$('place').onchange = () => setPlace($('place').value)
+$('dark').oninput = () => { opts.dark = Number($('dark').value); showDark() }
+$('mode').onchange = () => { opts.mode = $('mode').value }
 $('speed').onchange = () => { opts.speed = Number($('speed').value) }
 $('auto').onchange = () => { opts.auto = $('auto').checked }
-$('lantern').onchange = () => { opts.lantern = $('lantern').checked }
-$('cursor').onchange = () => { opts.cursorOn = $('cursor').checked }
 
+// ?place=dungeon|night|day  ?dark=0.4  ?mode=plain
 const q = new URLSearchParams(location.search)
-if (q.get('scene')) $('scene').value = q.get('scene')
-if (q.get('style')) { $('style').value = q.get('style'); opts.style = q.get('style') }
-if (q.get('lantern')) { $('lantern').checked = true; opts.lantern = true }
-setScene($('scene').value)
-if (q.get('dark')) { opts.dark = Number(q.get('dark')); $('dark').value = opts.dark; $('darkV').textContent = opts.dark.toFixed(2) }
+if (PLACES[q.get('place')]) $('place').value = q.get('place')
+if (q.get('mode') === 'plain') { $('mode').value = 'plain'; opts.mode = 'plain' }
+if (q.get('dark')) opts.dark = Number(q.get('dark'))
 
 await panels[0].r.loadSprites(data.spriteNames)
 for (const p of panels) p.r.sprites = panels[0].r.sprites
+const keptBench = await fetch('/lab/bench.json').then(r => (r.ok ? r.json() : null)).catch(() => null)
+setPlace($('place').value)
 fitAll()
 
 let last = performance.now(), held = false
@@ -131,90 +146,151 @@ function frame(now) {
   const dt = Math.min(now - last, 100) / 1000 * opts.speed
   last = now
   if (!held) {
-    step(sim, scene, dt, { auto: opts.auto })
-    const lights = lightsOf(sim, scene, { lantern: opts.lantern, cursor: opts.cursorOn ? opts.cursor : null })
-    const blockers = blockersOf(scene)
-    for (const p of panels) if (shown(p)) draw(p, lights, blockers)
+    // (opts.circle: the bench's worst case at the cap, held for a picture)
+    if (opts.circle) { sim.t += dt; circle(scene, sim.t, opts.circle) } else step(sim, scene, dt, { auto: opts.auto })
+    weatherNow()
+    for (const p of panels) if (shown(p)) draw(p)
   }
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
 
 // ---- measuring --------------------------------------------------------------------
-// Each technique alone on a 1024 x 704 view, the same scripted seconds, with
-// the frame forced out of the browser's queue every time (reading one pixel
-// back), so the time is the whole cost of the frame and not just the JS.
-// `one`: a shot, its burst and its fire. `many`: eight lights at once.
-function manyLights() {
-  const out = [], c = scene.cam
-  for (let i = 0; i < 8; i++) {
-    const a = i / 8 * Math.PI * 2 + sim.t * 0.8
-    out.push({ x: (c.x + Math.cos(a) * (3 + i % 3 * 2.2)) * S, y: (c.y + Math.sin(a) * (2 + i % 2 * 2.5)) * S, r: 3.6 * S,
-      rgb: i % 2 ? [255, 140, 50] : [110, 190, 255], a: 1, kind: 'fire' })
-  }
-  return out
+const WARM = 20, SHOT_MAX = 600   // frames: before timing; at most for a shot to burn out
+
+// A layer for the bench: the game's own, made fresh for each timed run so no
+// run inherits another's kept work, and on a clock that stands still, so its
+// watchdog never turns the pass plain mid-measure (the bench weighs the mode
+// asked for). Its draw is timed from outside: `js` sums the pass's own time.
+function benchLayer() {
+  const layer = makeLightLayer(() => document.createElement('canvas'), { now: () => 0 })
+  const timed = { stats: layer.stats, js: 0, draw(...a) { const t = performance.now(); layer.draw(...a); timed.js += performance.now() - t } }
+  return timed
 }
-async function measure({ frames = 150, rounds = 3, skip = [] } = {}) {
+
+// One timed run of a mode on one panel: ms a frame (the draw and the frame
+// forced out of the browser's queue by reading a pixel back, so the time is
+// the whole cost of the frame and not just the JS), and for a shot each
+// phase's own mean, with the most lights the pass worked in full and drew plain.
+function runMode(m, p) {
+  const st = () => scene.state
+  const setup = () => {
+    usePlace(m.place)
+    if (m.shot !== undefined) { const s = scene.shots[m.shot]; fire(scene, s.kind, s.to) }
+  }
+  const advance = () => {
+    if (m.circle) { sim.t += 1 / 60; circle(scene, sim.t, m.circle) } else step(sim, scene, 1 / 60, { auto: false })
+    walkHero(sim, scene)
+    weatherNow()
+  }
+  const flush = () => p.r.ctx.getImageData(0, 0, 1, 1)
+  p.r.lightLayer = benchLayer()
+  setup()
+  for (let f = 0; f < WARM; f++) { advance(); draw(p, { mode: 'full', dark: DUNGEON_DARK[2].dark }); flush() }   // tiles baked, pictures made
+  setup()
+  p.r.lightLayer.js = 0
+  const phases = { flight: [], burst: [], fire: [] }
+  let sum = 0, n = 0, lit = 0, full = 0, plain = 0
+  const burntOut = () => !st().projectiles.length && !st().shockwaves.length && !st().fireZones.length
+  const done = () => (m.shot !== undefined ? burntOut() || n >= SHOT_MAX : n >= m.frames)
+  while (!done()) {
+    advance()
+    const phase = st().projectiles.length ? 'flight' : st().shockwaves.length ? 'burst' : 'fire'
+    const t0 = performance.now()
+    const look = draw(p, { mode: 'full', dark: DUNGEON_DARK[2].dark })
+    flush()
+    const ms = performance.now() - t0
+    sum += ms; n++
+    if (m.shot !== undefined) phases[phase].push(ms)
+    if (look) lit++
+    full = Math.max(full, p.r.lightLayer.stats.full); plain = Math.max(plain, p.r.lightLayer.stats.plain)
+  }
+  const mean = a => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN)
+  return { ms: sum / n, js: p.r.lightLayer.js / n, frames: n, lit, full, plain,
+    phases: m.shot === undefined ? null : Object.fromEntries(Object.entries(phases).map(([k, a]) => [k, mean(a)])) }
+}
+
+// Every mode, `rounds` times over, the two panels taking turns within a round
+// (which goes first swaps each round): each panel's best round is kept, and
+// what the light costs is the Light panel's best less the Today panel's, from
+// the same call. ms a frame, rounded to 0.01.
+async function measure({ rounds = 3 } = {}) {
   held = true
   const box = $('benchBox')
-  const bp = TECHS.map(tech => { const view = document.createElement('div'); view.style.cssText = 'position:absolute;inset:0'; box.append(view); const p = makePanel(tech, view); p.r.sprites = panels[0].r.sprites; p.r.resize(); return p })
-  const flush = p => p.glCanvas ? p.impl.flush() : p.r.ctx.getImageData(0, 0, 1, 1)
-  const out = {}
-  const pl = scene.state.player, home = { px: pl.px, py: pl.py, facing: pl.facing }
-  for (const mode of ['quiet', 'one', 'many']) {   // quiet: the place with no shot in it (and the hero's light, if that is on)
-    const best = TECHS.map(() => Infinity)
-    for (let round = 0; round < rounds; round++) {
-      for (let i = 0; i < bp.length; i++) {
-        if (skip.includes(TECHS[i].id)) { best[i] = NaN; continue }
-        resetSim(sim, scene)
-        Object.assign(pl, home); sim.head = 0
-        const blockers = blockersOf(scene)
-        for (let f = 0; f < 20; f++) { draw(bp[i], mode === 'many' ? manyLights() : [], blockers); flush(bp[i]) }   // warm: tiles baked, stamps made
-        const t0 = performance.now()
-        for (let f = 0; f < frames; f++) {
-          step(sim, scene, 1 / 60, { auto: mode === 'one' })
-          if (opts.lantern) walkHero(sim, scene)   // 1.5 px a frame, so the hero's light moves every frame
-          draw(bp[i], mode === 'many' ? manyLights() : lightsOf(sim, scene, { lantern: opts.lantern }), blockers)
-          flush(bp[i])
+  const bench = PANELS.map(def => {
+    const view = document.createElement('div')
+    view.style.cssText = 'position:absolute;inset:0'
+    box.append(view)
+    const canvas = document.createElement('canvas')
+    view.append(canvas)
+    const r = new Renderer(canvas, {})
+    r.sprites = panels[0].r.sprites
+    r.resize()
+    return { ...def, r }
+  })
+  const r2 = v => Math.round(v * 100) / 100
+  const modes = {}
+  try {
+    for (const m of MODES) {
+      const best = bench.map(() => null)
+      for (let round = 0; round < rounds; round++) {
+        for (const i of round % 2 ? [1, 0] : [0, 1]) {
+          const got = runMode(m, bench[i])
+          if (!best[i] || got.ms < best[i].ms) best[i] = got
+          await new Promise(res => setTimeout(res, 0))
         }
-        best[i] = Math.min(best[i], (performance.now() - t0) / frames)
-        await new Promise(r => setTimeout(r, 0))
       }
+      const [today, light] = best
+      modes[m.id] = { today: r2(today.ms), light: r2(light.ms), over: r2(light.ms - today.ms), gate: m.gate, js: r2(light.js),
+        frames: light.frames, lit: light.lit, full: light.full, plain: light.plain,
+        ...(light.phases && { phases: Object.fromEntries(Object.keys(light.phases).map(k => [k, r2(light.phases[k] - today.phases[k])])) }) }
     }
-    out[mode] = best
+  } finally {
+    box.replaceChildren()
+    usePlace(opts.place)
+    held = false
+    last = performance.now()
   }
-  box.replaceChildren()
-  resetSim(sim, scene)
-  Object.assign(pl, home)
-  held = false
-  last = performance.now()
-  return { scene: scene.key, style: opts.style, dark: opts.dark, dpr: devicePixelRatio, techs: TECHS.map(t => t.id), ...out }
+  return { view: '1024x704', dpr: devicePixelRatio, rounds, modes }
 }
-function showBench(res, title) {
-  const row = (name, i) => `<tr><td>${name}</td>` + ['one', 'many'].map(m =>
-    `<td>${res[m][i].toFixed(2)}</td><td>${i ? (res[m][i] - res[m][0] >= 0 ? '+' : '') + (res[m][i] - res[m][0]).toFixed(2) : ''}</td>`).join('') + '</tr>'
-  $('bench').innerHTML = `<p>${title}</p><table><tr><th></th><th>a shot: ms a frame</th><th>over today</th><th>eight lights: ms a frame</th><th>over today</th></tr>` +
-    TECHS.map((t, i) => row(t.name, i)).join('') + '</table>'
+
+// A row a mode: Today, Light, what the light costs over today, its gate. A
+// gate of 0 asks that the pass never run (its difference is only noise then).
+function benchTable(modes) {
+  const verdict = m => (m.gate === null ? 'for information' : m.gate === 0 ? (m.lit === 0 ? 'met: the pass never ran' : `MISSED: the pass ran on ${m.lit} frames`)
+    : m.over <= m.gate ? 'met' : 'MISSED')
+  return '<table><tr><th>what is on screen</th><th>Today ms</th><th>Light ms</th><th>light costs</th><th>gate</th><th></th><th>lights full / plain</th></tr>' +
+    MODES.filter(d => modes[d.id]).map(d => {
+      const m = modes[d.id]
+      return `<tr><td>${d.text}</td><td>${m.today.toFixed(2)}</td><td>${m.light.toFixed(2)}</td><td>${m.over >= 0 ? '+' : ''}${m.over.toFixed(2)}</td>` +
+        `<td>${m.gate === null ? '' : '≤ ' + m.gate.toFixed(1)}</td><td>${verdict(m)}</td><td>${m.full} / ${m.plain}</td></tr>`
+    }).join('') + '</table>'
 }
 $('run').onclick = async () => {
   $('run').disabled = true; $('run').textContent = 'measuring…'
   const res = await measure()
-  showBench(res, `This browser, ${res.scene}, 1024 × 704 at ${res.dpr}× pixels, best of three:`)
+  $('bench').innerHTML = `<p>This browser, 1024 × 704 at ${res.dpr}× pixels, best of ${res.rounds} (each run of Light less the Today run beside it):</p>` + benchTable(res.modes)
   $('run').disabled = false; $('run').textContent = 'measure this browser'
 }
-// What each costs on a software canvas (the desktop build's kind), measured
-// headless by shoot.mjs --bench and kept in bench.json: shown by each name.
+
+// What the light costs on a software canvas (the desktop build's kind),
+// measured headless by shoot.mjs --bench and kept in bench.json: shown by
+// each name, for the place on screen.
 function showKept(kept) {
-  const res = kept?.[scene.key]
+  const best = kept?.best
+  const here = MODES.filter(m => m.place === opts.place && best?.[m.id])
+  const tip = best ? `software canvas, 1024 × 704, ${kept.date}, load ${kept.runs.map(r => r.load.toFixed(2)).join(' / ')}${kept.provisional ? ', provisional (a busy machine)' : ''}` : ''
   for (const el of document.querySelectorAll('[data-cost]')) {
-    const i = TECHS.findIndex(t => t.id === el.dataset.cost)
-    el.textContent = !res ? '' : i === 0 ? `${res.one[0].toFixed(1)} ms a frame` :
-      `+${(res.one[i] - res.one[0]).toFixed(1)} ms a shot · +${(res.many[i] - res.many[0]).toFixed(1)} ms eight lights`
-    el.title = 'software canvas, 1024 × 704, over the frame as it is today'
+    el.title = tip
+    if (!here.length) { el.textContent = ''; continue }
+    if (el.dataset.cost === 'today') el.textContent = `${best[here[0].id].today.toFixed(1)} ms a frame`
+    else {
+      const name = { quiet: 'quiet', one: 'a shot', cap: 'at the cap', day: 'by day', night: 'a shot by night' }
+      const over = v => (Math.abs(v) < 0.05 ? '±0.0' : (v > 0 ? '+' : '') + v.toFixed(1))
+      el.textContent = here.map(m => `${over(best[m.id].over)} ms ${name[m.id]}`).join(' · ') +
+        (kept.provisional ? ' (provisional)' : '')
+    }
   }
 }
-const keptBench = await fetch('/lab/bench.json').then(r => (r.ok ? r.json() : null)).catch(() => null)
-showKept(keptBench)
-$('scene').addEventListener('change', () => showKept(keptBench))
-window.lab = { panels, sim, scenes, opts, measure, setScene, get scene() { return scene } }
+window.lab = { panels, sim, scenes, opts, measure, setPlace, usePlace, MODES, get scene() { return scene } }
 document.body.dataset.ready = '1'
