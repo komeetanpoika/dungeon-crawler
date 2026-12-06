@@ -47,15 +47,16 @@ const assetUrlsFromRoot = root => ({
 // The data web-shim.js would fetch before the title can show (rulesets, monster
 // defs, structures: 41 requests, each waiting on the one before), carried in the
 // bundle instead as JSON text, which the shim parses on each call as a fetch
-// would. A part whose file is absent is left out. A def the index lists that is
+// would. The scenery pictures drawn in the editor ride along, so a look that
+// draws them costs the web build no request. A part whose file is absent is left out. A def the index lists that is
 // missing or not JSON is a warning, which fails the build: where the shim would
 // skip it at run time, a deploy should not ship without it unnoticed.
-// { data: { rulesets?, structures?, monsters?: [string] }, warnings: [string] }
+// { data: { rulesets?, structures?, 'scenery-pictures'?, monsters?: [string] }, warnings: [string] }
 export function bakedData(rendererDir) {
   const at = f => path.join(rendererDir, 'data', f)
   const compact = f => JSON.stringify(JSON.parse(fs.readFileSync(at(f), 'utf8')))
   const data = {}, warnings = []
-  for (const part of ['rulesets', 'structures']) if (fs.existsSync(at(`${part}.json`))) data[part] = compact(`${part}.json`)
+  for (const part of ['rulesets', 'structures', 'scenery-pictures']) if (fs.existsSync(at(`${part}.json`))) data[part] = compact(`${part}.json`)
   if (fs.existsSync(at('monsters/index.json'))) {
     data.monsters = []
     for (const name of JSON.parse(fs.readFileSync(at('monsters/index.json'), 'utf8'))) {

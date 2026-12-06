@@ -35,6 +35,14 @@ import { drawComboFx, drawArrowTrail, drawBuffSpot, drawBuffUnder, drawBuffOver 
 import { BUFF_COLORS } from '../data/pvp.js'
 import { arrestFade } from '../wilds/city/crime.js'
 import { drawCityGround, drawCityOver, drawCityAir, drawCityGlow, drawCartAt } from './city-fx.js'
+import { LOOKS, PICTURES, pictureTiles } from '../data/scenery.js'
+import { activeLook } from '../scenery/look.js'
+import { buildPictures, ready, pictureDefsFromFile, wholeDefs } from '../scenery/pictures.js'
+import { itemsIn, artOf, BOX, CELL } from '../scenery/place.js'
+import { drawItems, coverItems } from '../scenery/draw.js'
+
+// how solid a crown is drawn over whoever stands behind it (a look with cover 'ghost')
+const COVER_ALPHA = 0.5
 
 const TILE_SIZE = 32
 
@@ -1520,6 +1528,90 @@ export class Renderer {
     return true
   }
 
+  // The scenery the tile layer bakes this frame (scenery/): the active look,
+  // its pictures built from the loaded tiles, and where the map lies in the
+  // world (game.js sets `sceneryWorld` out of doors in the Wilds; any other
+  // map counts its own cells). The pictures are built again while the look
+  // lacks one (the Wilds' tiles arrive after the title's), about once a
+  // second; until then the tile layer draws as it did without scenery.
+  sceneryNow() {
+    const look = LOOKS[activeLook()]
+    if (!look || typeof document === 'undefined') return null
+    let any = false
+    for (const _ in look.recipes) { any = true; break }
+    if (!any) return null
+    this._filePictures ??= this.loadFilePictures()
+    if (this._picturesOf !== this.sprites || (!ready(look, this._pictures) && --this._picturesWait <= 0)) {
+      this._pictures = buildPictures(this.sprites, () => document.createElement('canvas'), this.pictureDefs ?? PICTURES, TILE_SIZE / CELL)
+      this._picturesOf = this.sprites
+      this._picturesWait = 60
+    }
+    const w = this.sceneryWorld
+    return { look, pictures: this._pictures, offX: w?.offX ?? 0, offY: w?.offY ?? 0, seed: w?.seed ?? 0 }
+  }
+
+  // The pictures drawn in the editor (data/scenery-pictures.json) join the
+  // built-in ones, a picture of the same name taking the built-in one's
+  // place, and their pieces are loaded. Asked for once, the first frame a
+  // look that draws scenery is on: the default look never asks. A picture
+  // whose pieces do not all load is left out (pictures.js wholeDefs).
+  async loadFilePictures() {
+    try {
+      const defs = pictureDefsFromFile(await globalThis.saveAPI?.loadSceneryPictures?.())
+      const tiles = pictureTiles(defs)
+      if (!tiles.length) return
+      await this.addSprites(tiles)
+      this.pictureDefs = { ...(this.pictureDefs ?? PICTURES), ...wholeDefs(defs, this.sprites) }
+      this._picturesOf = null   // (built again, with them)
+    } catch (e) { console.warn('Scenery pictures failed to load', e) }
+  }
+
+  // Whoever stands behind a crown shows through it, in a look whose cover
+  // is 'ghost': the scenery whose foot lies south of theirs and reaches into
+  // their box is drawn over them again, see-through, cut to the box. (The
+  // baked crown round them is untouched: the same picture over itself.)
+  // (mx, my): the person's middle in map pixels. Returns how many pictures.
+  drawCover(ctx, map, mx, my) {
+    const sc = this.tileLayer.scenery
+    if (!sc || sc.look.cover !== 'ghost' || this.coverOff) return 0
+    const { S } = this, k = S / CELL
+    const col = Math.floor(mx / S), row = Math.floor(my / S)
+    const items = itemsIn(sc.look, artOf(map),
+      col - 1 - BOX.side, row, col + 2 + BOX.side, row + 2 + BOX.up, sc.offX, sc.offY, sc.seed, (x, y) => !!map[y]?.[x]?.explored)
+    if (!items.length) return 0
+    const box = { x0: (mx - S / 2) / k - 1, y0: (my - S * 0.75) / k, x1: (mx + S / 2) / k + 1, y1: (my + S / 2) / k + 1 }
+    const over = coverItems(items, sc.pictures, box, (my + S / 2) / k - 1)
+    if (!over.length) return 0
+    // (the bakes sit on whole pixels: a chunk is blitted at round(-cam))
+    const ox = -Math.round(-this.camX), oy = -Math.round(-this.camY)
+    const bx = Math.round(box.x0 * k) - ox, by = Math.round(box.y0 * k) - oy
+    const bw = Math.round((box.x1 - box.x0) * k), bh = Math.round((box.y1 - box.y0) * k)
+    const scratch = this.coverScratch ??= typeof document !== 'undefined' ? document.createElement('canvas') : null
+    if (scratch) {
+      // the crowns drawn solid on a scrap, the scrap laid on once: two
+      // crowns over one person are no thicker than one
+      if (scratch.width < bw || scratch.height < bh) { scratch.width = bw; scratch.height = bh }
+      const g = scratch.getContext('2d')
+      g.imageSmoothingEnabled = false
+      g.clearRect(0, 0, bw, bh)
+      drawItems(g, over, sc.pictures, k, ox + bx, oy + by)
+      const was = ctx.globalAlpha
+      ctx.globalAlpha = COVER_ALPHA
+      ctx.drawImage(scratch, 0, 0, bw, bh, bx, by, bw, bh)
+      ctx.globalAlpha = was
+      return over.length
+    }
+    // (no document: the node tests) straight on, cut to the box
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(bx, by, bw, bh)
+    ctx.clip()
+    ctx.globalAlpha = COVER_ALPHA
+    drawItems(ctx, over, sc.pictures, k, ox, oy)
+    ctx.restore()
+    return over.length
+  }
+
   // The Wilds window re-centred by (dxTiles, dyTiles): move the tile cache
   // along (tile-layer.js rekey) so the visible chunks are not baked again.
   rekeyTiles(oldMap, map, dxTiles, dyTiles) {
@@ -1630,6 +1722,9 @@ export class Renderer {
     // ride the colour ramp, which arrives long after the sway.
     const colour = fx?.colour ?? 0
     const worldHue = colour > 0 ? spriteHue('world', player.tranceHue ?? 0) : 0
+    this.tileLayer.setScenery?.(this.sceneryNow())
+    // (in a trip the world is another colour than the pictures: no cover then)
+    this.coverOff = colour > 0
     this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
       worldHue, 1 + 0.6 * colour)
 
@@ -1672,6 +1767,8 @@ export class Renderer {
       if (e.shock) drawShockCloud(ctx, epx + S / 2, epy - 14, S, e.shock.tickT + e.shock.left)
       if (e.dots || e.asleep) drawAfflictions(ctx, e, epx + S / 2, epy, S)
       if (behind) ctx.restore()
+      // (only the living are behind a crown: a chest or a thing lying about is drawn in front, in plain sight)
+      if (!margin && e.hp !== undefined) this.drawCover(ctx, map, e.px ?? e.x * S + S / 2, e.py ?? e.y * S + S / 2)
     }
     const lift = Math.round(fx?.lift ?? 0)
     if (fx?.wizards?.length) {
@@ -1688,6 +1785,7 @@ export class Renderer {
         if (h.stunTimer > 0) drawStunStars(ctx, at.px + S / 2, at.py - 4, h.stunTimer)
         if (h.shock) drawShockCloud(ctx, at.px + S / 2, at.py - 14, S, h.shock.tickT + h.shock.left)
         drawHeroTag(ctx, h, at.px, at.py, S)
+        this.drawCover(ctx, map, h.px ?? h.x * S + S / 2, h.py ?? h.y * S + S / 2)
       }
     }
     // The blink ghosts belong with the player: behind him, in front of the floor.
@@ -1698,12 +1796,14 @@ export class Renderer {
       const behindM = this.clipBehind(map, m.x, m.y)
       drawHero(ctx, m, sprites, camX, camY, S, { trail: null })
       if (behindM) ctx.restore()
+      this.drawCover(ctx, map, m.px ?? m.x * S + S / 2, m.py ?? m.y * S + S / 2)
     }
     const heroBehind = this.clipBehind(map, player.x, player.y)
     if (state.coachRide) drawCoach(ctx, state.coachRide, player, sprites, camX, camY, S)
     else drawHero(ctx, player, sprites, camX, camY, S,
       { lift, trail: player.blinkTrail ?? state.blinkTrail, greenAlpha: fx?.greenAlpha ?? 0 })
     if (heroBehind) ctx.restore()
+    if (!state.coachRide) this.drawCover(ctx, map, player.px ?? player.x * S + S / 2, player.py ?? player.y * S + S / 2)
     drawMonsterFx(ctx, entities, map, camX, camY, S)
     const dragon = entities.find(e => e.type === 'dragon')
     if (dragon) drawDragonBreath(ctx, dragon, camX, camY)

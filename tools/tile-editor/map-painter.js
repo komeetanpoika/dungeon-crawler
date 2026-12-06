@@ -4,6 +4,17 @@
 //   state      - { rulesets, active } shared ruleset state
 //   imageFor   - async (name) => HTMLImageElement (cached)
 //   tilesReady - Promise<string[]> of all library tile names
+//   pictureDefs - () => scenery picture defs: the built-in ones and those
+//                 drawn in the Draw tab (renderer/data/scenery-pictures.json)
+//   caseName   - the handover case the editor was opened on (--case), or null.
+//                With one, the maps shown are the cases of
+//                renderer/data/scenery-cases.json, whatever the ruleset, and
+//                painter-maps.json is never read or written.
+//
+// With a look chosen, what stands on the cells is drawn by the game's own
+// scenery code (renderer/scenery/: itemsIn + drawItems), so painting cells
+// shows what the game would draw. The scenery layer places pictures by hand
+// at free positions; they are saved on the map as `scenery`.
 
 import { createHistory, snapshotLayers } from './history.js'
 import { deriveRules } from './derive-rules.js'
@@ -11,7 +22,13 @@ import { renderSample } from './sample-preview.js'
 import {
   serializeGrid, applyMap, renameMap, deleteMap,
   listMaps, getActive, getMap,
+  ART, placeScenery, removeNearestScenery, sceneryWithin,
+  extraOf, CASES, casesAsStore, casesOfStore,
 } from './painter-maps.js'
+import { LOOKS, DEFAULT_LOOK, KEEP_SEEN, pictureTiles } from '../../renderer/data/scenery.js'
+import { itemsIn, rootOf, backToFront } from '../../renderer/scenery/place.js'
+import { buildPictures, ready } from '../../renderer/scenery/pictures.js'
+import { drawItems } from '../../renderer/scenery/draw.js'
 import { textPrompt } from './text-prompt.js'
 import { toast } from './toast.js'
 import { setProperty, exportStructure } from './structure-lib.js'
@@ -35,8 +52,9 @@ function mergeFragment(ruleset, frag) {
 }
 
 const CELL = 26  // px per cell on the paint canvas
+const REMOVE_WITHIN = 24   // art pixels: a right-click further than this from every picture removes none
 
-export function initMapPainter({ state, imageFor, tilesReady }) {
+export function initMapPainter({ state, imageFor, tilesReady, pictureDefs, caseName = null }) {
   const canvas = document.getElementById('paint-canvas')
   const ctx = canvas.getContext('2d')
   const paletteEl = document.getElementById('paint-palette')
@@ -48,10 +66,12 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
     base: blank(Number(wInput.value), Number(hInput.value)),
     overlay: blank(Number(wInput.value), Number(hInput.value)),
     props: blank(Number(wInput.value), Number(hInput.value)),
+    scenery: [],             // pictures placed by hand: [{ pic, x, y, flip }], art pixels
   }
+  let mapExtra = {}          // what the map carries beside its layers (a case's note, look, world): saved back with it
   let active = null          // active brush tile name; null = eraser
   let eraseBtn = null        // the ✖ erase palette button (for active styling)
-  let layer = 'base'         // 'base' | 'overlay' | 'properties' — which grid the brush writes
+  let layer = 'base'         // 'base' | 'overlay' | 'properties' | 'scenery' — what a click changes
   let propMode = 'collision'        // collision | interaction | structure
   let collisionVal = 'walkable'
   let interactionVal = 'door'
@@ -67,10 +87,13 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
     redoBtn.disabled = !history.canRedo
   }
   function resetHistory() { history.clear(); updateHistoryButtons() }
+  // one step back restores the pictures placed by hand too
+  const snapshot = () => ({ ...snapshotLayers(grid), scenery: grid.scenery.map(s => ({ ...s })) })
   function restoreSnapshot(snap) {
     grid.base = snap.base
     grid.overlay = snap.overlay
     grid.props = snap.props
+    grid.scenery = snap.scenery ?? []
     wInput.value = grid.base[0].length
     hInput.value = grid.base.length
     sizeCanvas(); render()
@@ -78,11 +101,11 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
     updateHistoryButtons()
   }
   function doUndo() {
-    const snap = history.undo(snapshotLayers(grid))
+    const snap = history.undo(snapshot())
     if (snap) restoreSnapshot(snap)
   }
   function doRedo() {
-    const snap = history.redo(snapshotLayers(grid))
+    const snap = history.redo(snapshot())
     if (snap) restoreSnapshot(snap)
   }
   undoBtn.addEventListener('click', doUndo)
@@ -111,12 +134,18 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
 
   const setStatus = (t) => { if (statusEl) statusEl.textContent = t }
 
-  function currentSerialized() { return serializeGrid(grid.base, grid.overlay, grid.props) }
+  function currentSerialized() { return { ...serializeGrid(grid.base, grid.overlay, grid.props, grid.scenery), ...mapExtra } }
 
   function loadGrid(map) {
     grid.base = map.base.map(r => r.slice())
     grid.overlay = map.overlay.map(r => r.slice())
     grid.props = map.props ? map.props.map(r => r.map(c => (c ? { ...c } : null))) : blank(map.w, map.h)
+    grid.scenery = (map.scenery ?? []).map(s => ({ ...s }))
+    if (grid.scenery.length) ensurePictures()
+    // a case says where it lies in the world and which look to show it under
+    mapExtra = structuredClone(extraOf(map))
+    Object.assign(world, { offX: 0, offY: 0, seed: 0 }, mapExtra.world)
+    if (Object.hasOwn(LOOKS, mapExtra.look ?? '')) setLook(mapExtra.look)
     wInput.value = map.w
     hInput.value = map.h
     sizeCanvas(); render()
@@ -131,7 +160,8 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
   // mutation can't be clobbered by a stale timer firing against post-change state.
   function saveStore() {
     clearTimeout(saveTimer)
-    return window.editorAPI.savePainterMaps(store)
+    // a case session saves its cases, and nothing else
+    return caseName ? window.editorAPI.saveSceneryCases(casesOfStore(store)) : window.editorAPI.savePainterMaps(store)
   }
   function persistNow() {
     if (!loadedRuleset || !activeMap) { clearTimeout(saveTimer); return }
@@ -149,34 +179,158 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
     canvas.width = grid.base[0].length * CELL
     canvas.height = grid.base.length * CELL
   }
+  // --- Scenery: the look, the pictures, and what is placed by hand ---
+  const lookSel = document.getElementById('paint-look')
+  const pictureSel = document.getElementById('paint-picture')
+  const flipBox = document.getElementById('paint-flip')
+  const countEl = document.getElementById('scenery-count')
+  const OFF = 'today'           // the look with no recipes: every cell draws its own tile, as the Build tab always did
+  let lookName = OFF            // (one paints tiles: the game's look, DEFAULT_LOOK, is a choice in the list)
+  let pictures = null           // the scenery pictures (renderer/scenery/pictures.js), built once they are needed
+  let building = null           // the build under way
+  let hover = null              // the art pixel under the pointer, on the scenery layer
+  // Where the map lies in the world (the recipes scatter by world tile and
+  // seed): a painted map counts its own cells and has seed 0, as the game's
+  // maps without a world do.
+  const world = { offX: 0, offY: 0, seed: 0 }
+
+  // Build the pictures from their tiles' images. A tile that is not on disk
+  // is passed over: its picture is then left out, and a look that needs it
+  // draws as today until it is there (as in the game).
+  function ensurePictures(again = false) {
+    if (building && !again) return building
+    const run = building = (async () => {
+      const defs = pictureDefs()
+      const sprites = {}
+      await Promise.all(pictureTiles(defs).map(async name => {
+        try { const img = await imageFor(name); if (img?.naturalWidth) sprites[name] = img } catch { /* not on disk */ }
+      }))
+      if (building !== run) return   // a later build took over
+      pictures = buildPictures(sprites, () => document.createElement('canvas'), defs)
+      renderPictureChooser()
+      render()
+    })()
+    return building
+  }
+  // A picture drawn or redrawn in the Draw tab shows here at once.
+  document.addEventListener('pictures-changed', () => { if (building) ensurePictures(true) })
+
+  function renderPictureChooser() {
+    const was = pictureSel.value
+    pictureSel.innerHTML = ''
+    for (const name of Object.keys(pictures ?? {}).filter(n => !n.endsWith('#flip')).sort()) pictureSel.add(new Option(name, name))
+    if ([...pictureSel.options].some(o => o.value === was)) pictureSel.value = was
+  }
+
+  for (const name of Object.keys(LOOKS)) lookSel.add(new Option(name === OFF ? 'off (one tile to a cell)' : name === DEFAULT_LOOK ? `${name} (the game's)` : name, name))
+  lookSel.value = lookName
+  function setLook(name) {
+    lookName = Object.hasOwn(LOOKS, name ?? '') ? name : OFF
+    lookSel.value = lookName
+    if (lookName !== OFF) ensurePictures()
+    render()
+  }
+  lookSel.addEventListener('change', () => setLook(lookSel.value))
+
+  // What the scenery code is to draw: null while every cell draws its own
+  // tile and nothing is placed by hand (the Build tab as it always was).
+  // A look whose pictures are not all built draws as today, as in the game.
+  function sceneryNow() {
+    const want = LOOKS[lookName]
+    const drawn = Object.keys(want.recipes).length > 0
+    if (!pictures || (!drawn && !grid.scenery.length && layer !== 'scenery')) return null
+    return { look: drawn && ready(want, pictures) ? want : LOOKS[OFF], pictures }
+  }
+
+  // What stands on the cells, in the game's order (render/tile-layer.js
+  // drawOverGround): what lies on the ground, the cells that keep their own
+  // tile, the standing pictures back to front (the ones placed by hand among
+  // them), and last what no crown may hide.
+  function drawStanding(sc) {
+    const h = grid.base.length, w = grid.base[0]?.length ?? 0, k = CELL / ART
+    const nameAt = (x, y) => grid.overlay[y]?.[x] ?? null
+    nameAt.ground = (x, y) => grid.base[y]?.[x] ?? null
+    const items = [
+      ...itemsIn(sc.look, nameAt, 0, 0, w, h, world.offX, world.offY, world.seed),
+      ...grid.scenery.map(s => ({ ...s, under: false })),
+    ].sort(backToFront)
+    let n = 0
+    while (n < items.length && items[n].under) n++
+    const tile = (x, y, name) => { const img = images.get(name); if (img) ctx.drawImage(img, x * CELL, y * CELL, CELL, CELL) }
+    drawItems(ctx, items.slice(0, n), sc.pictures, k)
+    const late = []
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const o = grid.overlay[y][x]
+      if (!o) continue
+      if (KEEP_SEEN.has(o)) late.push([x, y, o])
+      else if (!rootOf(sc.look, nameAt, x, y)) tile(x, y, o)
+    }
+    drawItems(ctx, items.slice(n), sc.pictures, k)
+    for (const [x, y, o] of late) tile(x, y, o)
+  }
+
+  // On the scenery layer: a dot on every foot placed by hand (what a
+  // right-click removes), and the chosen picture under the pointer.
+  function drawSceneryHints(sc) {
+    const k = CELL / ART
+    ctx.fillStyle = '#ff5ccd'
+    for (const s of grid.scenery) ctx.fillRect(Math.round(s.x * k) - 1, Math.round(s.y * k) - 1, 3, 3)
+    if (!hover || !pictureSel.value) return
+    ctx.globalAlpha = 0.6
+    drawItems(ctx, [{ pic: pictureSel.value, x: hover.x, y: hover.y, flip: flipBox.checked }], sc.pictures, k)
+    ctx.globalAlpha = 1
+  }
+
+  // The property marks of a cell (on the props layer).
+  function drawProps(x, y) {
+    const p = grid.props[y][x]
+    if (p?.collision === 'wall')      { ctx.fillStyle = '#c0303060'; ctx.fillRect(x * CELL, y * CELL, CELL, CELL) }
+    else if (p?.collision === 'walkable') { ctx.fillStyle = '#30a05060'; ctx.fillRect(x * CELL, y * CELL, CELL, CELL) }
+    if (p?.interaction) {
+      ctx.fillStyle = '#fff'
+      ctx.font = `${CELL - 8}px monospace`
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.fillText(p.interaction.type === 'door' ? '⌷' : '◆', x * CELL + CELL / 2, y * CELL + CELL / 2)
+    }
+    if (p?.structure) { ctx.strokeStyle = '#5cf'; ctx.lineWidth = 2
+      ctx.strokeRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2); ctx.lineWidth = 1 }
+  }
+
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     ctx.imageSmoothingEnabled = false
+    const sc = sceneryNow()
+    countEl.textContent = grid.scenery.length ? `${grid.scenery.length} placed on this map` : ''
     for (let y = 0; y < grid.base.length; y++) {
       for (let x = 0; x < grid.base[y].length; x++) {
         ctx.fillStyle = '#15151d'
         ctx.fillRect(x * CELL, y * CELL, CELL, CELL)
         const b = grid.base[y][x], bi = b && images.get(b)
         if (bi) ctx.drawImage(bi, x * CELL, y * CELL, CELL, CELL)
+        if (sc) continue   // what stands on the cells comes after all the ground: a picture reaches over its neighbours
         const o = grid.overlay[y][x], oi = o && images.get(o)
         if (oi) ctx.drawImage(oi, x * CELL, y * CELL, CELL, CELL)
-        if (layer === 'properties') {
-          const p = grid.props[y][x]
-          if (p?.collision === 'wall')      { ctx.fillStyle = '#c0303060'; ctx.fillRect(x * CELL, y * CELL, CELL, CELL) }
-          else if (p?.collision === 'walkable') { ctx.fillStyle = '#30a05060'; ctx.fillRect(x * CELL, y * CELL, CELL, CELL) }
-          if (p?.interaction) {
-            ctx.fillStyle = '#fff'
-            ctx.font = `${CELL - 8}px monospace`
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-            ctx.fillText(p.interaction.type === 'door' ? '⌷' : '◆', x * CELL + CELL / 2, y * CELL + CELL / 2)
-          }
-          if (p?.structure) { ctx.strokeStyle = '#5cf'; ctx.lineWidth = 2
-            ctx.strokeRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2); ctx.lineWidth = 1 }
-        }
+        if (layer === 'properties') drawProps(x, y)
         ctx.strokeStyle = layer === 'overlay' ? '#7fd6' : '#0006'
         ctx.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL, CELL)
       }
     }
+    if (!sc) return
+    drawStanding(sc)
+    // the marks and the cell lines over the pictures, the lines fainter so the picture reads
+    ctx.lineWidth = 1
+    for (let y = 0; y < grid.base.length; y++) {
+      for (let x = 0; x < grid.base[y].length; x++) {
+        if (layer === 'properties') drawProps(x, y)
+        ctx.strokeStyle = layer === 'overlay' ? '#7fd4' : '#0003'
+        ctx.beginPath()
+        ctx.moveTo(x * CELL + 0.5, (y + 1) * CELL)
+        ctx.lineTo(x * CELL + 0.5, y * CELL + 0.5)
+        ctx.lineTo((x + 1) * CELL, y * CELL + 0.5)
+        ctx.stroke()
+      }
+    }
+    if (layer === 'scenery') drawSceneryHints(sc)
   }
   function gridUses(name) {
     return grid.base.some(r => r.includes(name)) || grid.overlay.some(r => r.includes(name))
@@ -227,12 +381,17 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
     document.getElementById('layer-base').classList.toggle('on', which === 'base')
     document.getElementById('layer-overlay').classList.toggle('on', which === 'overlay')
     document.getElementById('layer-properties').classList.toggle('on', which === 'properties')
+    document.getElementById('layer-scenery').classList.toggle('on', which === 'scenery')
     document.getElementById('prop-controls').style.display = which === 'properties' ? 'block' : 'none'
+    document.getElementById('scenery-controls').style.display = which === 'scenery' ? 'block' : 'none'
+    hover = null
+    if (which === 'scenery') ensurePictures()
     render()
   }
   document.getElementById('layer-base').addEventListener('click', () => setLayer('base'))
   document.getElementById('layer-overlay').addEventListener('click', () => setLayer('overlay'))
   document.getElementById('layer-properties').addEventListener('click', () => setLayer('properties'))
+  document.getElementById('layer-scenery').addEventListener('click', () => setLayer('scenery'))
 
   document.querySelectorAll('#prop-mode [data-prop]').forEach(btn =>
     btn.addEventListener('click', () => {
@@ -282,6 +441,14 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
     }
 
     pickerEl.append(sel, mkBtn('+ new', onNew), mkBtn('✎', onRename), mkBtn('🗑', onDelete), statusEl)
+    if (caseName) {
+      // what this session works on, and what whoever prepared the case asks for
+      const note = document.createElement('div')
+      note.id = 'paint-case-note'
+      note.style.cssText = 'color:#7fd; font-size:11px; width:100%'
+      note.textContent = `handover case${mapExtra.note ? `: ${mapExtra.note}` : ''}`
+      pickerEl.append(note)
+    }
   }
 
   function switchMap(name) {
@@ -305,6 +472,8 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
     grid.base = blank(w, h)
     grid.overlay = blank(w, h)
     grid.props = blank(w, h)
+    grid.scenery = []
+    mapExtra = {}
     activeMap = name
     sizeCanvas(); render()
     resetHistory()
@@ -335,6 +504,8 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
       // Deleted the last map — start a fresh blank "main".
       activeMap = 'main'
       grid.base = blank(DEFAULT_W, DEFAULT_H); grid.overlay = blank(DEFAULT_W, DEFAULT_H); grid.props = blank(DEFAULT_W, DEFAULT_H)
+      grid.scenery = []
+      mapExtra = {}
       sizeCanvas(); render()
       resetHistory()
       applyMap(store, loadedRuleset, 'main', currentSerialized())
@@ -380,17 +551,43 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
     render()
     persistDebounced()
   }
+  // The scenery layer: a click places the chosen picture with its foot at
+  // the pointer, a right-click removes the nearest one.
+  function artAt(ev) {
+    const r = canvas.getBoundingClientRect()
+    return { x: Math.floor((ev.clientX - r.left) / CELL * ART), y: Math.floor((ev.clientY - r.top) / CELL * ART) }
+  }
+  function sceneryClick(ev) {
+    const { x, y } = artAt(ev)
+    let next = grid.scenery
+    if (ev.button === 2) next = removeNearestScenery(grid.scenery, x, y, REMOVE_WITHIN)
+    else if (ev.button === 0 && pictureSel.value) next = placeScenery(grid.scenery, pictureSel.value, x, y, flipBox.checked)
+    if (next === grid.scenery) return
+    history.push(snapshot())
+    updateHistoryButtons()
+    grid.scenery = next
+    render()
+    persistDebounced()
+  }
+  canvas.addEventListener('contextmenu', e => { if (layer === 'scenery') e.preventDefault() })
+  canvas.addEventListener('mouseleave', () => { if (hover) { hover = null; render() } })
+  flipBox.addEventListener('change', render)
+
   canvas.addEventListener('mousedown', e => {
-    history.push(snapshotLayers(grid))
+    if (layer === 'scenery') { sceneryClick(e); return }
+    history.push(snapshot())
     updateHistoryButtons()
     painting = true
     paint(e)
   })
-  canvas.addEventListener('mousemove', e => { if (painting) paint(e) })
+  canvas.addEventListener('mousemove', e => {
+    if (layer === 'scenery') { hover = artAt(e); render() }
+    else if (painting) paint(e)
+  })
   window.addEventListener('mouseup', () => { painting = false })
 
   document.getElementById('paint-resize').addEventListener('click', () => {
-    history.push(snapshotLayers(grid))
+    history.push(snapshot())
     updateHistoryButtons()
     const w = Math.max(2, Math.min(60, Number(wInput.value) | 0))
     const h = Math.max(2, Math.min(40, Number(hInput.value) | 0))
@@ -399,6 +596,7 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
     grid.base = resize(grid.base)
     grid.overlay = resize(grid.overlay)
     grid.props = resize(grid.props)
+    grid.scenery = sceneryWithin(grid.scenery, w, h)
     sizeCanvas(); render()
     persistDebounced()
   })
@@ -533,6 +731,7 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
   let storeLoaded = false
   document.addEventListener('ruleset-changed', () => {
     if (!storeLoaded) return
+    if (caseName) return           // a case belongs to no ruleset: switching one changes no map
     if (state.active === loadedRuleset) return
     persistNow()                 // flush the outgoing ruleset's map first
     loadActiveMapFor(state.active)
@@ -551,13 +750,23 @@ export function initMapPainter({ state, imageFor, tilesReady }) {
   renderPicker()                 // disabled placeholder until the store loads
   ;(async () => {
     try {
-      store = (await window.editorAPI.loadPainterMaps()) ?? {}
+      store = caseName
+        ? casesAsStore((await window.editorAPI.loadSceneryCases()) ?? {}, caseName)
+        : (await window.editorAPI.loadPainterMaps()) ?? {}
     } catch (err) {
       console.error('[map-painter] painter-maps load failed:', err)
       toast('Could not load saved maps: ' + (err?.message ?? err), 'error')
-      store = {}
+      store = caseName ? casesAsStore({}, caseName) : {}
     }
     storeLoaded = true
-    loadActiveMapFor(state.active)
+    if (!caseName) { loadActiveMapFor(state.active); return }
+    // A case that is not in the file is not made up: the painter stays
+    // empty and saves nothing (no map is loaded, so nothing persists).
+    if (!getMap(store, CASES, caseName)) {
+      toast(`No case "${caseName}" in renderer/data/scenery-cases.json`, 'error')
+      loadActiveMapFor(null)
+      return
+    }
+    loadActiveMapFor(CASES)
   })()
 }

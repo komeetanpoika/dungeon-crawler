@@ -54,6 +54,9 @@
                     repeating-conic-gradient(#1c1c26 0 25%, #14141c 0 50%) 0 0 / 16px 16px; }
   #sidebar { width: 200px; display: flex; flex-direction: column; overflow-y: auto; }
   #sidebar canvas { image-rendering: pixelated; border: 1px solid #444; display: block; }
+  /* The column scrolls when it is taller than the window; nothing in it is squeezed. */
+  #sidebar > * { flex-shrink: 0; }
+  #sidebar select { padding: 3px 4px; min-width: 0; }
   #palette { display: grid; grid-template-columns: repeat(8, 20px); gap: 2px; }
   #palette .swatch { width: 20px; height: 20px; border: 1px solid #333; cursor: pointer; }
   #palette .swatch.active { border: 1px solid #fff; }
@@ -111,6 +114,7 @@
       <button data-tool="eraser">▭ eraser</button>
       <button data-tool="fill">▨ fill</button>
       <button data-tool="picker">⊙ picker</button>
+      <button data-tool="foot" title="Click the pixel a picture stands on">⊥ foot</button>
       <hr style="border-color:#333;width:100%">
       <button id="undo">↶ undo</button>
       <button id="redo">↷ redo</button>
@@ -129,7 +133,7 @@
         </div>
         <div style="text-align:center">
           <canvas id="preview-3x" width="96" height="96"></canvas>
-          <div class="cap">3×3 seamless</div>
+          <div class="cap" id="preview-3x-cap">3×3 seamless</div>
         </div>
       </div>
       <div class="grp">Colour</div>
@@ -144,6 +148,28 @@
         <input id="tile-name" placeholder="moss_floor_1" style="flex:1; min-width:0">
       </div>
       <div id="tile-name-hint" class="rind" style="font-size:11px; min-height:14px; color:#888"></div>
+      <!-- A scenery picture: larger than a tile, saved as 16x16 pieces with a foot point. -->
+      <div class="grp">Picture</div>
+      <div class="row">
+        <span class="rlab">size</span>
+        <select id="pic-w" title="width in pixels"><option>16</option><option>32</option><option>48</option></select>
+        <span>×</span>
+        <select id="pic-h" title="height in pixels"><option>16</option><option>32</option><option>48</option><option>64</option></select>
+      </div>
+      <div class="row">
+        <span class="rlab">foot</span>
+        <span id="pic-foot" title="The pixel that stands on the ground: set it with the foot tool">8, 15</span>
+      </div>
+      <div class="row">
+        <span class="rlab">open</span>
+        <select id="picture-open" style="flex:1; min-width:0"></select>
+      </div>
+      <div class="row">
+        <span class="rlab">name</span>
+        <input id="picture-name" placeholder="old_oak" style="flex:1; min-width:0">
+      </div>
+      <div id="picture-hint" class="rind" style="font-size:11px; min-height:14px; color:#888"></div>
+      <button id="save-picture" style="background:#226633; color:#fff" disabled>Save picture</button>
     </div>
   </main>
 
@@ -187,6 +213,24 @@
         <button id="layer-base" class="on" style="flex:1">base</button>
         <button id="layer-overlay" style="flex:1">overlay</button>
         <button id="layer-properties" style="flex:1">props</button>
+        <button id="layer-scenery" style="flex:1" title="Place scenery pictures by hand, off the grid">scenery</button>
+      </div>
+      <!-- The scenery layer: pictures larger than a cell, placed at free positions. -->
+      <div id="scenery-controls" style="display:none">
+        <div class="row">
+          <span class="rlab">picture</span>
+          <select id="paint-picture" style="flex:1; min-width:0"></select>
+        </div>
+        <div class="row">
+          <span class="rlab"></span>
+          <label style="display:flex; gap:5px; align-items:center"><input type="checkbox" id="paint-flip"> mirrored</label>
+        </div>
+        <div class="cap rind">click: its foot at the pointer · right-click: remove the nearest</div>
+        <div class="cap rind" id="scenery-count"></div>
+      </div>
+      <div class="row" title="Draw what stands on the cells as the game would under this look">
+        <span class="rlab">look</span>
+        <select id="paint-look" style="flex:1; min-width:0"></select>
       </div>
       <div id="prop-controls" style="display:none">
         <div class="row" id="prop-mode">

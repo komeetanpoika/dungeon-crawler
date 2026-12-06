@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scenery lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #14141c; color: #d8d8e0; font: 14px/1.4 system-ui, sans-serif; }
+  body.plain { background: #000; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 16px; background: #1c1c28; border-bottom: 1px solid #2c2c3c; }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; }
+  header label { display: inline-flex; gap: 5px; align-items: center; }
+  select, button { font: inherit; color: inherit; background: #26263a; border: 1px solid #3a3a52; border-radius: 4px; padding: 3px 8px; }
+  button.on { background: #3b5bdb; border-color: #5c7cfa; color: #fff; }
+  main { padding: 16px; }
+  section { margin: 0 0 34px; }
+  section h2 { font-size: 15px; margin: 0 0 8px; }
+  .row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; }
+  figure { margin: 0; flex: none; width: min-content; }
+  figcaption { margin: 0 0 4px; color: #a8a8b8; }
+  figcaption b { color: #fff; }
+  canvas { display: block; image-rendering: pixelated; background: #000; }
+  .flip canvas { cursor: pointer; }
+  .legend { color: #8a8a9a; margin: 6px 0 0; max-width: 90ch; }
+  #status { color: #8a8a9a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Scenery lab</h1>
+  <label>Spot <select id="spot"></select></label>
+  <label>Size <select id="size"><option value="desktop">desktop 1280×720</option><option value="phone">phone 390×700</option></select></label>
+  <span id="looks"></span>
+  <label><input type="checkbox" id="flip"> one view, click to change look</label>
+  <label><input type="checkbox" id="cast" checked> people and things</label>
+  <span id="status"></span>
+</header>
+<main id="main"></main>
+<script type="module" src="./lab.js"></script>
+</body>
+</html>

@@ -5,6 +5,8 @@ const { readMonsters, updateMonster } = require('./tools/monster-lab/monster-fil
 const { benchNameFrom, benchQuery } = require('./tools/monster-bench/argv.cjs')
 const { shouldReload } = require('./tools/monster-bench/watch-filter.cjs')
 const { watchTree } = require('./tools/monster-bench/watcher.cjs')
+const { tilePng } = require('./tools/tile-editor/tile-files.cjs')
+const { caseNameFrom, caseAsked, makeMapFiles } = require('./tools/tile-editor/map-files.cjs')
 
 // WSL2/WSLg: the hardware GPU process fails to initialize and can hang the
 // app before any window appears — always use software rendering.
@@ -19,6 +21,19 @@ const WILDS_FILE = path.join(SAVE_DIR, 'wilds.json')
 const RULESETS_FILE = path.join(__dirname, 'renderer', 'data', 'rulesets.json')
 const PAINTER_MAPS_FILE = path.join(__dirname, 'renderer', 'data', 'painter-maps.json')
 const STRUCTURES_FILE = path.join(__dirname, 'renderer', 'data', 'structures.json')
+const SCENERY_PICTURES_FILE = path.join(__dirname, 'renderer', 'data', 'scenery-pictures.json')
+const SCENERY_CASES_FILE = path.join(__dirname, 'renderer', 'data', 'scenery-cases.json')
+// `--editor --case <name>`: the editor opened on a handover case
+// (tools/scenery-lab/handover.mjs). In that session painter-maps.json is
+// neither read nor written (tools/tile-editor/map-files.cjs).
+const CASE = caseNameFrom(process.argv)
+// A case asked for by a name that cannot be one: stop here. Going on would
+// open the painter's own maps, which a case session must never touch.
+if (caseAsked(process.argv) && !CASE) {
+  console.error('--case needs a name of small letters, digits, - and _ (see tools/scenery-lab/handover.mjs)')
+  app.exit(2)
+}
+const mapFiles = makeMapFiles({ painterFile: PAINTER_MAPS_FILE, casesFile: SCENERY_CASES_FILE, caseName: CASE })
 const ARENA_CONFIG_FILE = path.join(__dirname, 'arena-config.json')
 const TILES_DIR = path.join(__dirname, 'renderer', 'assets', 'tiles')
 const MONSTERS_DIR = path.join(__dirname, 'renderer', 'data', 'monsters')
@@ -63,7 +78,7 @@ function createEditorWindow() {
       contextIsolation: true,
     },
   })
-  win.loadFile('tools/tile-editor/index.html')
+  win.loadFile('tools/tile-editor/index.html', CASE ? { search: `case=${CASE}` } : undefined)
 }
 
 app.whenReady().then(() => {
@@ -105,17 +120,25 @@ ipcMain.handle('load-monsters', () => {
   return defs
 })
 
-ipcMain.handle('load-painter-maps', () => {
-  try { return JSON.parse(fs.readFileSync(PAINTER_MAPS_FILE, 'utf8')) } catch { return {} }
-})
-ipcMain.handle('save-painter-maps', (_e, data) =>
-  fs.writeFileSync(PAINTER_MAPS_FILE, JSON.stringify(data, null, 2)))
+ipcMain.handle('load-painter-maps', () => mapFiles.loadPainterMaps())
+ipcMain.handle('save-painter-maps', (_e, data) => mapFiles.savePainterMaps(data))
+ipcMain.handle('load-scenery-cases', () => mapFiles.loadCases())
+ipcMain.handle('save-scenery-cases', (_e, data) => mapFiles.saveCases(data))
 
 ipcMain.handle('load-structures', () => {
   try { return JSON.parse(fs.readFileSync(STRUCTURES_FILE, 'utf8')) } catch { return {} }
 })
 ipcMain.handle('save-structures', (_e, data) =>
   fs.writeFileSync(STRUCTURES_FILE, JSON.stringify(data, null, 2)))
+
+// Scenery pictures drawn in the editor: name -> { w, h, foot, empty? }; the
+// pictures themselves are 16x16 pieces in the tiles folder. The game reads
+// the file too, when a look that draws scenery is on.
+ipcMain.handle('load-scenery-pictures', () => {
+  try { return JSON.parse(fs.readFileSync(SCENERY_PICTURES_FILE, 'utf8')) } catch { return {} }
+})
+ipcMain.handle('save-scenery-pictures', (_e, data) =>
+  fs.writeFileSync(SCENERY_PICTURES_FILE, JSON.stringify(data, null, 2)))
 
 ipcMain.handle('bench-save-monster', (_e, name, patch) => {
   if (!BENCH || name !== BENCH) throw new Error(`bench: refusing to save "${name}"`)
@@ -138,10 +161,8 @@ ipcMain.handle('editor-read-tile', (_e, name) =>
 ipcMain.handle('editor-tile-exists', (_e, name) =>
   fs.existsSync(path.join(TILES_DIR, `${path.basename(name)}.png`)))
 ipcMain.handle('editor-save-tile', (_e, name, dataURL) => {
-  // Kenney originals are never writable: custom_ prefix is enforced here,
-  // not just in the UI.
-  if (!/^custom_[a-z0-9_]+$/.test(name)) throw new Error(`Invalid tile name: ${name}`)
-  if (!String(dataURL).startsWith('data:image/png;base64,')) throw new Error('Expected PNG data URL')
-  const b64 = String(dataURL).replace(/^data:image\/png;base64,/, '')
-  fs.writeFileSync(path.join(TILES_DIR, `${name}.png`), Buffer.from(b64, 'base64'))
+  // Kenney originals are never writable: only custom_ tiles and the pieces of
+  // scenery pictures (sc_<name>_<col>_<row>), and only at 16x16. Enforced
+  // here (tools/tile-editor/tile-files.cjs), not just in the UI.
+  fs.writeFileSync(path.join(TILES_DIR, `${name}.png`), tilePng(name, dataURL))
 })

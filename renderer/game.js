@@ -24,6 +24,8 @@ import { updateBrain } from './systems/brain.js'
 import { act } from './systems/act.js'
 import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
+import { wantsPictures, lookAsked, nextLook } from './scenery/look.js'
+import { pictureTiles } from './data/scenery.js'
 import { makeFeedback, tickFeedback, addFloat, speak, speakFrom, speakAt, think, announce, queueToast, drainToasts, ageHitEffects } from './systems/feedback.js'
 import { makeSfx, sfx, drainSfx } from './systems/sfx.js'
 import { makeAudio, playCues, setVolume } from './render/audio.js'
@@ -359,6 +361,23 @@ window.addEventListener('keydown', e => {
   if (e.key !== 'Shift' || e.repeat) return
   if (phase !== PHASE.PLAYING || !state) return
   pulses.swap = true
+})
+
+// F6: the next scenery look (scenery/look.js), in a game that was opened
+// with ?look= (a playtest comparing looks). Without it the key does nothing,
+// and the game draws its default look. The look's name shows for a moment.
+let lookLabel = null
+window.addEventListener('keydown', e => {
+  if (e.key !== 'F6' || e.repeat || !lookAsked()) return
+  e.preventDefault()
+  const name = nextLook()
+  lookLabel ??= document.body.appendChild(Object.assign(document.createElement('div'), {
+    style: 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99;padding:4px 10px;background:#000a;color:#fff;font:14px monospace;border-radius:4px;pointer-events:none',
+  }))
+  lookLabel.textContent = `look: ${name}  (F6: next)`
+  lookLabel.hidden = false
+  clearTimeout(lookLabel.timer)
+  lookLabel.timer = setTimeout(() => { lookLabel.hidden = true }, 1800)
 })
 
 // In-game weapon cheat: type "mauno" during a run to wield the Maunonmiekka.
@@ -1632,7 +1651,8 @@ function netFrame() {
 let wildsSprites = null
 // Furniture gets its lit and shaded edges and shadows once its tiles are in.
 const shadeInterior = () => { try { shadeSprites(renderer.sprites, { makeCanvas: (width, height) => Object.assign(document.createElement('canvas'), { width, height }) }) } catch (e) { console.warn('Furniture shading failed', e) } }
-const loadWildsSprites = () => wildsSprites ??= renderer.addSprites([...WILDS_SKINS, ...INTERIOR_SKINS]).then(shadeInterior)
+// (the scenery's own tiles are loaded at the start, with the open maps'; named here too for a look switched to later)
+const loadWildsSprites = () => wildsSprites ??= renderer.addSprites([...WILDS_SKINS, ...INTERIOR_SKINS, ...(wantsPictures() ? pictureTiles() : [])]).then(shadeInterior)
 let interiorSprites = null
 const loadInteriorSprites = () => interiorSprites ??= renderer.addSprites(INTERIOR_SKINS).then(shadeInterior)
 let beginning = false
@@ -3037,6 +3057,13 @@ function render() {
   // Open-map surfaces see the whole radius; dungeons, caves and interiors
   // keep line of sight.
   const surface = !state.cave && !!mapDataFor(state.level)
+  // where the map lies in the world, for the scenery (scenery/place.js):
+  // out of doors in the Wilds a tree stands by its world tile, so it stays
+  // put when the window re-centres
+  if (surface && state.wilds && wildsWorld?.origin) {
+    const w = renderer.sceneryWorld ??= { offX: 0, offY: 0, seed: 0 }
+    w.offX = wildsWorld.origin.wx * PIECE; w.offY = wildsWorld.origin.wy * PIECE; w.seed = wildsWorld.seed
+  } else renderer.sceneryWorld = null
   if (surface && !bench && state.wilds && wildsWorld?.origin) {
     // The Wilds out of doors see by the dune rule: the whole radius but what
     // lies behind a dune crest, further in desert country, and the landmarks
@@ -3338,7 +3365,9 @@ async function init() {
   rulesets = (await window.saveAPI.loadRulesets()) ?? {}
   await registerMonsters((await window.saveAPI.loadMonsters?.()) ?? [])
   structures = (await window.saveAPI.loadStructures()) ?? {}
-  await renderer.loadSprites([...rulesetTileNames(rulesets), ...structureTileNames(structures), ...ROAD_TILES, ...OPEN_MAP_SPRITES])
+  // (the scenery's pictures are made of tiles too: the woods of the open maps and of the Wilds are drawn with them)
+  await renderer.loadSprites([...rulesetTileNames(rulesets), ...structureTileNames(structures), ...ROAD_TILES, ...OPEN_MAP_SPRITES,
+    ...(wantsPictures() ? pictureTiles() : [])])
   pruneMissingTiles(rulesets, renderer.sprites)
   savedAdventure = normalizeAdventureSave(await window.saveAPI.loadCaves?.())
   savedTimewarp = normalizeTimewarpSave(await window.saveAPI.loadTimewarp?.(), savedAdventure.leaps, savedAdventure.npcs)
