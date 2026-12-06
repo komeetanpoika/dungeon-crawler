@@ -146,18 +146,23 @@ function joinBoxes(boxes) {
 // reach and kept, added onto the frame at the light. Nothing knows of walls:
 // the glow lies over whatever is there, so it is kept for the small glow at
 // a light's heart and for the lights the pass does not work out in full.
+//
+// The picture is an odd number of art pixels across, and its middle pixel is
+// laid on the light's own art pixel (the one the lightmap lights it from),
+// put on the screen as the tile layer puts the map: so a glow sits in the
+// middle of its pool and keeps to the world's art pixels as the camera moves.
 function makeStamps(createCanvas) {
   const kept = new Map()
   function picture(rgb, rArt) {
     const key = `${rgb[0]},${rgb[1]},${rgb[2]}|${rArt}`
     let c = kept.get(key)
     if (c) return c
-    const n = 2 * rArt
+    const n = 2 * rArt + 1
     c = createCanvas()
     c.width = n; c.height = n
     const g = c.getContext('2d'), img = g.createImageData(n, n), d = img.data
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const dx = x + 0.5 - rArt, dy = y + 0.5 - rArt, u2 = (dx * dx + dy * dy) / (rArt * rArt)
+      const dx = x - rArt, dy = y - rArt, u2 = (dx * dx + dy * dy) / (rArt * rArt)
       if (u2 >= 1) continue
       const v = stepOf(fall(u2), x, y), i = (y * n + x) * 4
       d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; d[i + 3] = Math.min(255, v * GLOW_K * 255)
@@ -170,11 +175,13 @@ function makeStamps(createCanvas) {
   // The caller sets 'lighter' and no smoothing. x, y, r in world px.
   return function stamp(ctx, x, y, r, rgb, a, camX, camY) {
     const rArt = Math.max(4, Math.round(r / 4) * 2)   // radius in art pixels, in steps of two
-    const img = picture(rgb, rArt)
-    const dx = Math.round((x - camX) / 2) * 2 - rArt * 2, dy = Math.round((y - camY) / 2) * 2 - rArt * 2
+    const img = picture(rgb, rArt), side = (2 * rArt + 1) * 2
+    // the world px of the light's art pixel's corner, as the lightmap snaps it
+    const ax = Math.floor(x / 2) * 2, ay = Math.floor(y / 2) * 2
+    const dx = Math.round(ax - camX) - rArt * 2, dy = Math.round(ay - camY) - rArt * 2
     for (let k = Math.min(a, GLOW_MAX); k > 0.01; k -= 1) {   // a light stronger than 1 is stamped again
       ctx.globalAlpha = Math.min(1, k)
-      ctx.drawImage(img, dx, dy, rArt * 4, rArt * 4)
+      ctx.drawImage(img, dx, dy, side, side)
     }
   }
 }

@@ -168,6 +168,25 @@ describe('makeLightLayer', () => {
     assert.ok(glows[0].alpha <= 1)
   })
 
+  it('a glow stays on its light’s art pixel, the one the lightmap lights it from, wherever the camera is', () => {
+    // a light off the even pixels: its art pixel is (89, 72), its middle world px (179, 145)
+    const ball = lightAt(5.5, 4.5, 3.8, 1.2, { core: true, x: 179, y: 145 })
+    for (const cam of [0, 1, 1.5]) {
+      const ctx = recordingCtx()
+      makeLightLayer(fakeCanvas).draw(ctx, stateOf(lookOf({ lights: [ball] })), viewOf(400, 300, cam, cam))
+      const glow = ctx.ops.find(o => o.name === 'drawImage' && o.gco === 'lighter')
+      const [dx, dy, dw, dh] = glow.a
+      // the map is drawn at world + round(-cam) (the tile layer rounds so): the glow's middle, in world px
+      const shift = Math.round(-cam)
+      assert.deepEqual([dx + dw / 2 - shift, dy + dh / 2 - shift], [179, 145], `camera at ${cam}`)
+      // and the lightmap puts the light's art pixel on the same screen pixel as the glow's middle pixel
+      const blit = ctx.ops.find(o => o.name === 'drawImage' && o.gco === 'multiply')
+      const [ux0, uy0, , , bdx, bdy] = blit.a
+      const ox = Math.floor(cam / 2) * 2, bx = Math.floor((ball.x - ox) / 2), by = Math.floor((ball.y - ox) / 2)
+      assert.deepEqual([bdx + (bx - ux0) * 2, bdy + (by - uy0) * 2], [dx + dw / 2 - 1, dy + dh / 2 - 1], `camera at ${cam}`)
+    }
+  })
+
   it('lights over the cap are glow stamps; the stats say what was drawn and how long it took', () => {
     const ctx = recordingCtx()
     let t = 100
