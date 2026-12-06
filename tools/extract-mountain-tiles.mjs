@@ -1,3 +1,6 @@
+// AFTER A RUN: node tools/grey-mountain-tiles.mjs (the mountain tiles are kept in the grey of
+// the peaks; this tool writes them in the sheet's brown, and test/mountain-grey.test.js fails).
+//
 // Turn the mountain-pass concept sheet (assets/mountainpass2.png — an opaque
 // RGB mockup on a near-black backdrop: three rows of ridge/cluster pieces,
 // three rows of peak cones and rock scatters, one row of floor tiles, then

@@ -23,9 +23,20 @@ export const SPOTS = [
   { id: 'foothill', title: 'Wood at a mountain\'s foot', land: 'forest', wx: 2, wy: 1, x: 48, y: 21 },
   { id: 'coast', title: 'Wood by the sea', land: 'sea', wx: 1, wy: 3, x: 54, y: 27 },
   { id: 'oasis', title: 'Palms in the desert', land: 'desert', wx: 2, wy: -1, x: 45, y: 51, sparse: true },
+  // round 2, the mountains (`set`: the round a spot was chosen for; none: the woods)
+  { id: 'range', set: 'mountains', title: 'Deep in a range', land: 'mountain', wx: 3, wy: -5, x: 48, y: 57 },
+  { id: 'mrim', set: 'mountains', title: 'A range\'s rim by a wood', land: 'mountain', wx: -3, wy: -5, x: 45, y: 21 },
+  { id: 'pass', set: 'mountains', title: 'A road through the mountains', land: 'mountain', wx: -3, wy: -4, x: 54, y: 45 },
+  { id: 'cave', set: 'mountains', title: 'A cave mouth', land: 'forest', wx: 2, wy: 1, x: 57, y: 45 },
+  { id: 'lake', set: 'mountains', title: 'Mountains by a lake', land: 'mountain', wx: -3, wy: -4, x: 36, y: 24 },
+  { id: 'mdesert', set: 'mountains', title: 'Mountains at the desert\'s edge', land: 'desert', wx: 2, wy: -1, x: 27, y: 21 },
 ]
 
 export const spotById = id => SPOTS.find(s => s.id === id) ?? null
+// The spots of a round: 'woods' (round 1), 'mountains' (round 2, with the
+// wood at a mountain's foot), or 'all'.
+export const SETS = ['woods', 'mountains']
+export const spotsOf = set => (set === 'all' ? SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : [])
 
 // The gallery's two view sizes, in game pixels (a cell is 32).
 export const SIZES = { desktop: { w: 1280, h: 720 }, phone: { w: 390, h: 700 } }

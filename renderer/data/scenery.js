@@ -28,6 +28,8 @@
 // behind a crown show through it.
 // `pictures` lists what a look with recipes in code draws.
 
+import { MTN } from '../terrain/mountain.js'
+
 const one = name => ({ tiles: [[name]], foot: [8, 15] })
 const pair = (top, trunk) => ({ tiles: [[top], [trunk]], foot: [8, 31] })
 const grid = (name, cols, rows, foot) => ({ tiles: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => `${name}_${c}_${r}`)), foot })
@@ -57,6 +59,12 @@ export const PICTURES = {
   fern_1: one('sc_fern_1'),
   dead_0: one('ow_deadtree_0'),
   dead_1: one('ow_deadtree_1'),
+  // mountains (tools/make-mountain-pictures.mjs). Peaks in the pack's manner:
+  // a rock of one cell, a peak two cells wide and tall (n: under snow), a
+  // great peak three by three, and the dark foot a range stands on
+  ...Object.fromEntries([0, 1, 2, 3].flatMap(v => [[`pk_s${v}`, one(`sc_pk_s${v}`)], [`pk_m${v}`, grid(`sc_pk_m${v}`, 2, 2, [16, 30])]])),
+  ...Object.fromEntries([0, 1].flatMap(v => [[`pk_n${v}`, grid(`sc_pk_n${v}`, 2, 2, [16, 30])], [`pk_foot${v}`, grid(`sc_pk_foot${v}`, 2, 2, [16, 23])]])),
+  ...Object.fromEntries([0, 1, 2].map(v => [`pk_l${v}`, grid(`sc_pk_l${v}`, 3, 3, [24, 46])])),
 }
 
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
@@ -133,9 +141,53 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
   return { recipes, pictures: [...pictures] }
 }
 
-// The look the game draws is DEFAULT_LOOK, below: the deep wood, picked by
-// the user on 2026-12-06 from the three shown. The others stay for the
-// gallery (tools/scenery-lab) and for ?look=<name>.
+// The look the game draws is DEFAULT_LOOK, below: the deep wood (the user's
+// pick of round 1, 2026-12-06) with the peaks (their pick of round 2, the
+// same day). The others stay for the gallery (tools/scenery-lab) and for
+// ?look=<name>: `deepwood` is the game's wood with the mountains as they were.
+// ---- mountains --------------------------------------------------------------
+// A mountain is a mass of blocked cells (terrain/mountain.js): each holds one
+// cell of a cone lattice, or a piece of a one-cell ridge. A look draws the
+// mass with pictures instead, and keeps them on the mass's own cells, so the
+// ground one can walk beside a range is never under rock: a picture is as
+// tall as there are mass cells north of its own, and as wide as there are
+// to either side.
+export const isMass = n => typeof n === 'string' && (n.startsWith('ow_mtn_lat_') || n.startsWith('ow_mtn_ridge_'))
+const MASS_TILES = [...MTN.lat.flat(), ...Object.values(MTN.ridge).flat()]
+const seqOf = (name, n) => Array.from({ length: n }, (_, i) => `${name}${i}`)
+// how the mass lies round a cell: cells of it north (0, 1, 2 or more), and
+// whether a picture two or three cells wide stays on it
+function massAt(near) {
+  const north = !isMass(near(0, -1)) ? 0 : !isMass(near(0, -2)) ? 1 : 2
+  const w = isMass(near(-1, 0)), e = isMass(near(1, 0))
+  const two = north >= 1 && w && e && isMass(near(-1, -1)) && isMass(near(1, -1))
+  const three = two && north >= 2 && isMass(near(-1, -2)) && isMass(near(1, -2))
+  let inside = true
+  for (let dy = -1; dy <= 1 && inside; dy++) for (let dx = -1; dx <= 1; dx++) if (!isMass(near(dx, dy))) { inside = false; break }
+  return { north, w, e, two, three, inside }
+}
+
+// Peaks in the pack's manner: rocks along the rim, peaks behind them, the
+// great ones under snow where the range is deep.
+function peaks({ great = 0.2, tall = 0.7, deep = 0.5 } = {}) {
+  const S = seqOf('pk_s', 4), M = seqOf('pk_m', 4), N = seqOf('pk_n', 2), L = seqOf('pk_l', 3), FOOT = seqOf('pk_foot', 2)
+  const recipe = near => {
+    const m = massAt(near)
+    return [
+      ...(m.inside ? [{ pics: FOOT, under: true, dx: [-2, 2], dy: [-2, 2], salt: 1 }] : []),
+      ...(m.three ? [{ pics: L, chance: great, dx: [-2, 2], dy: [-2, 0], salt: 2 }] : []),
+      // (deep in a range fewer and larger: the rocks are for its rim)
+      ...(m.two ? [{ pics: m.three ? [...M, ...M, ...M, ...N] : M, chance: m.inside && m.three ? deep : tall, dx: [-3, 3], dy: [-3, 0], salt: 3 }] : []),
+      m.inside && m.three ? { pics: S, chance: deep, dx: [-4, 4], dy: [-4, 0], salt: 4 } : { pics: S, n: [1, 2], dx: [m.w ? -4 : -1, m.e ? 4 : 1], dy: [m.north ? -4 : -1, 0], salt: 4 },
+    ]
+  }
+  return { recipes: Object.fromEntries(MASS_TILES.map(t => [t, recipe])), pictures: [...S, ...M, ...N, ...L, ...FOOT] }
+}
+
+// the game's wood (the user's pick of round 1), which every mountain look keeps
+const DEEPWOOD = wood({ tones: ['b', 'c'], gaps: 'closed', count: [2, 3], fir: 0.35, floor: true })
+const withWood = m => ({ recipes: { ...DEEPWOOD.recipes, ...m.recipes }, pictures: [...DEEPWOOD.pictures, ...m.pictures] })
+
 export const LOOKS = {
   // the game as it was before the scenery: no recipe, every cell its own tile
   today: { about: 'The game as it was: one thing to a cell.', cover: 'front', recipes: {} },
@@ -149,7 +201,10 @@ export const LOOKS = {
   oldwood: { about: 'An old wood with room in it: two tones, three sizes, great firs, darker ground. Gaps you can walk stay in sight.', cover: 'ghost', ...wood({ tones: ['a', 'b'], gaps: 'open', count: [1, 2], fir: 0.3, floor: true }) },
   // A deep, dark wood: the deeper tones, crowns closed over the gaps, great
   // firs, dark ground. Whoever walks under the crowns shows through them.
-  deepwood: { about: 'A deep, dark wood: deeper greens, crowns closed over the gaps, great firs. You show through the crowns you walk under.', cover: 'ghost', ...wood({ tones: ['b', 'c'], gaps: 'closed', count: [2, 3], fir: 0.35, floor: true }) },
+  deepwood: { about: 'A deep, dark wood: deeper greens, crowns closed over the gaps, great firs. You show through the crowns you walk under.', cover: 'ghost', ...DEEPWOOD },
+  // Round 2, the mountains: the game's wood with the peaks. (The looks not picked, a massif of the
+  // mountain sheet's own cones and a tableland with cliff faces, are in the branch's history: d9258663.)
+  peaks: { about: 'Peaks in the hand of the trees: grey rock with an ink outline, rocks at the rim, peaks behind, the great ones under snow.', cover: 'ghost', ...withWood(peaks()) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and
@@ -164,4 +219,4 @@ export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 // every tile the pictures are made of (the game loads them with the Wilds' own)
 export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
-export const DEFAULT_LOOK = 'deepwood'
+export const DEFAULT_LOOK = 'peaks'

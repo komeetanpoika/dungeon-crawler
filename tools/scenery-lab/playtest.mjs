@@ -35,29 +35,30 @@ const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO
 // The door page. It lives only in the copy: the game's own tree has no such page.
 const { LOOKS, DEFAULT_LOOK } = await import(path.join(out, 'renderer/data/scenery.js'))
 const { spotById, SEED } = await import(path.join(out, 'tools/scenery-lab/spots.mjs'))
-const spot = spotById('deep')
+// where the door can set the hero down: the deep wood, and the mountain spots of round 2
+const spots = ['deep', 'pass', 'range', 'cave', 'mrim'].map(spotById).filter(Boolean)
 const looks = Object.keys(LOOKS)
 fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scenery round 1: the woods</title>
+<title>Scenery playtest</title>
 <style>
   body { font: 16px/1.5 system-ui, sans-serif; background: #1d2a22; color: #e8efe6; max-width: 40rem; margin: 2rem auto; padding: 0 1rem }
   a, button { font: inherit; color: #1d2a22; background: #9fd47f; border: 0; border-radius: 6px; padding: .5rem .9rem; margin: .25rem .25rem .25rem 0; display: inline-block; text-decoration: none; cursor: pointer }
   a.plain { background: none; color: #9fd47f; padding: 0; text-decoration: underline }
   small { color: #a9b8a6 } code { background: #0004; padding: 0 .3em; border-radius: 3px }
 </style>
-<h1>Scenery round 1: the woods</h1>
+<h1>Scenery playtest</h1>
 <p><small>Build ${commit}. The game here is the branch <code>scenery-layer</code>; its saves are this address's own and touch no other playtest.</small></p>
-<h2>1. Stand in the deep wood</h2>
-<p><button id="put">Put the hero in the deep wood</button> <span id="said"></span><br>
-<small>Writes a new Adventure save for this address (seed ${SEED}), standing where the gallery's first picture was taken. Skip it to walk from the village.</small></p>
+<h2>1. Stand somewhere</h2>
+<p>${spots.map((s, i) => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')} <span id="said"></span><br>
+<small>Writes a new Adventure save for this address (seed ${SEED}), standing where that spot's gallery picture was taken. Skip it to walk from the village.</small></p>
 <h2>2. Walk it</h2>
 <p><a href="index.html">Play</a> The game as it now is: its look is <b>${DEFAULT_LOOK}</b>. Choose Adventure on the title.</p>
 <h2>To compare: the same game under each look</h2>
 ${looks.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
 <p><small>Opened from one of these, <b>F6</b> goes to the next look while you play.</small></p>
 <h2>The same spots side by side</h2>
-<p><a class="plain" id="lab" href="#">The gallery</a>: every spot under every look, desktop and phone size.</p>
+<p><a class="plain" id="lab" href="#">The gallery</a>: every spot under every look, desktop and phone size. <a class="plain" id="lab2" href="#">Only the mountains</a>.</p>
 <script type="module">
   import { makeWorld, exportWorld } from './wilds/world.js'
   import { generatePiece } from './wilds/piece.js'
@@ -65,8 +66,9 @@ ${looks.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ??
   import { normalizeAdventureSave } from './systems/adventure.js'
   import { isWalkable } from './systems/entities.js'
   document.getElementById('lab').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=all'
-  document.getElementById('put').addEventListener('click', () => {
-    const spot = ${JSON.stringify({ wx: spot.wx, wy: spot.wy, x: spot.x, y: spot.y })}, seed = ${SEED}
+  document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
+  for (const button of document.querySelectorAll('button.put')) button.addEventListener('click', () => {
+    const spot = JSON.parse(button.dataset.spot), seed = ${SEED}
     const cells = generatePiece(seed, spot.wx, spot.wy).cells
     // the free cell nearest the spot
     let at = null
@@ -79,7 +81,7 @@ ${looks.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ??
     const save = normalizeAdventureSave(null)
     save.wilds = exportWorld(world)
     localStorage.setItem('dungeon-crawler-wilds', JSON.stringify(save))
-    document.getElementById('said').textContent = 'Done: now pick a look below.'
+    document.getElementById('said').textContent = 'Done (' + button.textContent + '): now pick a look below.'
   })
 </script>
 `)

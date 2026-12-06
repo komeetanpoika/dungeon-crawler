@@ -1,3 +1,6 @@
+// AFTER A RUN: node tools/grey-mountain-tiles.mjs (the mountain tiles are kept in the grey of
+// the peaks; this tool writes them in the sheet's brown, and test/mountain-grey.test.js fails).
+//
 // Synthesise the ground edge tiles: one material frayed into the ground
 // beside it. Two sets today —
 //   ow_mtn_edge_M_D_V   mountain floor (ow_mtn_ground_V gravel) into grass
