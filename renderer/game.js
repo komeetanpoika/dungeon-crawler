@@ -704,7 +704,9 @@ function creditBurned(before) { for (let n = plainFoes(); n < before; n++) noteH
 // What the dead drop is the driven member's (leadOf): the cull runs inside a
 // swing's or a shot's lens too, where state.player is the member who struck.
 function cullEntities() {
-  for (const e of state.entities) {
+  // (a copy: the bones below go to the head of the list, and walking the list
+  // itself would then meet the same dead foe again at every step, for ever)
+  for (const e of [...state.entities]) {
     if (!(e.hp <= 0) || e.maxHp === undefined) continue
     if (!e.killNoted) { e.killNoted = true; noteHeroKill(e) }
     const def = getMonsterDef(e.type)

@@ -288,3 +288,28 @@ test('a place of no kind does nothing', () => {
   assert.equal(w.log.hero.length, 0)
   assert.equal(w.state.dungeonT, undefined)
 })
+
+// game.js cullEntities puts a dead foe's bones at the head of state.entities.
+// Doing that while walking the same list moves the dead foe one place on, so
+// the walk meets it again, for ever: the first kill in a crypt froze the game.
+test('a crypt kill ends: the cull walks a copy of the list it adds bones to', () => {
+  const src = fs.readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
+  const at = src.indexOf('function cullEntities() {')
+  const cull = src.slice(at, src.indexOf('\n}\n', at))
+  assert.ok(cull.includes('state.entities.unshift('), 'the bones go to the head of the list')
+  assert.match(cull, /for \(const e of \[\.\.\.state\.entities\]\)/, 'and the walk is over a copy')
+})
+
+test('a crypt kill ends: one dead foe leaves one heap of bones', () => {
+  const state = { theme: { kind: 'crypt' }, entities: [{ type: 'bat', hp: 3, maxHp: 3 }, { type: 'monster', hp: 0, maxHp: 4, x: 5, y: 5 }, { type: 'guard', hp: 2, maxHp: 2 }] }
+  let steps = 0
+  for (const e of [...state.entities]) {
+    steps++
+    if (!(e.hp <= 0) || e.maxHp === undefined) continue
+    const bones = bonesOf(state, e)
+    if (bones) state.entities.unshift(bones)
+  }
+  assert.equal(steps, 3)
+  assert.equal(state.entities.filter(e => e.type === 'bones').length, 1)
+  assert.equal(state.entities.length, 4)
+})
