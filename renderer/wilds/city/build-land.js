@@ -206,12 +206,14 @@ export function layRoads(G, land, rec) {
   // a spur from every crossing of the city's outer edges to the ring: at an
   // edge that carries a road (roads.js roadSides), straight on along the
   // frame's road lanes (terrain.js roadLane0, ROAD_WIDTH of them); at any
-  // other edge a trail on the gate's two middle lanes
+  // other edge a trail on the gate's two middle lanes; none to a gate the
+  // water shuts (gates.js), which has no corridor to meet
   for (const { wx, wy, t } of Object.values(land.T)) {
     const ox = wx * PIECE, oy = (wy - 2) * PIECE
     const sides = roadSides(land.seed, wx, wy)
     for (const side of ['N', 'E', 'S', 'W']) {
       if ((side === 'N' && wy !== 2) || (side === 'S' && wy !== 3) || (side === 'W' && wx !== 0) || (side === 'E' && wx !== 1)) continue
+      if (!t.gateOpen(side)) continue
       const g = t.gateInner(side), road = sides[side]
       const lo = road ? roadLane0(0) : 0, w = road ? ROAD_WIDTH : 2
       const x = g.x + ox + (side === 'N' || side === 'S' ? lo : 0), y = g.y + oy + (side === 'W' || side === 'E' ? lo : 0)

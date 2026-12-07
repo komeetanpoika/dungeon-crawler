@@ -60,7 +60,8 @@ function crossings(seed) {
     const t = makeTerrain(seed, wx, wy, 0)
     for (const side of ['N', 'E', 'S', 'W']) {
       const dx = side === 'E' ? 1 : side === 'W' ? -1 : 0, dy = side === 'S' ? 1 : side === 'N' ? -1 : 0
-      if (isCityPiece(wx + dx, wy + dy)) continue
+      // (a gate the water shuts has no crossing: gates.js)
+      if (isCityPiece(wx + dx, wy + dy) || !t.gateOpen(side)) continue
       const g = t.gates[side], inner = t.gateInner(side)
       out.push({ side, key: k, edge: { x: g.x + (wx - 0) * PIECE, y: g.y + (wy - 2) * PIECE }, inner: { x: inner.x + wx * PIECE, y: inner.y + (wy - 2) * PIECE } })
     }
@@ -227,11 +228,17 @@ test('the spots the townsfolk will need are all there', () => {
   }
 })
 
-test('all eight edge crossings join a city gate', () => {
+test('every open edge crossing joins a city gate', () => {
   for (const seed of SEEDS) {
     const city = cityFor(seed)
     const all = crossings(seed)
-    assert.equal(all.length, 8)
+    // eight edges leave the city; since gates keep to dry land a path's may be shut (seed 1's west of
+    // 0,3), never a road's (gates.js)
+    assert.ok(all.length <= 8, `${all.length} crossings`)
+    for (const k of CITY_KEYS) {
+      const [wx, wy] = keyOf(k), sides = roadSides(seed, wx, wy)
+      for (const side of ['N', 'E', 'S', 'W']) if (sides[side] && !isCityPiece(wx + (side === 'E') - (side === 'W'), wy + (side === 'S') - (side === 'N'))) assert.ok(all.some(c => c.key === k && c.side === side), `seed ${seed}: the road crossing ${side} of ${k} is missing`)
+    }
     for (const c of all) {
       const seen = reach(city, c.edge.x, c.edge.y)
       assert.ok(GATE_CELLS.some(([x, y]) => seen[y * N + x]), `crossing ${c.side} of ${c.key} seed ${seed} reaches no gate`)
