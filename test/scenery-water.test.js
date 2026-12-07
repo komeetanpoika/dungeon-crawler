@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOOKS, PICTURES } from '../renderer/data/scenery.js'
+import { LOOKS, PICTURES, DEFAULT_LOOK } from '../renderer/data/scenery.js'
 import { WATERS, WATER_PICTURES, FOAM_TILES, ringsOf, isPlain, isWet, landAt } from '../renderer/data/scenery-water.js'
 import { DECK_SHADE } from '../renderer/data/scenery-water-decks.js'
 import { sceneryOf, artOf, nearOf } from '../renderer/scenery/place.js'
@@ -36,7 +36,7 @@ function eachItem(name, fn) {
 }
 
 test('the water looks, each the game\'s look with the water dressed', () => {
-  assert.deepEqual(NAMES, ['deeps', 'reedbank', 'swell'])
+  assert.deepEqual(NAMES, ['deeps', 'reedbank', 'swell', 'waterside'])
   for (const name of NAMES) {
     assert.deepEqual(LOOKS[name].recipes, LOOKS.hamlet.recipes)
     for (const pic of [...LOOKS.hamlet.pictures, ...WATERS[name].pictures]) assert.ok(LOOKS[name].pictures.includes(pic) && PICTURES[pic], `${name}: ${pic}`)
@@ -72,21 +72,25 @@ test('deeps: deeper water only on open water, with open water all round it, so n
   assert.ok(pics(water('deeps', map, 2, 2)).some(p => p.startsWith('wt_mid_')))
   assert.ok(pics(water('deeps', map, 3, 5)).some(p => /^wt_deep_\d$/.test(p)))
   assert.ok(pics(water('deeps', map, 5, 5)).some(p => p.startsWith('wt_deep_t')))
-  let patches = 0
-  eachItem('deeps', (it, nameAt, x, y) => {
-    if (!/^wt_(mid|deep)_/.test(it.pic)) return
-    patches++
-    assert.ok(it.under, it.pic)
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const g = nameAt.ground(x + dx, y + dy); assert.ok(g === null || isPlain(g), `${it.pic} at ${x},${y} lies by ${g}`) }
-  })
-  assert.ok(patches > 1000)
+  for (const name of ['deeps', 'waterside']) {
+    let patches = 0
+    eachItem(name, (it, nameAt, x, y) => {
+      if (!/^wt_(mid|deep)_/.test(it.pic)) return
+      patches++
+      assert.ok(it.under, it.pic)
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const g = nameAt.ground(x + dx, y + dy); assert.ok(g === null || isPlain(g), `${it.pic} at ${x},${y} lies by ${g}`) }
+    })
+    assert.ok(patches > 1000, name)
+  }
 })
 
 test('reedbank: what grows keeps clear of bridges, piers and boats, and off whatever stands on a cell', () => {
   const built = n => typeof n === 'string' && /^ow_(pier_|prop_fillet_|boat)/.test(n)
+  for (const name of ['reedbank', 'waterside']) {
   let reeds = 0, pads = 0
-  eachItem('reedbank', (it, nameAt, x, y, X, Y) => {
-    if (/^wt_shade_|^wt_pile$/.test(it.pic)) return
+  eachItem(name, (it, nameAt, x, y, X, Y) => {
+    // (the shade and the piles of a bridge, and in the pick the water's own depth, lie where they lie)
+    if (/^wt_(shade_|pile$|mid_|deep_|stone_|glint_)/.test(it.pic)) return
     assert.equal(nameAt(x, y), null, `${it.pic} on ${nameAt(x, y)}`)
     const g = nameAt.ground(x, y)
     if (/^wt_(reed|rush|cat)_/.test(it.pic)) {
@@ -101,7 +105,25 @@ test('reedbank: what grows keeps clear of bridges, piers and boats, and off what
       assert.ok(!['sea', 'desert'].includes(landAt(X, Y, SEED)), `${it.pic} on salt water`)
     }
   })
-  assert.ok(reeds > 200 && pads > 100, `${reeds} reeds, ${pads} pads`)
+  assert.ok(reeds > 200 && pads > 100, `${name}: ${reeds} reeds, ${pads} pads`)
+  }
+})
+
+test('the pick, waterside, is the game\'s look: the depth and the grown banks together, the shade laid once', () => {
+  assert.equal(DEFAULT_LOOK, 'waterside')
+  assert.equal(LOOKS.waterside.art(nearOf(artOf(lake(9, 9)), 4, 4), 'ow_rock_water_brown_0', 4, 4, SEED), 'sc_wt_rock_brown_0')
+  const p = pieces[0], nameAt = artOf(p.cells)
+  const key = it => `${it.pic}@${it.x},${it.y}${it.flip ? 'f' : ''}`
+  let n = 0
+  for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) {
+    const X = p.spot.wx * PIECE + x, Y = p.spot.wy * PIECE + y
+    const lay = name => sceneryOf({ recipes: {}, ground: WATERS[name].ground }, nameAt, x, y, X, Y, SEED).map(key)
+    const both = lay('waterside'), deep = lay('deeps'), reed = lay('reedbank')
+    // everything either lays, the shade (which both lay) once
+    assert.deepEqual([...both].sort(), [...deep, ...reed.filter(k => !k.startsWith('wt_shade_'))].sort(), `${x},${y}`)
+    n += both.length
+  }
+  assert.ok(n > 1000)
 })
 
 test('swell: every sand shore tile has its foam, and the wave marks lie on open water', () => {

@@ -150,7 +150,8 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
   return { recipes, pictures: [...pictures] }
 }
 
-// The look the game draws is DEFAULT_LOOK, below: since round 5 the hamlet
+// The look the game draws is DEFAULT_LOOK, below: since round 6 the waterside
+// (the hamlet with the water's depth and its grown banks). Before it, since round 5, the hamlet
 // (the deep wood and the peaks on the living meadow's ground, round 4, with
 // the village kit dressed house by house). Before it: the deep wood (the user's
 // pick of round 1, 2026-12-06) with the peaks (their pick of round 2, the
@@ -246,11 +247,12 @@ export const LOOKS = {
   homely: { about: 'Lived in: the shade and doorsteps, flowers under the windows, ivy up a wall\'s end, moss on the eaves.', cover: 'ghost', ...withVillage(VILLAGES.homely) },
   thatched: { about: 'Thatch: the shade and doorsteps, and the red roofs laid with reed (the blue stay slate).', cover: 'ghost', ...withVillage(VILLAGES.thatched) },
   // The pick of round 5 (2026-12-07): the shade everywhere, and all three as varieties, house by house.
-  hamlet: { about: 'The game\'s look: shade and doorsteps everywhere, and every house its own: tile or thatch, ivy and moss or bare walls, flowers under the windows or none.', cover: 'ghost', ...HAMLET },
+  hamlet: { about: 'The game before the water: shade and doorsteps everywhere, and every house its own: tile or thatch, ivy and moss or bare walls, flowers under the windows or none.', cover: 'ghost', ...HAMLET },
   // Round 6, the water: the game's look with ponds, lakes, the sea and their banks dressed three ways.
   deeps: { about: 'Water with depth: the shallows by the bank as they are, deeper blue a cell out and deep blue beyond, stones on the bed, the sun glinting far out. Bridges shade the water.', cover: 'ghost', ...withWater(WATERS.deeps) },
   reedbank: { about: 'Grown banks: reeds, rushes and cattails in beds along grass and mud, lily pads in drifts, duckweed on the marsh, sedge on the bank, shells on the sand. Bridges stand on piles.', cover: 'ghost', ...withWater(WATERS.reedbank) },
-  swell: { about: 'Water that moves: wave marks in rows, white caps at sea, surf breaking along every sand shore and its swash a cell out.', cover: 'ghost', ...withWater(WATERS.swell) },
+  swell: { about: 'Water that moves: wave marks in rows, white caps at sea, surf breaking along every sand shore and its swash a cell out.', cover: 'ghost', ...withWater(WATERS.swell) },  // The pick of round 6 (2026-12-07): the depth and the grown banks together.
+  waterside: { about: 'The game\'s look: water with depth, shallows by the bank and deep blue far out, and banks grown with reeds, cattails and lily pads; bridges shade the water and stand on piles.', cover: 'ghost', ...withWater(WATERS.waterside) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and
@@ -265,4 +267,4 @@ export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 // every tile the pictures are made of (the game loads them with the Wilds' own)
 export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
-export const DEFAULT_LOOK = 'hamlet'
+export const DEFAULT_LOOK = 'waterside'
