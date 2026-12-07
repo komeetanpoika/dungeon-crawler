@@ -689,10 +689,42 @@ function villageAt(seed, wx, wy) {
   const v = blockVillage(seed, Math.floor(wx / 4), Math.floor(wy / 4))
   return v && v.wx === wx && v.wy === wy ? { name: villageName(seed, wx, wy) } : null
 }
-function gateAt(seed, wx, wy, side) {
-  const [ex, ey, salt] = side === 'E' ? [wx, wy, 321] : side === 'W' ? [wx - 1, wy, 321] : side === 'S' ? [wx, wy, 322] : [wx, wy - 1, 322]
-  return 20 + hashInt(seed, ex, ey, salt) % 40
+// renderer/wilds/water-field.js and gates.js: the frame's water, and a gate on dry land where its edge has any
+const WATER_RULE = { sea: ['w', 0.47], forest: ['w', 0.75], autumn: ['w', 0.76], marsh: ['m', 0.63] }
+function worldWet(seed, X, Y) {
+  if (inBay(X, Y)) return true
+  const rule = WATER_RULE[biomeAt(seed, X, Y)]
+  if (!rule) return false
+  return (rule[0] === 'w' ? noise2(seed + 11, X, Y, 1 / 22, 3) : noise2(seed + 13, X, Y, 1 / 14, 2)) > rule[1]
 }
+const GATE_FRAME = 6, GATE_CAP = 8, gateMemo = new Map()
+function gateState(seed, wx, wy, side) {
+  const [ex, ey, axis] = side === 'E' ? [wx, wy, 'E'] : side === 'W' ? [wx - 1, wy, 'E'] : side === 'S' ? [wx, wy, 'S'] : [wx, wy - 1, 'S']
+  const key = `${seed}:${ex},${ey},${axis}`
+  if (gateMemo.has(key)) return gateMemo.get(key)
+  const g0 = 20 + hashInt(seed, ex, ey, axis === 'E' ? 321 : 322) % 40
+  const dry = [], cross = []
+  for (let o = 19; o <= 61; o++) {
+    let allDry = true, run = 0, ok = true, first = false, last = false
+    for (let k = -GATE_FRAME; k < GATE_FRAME; k++) {
+      const w = axis === 'E' ? worldWet(seed, (ex + 1) * 80 + k, ey * 80 + o) : worldWet(seed, ex * 80 + o, (ey + 1) * 80 + k)
+      if (w) allDry = false
+      if (k === -GATE_FRAME) first = w
+      if (k === GATE_FRAME - 1) last = w
+      run = w ? run + 1 : 0
+      if (run > GATE_CAP) ok = false
+    }
+    dry[o] = allDry; cross[o] = ok && !first && !last
+  }
+  const isDry = g => dry[g - 1] && dry[g] && dry[g + 1] && dry[g + 2], crossable = g => cross[g] && cross[g + 1]
+  const nearest = want => { for (let d = 0; d < 40; d++) for (const g of [g0 - d, g0 + d]) if (g >= 20 && g < 60 && want(g)) return g; return null }
+  const at = nearest(isDry) ?? nearest(crossable) ?? g0
+  const road = roadSides(seed, ex, ey)[axis]
+  const st = { at, open: road || crossable(at), road }
+  gateMemo.set(key, st)
+  return st
+}
+const gateAt = (seed, wx, wy, side) => gateState(seed, wx, wy, side).at
 // renderer/wilds/roads.js: which towns are joined by road, and the pieces the roads run through
 const CITY_DOORS = { N: { wx: 0, wy: 2, side: 'N' }, W: { wx: 0, wy: 2, side: 'W' }, E: { wx: 1, wy: 2, side: 'E' } }
 const CITY_TOWN = { key: 'city', wx: 0, wy: 2 }
@@ -1036,7 +1068,7 @@ safe(() => {
     const parts = [`piece (${wx}, ${wy})`, BIOME_NAMES[pieceBiome(worldSeed, wx, wy)], `toughness ${tierAt(wx, wy)}`,
       isCityPiece(wx, wy) ? 'Kalevanlinna, the walled city' : v ? `village ${wx === 0 && wy === 0 ? 'Koivula' : v.name}` : `${pieceClass(worldSeed, wx, wy)} land, main thing: ${KIND_NAMES[main] ?? main}`,
       `roads ${'NESW'.split('').filter(d => roadSides(worldSeed, wx, wy)[d]).join(' ') || 'none'}`,
-      `gates N ${gateAt(worldSeed, wx, wy, 'N')} · E ${gateAt(worldSeed, wx, wy, 'E')} · S ${gateAt(worldSeed, wx, wy, 'S')} · W ${gateAt(worldSeed, wx, wy, 'W')}`]
+      `gates ${'NESW'.split('').map(d => { const g = gateState(worldSeed, wx, wy, d); return `${d} ${g.at}${g.open ? '' : ' (shut)'}` }).join(' · ')}`]
     return parts.join(' · ')
   }
   const point = e => {

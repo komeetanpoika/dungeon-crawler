@@ -10,7 +10,8 @@
 // anything a neighbour can see.
 //
 // Local cell (x, y), 0..PIECE-1, is builder cell (x + MARGIN, y + MARGIN).
-import { PIECE, FRAME, BLEND, MARGIN, biomeSampler, gateAt } from './layout.js'
+import { PIECE, FRAME, BLEND, MARGIN, biomeSampler } from './layout.js'
+import { gateAt } from './gates.js'
 import { roadSides } from './roads.js'
 import { inBay } from './city/geometry.js'
 import { hash, hashInt, noise2, mulberry32 } from './rand.js'

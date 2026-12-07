@@ -572,10 +572,13 @@ test('inside, the guests name towns down the roads, and the player hears of them
 // where the plan puts it beside the house (as drawn or mirrored), the yard's
 // things all there, the whole roof walked under; and it stays by the
 // junction, its nearest building within NEAR_JUNCTION of the junction's
-// middle (17 the most measured over these seeds). Over six seeds, the first
+// middle (17 the most measured over these seeds; 18.03 once gates kept to dry land
+// in the bridges round, seed 7's piece -4,-3 deal 4, its junction moved with them). Over six seeds, the first
 // two inn deals of twelve roadside pieces each, and seed 42's piece 3,2 at
-// deal 4, where the stable was once moved onto the inn's roof.
-const NEAR_JUNCTION = 18
+// deal 12. (The pin was deal 4, where the stable was once moved onto the inn's
+// roof; since gates keep to dry land, bridges round, that deal builds the small
+// inn, and deal 12 is the piece's first big one.)
+const NEAR_JUNCTION = 19
 // where each plan, as drawn and mirrored, puts the stable's first stall from the inn's door
 const STABLE_FROM_DOOR = INN_PLANS.flatMap(plan => {
   const inn = plan.find(i => i[0] === 'inn'), stable = plan.find(i => i[0] === 'stable')
@@ -593,7 +596,7 @@ const wideInnSample = () => wideInns ??= [...[1, 3, 7, 2024, 42, 9].flatMap(seed
     if (out.length >= 24) break
   }
   return out
-}), { seed: 42, wx: 3, wy: 2, deal: 4 }]
+}), { seed: 42, wx: 3, wy: 2, deal: 12 }]
 
 test('a big inn stands as its plan draws it: the stable in its place, the yard whole, the roof walked under, by the junction', () => {
   let big = 0, farthest = 0, pinned = false
@@ -601,7 +604,7 @@ test('a big inn stands as its plan draws it: the stable in its place, the yard w
     const p = generatePiece(seed, wx, wy, deal), at = `seed ${seed} piece ${wx},${wy} deal ${deal}`
     const door = p.doors.find(d => d.kind === 'inn')
     assert.ok(door, `${at}: no inn`)
-    if (seed === 42 && wx === 3 && wy === 2 && deal === 4) { pinned = true; assert.equal(door.look.w, 9, `${at}: not the big inn`) }
+    if (seed === 42 && wx === 3 && wy === 2 && deal === 12) { pinned = true; assert.equal(door.look.w, 9, `${at}: not the big inn`) }
     if (door.look.w !== 9) continue
     big++
     const cell = (x, y) => p.cells[y]?.[x] ?? {}
@@ -626,7 +629,7 @@ test('a big inn stands as its plan draws it: the stable in its place, the yard w
     farthest = Math.max(farthest, nearest)
     assert.ok(nearest <= NEAR_JUNCTION, `${at}: the inn's nearest building is ${nearest.toFixed(1)} from the junction's middle`)
   }
-  assert.ok(pinned, 'seed 42 piece 3,2 deal 4 is not in the sample')
+  assert.ok(pinned, 'seed 42 piece 3,2 deal 12 is not in the sample')
   assert.ok(big >= 130, `only ${big} big inns in ${wideInnSample().length}`)
 })
 

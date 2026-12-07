@@ -800,8 +800,12 @@ test('the pieces are cell for cell what they were before doors told their looks'
   // trolls' and was not kept (tribes-cast.js PACK_ODDS): the land's own were dealt in its place by the
   // draws that follow from that (three spiders and a pack of skeletons for a bear); not a cell of it
   // changed, nor a door, and with the tribes off it hashes as before (c6f49faf72d5cb18). The other
-  // seven hold no tribe: 2,3 is sea country but its packs stayed the land's.)
-  const BEFORE = { '0,0': 'f134d70e3f2e22b0', '1,0': '3c5354cffe09f3cf', '0,-1': '4ad523c46e90d711', '2,3': 'a70a0017d3a88a61', '-3,1': 'f7270fea10aba69d', '4,-2': '17d43b0bf7703fa3', '-5,-5': '33ca9c61e541e030', '6,1': 'a4fe92c5c238b8e4' }
+  // seven hold no tribe: 2,3 is sea country but its packs stayed the land's.
+  // And again in the bridges round (GEN 14), when a gate went to dry land where its edge has any
+  // (gates.js): the five whose gates moved changed (1,0 E 39->34, 0,-1 E 40->45, 2,3 N 34->45 and
+  // S 24->20, -3,1 S 33->36, -5,-5 S 44->49 and W 51->24); 0,0, 4,-2 and 6,1 kept their gates and
+  // hash as before.)
+  const BEFORE = { '0,0': 'f134d70e3f2e22b0', '1,0': '966cadd623ef3b55', '0,-1': '44a22948f9e83b51', '2,3': 'a002c833d107fb36', '-3,1': '55772f567fa478fe', '4,-2': '17d43b0bf7703fa3', '-5,-5': 'f58e500ecc0392bd', '6,1': 'a4fe92c5c238b8e4' }
   for (const [key, want] of Object.entries(BEFORE)) {
     const [wx, wy] = key.split(',').map(Number)
     const p = generatePiece(12345, wx, wy, 0)

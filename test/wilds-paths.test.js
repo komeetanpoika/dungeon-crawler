@@ -445,10 +445,14 @@ test('a fold village\'s pen never stands on a road, and every road gate reaches 
 // name the glassmaker's house by it) and seeds what is inside: a village keeps
 // the square and the houses it had before roads. Pinned from main (a39a509):
 // the village houses of each village in villageSample(), as label, story,
-// kind and look.
+// kind and look. Re-pinned in the bridges round (GEN 14, which wakes old saves at
+// their last village, so no save names a house that went): a gate went to dry
+// land where its edge has any (gates.js), and four of the 24 village deals, all
+// seed 1, deal their houses along the ways in as they now run (seed 1's home: its
+// south road gate moved from 47 to 29). The square and its four houses stay.
 const MAIN_HOUSES = {
-  '1:0,0:0': '24393bc7594f', '1:0,0:1': '5ca4b5ce5c04', '1:1,-1:0': '22c934cf565c', '1:1,-1:1': '0e849a18ffe2',
-  '1:-1,0:0': '88a2e96bd537', '1:-1,0:1': '96c952829b2e', '1:-1,-2:0': '199c11ea64bf', '1:-1,-2:1': 'f29af7d83f45',
+  '1:0,0:0': '19003265b615', '1:0,0:1': '5ca4b5ce5c04', '1:1,-1:0': '22c934cf565c', '1:1,-1:1': 'e98e01dedb13',
+  '1:-1,0:0': '88a2e96bd537', '1:-1,0:1': 'ea54f4e77375', '1:-1,-2:0': '73d90961604e', '1:-1,-2:1': 'f29af7d83f45',
   '3:0,0:0': '39c36c0968b7', '3:0,0:1': '98aba61623d7', '3:3,-4:0': '444497116155', '3:3,-4:1': '670582985d21',
   '3:-4,-1:0': 'c9a15eea71bc', '3:-4,-1:1': 'fa1ec35cd324', '3:-4,0:0': '74d800a8da06', '3:-4,0:1': 'c3de4fb6c445',
   '2024:0,0:0': '2f59c8a1d9a5', '2024:0,0:1': '8b383679a58b', '2024:2,-1:0': '40d1c16cc04e', '2024:2,-1:1': '6a90bceac18b',

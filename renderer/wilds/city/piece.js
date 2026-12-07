@@ -5,7 +5,8 @@
 // a runtime of their own. Only farm animals in the outskirts are spawns.
 import { cityFor } from './build.js'
 import { CITY } from './geometry.js'
-import { PIECE, pieceKey, tierAt, pieceBiome, lootDepthFor, gateAt } from '../layout.js'
+import { PIECE, pieceKey, tierAt, pieceBiome, lootDepthFor } from '../layout.js'
+import { gateAt } from '../gates.js'
 import { TILE } from '../../systems/entities.js'
 
 // A street cell to arrive on in each piece but the inn's (city tiles).
