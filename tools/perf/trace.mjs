@@ -8,8 +8,10 @@
 // — the software replay of every drawImage/fillRect the frame recorded) and
 // DOM style/layout.
 //
-//   node tools/perf/trace.mjs [depth=12|wilds|wilds:forest|pvp|bench:<name>] [seconds=5] [--party] [--fight] [--look <name>] [--light=off|plain|full] [--torches]
+//   node tools/perf/trace.mjs [depth=12|wilds|wilds:forest|wilds:water|pvp|bench:<name>] [seconds=5] [--party] [--fight] [--look <name>] [--light=off|plain|full] [--torches]
 //
+// (`wilds:water` is `wilds:forest` with water counted in place of trees: the
+// hero is set down where the most water is in view.)
 // `wilds:forest` is `wilds` with the hero set down in the thickest wood of
 // the starting window, all of it seen (the scenery's worst case: every
 // chunk in view full of trees). With --fresh the wood is left unseen and
@@ -81,7 +83,8 @@ const look = lookAt >= 0 ? process.argv[lookAt + 1] : null
 const [level = '12', secsArg = '5'] = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--look')
 const secs = Number(secsArg)
 const bench = level.startsWith('bench:') ? level.slice('bench:'.length) : null
-const forest = level === 'wilds:forest'
+const water = level === 'wilds:water'
+const forest = level === 'wilds:forest' || water
 const fresh = process.argv.includes('--fresh')
 const wilds = level === 'wilds' || forest
 // how many times `lux` is typed for each --light mode
@@ -209,9 +212,11 @@ if (light) {
 // into the thickest wood of the window, all of it seen
 let wood = null
 if (forest) {
-  wood = await page.evaluate(async seen => {
+  wood = await page.evaluate(async ([seen, water]) => {
     const { canMoveTo } = await import('./systems/nav.js')
-    const s = window.__dc.state, map = s.map, isTree = c => /^ow_tree_(pine_trunk|small|autumn_trunk)/.test(c?.overlay ?? '')
+    const s = window.__dc.state, map = s.map
+    // (`wilds:water`: the same, where the most water is in view)
+    const isTree = water ? c => /^ow_(water|pond_|shore_|mud_)/.test(c?.skin ?? '') : c => /^ow_tree_(pine_trunk|small|autumn_trunk)/.test(c?.overlay ?? '')
     let best = null
     for (let y = 14; y < map.length - 14; y += 2) for (let x = 22; x < map[0].length - 22; x += 2) {
       if (!canMoveTo(map, x * 32 + 16, y * 32 + 16, 8)) continue
@@ -226,7 +231,7 @@ if (forest) {
     const p = s.player
     p.x = best.x; p.y = best.y; p.px = best.x * 32 + 16; p.py = best.y * 32 + 16
     return best
-  }, !fresh)
+  }, [!fresh, water])
   if (!wood) await fail(app, 'no wood with room to walk in the starting window')
   await sleep(1500)
 }
