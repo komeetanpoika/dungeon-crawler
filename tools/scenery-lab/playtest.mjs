@@ -90,11 +90,11 @@ ${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n
   for (const button of document.querySelectorAll('button.put')) button.addEventListener('click', () => {
     const spot = JSON.parse(button.dataset.spot), seed = ${SEED}
     const cells = generatePiece(seed, spot.wx, spot.wy).cells
-    // the free cell nearest the spot
+    // the free cell nearest the spot (a bridge's deck is one: a spot may lie out on a causeway)
     let at = null
     for (let r = 0; r < 12 && !at; r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r; dx++) {
       const c = cells[spot.y + dy]?.[spot.x + dx]
-      if (Math.max(Math.abs(dx), Math.abs(dy)) === r && c && isWalkable(c.tile, c) && !c.overlay) { at = { x: spot.x + dx, y: spot.y + dy }; break }
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === r && c && isWalkable(c.tile, c) && (!c.overlay || c.overlay.startsWith('ow_pier_deck'))) { at = { x: spot.x + dx, y: spot.y + dy }; break }
     }
     const world = makeWorld(null, { seed })
     world.pos = { X: spot.wx * PIECE + at.x, Y: spot.wy * PIECE + at.y }
