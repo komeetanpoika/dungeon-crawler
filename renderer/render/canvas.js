@@ -1604,7 +1604,7 @@ export class Renderer {
     const { S } = this, k = S / CELL
     const col = Math.floor(mx / S), row = Math.floor(my / S)
     const items = itemsIn(sc.look, artOf(map),
-      col - 1 - BOX.side, row, col + 2 + BOX.side, row + 2 + BOX.up, sc.offX, sc.offY, sc.seed, (x, y) => !!map[y]?.[x]?.explored)
+      col - 1 - BOX.side, row, col + 2 + BOX.side, row + 2 + BOX.up, sc.offX, sc.offY, sc.seed, (x, y) => !!map[y]?.[x]?.explored, false)
     if (!items.length) return 0
     const box = { x0: (mx - S / 2) / k - 1, y0: (my - S * 0.75) / k, x1: (mx + S / 2) / k + 1, y1: (my + S / 2) / k + 1 }
     const over = coverItems(items, sc.pictures, box, (my + S / 2) / k - 1)

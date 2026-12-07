@@ -30,6 +30,10 @@ test('every spot stands on walkable ground in the land its title says, among tre
       let mass = 0
       for (let j = s.y - 11; j < s.y + 11; j++) for (let i = s.x - 20; i < s.x + 20; i++) if (piece.cells[j][i].overlay?.startsWith('ow_mtn_lat')) mass++
       assert.ok(mass / 880 > 0.2, `${s.id} has little rock`)
+    } else if (s.set === 'ground') {
+      // a ground spot is mostly open grass and bare earth
+      const v = viewStats(piece.cells, s.x, s.y)
+      assert.ok(v.open + v.paths > 0.5, `${s.id} has little open ground`)
     } else if (!s.sparse) assert.ok(viewStats(piece.cells, s.x, s.y).trees > 0.15, `${s.id} has few trees`)
   }
   const stats = id => { const s = spotById(id); return viewStats(generatePiece(SEED, s.wx, s.wy).cells, s.x, s.y) }

@@ -29,6 +29,7 @@
 // `pictures` lists what a look with recipes in code draws.
 
 import { MTN } from '../terrain/mountain.js'
+import { GROUND_PICTURES, GROUNDS } from './scenery-ground.js'
 
 const one = name => ({ tiles: [[name]], foot: [8, 15] })
 const pair = (top, trunk) => ({ tiles: [[top], [trunk]], foot: [8, 31] })
@@ -65,6 +66,8 @@ export const PICTURES = {
   ...Object.fromEntries([0, 1, 2, 3].flatMap(v => [[`pk_s${v}`, one(`sc_pk_s${v}`)], [`pk_m${v}`, grid(`sc_pk_m${v}`, 2, 2, [16, 30])]])),
   ...Object.fromEntries([0, 1].flatMap(v => [[`pk_n${v}`, grid(`sc_pk_n${v}`, 2, 2, [16, 30])], [`pk_foot${v}`, grid(`sc_pk_foot${v}`, 2, 2, [16, 23])]])),
   ...Object.fromEntries([0, 1, 2].map(v => [`pk_l${v}`, grid(`sc_pk_l${v}`, 3, 3, [24, 46])])),
+  // the plain ground (data/scenery-ground.js; tools/make-ground-tiles.mjs)
+  ...GROUND_PICTURES,
 }
 
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
@@ -187,6 +190,9 @@ function peaks({ great = 0.2, tall = 0.7, deep = 0.5 } = {}) {
 // the game's wood (the user's pick of round 1), which every mountain look keeps
 const DEEPWOOD = wood({ tones: ['b', 'c'], gaps: 'closed', count: [2, 3], fir: 0.35, floor: true })
 const withWood = m => ({ recipes: { ...DEEPWOOD.recipes, ...m.recipes }, pictures: [...DEEPWOOD.pictures, ...m.pictures] })
+// the game's wood and mountains (the picks of rounds 1 and 2) on a ground of data/scenery-ground.js
+const PEAKS = withWood(peaks())
+const withGround = g => ({ ...PEAKS, ground: g.ground, pictures: [...PEAKS.pictures, ...g.pictures] })
 
 export const LOOKS = {
   // the game as it was before the scenery: no recipe, every cell its own tile
@@ -205,7 +211,11 @@ export const LOOKS = {
   deepwood: { about: 'A deep, dark wood: deeper greens, crowns closed over the gaps, great firs. You show through the crowns you walk under.', cover: 'ghost', ...DEEPWOOD },
   // Round 2, the mountains: the game's wood with the peaks. (The looks not picked, a massif of the
   // mountain sheet's own cones and a tableland with cliff faces, are in the branch's history: d9258663.)
-  peaks: { about: 'Peaks in the hand of the trees: grey rock with an ink outline, rocks at the rim, peaks behind, the great ones under snow.', cover: 'ghost', ...withWood(peaks()) },
+  peaks: { about: 'Peaks in the hand of the trees: grey rock with an ink outline, rocks at the rim, peaks behind, the great ones under snow.', cover: 'ghost', ...PEAKS },
+  // Round 4, the plain ground of the green lands: the game's wood and peaks on three grounds.
+  mended: { about: 'The ground as it is, its edges mended: grass grows a little way onto bare earth, corners are cut, and a path laid in steps runs slanted.', cover: 'ghost', ...withGround(GROUNDS.mended) },
+  meadow: { about: 'A living meadow: the mended edges, grass in drifts of lighter and deeper green, flowers of four colours gathered into drifts, tufts between.', cover: 'ghost', ...withGround(GROUNDS.meadow) },
+  rough: { about: 'Rough country: the mended edges, tall grass and seed heads standing in thickets on rank ground, stones and a lone flower between.', cover: 'ghost', ...withGround(GROUNDS.rough) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and

@@ -30,6 +30,11 @@ export const SPOTS = [
   { id: 'cave', set: 'mountains', title: 'A cave mouth', land: 'forest', wx: 2, wy: 1, x: 57, y: 45 },
   { id: 'lake', set: 'mountains', title: 'Mountains by a lake', land: 'mountain', wx: -3, wy: -4, x: 36, y: 24 },
   { id: 'mdesert', set: 'mountains', title: 'Mountains at the desert\'s edge', land: 'desert', wx: 2, wy: -1, x: 27, y: 21 },
+  // round 4, the plain ground of the green lands (with the village, the wood's edge and the marsh above)
+  { id: 'meadow', set: 'ground', title: 'Open meadow', land: 'forest', wx: -2, wy: 2, x: 33, y: 21 },
+  { id: 'dirt', set: 'ground', title: 'Bare earth among grass', land: 'forest', wx: -1, wy: 3, x: 34, y: 57 },
+  { id: 'farm', set: 'ground', title: 'A farmstead\'s fields', land: 'forest', wx: 0, wy: 1, x: 21, y: 21 },
+  { id: 'ameadow', set: 'ground', title: 'Meadow in the autumn land', land: 'autumn', wx: -3, wy: 0, x: 30, y: 30 },
 ]
 
 // The dungeon spots (round 3): a level of the room-and-corridor generator
@@ -50,9 +55,10 @@ export const DUNGEON_SPOTS = [
 
 export const spotById = id => SPOTS.find(s => s.id === id) ?? DUNGEON_SPOTS.find(s => s.id === id) ?? null
 // The spots of a round: 'woods' (round 1), 'mountains' (round 2, with the
-// wood at a mountain's foot), 'dungeons' (round 3), or 'all' (the open land).
-export const SETS = ['woods', 'mountains', 'dungeons']
-export const spotsOf = set => (set === 'all' ? SPOTS : set === 'dungeons' ? DUNGEON_SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : [])
+// wood at a mountain's foot), 'dungeons' (round 3), 'ground' (round 4), or 'all' (the open land).
+export const SETS = ['woods', 'mountains', 'dungeons', 'ground']
+export const spotsOf = set => (set === 'all' ? SPOTS : set === 'dungeons' ? DUNGEON_SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : set === 'ground' ? SPOTS.filter(s => s.set === 'ground' || GROUND_TOO.includes(s.id)) : [])
+const GROUND_TOO = ['village', 'edge', 'marsh']
 
 // The gallery's two view sizes, in game pixels (a cell is 32).
 export const SIZES = { desktop: { w: 1280, h: 720 }, phone: { w: 390, h: 700 } }
