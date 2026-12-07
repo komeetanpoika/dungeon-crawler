@@ -14,6 +14,7 @@ import { PIECE, FRAME, BLEND, MARGIN, biomeSampler, gateAt } from './layout.js'
 import { roadSides } from './roads.js'
 import { inBay } from './city/geometry.js'
 import { hash, hashInt, noise2, mulberry32 } from './rand.js'
+import { WATER_RULE, WATER_FIELD, MUD_FIELD } from './water-field.js'
 import { MapBuilder, shoreline, WATER_SKINS, isWaterSkin, isSandySkin, RIM_TILES, TREE_PAIRS } from '../terrain/lib.js'
 import { MTN, stampMountainRim, stampGroundEdge, isMassSkin, LAT_PX, LAT_PY } from '../terrain/mountain.js'
 import { stampSandEdge, SAND_EDGES } from '../terrain/beach.js'
@@ -209,9 +210,9 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   }
   const country = biomeSampler(seed, X0 - EXT, Y0 - EXT, X0 + PIECE + EXT, Y0 + PIECE + EXT)
   const biome = memo((x, y) => country(X0 + x, Y0 + y))
-  const fWater = memo((x, y) => field(11, x, y, { freq: 1 / 22, octaves: 3 }))
+  const fWater = memo((x, y) => field(WATER_FIELD.salt, x, y, WATER_FIELD))
   const fMass = memo((x, y) => field(12, x, y, { freq: 1 / 18, octaves: 3 }))
-  const fMud = memo((x, y) => field(13, x, y, { freq: 1 / 14, octaves: 2 }))
+  const fMud = memo((x, y) => field(MUD_FIELD.salt, x, y, MUD_FIELD))
   const fHard = memo((x, y) => field(14, x, y, { freq: 1 / 16, octaves: 2 }))
   const fTree = memo((x, y) => field(15, x, y, { freq: 0.07, octaves: 3 }))
   // The dune field over local cells FIELD_LO..FIELD_HI-1, worked out when
@@ -303,14 +304,10 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   // What the land is before gates, paths and features: 'land', 'water', 'mass'.
   const rawKind = memo((x, y) => {
     if (inBay(X0 + x, Y0 + y)) return 'water'   // pure in the world tile, so neighbours agree
-    switch (biome(x, y)) {
-      case 'sea': return fWater(x, y) > 0.47 ? 'water' : 'land'
-      case 'forest': return fWater(x, y) > 0.75 ? 'water' : 'land'
-      case 'autumn': return fWater(x, y) > 0.76 ? 'water' : 'land'
-      case 'marsh': return fMud(x, y) > 0.63 ? 'water' : 'land'
-      case 'mountain': return !nearSandy(x, y) && fMass(x, y) > 0.54 ? 'mass' : 'land'
-      default: return 'land'
-    }
+    // (the wet countries by water-field.js's table, which worldWet reads too: in the frame the two agree)
+    const bm = biome(x, y), rule = WATER_RULE[bm]
+    if (rule) return (rule[0] === 'w' ? fWater(x, y) : fMud(x, y)) > rule[1] ? 'water' : 'land'
+    return bm === 'mountain' && !nearSandy(x, y) && fMass(x, y) > 0.54 ? 'mass' : 'land'
   })
   const nearWater = (x, y, r) => {
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (rawKind(x + dx, y + dy) === 'water') return true
