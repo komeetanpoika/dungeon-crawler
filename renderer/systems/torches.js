@@ -1,20 +1,19 @@
-// The torches on a dark dungeon's walls (systems/light.js lightsOf lights
-// them, render/canvas.js draws them), and its runs of stair cells, which glow. Where
-// they are is worked out from the map alone: no rng, no clock, nothing
-// generated, nothing saved. So a Wilds cave's generator makes what it always
-// made (GEN stays), a Rush save is as it was, and the same map has the same
-// torches on every load and every machine.
+// The fixtures of a dark dungeon: what its dressing (dungeon/dress.js) hung
+// on a wall's face or laid on a floor that gives light (a torch, a candle, a
+// glow crystal: data/light.js FIXTURES, by name), and its runs of stair
+// cells, which glow. systems/light.js lightsOf lights them, render/canvas.js
+// draws the light-givers again over the dark.
 //
-// A torch hangs on a wall over open floor a hero can stand on: the wall shows
-// its face to that floor and the light falls into it. Walls are taken in row
-// order, one when its cell's hash is under TORCH.share and no torch taken
-// before it lies within TORCH.gap cells (the larger of the two distances).
-import { TORCH } from '../data/light.js'
+// The decoration decides where they are; this only reads them off the cells.
+// What hangs and what lies are both a cell's `overlay` (hung on a wall cell,
+// a face; lying on a floor cell), so a map is read once, nothing generated
+// and nothing saved: a level the dressing never touched (a look with no kit,
+// a cave stored before the dressing) has no torch and no candle.
+import { FIXTURES } from '../data/light.js'
 import { TILE } from './entities.js'
 import { tileVersion } from './tile-dirty.js'
 
 const TAU = Math.PI * 2
-const OPEN_FLOOR = new Set([TILE.FLOOR, TILE.SAND, TILE.FLOOR_WOOD])
 
 // A number in [0, 1) for a cell, the same on every machine; another salt
 // gives another number for the same cell.
@@ -25,38 +24,34 @@ export function cellHash(x, y, salt = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 
-// How far a torch's strength is off its own this instant (t in seconds, ph
-// its phase): the light (systems/light.js) is a × (1 + this), and the flame
-// is drawn mirrored while it is below 0 (render/canvas.js), so the two beat
-// together.
+// How far a torch's flame is off its full strength this instant (t in
+// seconds, ph its phase): render/canvas.js draws the flame fainter while it is
+// below 0. Its light is fixed (render/light.js bakes it), so only the flame's
+// picture flickers.
 export const torchFlicker = (t, ph) => 0.07 * Math.sin(t * 9 + ph) + 0.04 * Math.sin(t * 23 + 2 * ph)
-
-// A wall (not a column, nothing hanging on it already) over open floor.
-function hangsOn(map, x, y) {
-  const c = map[y][x], below = map[y + 1]?.[x]
-  return c.tile === TILE.WALL && !c.overlay && !!below && OPEN_FLOOR.has(below.tile) && !below.voidZone
-}
 
 const isStair = tile => tile === TILE.STAIR || tile === TILE.STAIRS_UP || tile === TILE.STAIRS_DOWN
 
-// The map's torches and stairs, kept a map until a cell of it is marked dirty
-// (systems/tile-dirty.js).
+// The map's light-givers and stairs, kept a map until a cell of it is marked
+// dirty (systems/tile-dirty.js).
 const kept = new WeakMap()
 function fixturesOf(map) {
   const version = tileVersion(map)
   const k = kept.get(map)
   if (k && k.version === version) return k
-  const torches = [], stairs = []
-  const { share, gap } = TORCH
+  const things = [], stairs = []
   for (let y = 0; y < map.length; y++) {
     for (let x = 0; x < map[y].length; x++) {
-      if (isStair(map[y][x].tile)) stairs.push({ x, y, id: `s${x},${y}` })
-      if (cellHash(x, y) >= share || !hangsOn(map, x, y)) continue
-      if (torches.some(t => Math.abs(t.x - x) <= gap && Math.abs(t.y - y) <= gap)) continue
-      torches.push({ x, y, ph: cellHash(x, y, 1) * TAU, id: `t${x},${y}` })
+      const c = map[y][x]
+      if (isStair(c.tile)) stairs.push({ x, y, id: `s${x},${y}` })
+      const def = c.overlay ? FIXTURES[c.overlay] : undefined
+      if (!def) continue
+      const hung = def.hung ?? c.tile === TILE.WALL
+      // (a torch's id is its cell's, as it always was; the rest are f…)
+      things.push({ x, y, name: c.overlay, hung, ph: cellHash(x, y, 1) * TAU, id: `${c.overlay === 'in_torch' ? 't' : 'f'}${x},${y}` })
     }
   }
-  const fresh = { version, torches, stairs, runs: runsOf(map, stairs) }
+  const fresh = { version, things, torches: things.filter(f => f.name === 'in_torch'), stairs, runs: runsOf(map, stairs) }
   kept.set(map, fresh)
   return fresh
 }
@@ -87,15 +82,20 @@ function runsOf(map, stairs) {
   return runs
 }
 
-// The map's torches, [{ x, y, ph, id }]: x, y the wall cell, ph its flicker's
-// phase (radians, from another hash of the cell), id its light's (`t<x>,<y>`).
-// The same array until the map changes.
+// The map's light-givers in row order, [{ x, y, name, hung, ph, id }]: x, y
+// its cell (a hung one's is the face it hangs on), name what the dressing put
+// there, ph its flame's phase (radians, a hash of the cell), id its light's
+// (`t<x>,<y>` a torch, `f<x>,<y>` the others). The same array until the map
+// changes.
+export const lightGiversOf = map => fixturesOf(map).things
+
+// The hung torches alone (the tools count them).
 export const torchesOf = map => fixturesOf(map).torches
 
 // The map's stair cells, [{ x, y, id }] (id `s<x>,<y>`), kept as the
-// torches are.
+// light-givers are.
 export const stairsOf = map => fixturesOf(map).stairs
 
 // The map's runs of stair cells, [{ id, cells }], each glowing cool in a dark
-// dungeon (systems/light.js), kept as the torches are.
+// dungeon (systems/light.js), kept as the light-givers are.
 export const stairRunsOf = map => fixturesOf(map).runs

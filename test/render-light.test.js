@@ -2,12 +2,13 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { shadeBox, makeLightLayer } from '../renderer/render/light.js'
 import { solidOf, shadowMap, lightLook } from '../renderer/systems/light.js'
-import { LIGHT } from '../renderer/data/light.js'
+import { LIGHT, LIGHTS } from '../renderer/data/light.js'
 import { computeBlastTiles } from '../renderer/systems/fire.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { markTileDirty } from '../renderer/systems/tile-dirty.js'
 import { recordingCtx, fakeCanvas } from './helpers/recording-ctx.js'
 import { generateInterior, specFor } from '../renderer/interior/index.js'
+import { dressedLevel } from './helpers/dressed-level.js'
 
 const S = 32, ART = 16   // a cell is 32 world px, 16 art pixels
 
@@ -741,24 +742,81 @@ describe('makeLightLayer: at a fractional pixel ratio', () => {
   })
 })
 
-// ---- a wall torch (systems/torches.js, lit by systems/light.js lightsOf) ----
+// ---- what the dressing hangs and lays (systems/torches.js, lit by systems/light.js lightsOf) ----
 
-describe('a wall torch', () => {
-  it('lights the floor south of its wall and its wall’s face, not the cell north of the wall', () => {
-    // a 120 × 12 floor with a wall across row 5, every cell seen: torches hang on the wall
+describe('a light-giver of the dressing', () => {
+  const stateOn = map => ({ level: 2, map, entities: [], projectiles: [], fireZones: [], shockwaves: [], strikes: [], player: { x: 1, y: 1, px: 48, py: 48 } })
+
+  it('a torch hung on a face lights the floor south of it and the face, not the cell north of the wall', () => {
+    // a 120 × 12 floor with a wall across row 5, every cell seen, a torch hung on it at column 40
     const W = 120, map = room(W, 12)
     for (let x = 0; x < W; x++) map[5][x].tile = TILE.WALL
-    const state = { level: 2, map, entities: [], projectiles: [], fireZones: [], shockwaves: [], strikes: [], player: { x: 1, y: 1, px: 48, py: 48 } }
-    const look = lightLook(state)
-    const torch = look.torches[0]
-    assert.ok(torch && torch.y === 5, 'a torch on the wall')
-    const light = look.lights.find(l => l.id === torch.id)
+    map[5][40].overlay = 'in_torch'
+    const look = lightLook(stateOn(map))
+    assert.deepEqual(look.fixtures.map(f => [f.name, f.x, f.y]), [['in_torch', 40, 5]])
+    const light = look.lights.find(l => l.id === 't40,5')
     const flat = Math.round(0.4 * 255)
-    const { mulData } = shade(map, [light], [0.4, 0.4, 0.6])
-    assert.ok(red(mulData, cellCentre(torch.x, 7, W)) > flat + 40, `two cells south: ${red(mulData, cellCentre(torch.x, 7, W))}`)
-    assert.ok(cellSum(mulData, torch.x, 5, W) > 16 * 16 * flat * 1.5, 'its wall’s face is lit')
-    assert.equal(cellSum(mulData, torch.x, 4, W), 16 * 16 * flat, 'the cell north of the wall is the flat dark')
+    const { mulData } = shade(map, [light], [0.4, 0.4, 0.6], { bufCells: [W, 12] })
+    assert.ok(red(mulData, cellCentre(40, 7, W)) > flat + 40, `two cells south: ${red(mulData, cellCentre(40, 7, W))}`)
+    assert.ok(cellSum(mulData, 40, 5, W) > 16 * 16 * flat * 1.5, 'its face is lit')
+    assert.equal(cellSum(mulData, 40, 4, W), 16 * 16 * flat, 'the cell north of the wall is the flat dark')
   })
+
+  it('a crystal lying on the floor lights the floor round it, its own cell too', () => {
+    const map = room(12, 12)
+    map[6][6].overlay = 'dg_cave_crystal_0'
+    const light = lightLook(stateOn(map)).lights.find(l => l.id === 'f6,6')
+    assert.ok(light, 'lit')
+    const flat = Math.round(0.4 * 255)
+    const { mulData } = shade(map, [light], [0.4, 0.4, 0.4])
+    for (const [x, y] of [[6, 6], [5, 6], [7, 6], [6, 5], [6, 7]]) {
+      assert.ok(mulData[cellCentre(x, y) + 2] > flat + 20, `(${x}, ${y}) in blue: ${mulData[cellCentre(x, y) + 2]}`)
+    }
+    assert.equal(red(mulData, cellCentre(10, 6)), flat, 'out of its reach (2 cells) the flat dark')
+  })
+})
+
+// ---- the back of a wall, walked behind (dungeon/dress.js `over`) ----
+
+describe('a hero behind a wall (on its back, under its top)', () => {
+  // On a dressed level of each kind, the hero's light where he would stand on a back (render/light.js
+  // shadeBox, every cell seen): eight backs a level, and every back whose wall is thin enough for a room
+  // in front of it to be in his reach (3.2 cells) and wide enough (three cells each way under him) that
+  // no straight line from him reaches the room in front but through the wall.
+  let inFront = 0
+  for (const [depth, seed] of [[1, 11], [2, 23], [5, 3]]) {
+    it(`lights nothing of the room in front through the wall, and the top over him no more than a wall lit from behind (depth ${depth})`, () => {
+      const { map } = dressedLevel(depth, seed)
+      for (const row of map) for (const c of row) { c.explored = true; c.visible = true }
+      const W = map[0].length, H = map.length, flat = [0.4, 0.4, 0.4], f0 = 102
+      const { r, rgb, a } = LIGHTS.hero
+      let n = 0
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        if (!map[y][x].over) continue
+        let fy = y + 1
+        while (fy < H && map[fy][x].tile === TILE.WALL) fy++
+        const tall = (cx, cy) => map[cy]?.[cx] && (map[cy][cx].tile === TILE.WALL || map[cy][cx].over)
+        const thin = fy < H && fy - y <= 3 && !map[fy][x].over && [-3, -2, -1, 0, 1, 2, 3].every(d => tall(x + d, y + 1))
+        if (n >= 8 && !thin) continue
+        n++
+        const x0 = Math.max(0, x - 4), y0 = Math.max(0, y - 4), cw = Math.min(W, x + 5) - x0, ch = Math.min(H, y + 6) - y0
+        const sub = map.slice(y0, y0 + ch).map(row => row.slice(x0, x0 + cw))
+        const light = { x: (x - x0 + 0.5) * S, y: (y - y0 + 0.5) * S - 4, r: r * S, rgb, a, still: false, core: false, carrier: {}, id: null }
+        const { mulData } = shade(sub, [light], flat, { bufCells: [cw, ch] })
+        const most = (cx, cy) => { let m = 0; for (let ay = (cy - y0) * ART; ay < (cy - y0 + 1) * ART; ay++) for (let ax = (cx - x0) * ART; ax < (cx - x0 + 1) * ART; ax++) m = Math.max(m, mulData[(ay * cw * ART + ax) * 4]); return m }
+        // (a wall lit from behind takes LIGHT.faceBack of the light: stepped in bands of 0.2, one band at most)
+        assert.ok(most(x, y) <= f0 + Math.ceil(LIGHT.band * 255), `depth ${depth}, back (${x}, ${y}): the top over him is ${most(x, y)} over ${f0}`)
+        if (!thin) continue
+        inFront++
+        for (let ry = fy; ry < Math.min(H, y + 6); ry++) for (let rx = Math.max(0, x - 3); rx <= Math.min(W - 1, x + 3); rx++) {
+          if (map[ry][rx].tile === TILE.WALL || map[ry][rx].over) continue
+          assert.equal(most(rx, ry), f0, `depth ${depth}, back (${x}, ${y}): (${rx}, ${ry}) in front of the wall is lit`)
+        }
+      }
+      assert.ok(n >= 8, `depth ${depth}: ${n} backs`)
+    })
+  }
+  it('some of those had a room in front within his reach', () => assert.ok(inFront > 5, `${inFront}`))
 })
 
 // ---- fixed lights (a wall torch, a stair glow): baked per chunk of 16 × 16 cells ----

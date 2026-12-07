@@ -961,7 +961,7 @@ describe('Renderer.render: no sight fog where the light pass draws the dark', ()
     r.render(state, null)
     return ctx.ops.filter(o => o.name === 'fillRect' && o.fs === 'rgba(0,0,0,0.65)').map(o => o.a)
   }
-  const look = o => ({ dark: 0.4, ambient: [52, 56, 104], kind: 'dungeon', lights: [], torches: [], mode: 'full', t: 0, ...o })
+  const look = o => ({ dark: 0.4, ambient: [52, 56, 104], kind: 'dungeon', lights: [], fixtures: [], mode: 'full', t: 0, ...o })
 
   it('with no light look the fog is as it was: the cell out of sight and the guessed one', () => {
     const today = fogRects(null)
@@ -981,52 +981,66 @@ describe('Renderer.render: no sight fog where the light pass draws the dark', ()
   })
 })
 
-// The torches the light pass lit (state.light.torches, systems/light.js
-// lightLook) are drawn after it, so their flames stay bright in the dark.
-describe('Renderer.render: the wall torches', () => {
+// What the dressing hung and laid that the light pass lit (state.light.fixtures,
+// systems/light.js lightLook) is drawn again after the pass, where the tile
+// layer drew it, so it glows in the dark.
+describe('Renderer.render: the light-givers drawn again over the dark', () => {
   // the 4 × 3 scene (camera at -16, 0) drawn with a light layer that marks
-  // where it ran; drawImage recorded with its numbers
-  function torchFrame(light, { sprites = { in_torch: 'TORCH' } } = {}) {
+  // where it ran; drawImage recorded with its numbers and the alpha it was drawn at
+  const TORCH = { width: 16, height: 16 }, CANDLE = { width: 16, height: 16 }
+  function fixtureFrame(light, { sprites = { in_torch: TORCH, in_candle: CANDLE }, entities = [] } = {}) {
     const ctx = orderCtx()
-    ctx.drawImage = (img, ...a) => ctx.ops.push({ name: 'drawImage', img, a, gco: ctx.globalCompositeOperation })
+    ctx.globalAlpha = 1
+    ctx.drawImage = (img, ...a) => ctx.ops.push({ name: 'drawImage', img, a, gco: ctx.globalCompositeOperation, alpha: ctx.globalAlpha })
     const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
     const lightLayer = { draw: c => c.ops.push({ name: 'LIGHT' }) }
     const r = new Renderer(canvas, { weatherLayer: stubLayer(), lightLayer })
     r.viewW = 128; r.viewH = 96
     r.sprites = { ...r.sprites, ...sprites }
-    const state = scene(null, [], { light })
+    const state = scene(null, entities, { light })
     r.updateCamera(state.player, 0)
     r.render(state, null)
     return ctx.ops
   }
-  const look = (torches, t = 0) => ({ dark: 0.4, ambient: [52, 56, 104], kind: 'dungeon', lights: [], torches, mode: 'full', t })
-  const torchDraws = ops => ops.filter(o => o.name === 'drawImage' && o.img === 'TORCH')
+  const look = (fixtures, t = 0) => ({ dark: 0.7, ambient: [52, 56, 104], kind: 'dungeon', lights: [], fixtures, mode: 'full', t })
+  const draws = (ops, img) => ops.filter(o => o.name === 'drawImage' && o.img === img)
+  const torch = (x, y, ph = 0) => ({ x, y, name: 'in_torch', hung: true, ph })
 
-  it('a torch is drawn on its wall cell after the light pass, before the fire’s flames', () => {
-    const ops = torchFrame(look([{ x: 2, y: 0, ph: 0 }]))
-    const draws = torchDraws(ops)
-    assert.equal(draws.length, 2, 'its handle and its flame')
+  it('a torch is drawn whole, exactly over its cell as the tile layer draws it, after the pass and before the fire’s flames', () => {
+    const ops = fixtureFrame(look([torch(2, 0)]))
+    const ds = draws(ops, TORCH)
+    assert.equal(ds.length, 2, 'its head and handle, and its flame')
     const light = ops.findIndex(o => o.name === 'LIGHT'), flame = ops.findIndex(o => o.name === 'fillRect' && o.fs === '#ef4444')
-    for (const d of draws) assert.ok(ops.indexOf(d) > light && ops.indexOf(d) < flame, 'after the pass, before the flames')
-    for (const d of draws) {
-      const [, , , , dx, dy, dw, dh] = d.a
-      assert.ok(dx === 2 * 32 + 16 && dw === 32, `across the wall cell (${dx}, ${dw})`)
-      assert.ok(dy >= 0 && dy + dh <= 32, `within its height (${dy} + ${dh})`)
-    }
-    assert.ok(draws[0].a[5] + draws[0].a[7] >= 30, 'low on its face: the handle reaches its foot')
+    for (const d of ds) assert.ok(ops.indexOf(d) > light && ops.indexOf(d) < flame, 'after the pass, before the flames')
+    // source rows 6-16 to the cell's rows 12-32, rows 0-6 to 0-12: together the 16 × 16 picture on the 32 × 32 cell
+    const rects = ds.map(d => d.a).sort((a, b) => a[1] - b[1])
+    assert.deepEqual(rects[0], [0, 0, 16, 6, 2 * 32 + 16, 0, 32, 12])
+    assert.deepEqual(rects[1], [0, 6, 16, 10, 2 * 32 + 16, 12, 32, 20])
+    assert.ok(!ops.some(o => o.name === 'scale'), 'never mirrored: a mirrored flame would leave the baked one showing beside it')
+  })
+
+  it('its flame flickers in two frames, by strength, over the same pixels', () => {
+    // ph 0: the flicker 0.07 sin 9t + 0.04 sin 23t is 0 at t 0 and below 0 at t 0.4
+    const flameAlpha = t => draws(fixtureFrame(look([torch(2, 0)], t)), TORCH).find(d => d.a[1] === 0).alpha
+    assert.equal(flameAlpha(0), 1)
+    assert.ok(flameAlpha(0.4) < 1 && flameAlpha(0.4) > 0.4, `${flameAlpha(0.4)}`)
+    const handle = draws(fixtureFrame(look([torch(2, 0)], 0.4)), TORCH).find(d => d.a[1] === 6)
+    assert.equal(handle.alpha, 1, 'the handle stays')
+  })
+
+  it('a candle or a crystal: its picture once over its cell; none under someone standing on it', () => {
+    const candle = { x: 2, y: 2, name: 'in_candle', hung: false, ph: 0 }
+    const [d] = draws(fixtureFrame(look([candle])), CANDLE)
+    assert.deepEqual(d.a, [2 * 32 + 16, 64, 32, 32])
+    // the hero stands on (1, 1): a candle there would be drawn over his feet
+    assert.equal(draws(fixtureFrame(look([{ ...candle, x: 1, y: 1 }])), CANDLE).length, 0)
+    assert.equal(draws(fixtureFrame(look([candle]), { entities: [{ type: 'monster', x: 2, y: 2, px: 80, py: 80, hp: 1, maxHp: 1 }] }), CANDLE).length, 0, 'nor under a foe')
   })
 
   it('none when the light look is null (the pass off), or out of view, or with no picture', () => {
-    assert.equal(torchDraws(torchFrame(null)).length, 0)
-    assert.equal(torchDraws(torchFrame(look([{ x: 9, y: 0, ph: 0 }]))).length, 0)
-    assert.equal(torchFrame(look([{ x: 2, y: 0, ph: 0 }]), { sprites: {} }).filter(o => o.name === 'drawImage' && o.img === undefined).length, 0)
-  })
-
-  it('its flame flickers in two frames: drawn as it is, then mirrored, as the light dips', () => {
-    // ph 0: the light's flicker 0.07 sin 9t + 0.04 sin 23t is 0 at t 0 and below 0 at t 0.4
-    const mirrored = t => torchFrame(look([{ x: 2, y: 0, ph: 0 }], t)).some(o => o.name === 'scale' && o.args[0] === -1)
-    assert.equal(mirrored(0), false)
-    assert.equal(mirrored(0.4), true)
+    assert.equal(draws(fixtureFrame(null), TORCH).length, 0)
+    assert.equal(draws(fixtureFrame(look([torch(9, 0)])), TORCH).length, 0)
+    assert.equal(fixtureFrame(look([torch(2, 0)]), { sprites: {} }).filter(o => o.name === 'drawImage' && o.img === undefined).length, 0)
   })
 })
 

@@ -27,14 +27,22 @@ export const LIGHTS = {
   campfire: { rgb: [255, 160, 60],  r: 4.5, a: 1.0 },
   blueFire: { rgb: [120, 170, 255], r: 4.5, a: 1.0 },
   hero:     { rgb: [255, 205, 150], r: 3.2, a: 0.5, flick: 0.03 },
-  torch:    { rgb: [255, 170, 90],  r: 3.4, a: 0.7, core: false },   // on a dark dungeon's wall (systems/torches.js)
+  torch:    { rgb: [255, 170, 90],  r: 3.4, a: 0.7, core: false },   // what the dressing hangs on a dark dungeon's wall (FIXTURES)
   stairs:   { rgb: [150, 190, 255], r: 2.4, a: 0.35, core: false },  // one over each run of a dark dungeon's stair cells
 }
 
-// Where torches hang on a dark dungeon's walls (systems/torches.js): a wall
-// over open floor takes one when its cell's hash is under `share` and no
-// torch taken before it is within `gap` cells. Tune with `share`.
-export const TORCH = { share: 0.17, gap: 6 }
+// What gives light of the things the dressing (dungeon/dress.js, its kits in
+// data/dungeon-kits.js) hangs on a wall's face or lays on a floor, by the
+// name it puts in the cell's overlay; a name not here gives none. Each is a
+// fixed light (systems/light.js placeLightsOf): `hung` says it hangs on a
+// face (its light just south of it) or lies (its light at its cell's middle);
+// left out, it is as the dressing put it, on a wall or on a floor.
+export const FIXTURES = {
+  in_torch:          { ...LIGHTS.torch, hung: true },
+  in_candle:         { rgb: [255, 190, 110], r: 1.8, a: 0.45, hung: false },
+  dg_cave_crystal_0: { rgb: [110, 215, 255], r: 2.0, a: 0.4 },
+  dg_cave_crystal_1: { rgb: [110, 215, 255], r: 2.0, a: 0.4 },
+}
 
 // By state.level (Dungeon Rush and the Wilds' caves); a level not here has no
 // dark. Level 6 is the old overworld (systems/map.js generateOverworld), open

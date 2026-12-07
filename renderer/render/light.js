@@ -8,7 +8,10 @@
 // it gets in each of 720 directions before a tall cell, and before a body. A
 // pixel past the wall's mark gets nothing, one just past a body's mark gets
 // as little as LIGHT.bodyShade of it. A standing thing is lit a cell deep
-// (its face), and only LIGHT.faceBack when the light is behind it (north).
+// (its face), and only LIGHT.faceBack when the light is behind it (north);
+// the back of a wall walked behind (systems/light.js solidOf `back`) takes
+// only that from a light in its own row too: whoever stands there is under
+// its top, and must not light the top drawn over him.
 // The sum goes into bands of LIGHT.band, dithered on the world's art pixels.
 //
 // It began as the dithered one of the pixel lightmaps the light lab
@@ -90,7 +93,7 @@ function addLight(buf, box, l, solid, bodies, castShadows) {
   const { ox, oy, w } = buf
   const ux0 = box[0], uy0 = box[1], ux1 = box[2], uy1 = box[3]
   const { wall, body, who } = marks
-  const g = solid.g, sw = solid.w, sh = solid.h
+  const g = solid.g, back = solid.back, sw = solid.w, sh = solid.h
   const r = Math.min(l.r, RMAX)
   const bx = Math.floor((l.x - ox) / 2), by = Math.floor((l.y - oy) / 2)
   const lx = ox + bx * 2 + 1, ly = oy + by * 2 + 1
@@ -104,6 +107,7 @@ function addLight(buf, box, l, solid, bodies, castShadows) {
     const wy = oy + y * 2 + 1, cy = wy >> 5
     const rowSolid = wy >= 0 && cy < sh ? cy * sw : -1
     const behind = lightRow < cy   // the light is north of this row of cells: a thing standing here shows its unlit side
+    const under = lightRow < cy + 1   // or in it: under a wall's top, if this is a wall's back
     const lut = (y - by + LR) * LN + LR - bx
     let i = (y * w + x0) * 3
     for (let x = x0; x < x1; x++, i += 3) {
@@ -115,7 +119,7 @@ function addLight(buf, box, l, solid, bodies, castShadows) {
       // light goes a cell deep into what it meets, so its face is lit; past that, nothing
       if (d > wall[k] + (inSolid ? TILE_SIZE * 1.05 : 0.5)) continue
       let f = FALL_AT[(d * fallK) | 0]
-      if (inSolid) { if (behind) f *= LIGHT.faceBack }
+      if (inSolid) { if (behind || (under && back[rowSolid + cx] === 1)) f *= LIGHT.faceBack }
       else if (d > body[k] && d < body[k] + LIGHT.shadowLen) {
         const b = bodies[who[k]].box
         if (wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) f *= 1 - (1 - LIGHT.bodyShade) * (1 - (d - body[k]) / LIGHT.shadowLen)
@@ -138,13 +142,13 @@ function workTerm(e, l, ax, ay, solid, map, castShadows) {
   const lx = ax * 2 + 1, ly = ay * 2 + 1
   at.x = lx; at.y = ly; at.r = l.r; at.carrier = l.carrier
   castShadows(at, solid, NO_BODIES, marks)   // the bodies are laid on each frame (layBodyShadows)
-  const wall = marks.wall, g = solid.g, sw = solid.w, sh = solid.h, term = e.term
+  const wall = marks.wall, g = solid.g, back = solid.back, sw = solid.w, sh = solid.h, term = e.term
   const fallK = FALL_N / r, lightRow = ly / TILE_SIZE
   let x0 = n, y0 = n, x1 = 0, y1 = 0
   for (let py = -br, j = 0; py <= br; py++) {
     const wy = ly + py * 2, cy = wy >> 5
     const rowSolid = wy >= 0 && cy < sh ? cy * sw : -1
-    const behind = lightRow < cy
+    const behind = lightRow < cy, under = lightRow < cy + 1
     const lut = (py + LR) * LN + LR
     for (let px = -br; px <= br; px++, j++) {
       const d = DIST_AT[lut + px]
@@ -154,7 +158,7 @@ function workTerm(e, l, ax, ay, solid, map, castShadows) {
       const inSolid = rowSolid >= 0 && wx >= 0 && cx < sw && g[rowSolid + cx] === 1
       if (d > wall[k] + (inSolid ? TILE_SIZE * 1.05 : 0.5)) { term[j] = 0; continue }
       const f = FALL_AT[(d * fallK) | 0]
-      term[j] = inSolid && behind ? f * LIGHT.faceBack : f
+      term[j] = inSolid && (behind || (under && back[rowSolid + cx] === 1)) ? f * LIGHT.faceBack : f
       if (f > 0) {
         const tx = px + br, ty = py + br
         if (tx < x0) x0 = tx; if (tx >= x1) x1 = tx + 1; if (ty < y0) y0 = ty; if (ty >= y1) y1 = ty + 1

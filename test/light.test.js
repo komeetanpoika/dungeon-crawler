@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { placeOf, lightsOf, zoneLights, pickLights, lightLook, rgbOf, solidOf, bodiesOf, makeShadowMap, shadowMap, stepOf, makeWatchdog, lightModeOf, nextLightMode } from '../renderer/systems/light.js'
+import { placeOf, lightsOf, zoneLights, pickLights, lightLook, rgbOf, solidOf, bodiesOf, cellClass, makeShadowMap, shadowMap, stepOf, makeWatchdog, lightModeOf, nextLightMode } from '../renderer/systems/light.js'
 import { STRIKE_LIFE } from '../renderer/systems/spells/lightning.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { markTileDirty } from '../renderer/systems/tile-dirty.js'
@@ -11,7 +11,8 @@ import { buildBuilding } from '../renderer/interior/buildings/index.js'
 import { registerMonsters, clearMonsters, isDrawn } from '../renderer/systems/monsters.js'
 import { CREATURE_ALPHA } from '../renderer/systems/creatures.js'
 import { makeWizard, updateWizard } from '../renderer/systems/wizard.js'
-import { torchesOf } from '../renderer/systems/torches.js'
+import { lightGiversOf } from '../renderer/systems/torches.js'
+import { dressedLevel } from './helpers/dressed-level.js'
 
 const stateWith = (o = {}) => ({ level: 0, map: [], entities: [], projectiles: [], fireZones: [], shockwaves: [], strikes: [],
   player: { px: 100, py: 100 }, ...o })
@@ -385,81 +386,115 @@ describe('light: the watchdog', () => {
 // ---- what belongs to a dark dungeon: torches on its walls, a glow at its stairs ----
 
 describe('light: a dark dungeon’s own lights', () => {
-  // a corridor down row 4 of a 120 × 9 map, every cell seen: its torches hang on row 3
-  const corridor = () => Array.from({ length: 9 }, (_, y) => Array.from({ length: 120 }, (_, x) =>
-    ({ tile: y === 4 && x > 0 && x < 119 ? TILE.FLOOR : TILE.WALL, explored: true, visible: true })))
+  // a corridor down row 4 of a 120 × 9 map, every cell seen, dressed by hand as dungeon/dress.js would:
+  // torches hung on row 3 (the corridor's north faces), a candle and a crystal lying on it, a crystal
+  // hung, and a web that gives no light
+  const TORCHES = [[6, 3], [20, 3], [40, 3], [60, 3], [90, 3]]
+  const corridor = () => {
+    const map = Array.from({ length: 9 }, (_, y) => Array.from({ length: 120 }, (_, x) =>
+      ({ tile: y === 4 && x > 0 && x < 119 ? TILE.FLOOR : TILE.WALL, explored: true, visible: true })))
+    for (const [x, y] of TORCHES) map[y][x].overlay = 'in_torch'
+    map[4][30].overlay = 'in_candle'; map[4][70].overlay = 'dg_cave_crystal_1'; map[3][80].overlay = 'dg_cave_crystal_0'
+    map[3][100].overlay = 'in_web_wall'
+    return map
+  }
   const at = (level, map, o = {}) => stateWith({ level, map, ...o })
   const placeLit = (s, opts) => lightsOf(s, { ...placeOf(s), heroLight: false }, 0.7, opts)
   const torchLights = ls => ls.filter(l => l.id?.startsWith('t'))
+  const fixtureLights = ls => ls.filter(l => l.id?.startsWith('t') || l.id?.startsWith('f') || l.id?.startsWith('k'))
 
-  it('a torch is a fixed light known by its cell, warm, just south of its wall', () => {
+  it('a torch the dressing hung is a fixed light known by its cell, warm, just south of its face', () => {
     const map = corridor(), s = at(2, map)
-    const ts = torchesOf(map)
-    assert.ok(ts.length >= 5, `${ts.length} torches`)
     const ls = torchLights(placeLit(s))
-    assert.equal(ls.length, ts.length)
-    for (const [i, t] of ts.entries()) {
+    assert.deepEqual(ls.map(l => l.id), TORCHES.map(([x, y]) => `t${x},${y}`))
+    for (const [i, [x, y]] of TORCHES.entries()) {
       const l = ls[i]
-      assert.equal(l.id, `t${t.x},${t.y}`)
       assert.equal(l.still, true); assert.equal(l.fixed, true); assert.equal(l.core, false); assert.equal(l.carrier, null)
       assert.deepEqual(l.rgb, [255, 170, 90])
       assert.equal(l.r, 3.4 * 32)
-      assert.equal(l.x, (t.x + 0.5) * 32)
-      assert.equal(l.y, (t.y + 1) * 32 + 3, 'three px into the floor below its wall')
+      assert.equal(l.x, (x + 0.5) * 32)
+      assert.equal(l.y, (y + 1) * 32 + 3, 'three px into the floor below its face')
       assert.equal(l.a, 0.7, 'its full strength, steady')
     }
+  })
+
+  it('a candle and a crystal lying give light at their cell’s middle, a crystal hung below its face; a web none', () => {
+    const ls = fixtureLights(placeLit(at(2, corridor())))
+    const by = id => ls.find(l => l.id === id)
+    const candle = by('f30,4'), lying = by('f70,4'), hung = by('f80,3')
+    assert.deepEqual([candle.x, candle.y, candle.r, candle.a, candle.fixed], [30.5 * 32, 4.5 * 32, 1.8 * 32, 0.45, true])
+    assert.deepEqual(candle.rgb, [255, 190, 110])
+    assert.deepEqual([lying.x, lying.y, lying.r, lying.a, lying.fixed], [70.5 * 32, 4.5 * 32, 2.0 * 32, 0.4, true])
+    assert.deepEqual(lying.rgb, [110, 215, 255])
+    assert.deepEqual([hung.x, hung.y], [80.5 * 32, 4 * 32 + 3])
+    assert.equal(ls.length, TORCHES.length + 3, 'nothing for the web')
   })
 
   it('its light is fixed: the same strength, place and id at every instant (only the flame’s picture flickers)', () => {
     // (a fixed light is baked once by the render pass: render/light.js)
     const s = at(2, corridor())
-    const frames = [0, 0.05, 0.1, 0.15, 1.3].map(t => torchLights(lightsOf(s, { ...placeOf(s), heroLight: false }, t)))
+    const frames = [0, 0.05, 0.1, 0.15, 1.3].map(t => fixtureLights(lightsOf(s, { ...placeOf(s), heroLight: false }, t)))
     for (const f of frames) for (const [i, l] of f.entries()) {
       for (const k of ['id', 'x', 'y', 'r', 'a']) assert.equal(l[k], frames[0][i][k], `${k} at frame ${i}`)
       assert.equal(l.fixed, true)
     }
   })
 
-  it('only in a dark dungeon: no torch on level 0, 6, out of doors, indoors, on the bench', () => {
-    for (const level of [0, 6, 20, INTERIOR_DEPTH]) assert.equal(torchLights(placeLit(at(level, corridor()))).length, 0, `level ${level}`)
+  it('only in a dark dungeon: none on level 0, 6, out of doors, indoors, on the bench', () => {
+    for (const level of [0, 6, 20, INTERIOR_DEPTH]) assert.equal(fixtureLights(placeLit(at(level, corridor()))).length, 0, `level ${level}`)
     const bench = at(2, corridor())
-    assert.equal(torchLights(lightsOf(bench, placeOf(bench, { bench: true }), 0)).length, 0, 'the bench')
+    assert.equal(fixtureLights(lightsOf(bench, placeOf(bench, { bench: true }), 0)).length, 0, 'the bench')
     assert.ok(torchLights(placeLit(at(3, corridor(), { cave: { label: 'cave' } }))).length > 0, 'a Wilds cave, a dungeon at its depth, has them')
   })
 
-  it('only a torch whose wall is explored gives light, and the look draws exactly those', () => {
+  it('a hung thing gives light once its face and the floor it faces are explored, a lying one once its cell is; the look draws exactly those', () => {
     const map = corridor(), s = at(2, map)
-    const [first, ...rest] = torchesOf(map)
-    map[first.y][first.x].explored = false
-    const ls = torchLights(placeLit(s))
-    assert.deepEqual(ls.map(l => l.id), rest.map(t => t.id))
+    map[3][6].explored = false                 // the first torch's face unseen
+    map[4][20].explored = false                // the floor the second faces unseen (its face seen from behind)
+    map[4][30].explored = false                // the candle's cell unseen
+    const ids = fixtureLights(placeLit(s)).map(l => l.id)
+    assert.ok(!ids.includes('t6,3') && !ids.includes('t20,3') && !ids.includes('f30,4'))
+    assert.ok(ids.includes('t40,3') && ids.includes('f70,4') && ids.includes('f80,3'))
     const look = lightLook(s, { t: 0.7 })
-    assert.equal(look.torches.length, rest.length)
-    for (const [i, t] of look.torches.entries()) assert.ok(t === rest[i], 'the torch itself, with its x, y and phase')
+    assert.deepEqual(look.fixtures.map(f => `${f.name} ${f.x},${f.y}`), ['in_torch 40,3', 'in_torch 60,3', 'dg_cave_crystal_0 80,3', 'in_torch 90,3', 'dg_cave_crystal_1 70,4'])
+    assert.ok(look.fixtures[0] === lightGiversOf(map).find(f => f.x === 40), 'the fixture itself, with its name, cell and phase')
     assert.equal(look.t, 0.7, 'and the clock it was lit at')
   })
 
-  it('a torch whose wall is seen only from behind, the floor it faces still unseen, gives none', () => {
-    // (a wall cell is explored from any side: a torch on its face must wait for that floor)
-    const map = corridor(), s = at(2, map)
-    const [first, ...rest] = torchesOf(map)
-    map[first.y + 1][first.x].explored = false
-    assert.deepEqual(torchLights(placeLit(s)).map(l => l.id), rest.map(t => t.id))
-    assert.ok(!lightLook(s).torches.includes(first), 'nor is it drawn')
+  it('a level with no torch hung on it has no torch light', () => {
+    const map = corridor()
+    for (const [x, y] of TORCHES) delete map[y][x].overlay
+    assert.equal(torchLights(placeLit(at(2, map))).length, 0)
   })
 
-  it('a torch on a wall where a thing already hangs (a gargoyle) gives none', () => {
-    const map = corridor(), [first] = torchesOf(map)
-    const s = at(2, map, { entities: [{ type: 'prop', propType: 'prop_gargoyle_dry', x: first.x, y: first.y }] })
-    assert.ok(!torchLights(placeLit(s)).some(l => l.id === first.id))
-    assert.ok(!lightLook(s).torches.includes(first))
+  it('a torch taken down, marked dirty, gives no more light', () => {
+    const map = corridor(), s = at(2, map)
+    assert.ok(torchLights(placeLit(s)).some(l => l.id === 't6,3'))
+    delete map[3][6].overlay
+    markTileDirty(map, 6, 3)
+    assert.ok(!torchLights(placeLit(s)).some(l => l.id === 't6,3'))
+  })
+
+  it('a glow crystal of the cavern (a thing, not dressing) gives a lying crystal’s light until it is broken', () => {
+    const map = corridor(), crystal = { type: 'crystal', x: 50, y: 4 }
+    const s = at(5, map, { entities: [crystal] })
+    const l = fixtureLights(placeLit(s)).find(l => l.id === 'k50,4')
+    assert.ok(l, 'lit')
+    assert.deepEqual([l.x, l.y, l.r, l.a, l.fixed], [50.5 * 32, 4.5 * 32, 2.0 * 32, 0.4, true])
+    assert.deepEqual(l.rgb, [110, 215, 255])
+    assert.ok(lightLook(s).fixtures.some(f => f.x === 50 && f.y === 4 && f.name === 'dg_cave_crystal_0'), 'and drawn')
+    map[4][50].explored = false
+    assert.ok(!fixtureLights(placeLit(s)).some(l => l.id === 'k50,4'), 'not before it is seen')
+    map[4][50].explored = true
+    crystal.broken = true
+    assert.ok(!fixtureLights(placeLit(s)).some(l => l.id === 'k50,4'), 'none once broken')
   })
 
   it('the lab can switch the place’s lights off for a measure (in the game they are always on)', () => {
     const s = at(2, corridor())
-    assert.equal(torchLights(placeLit(s, { placeLights: false })).length, 0)
+    assert.equal(fixtureLights(placeLit(s, { placeLights: false })).length, 0)
     const look = lightLook(s, { placeLights: false })
-    assert.equal(look.torches.length, 0)
+    assert.equal(look.fixtures.length, 0)
     assert.equal(look.dark, 0.7)
   })
 
@@ -491,5 +526,34 @@ describe('light: a dark dungeon’s own lights', () => {
     assert.equal(more.length, 0)
     assert.equal(l.id, 's5,1')
     assert.deepEqual([l.x, l.y], [6.5 * 32, 3.5 * 32])
+  })
+})
+
+// ---- what blocks light in a dressed dungeon (dungeon/dress.js) ----
+
+describe('light: what blocks it in a dressed dungeon', () => {
+  it('on a dressed level of each kind: faces, tops, pillars and the backs walked behind are tall; floors and what lies on them open', () => {
+    for (const [depth, seed] of [[1, 11], [2, 23], [3, 5], [4, 8], [5, 3]]) {
+      const { map } = dressedLevel(depth, seed)
+      const n = { wall: 0, column: 0, over: 0, litter: 0 }
+      for (const row of map) for (const c of row) {
+        const k = cellClass(c, 'dungeon')
+        if (c.tile === TILE.WALL) { assert.equal(k, 1, `a ${c.skin} wall`); n.wall++ }
+        else if (c.tile === TILE.COLUMN) { assert.equal(k, 1, `a pillar ${c.overlay}`); n.column++ }
+        else if (c.over) { assert.equal(k, 1, 'the back of a wall: floor to walk on, a wall top to look at'); n.over++ }
+        else { assert.equal(k, 0, `${c.tile} under ${c.overlay}`); if (c.overlay) n.litter++ }
+      }
+      assert.ok(n.wall > 0 && n.over > 0 && n.litter > 0, `depth ${depth}: ${JSON.stringify(n)}`)
+    }
+  })
+
+  it('things that lie flat or hang overhead throw no shadow (plates, loose roof, bones, a crystal); a tomb throws one as a chest does', () => {
+    const map = room(12, 12, [])
+    const things = ['spikes', 'rockfall', 'bones', 'crystal', 'tomb', 'chest'].map((type, i) => ({ type, x: 2 + i, y: 3, px: (2.5 + i) * 32, py: 3.5 * 32 }))
+    const st = { map, entities: things, player: { x: 5, y: 8, px: 5.5 * 32, py: 8.5 * 32 } }
+    const bodies = bodiesOf(st, solidOf(map, 'dungeon'), { camX: 0, camY: 0, W: 384, H: 384 })
+    const of = type => bodies.find(b => b.e?.type === type)
+    for (const type of ['spikes', 'rockfall', 'bones', 'crystal']) assert.ok(!of(type), type)
+    assert.ok(of('tomb') && of('tomb').rad === of('chest').rad)
   })
 })

@@ -1,6 +1,6 @@
 // What is lit: turns the game's state into a list of lights. Pure (no canvas,
 // no DOM) so the render pass, the tests and the lab can all ask it.
-import { LIGHT, LIGHTS, DUNGEON_DARK } from '../data/light.js'
+import { LIGHT, LIGHTS, DUNGEON_DARK, FIXTURES } from '../data/light.js'
 import { FIRE_DURATION } from './fire.js'
 import { STRIKE_LIFE } from './spells/lightning.js'
 import { campfireAlpha, isBlueFire } from './campfire.js'
@@ -10,10 +10,11 @@ import { tileVersion } from './tile-dirty.js'
 import { visibleFollowers } from './party.js'
 import { INTERIOR_DEPTH } from './houses.js'
 import { isDrawn } from './monsters.js'
-import { torchesOf, stairRunsOf } from './torches.js'
+import { lightGiversOf, stairRunsOf } from './torches.js'
 
 const TILE_SIZE = 32
-const TORCH_BELOW = 3   // a torch's light sits this far (px) into the floor below its wall, so the wall does not block it
+const HUNG_BELOW = 3   // a hung thing's light sits this far (px) into the floor below its face, so the wall does not block it
+const GLOW_CRYSTAL = 'dg_cave_crystal_0'   // what a glow crystal of the cavern is drawn as (render/dungeon-things.js)
 const WHITE = [255, 255, 255]
 
 // '#f97316' -> [249, 115, 22]; anything else is white, never NaN.
@@ -58,11 +59,11 @@ const clamp01 = v => Math.max(0, Math.min(1, v))
 const centre = tile => (tile + 0.5) * TILE_SIZE
 
 // Every light there is this instant (strengths already scaled by the place).
-// torches: an array the torches lit this instant are put in (for the
-// Renderer to draw), or null. placeLights: false leaves out the lights that
-// belong to the place (the light lab's switch, to weigh the hero's light
-// alone; in the game they are always on).
-export function lightsOf(state, place, t, { torches = null, placeLights = true } = {}) {
+// fixtures: an array the light-givers lit this instant are put in (for the
+// Renderer to draw again over the dark), or null. placeLights: false leaves
+// out the lights that belong to the place (the light lab's switch, to weigh
+// the hero's light alone; in the game they are always on).
+export function lightsOf(state, place, t, { fixtures = null, placeLights = true } = {}) {
   const out = []
   const push = (def, x, y, o = {}) => {
     out.push({ x, y, r: (o.r ?? def.r) * TILE_SIZE, rgb: o.rgb ?? def.rgb, a: o.a ?? def.a, still: !!o.still,
@@ -110,7 +111,7 @@ export function lightsOf(state, place, t, { torches = null, placeLights = true }
       push(d, e.px, e.py, { a: d.a * campfireAlpha(e), still: true, id: `c${e.x},${e.y}` })
     }
   }
-  if (placeLights && place.kind === 'dungeon' && place.dark > 0 && state.map?.length) placeLightsOf(state, push, torches)
+  if (placeLights && place.kind === 'dungeon' && place.dark > 0 && state.map?.length) placeLightsOf(state, push, fixtures)
   if (place.heroLight && state.player) {
     const d = LIGHTS.hero
     push(d, state.player.px, state.player.py - 4, { a: d.a * (1 + d.flick * Math.sin(t * 7)), carrier: state.player })
@@ -125,30 +126,36 @@ export function lightsOf(state, place, t, { torches = null, placeLights = true }
 }
 
 // What belongs to a dark dungeon itself (levels 1-5 and the Wilds' caves):
-// the torches on its walls and a cool glow over each run of stair cells
-// (systems/torches.js), known by their cell (a run by its first). They are fixed lights: their place,
-// reach, colour and strength never change, so the render pass bakes what
-// they light once (render/light.js) and they cost nothing a frame after.
-// That is why a torch's light does not flicker (its flame's picture does,
-// canvas.js drawTorches). Only what has been seen gives light, and only the
-// torches seen go into `lit` to be drawn: an unexplored cell takes no light
-// anyway, and a torch must not show through the black. A torch is seen once
-// its wall and the floor it faces are: a wall cell is explored from any
-// side, and one seen only from behind would show a torch over the black. A
-// torch on a wall where a thing already stands (a gargoyle's head: map.js
-// hangs its fountain on a room's top wall) is not lit. A run's glow stands
-// on the cell of the run nearest the middle of its explored cells (the first
-// in row order of two as near): one glow, where a glow a cell made a stair
-// passage a shaft of light.
+// what its dressing hung and laid that gives light (systems/torches.js, by
+// name in FIXTURES) and a cool glow over each run of stair cells, known by
+// their cell (a run by its first). The decoration decides where they are;
+// this lights them. They are fixed lights: their place, reach, colour and
+// strength never change, so the render pass bakes what they light once
+// (render/light.js) and they cost nothing a frame after. That is why a
+// torch's light does not flicker (its flame's picture does, canvas.js
+// drawFixtures). Only what has been seen gives light, and only those go into
+// `lit` to be drawn: an unexplored cell takes no light anyway, and a torch
+// must not show through the black. A hung thing is seen once its face and
+// the floor it faces are (a wall cell is explored from any side, and one seen
+// only from behind would show a torch over the black), its light a little
+// into that floor; a lying thing once its own cell is, its light at the
+// cell's middle (the floor it lies on is open to light, so it does not shade
+// its own). The cavern's glow crystals are things, not dressing, but drawn
+// as one of its lying crystals: each gives that light until it is broken. A
+// run's glow stands on the cell of the run nearest the middle of its explored
+// cells (the first in row order of two as near): one glow, where a glow a
+// cell made a stair passage a shaft of light.
 function placeLightsOf(state, push, lit) {
-  const map = state.map, d = LIGHTS.torch
-  let taken = null
-  for (const tc of torchesOf(map)) {
-    if (!map[tc.y][tc.x].explored || !map[tc.y + 1][tc.x].explored) continue
-    taken ??= wallThings(state)
-    if (taken.has(tc.y * map[0].length + tc.x)) continue
-    push(d, centre(tc.x), (tc.y + 1) * TILE_SIZE + TORCH_BELOW, { still: true, fixed: true, id: tc.id })
-    lit?.push(tc)
+  const map = state.map
+  for (const f of lightGiversOf(map)) {
+    if (!map[f.y][f.x].explored || (f.hung && !map[f.y + 1]?.[f.x]?.explored)) continue
+    push(FIXTURES[f.name], centre(f.x), f.hung ? (f.y + 1) * TILE_SIZE + HUNG_BELOW : centre(f.y), { still: true, fixed: true, id: f.id })
+    lit?.push(f)
+  }
+  for (const e of state.entities ?? []) {
+    if (e.type !== 'crystal' || e.broken || !map[e.y]?.[e.x]?.explored) continue
+    push(FIXTURES[GLOW_CRYSTAL], centre(e.x), centre(e.y), { still: true, fixed: true, id: `k${e.x},${e.y}` })
+    lit?.push({ x: e.x, y: e.y, name: GLOW_CRYSTAL, hung: false, ph: 0 })
   }
   const s = LIGHTS.stairs
   for (const run of stairRunsOf(map)) {
@@ -163,13 +170,6 @@ function placeLightsOf(state, push, lit) {
     }
     push(s, centre(on.x), centre(on.y), { still: true, fixed: true, id: run.id })
   }
-}
-
-// The wall cells something stands on, by y × width + x.
-function wallThings(state) {
-  const map = state.map, w = map[0].length, out = new Set()
-  for (const e of state.entities ?? []) if (map[e.y]?.[e.x]?.tile === TILE.WALL) out.add(e.y * w + e.x)
-  return out
 }
 
 // Which lights are worked in full this frame. Lights that move are ranked
@@ -203,29 +203,32 @@ export const lightModeOf = query => (MODES.includes(query) ? query : 'full')
 export const nextLightMode = mode => MODES[(MODES.indexOf(mode) + 1) % MODES.length]
 
 // What the render pass is told this frame, or null when it has nothing to do.
-// `torches` are the wall torches lit (the Renderer draws exactly those), `t`
-// the clock they flicker by. placeLights: lightsOf's (the light lab's switch).
+// `fixtures` are the light-givers lit (the Renderer draws exactly those again
+// over the dark), `t` the clock a torch's flame flickers by. placeLights:
+// lightsOf's (the light lab's switch).
 export function lightLook(state, { bench = false, t = 0, mode = 'full', placeLights = true } = {}) {
   if (mode === 'off') return null
   const place = placeOf(state, { bench })
-  const torches = []
-  const lights = lightsOf(state, place, t, { torches, placeLights })
+  const fixtures = []
+  const lights = lightsOf(state, place, t, { fixtures, placeLights })
   if (place.dark === 0 && !lights.length) return null
-  return { dark: place.dark, ambient: place.ambient, kind: place.kind, lights, torches, mode, t }
+  return { dark: place.dark, ambient: place.ambient, kind: place.kind, lights, fixtures, mode, t }
 }
 
 // ---- what blocks light --------------------------------------------------
 
 // What a cell is to light: 0 open, 1 tall (throws a long shadow), 2 low (a
 // bush, a fence, a barrel: it only shades the ground just behind it).
-// Underground only walls and columns block. Indoors a wall is tall and a
+// Underground only walls and columns block, and the back of a wall walked
+// behind (`over`, dungeon/dress.js: floor to walk on, but its top is what is
+// seen there, so to light it is the wall). Indoors a wall is tall and a
 // thing that blocks the way but is seen over (`losClear`: a table, a bed, a
 // barred door; interior/furnish.js) is low. Out of doors a cell is tall when
 // it is walk-behind scenery, a structure or a tree, low when it is any other
 // blocked scenery, and water and bare ground are open.
 export function cellClass(cell, kind) {
   if (cell.tile === TILE.COLUMN) return 1
-  if (kind === 'dungeon') return cell.tile === TILE.WALL ? 1 : 0
+  if (kind === 'dungeon') return cell.tile === TILE.WALL || cell.over === true ? 1 : 0
   if (kind === 'interior') return cell.tile !== TILE.WALL ? 0 : cell.losClear ? 2 : 1
   if (cell.over === true) return 1
   if (cell.tile !== TILE.WALL) return 0
@@ -244,9 +247,15 @@ export function solidOf(map, kind) {
   const version = tileVersion(map)
   const kept = solids.get(map)
   if (kept && kept.version === version && kept.kind === kind) return kept
-  const h = map.length, w = map[0].length, g = new Uint8Array(w * h)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) g[y * w + x] = cellClass(map[y][x], kind)
-  const solid = { w, h, g, version, kind, low: null }
+  const h = map.length, w = map[0].length, g = new Uint8Array(w * h), back = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    g[y * w + x] = cellClass(map[y][x], kind)
+    // underground, the back of a wall walked behind: its top is lit only as a
+    // wall seen from behind (render/light.js), even by a light in its own row,
+    // or the hero standing under it would light the top drawn over him
+    if (kind === 'dungeon' && map[y][x].over === true) back[y * w + x] = 1
+  }
+  const solid = { w, h, g, back, version, kind, low: null }
   solids.set(map, solid)
   return solid
 }
@@ -255,16 +264,21 @@ export function solidOf(map, kind) {
 // bodies drawn in the view, the hero and the followers, and the map's low
 // cells (found once per grid) within reach of the view.
 const BODY_BELOW = 7   // the disc sits this far below the sprite's centre: at the feet
+// the dungeons' things (render/dungeon-things.js) that lie flat or hang overhead
+// (a spike plate, loose roof, bones, a glow crystal, which gives light) throw
+// no shadow; a tomb stands as high as a chest
+const FLAT = new Set(['spikes', 'rockfall', 'bones', 'crystal'])
+const BULKY = new Set(['prop', 'chest', 'tomb'])
 const addBody = (out, px, py, rad, e) => out.push({ x: px, y: py + BODY_BELOW, rad, box: [px - 13, py - 26, px + 13, py + 15], e })
 
 export function bodiesOf(state, solid, view) {
   const out = []
   const map = state.map
   for (const e of state.entities ?? []) {
-    if (e.type === 'campfire' || e.type === 'trap' || e.type === 'puzzle') continue
+    if (e.type === 'campfire' || e.type === 'trap' || e.type === 'puzzle' || FLAT.has(e.type)) continue
     if (!map[e.y]?.[e.x]?.visible || !isDrawn(e, state)) continue
     const px = e.px ?? e.x * TILE_SIZE + TILE_SIZE / 2, py = e.py ?? e.y * TILE_SIZE + TILE_SIZE / 2
-    addBody(out, px, py, e.type === 'prop' || e.type === 'chest' ? 9 : 6.5, e)
+    addBody(out, px, py, BULKY.has(e.type) ? 9 : 6.5, e)
   }
   const hero = state.player
   addBody(out, hero.px ?? hero.x * TILE_SIZE + TILE_SIZE / 2, hero.py ?? hero.y * TILE_SIZE + TILE_SIZE / 2, 6.5, hero)

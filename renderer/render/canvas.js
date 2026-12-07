@@ -1448,31 +1448,44 @@ export function drawBossBySkin(ctx, e, camX, camY, S, sprites,
   else impl.vector(ctx, e, camX, camY, S)
 }
 
-// A dark dungeon's wall torches, those the light pass lit this frame
-// (state.light.torches, systems/light.js), drawn after the pass so their
-// flames stay bright in the dark. Each is the interiors' wall torch
-// (in_torch, 16 × 16 art at the tile's scale) on its wall cell, low on the
-// face; its flame (the art's top rows) is drawn mirrored while the light's
-// flicker dips (systems/torches.js torchFlicker), mirrored about the torch's
-// middle column (art x 8), so it leans the other way: two frames, no new art.
-// (art rows: 0-5 the flame, 6-14 the head and handle, 15 empty; drawn 2 CSS
-// px down the cell, so the handle's foot is on the wall's)
-const TORCH_ART = 16, TORCH_FLAME = 6, TORCH_FOOT = 15, TORCH_LOW = 2
-function drawTorches(ctx, torches, sprites, t, camX, camY, S, W, H) {
-  const img = sprites.in_torch
-  if (!img) return
-  const k = S / TORCH_ART, fh = TORCH_FLAME * k
-  for (const tc of torches) {
-    const x = Math.round(tc.x * S - camX), y = Math.round(tc.y * S - camY) + TORCH_LOW
+// What the dressing hung and laid that gives light, those the light pass lit
+// this frame (state.light.fixtures, systems/light.js), drawn again after the
+// pass: the tile layer drew them under the dark, and this is the same
+// picture on the same cell (as tiles.js drawTile lays it), so they glow. A
+// torch's flame (its art's top rows) flickers in two frames, drawn fainter
+// while the flicker dips (systems/torches.js torchFlicker): over the same
+// pixels as the flame the dark took, so none of that shows beside it, as it
+// would beside a mirrored flame. A thing lying where somebody stands is not
+// drawn again: he stands on it, and it would come out over his feet.
+const TORCH_ART = 16, TORCH_FLAME = 6, FLAME_DIP = 0.6
+function drawFixtures(ctx, fixtures, sprites, t, camX, camY, S, W, H, state) {
+  let standing = null
+  for (const f of fixtures) {
+    const img = sprites[f.name]
+    if (!img) continue
+    const x = Math.round(f.x * S - camX), y = Math.round(f.y * S - camY)
     if (x + S <= 0 || x >= W || y + S <= 0 || y >= H) continue
-    ctx.drawImage(img, 0, TORCH_FLAME, TORCH_ART, TORCH_FOOT - TORCH_FLAME, x, y + fh, S, (TORCH_FOOT - TORCH_FLAME) * k)
-    if (torchFlicker(t, tc.ph) >= 0) { ctx.drawImage(img, 0, 0, TORCH_ART, TORCH_FLAME, x, y, S, fh); continue }
-    ctx.save()
-    ctx.translate(2 * x + 17 * k, 0)   // x ↦ 2 (x + 8.5 k) − x: art column c lands on column 16 − c
-    ctx.scale(-1, 1)
-    ctx.drawImage(img, 0, 0, TORCH_ART, TORCH_FLAME, x, y, S, fh)
-    ctx.restore()
+    if (!f.hung) {
+      standing ??= standingOn(state)
+      if (standing.has(`${f.x},${f.y}`)) continue
+    }
+    if (f.name !== 'in_torch') { ctx.drawImage(img, x, y, S, S); continue }
+    const aw = img.width || TORCH_ART, ah = img.height || TORCH_ART
+    const sy = Math.round(ah * TORCH_FLAME / TORCH_ART), dy = Math.round(S * TORCH_FLAME / TORCH_ART)
+    ctx.drawImage(img, 0, sy, aw, ah - sy, x, y + dy, S, S - dy)
+    const dip = torchFlicker(t, f.ph) < 0
+    if (dip) ctx.globalAlpha = FLAME_DIP
+    ctx.drawImage(img, 0, 0, aw, sy, x, y, S, dy)
+    if (dip) ctx.globalAlpha = 1
   }
+}
+
+// The cells somebody stands on: the hero, the party, every creature.
+function standingOn(state) {
+  const out = new Set()
+  for (const b of [state.player, ...visibleFollowers(state)]) if (b) out.add(`${b.x},${b.y}`)
+  for (const e of state.entities ?? []) if (e.maxHp !== undefined) out.add(`${e.x},${e.y}`)
+  return out
 }
 
 // A depth's tint on the cells that are walked under (their tops are drawn
@@ -2024,8 +2037,8 @@ export class Renderer {
     this.lightLayer?.draw(ctx, state, { camX, camY, W, H, S, dpr: this.viewDpr ?? 1 })
     // Kalevanlinna's lit windows and the smith's sparks stay bright in the dark
     if (state.cityRun && !state.cave) drawCityGlow(ctx, state, sprites, look, camX, camY, S)
-    // and so do a dark dungeon's wall torches, as the fire's flames below
-    if (state.light?.torches?.length) drawTorches(ctx, state.light.torches, sprites, state.light.t ?? 0, camX, camY, S, W, H)
+    // and so do a dark dungeon's torches, candles and crystals, as the fire's flames below
+    if (state.light?.fixtures?.length) drawFixtures(ctx, state.light.fixtures, baseSprites, state.light.t ?? 0, camX, camY, S, W, H, state)
 
     // Fireball zones: flickering flames per burning tile. Deterministic
     // flicker seeded by zone age + tile coords (no wall-clock), fading over
