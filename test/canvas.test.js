@@ -1037,6 +1037,22 @@ describe('Renderer.render: the light-givers drawn again over the dark', () => {
     assert.equal(draws(fixtureFrame(look([candle]), { entities: [{ type: 'monster', x: 2, y: 2, px: 80, py: 80, hp: 1, maxHp: 1 }] }), CANDLE).length, 0, 'nor under a foe')
   })
 
+  it('none over somebody whose picture reaches into its cell: south of it, or pressed to the wall under it', () => {
+    const candle = { x: 2, y: 1, name: 'in_candle', hung: false, ph: 0 }
+    const foe = py => ({ type: 'monster', x: 2, y: 2, px: 80, py, hp: 1, maxHp: 1 })
+    // in the middle of the cell south of it, he covers his own cell alone
+    assert.equal(draws(fixtureFrame(look([candle]), { entities: [foe(80)] }), CANDLE).length, 1)
+    assert.equal(draws(fixtureFrame(look([torch(2, 1)]), { entities: [foe(80)] }), TORCH).length, 2)
+    // ten pixels north of that his head is in the cell above: a lying one and a hung one alike stay under him
+    assert.equal(draws(fixtureFrame(look([candle]), { entities: [foe(70)] }), CANDLE).length, 0)
+    assert.equal(draws(fixtureFrame(look([torch(2, 1)]), { entities: [foe(70)] }), TORCH).length, 0)
+    // the hero in the middle of (1, 1): the torch on the face north of him is drawn
+    assert.equal(draws(fixtureFrame(look([torch(1, 0)])), TORCH).length, 2)
+    // a tomb's head is on the face north of its cell: a torch there is behind it
+    assert.equal(draws(fixtureFrame(look([torch(3, 1)]), { entities: [{ type: 'tomb', x: 3, y: 2 }] }), TORCH).length, 0)
+    assert.equal(draws(fixtureFrame(look([torch(3, 0)]), { entities: [{ type: 'tomb', x: 3, y: 2 }] }), TORCH).length, 2)
+  })
+
   it('none when the light look is null (the pass off), or out of view, or with no picture', () => {
     assert.equal(draws(fixtureFrame(null), TORCH).length, 0)
     assert.equal(draws(fixtureFrame(look([torch(9, 0)])), TORCH).length, 0)

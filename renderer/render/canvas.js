@@ -1455,20 +1455,19 @@ export function drawBossBySkin(ctx, e, camX, camY, S, sprites,
 // torch's flame (its art's top rows) flickers in two frames, drawn fainter
 // while the flicker dips (systems/torches.js torchFlicker): over the same
 // pixels as the flame the dark took, so none of that shows beside it, as it
-// would beside a mirrored flame. A thing lying where somebody stands is not
-// drawn again: he stands on it, and it would come out over his feet.
+// would beside a mirrored flame. One whose cell somebody's picture reaches
+// into is not drawn again: he is in front of it (on it, south of it, under
+// it at the wall), and it would come out over his feet or his head.
 const TORCH_ART = 16, TORCH_FLAME = 6, FLAME_DIP = 0.6
 function drawFixtures(ctx, fixtures, sprites, t, camX, camY, S, W, H, state) {
-  let standing = null
+  let covered = null
   for (const f of fixtures) {
     const img = sprites[f.name]
     if (!img) continue
     const x = Math.round(f.x * S - camX), y = Math.round(f.y * S - camY)
     if (x + S <= 0 || x >= W || y + S <= 0 || y >= H) continue
-    if (!f.hung) {
-      standing ??= standingOn(state)
-      if (standing.has(`${f.x},${f.y}`)) continue
-    }
+    covered ??= coveredCells(state, S)
+    if (covered.has(`${f.x},${f.y}`)) continue
     if (f.name !== 'in_torch') { ctx.drawImage(img, x, y, S, S); continue }
     const aw = img.width || TORCH_ART, ah = img.height || TORCH_ART
     const sy = Math.round(ah * TORCH_FLAME / TORCH_ART), dy = Math.round(S * TORCH_FLAME / TORCH_ART)
@@ -1480,11 +1479,23 @@ function drawFixtures(ctx, fixtures, sprites, t, camX, camY, S, W, H, state) {
   }
 }
 
-// The cells somebody stands on: the hero, the party, every creature.
-function standingOn(state) {
-  const out = new Set()
-  for (const b of [state.player, ...visibleFollowers(state)]) if (b) out.add(`${b.x},${b.y}`)
-  for (const e of state.entities ?? []) if (e.maxHp !== undefined) out.add(`${e.x},${e.y}`)
+// The cells somebody's picture reaches into: the hero, the party, every
+// creature (a picture is a cell wide and tall round the body's middle, and
+// its outer eighth is mostly air, so a body in the middle of its cell covers
+// that cell alone), and a tomb, whose head is on the wall's face north of it.
+function coveredCells(state, S) {
+  const out = new Set(), air = S / 8
+  const add = b => {
+    const cx = b.px ?? b.x * S + S / 2, cy = b.py ?? b.y * S + S / 2
+    const x0 = Math.floor((cx - S / 2 + air) / S), x1 = Math.floor((cx + S / 2 - air - 1) / S)
+    const y0 = Math.floor((cy - S / 2 + air) / S), y1 = Math.floor((cy + S / 2 - air - 1) / S)
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.add(`${x},${y}`)
+  }
+  for (const b of [state.player, ...visibleFollowers(state)]) if (b) add(b)
+  for (const e of state.entities ?? []) {
+    if (e.maxHp !== undefined) add(e)
+    else if (e.type === 'tomb') { out.add(`${e.x},${e.y}`); out.add(`${e.x},${e.y - 1}`) }
+  }
   return out
 }
 
