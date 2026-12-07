@@ -831,7 +831,232 @@ describe('Renderer.render weather layers', () => {
     const canvas = { width: 0, height: 0, offsetWidth: 200, offsetHeight: 100, getContext: () => ctx }
     const r = new Renderer(canvas)
     assert.equal(r.weatherLayer, null)
+    assert.equal(r.lightLayer, null)
     assert.doesNotThrow(() => r.resize())
+  })
+})
+
+describe('Renderer.render: the light pass', () => {
+  it('is drawn after the night wash and before the flames, with the camera and the view', () => {
+    const calls = []
+    const lightLayer = { draw: (ctx, state, view) => { ctx.ops.push({ name: 'LIGHT' }); calls.push({ state, view }) } }
+    const ctx = orderCtx()
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer(), lightLayer })
+    r.viewW = 128; r.viewH = 96
+    const look = { dark: 0.85, ambient: [40, 60, 120], fog: 0, t: 0, lights: [] }
+    const state = scene({ dayCycle: true, t: 0, fog: { cx: 1, cy: 1, radius: 2, cells: [] }, look })
+    r.updateCamera(state.player, 0)
+    r.render(state, null)
+    const light = ctx.ops.findIndex(o => o.name === 'LIGHT')
+    const wash = ctx.ops.findIndex(o => o.name === 'fillRect' && o.gco === 'multiply')
+    const flame = ctx.ops.findIndex(o => o.name === 'fillRect' && o.fs === '#ef4444')
+    assert.ok(wash >= 0 && flame >= 0, 'the wash and the flames are drawn')
+    assert.ok(light > wash, 'after the night wash')
+    assert.ok(light < flame, 'before the flames')
+    assert.equal(calls.length, 1)
+    assert.ok(calls[0].state === state)
+    assert.deepEqual(calls[0].view, { camX: r.camX, camY: r.camY, W: 128, H: 96, S: 32, dpr: 1 })
+  })
+
+  it('is handed the pixel ratio the buffer was sized for', () => {
+    const views = []
+    const lightLayer = { draw: (ctx, state, view) => views.push(view) }
+    const ctx = orderCtx()
+    const canvas = { width: 192, height: 144, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer(), lightLayer })
+    r.viewW = 128; r.viewH = 96; r.viewDpr = 1.5
+    const state = scene(null)
+    r.updateCamera(state.player, 0)
+    r.render(state, null)
+    assert.equal(views.length, 1)
+    assert.equal(views[0].dpr, 1.5)
+  })
+
+  // The light readout, one line on its own switch (lightCostOn): the pass's
+  // mean time over the last second, its mode and its counts. frames: [clock
+  // ms, stats the pass leaves] each; returns the text the last frame wrote
+  // and that frame's draw calls.
+  function readout(frames, { debug = false, lightCostOn = true } = {}) {
+    const lightLayer = { stats: { ms: 0, mode: null, full: 0, plain: 0 }, draw() { Object.assign(lightLayer.stats, at) } }
+    let at = null, clock = 0
+    const ctx = orderCtx()
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer(), lightLayer })
+    r.viewW = 128; r.viewH = 96
+    r.debug = debug; r.lightCostOn = lightCostOn
+    r.now = () => clock
+    const state = scene(null)
+    r.updateCamera(state.player, 0)
+    let texts = [], ops = []
+    for (const [t, stats] of frames) {
+      clock = t; at = stats
+      const from = ctx.ops.length
+      r.render(state, null)
+      ops = ctx.ops.slice(from)
+      texts = ops.filter(o => o.name === 'fillText').map(o => o.args[0])
+    }
+    texts.ops = ops
+    return texts
+  }
+  const full = ms => ({ ms, mode: 'full', full: 2, plain: 1, fixed: 5 })
+  const lines = texts => texts.filter(s => s.startsWith('light'))
+
+  it('the readout is off by default', () => {
+    const ctx = orderCtx()
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    assert.equal(new Renderer(canvas, { weatherLayer: stubLayer() }).lightCostOn, false)
+  })
+
+  it('the readout is the mean of the last second, the mode and the counts', () => {
+    const texts = readout([[0, full(4)], [500, full(2)], [1200, full(3)]])
+    const line = lines(texts)
+    assert.equal(line.length, 1, JSON.stringify(texts))
+    assert.match(line[0], /2\.50 ms/)          // 4 ms at 0 s is over a second old: (2 + 3) / 2
+    assert.match(line[0], /· full ·/)
+    assert.match(line[0], /2 full, 1 plain, 5 fixed/)
+  })
+
+  it('the readout says plain while the pass is plain', () => {
+    const [line] = lines(readout([[0, { ms: 1, mode: 'plain', full: 0, plain: 3, fixed: 0 }]]))
+    assert.match(line, /· plain ·/)
+    assert.match(line, /0 full, 3 plain, 0 fixed/)
+  })
+
+  it('no readout while the pass has nothing to do', () => {
+    assert.deepEqual(lines(readout([[0, full(2)], [16, { ms: 0, mode: null, full: 0, plain: 0 }]])), [])
+  })
+
+  it('the readout rides its own switch, not the debug overlay', () => {
+    assert.deepEqual(lines(readout([[0, full(2)]], { debug: true, lightCostOn: false })), [])
+    assert.equal(lines(readout([[0, full(2)]], { debug: false, lightCostOn: true })).length, 1)
+  })
+
+  it('the debug overlay draws its cells\' coordinates as before, and the readout is drawn last', () => {
+    const plain = readout([[0, full(2)]], { debug: true, lightCostOn: false })
+    assert.ok(plain.includes('0,0') && plain.includes('3,2'), JSON.stringify(plain))
+    assert.ok(!readout([[0, full(2)]], { debug: false, lightCostOn: false }).includes('0,0'))
+    const both = readout([[0, full(2)]], { debug: true, lightCostOn: true })
+    assert.ok(both.includes('0,0'))
+    const last = both.ops.findLastIndex(o => o.name === 'fillText')
+    assert.match(both.ops[last].args[0], /^light /)
+  })
+})
+
+// The fog of war dims what is out of sight; in a dark dungeon the light pass's
+// dark and the hero's light already do, so the fog goes there (the owner:
+// "two systems doing the same thing"). Everywhere else it is as it was.
+describe('Renderer.render: no sight fog where the light pass draws the dark', () => {
+  // the 4 × 3 scene with (3, 0) explored and out of sight and (3, 2) only
+  // guessed at; the fog rects drawn (the theme's black at 0.65)
+  function fogRects(light) {
+    const ctx = orderCtx()
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer() })
+    r.viewW = 128; r.viewH = 96
+    const state = scene(null, [], { light })
+    state.map[0][3].visible = false
+    Object.assign(state.map[2][3], { explored: false, visible: false, guessed: true })
+    r.updateCamera(state.player, 0)
+    r.render(state, null)
+    return ctx.ops.filter(o => o.name === 'fillRect' && o.fs === 'rgba(0,0,0,0.65)').map(o => o.a)
+  }
+  const look = o => ({ dark: 0.4, ambient: [52, 56, 104], kind: 'dungeon', lights: [], fixtures: [], mode: 'full', t: 0, ...o })
+
+  it('with no light look the fog is as it was: the cell out of sight and the guessed one', () => {
+    const today = fogRects(null)
+    assert.equal(today.length, 2, JSON.stringify(today))
+    assert.deepEqual(today, [[Math.round(3 * 32 + 16), 0, 32, 32], [Math.round(3 * 32 + 16), 64, 32, 32]])
+  })
+
+  it('in a dark dungeon the cell out of sight is not fogged; the guessed one still is', () => {
+    assert.deepEqual(fogRects(look()), [fogRects(null)[1]])
+  })
+
+  it('where the pass draws no dark of its own the fog stays: no dark, out of doors, indoors', () => {
+    const today = fogRects(null)
+    assert.deepEqual(fogRects(look({ dark: 0 })), today)
+    assert.deepEqual(fogRects(look({ dark: 0, ambient: [0, 0, 0], kind: 'open' })), today)
+    assert.deepEqual(fogRects(look({ dark: 0, ambient: [0, 0, 0], kind: 'interior' })), today)
+  })
+})
+
+// What the dressing hung and laid that the light pass lit (state.light.fixtures,
+// systems/light.js lightLook) is drawn again after the pass, where the tile
+// layer drew it, so it glows in the dark.
+describe('Renderer.render: the light-givers drawn again over the dark', () => {
+  // the 4 × 3 scene (camera at -16, 0) drawn with a light layer that marks
+  // where it ran; drawImage recorded with its numbers and the alpha it was drawn at
+  const TORCH = { width: 16, height: 16 }, CANDLE = { width: 16, height: 16 }
+  function fixtureFrame(light, { sprites = { in_torch: TORCH, in_candle: CANDLE }, entities = [] } = {}) {
+    const ctx = orderCtx()
+    ctx.globalAlpha = 1
+    ctx.drawImage = (img, ...a) => ctx.ops.push({ name: 'drawImage', img, a, gco: ctx.globalCompositeOperation, alpha: ctx.globalAlpha })
+    const canvas = { width: 128, height: 96, offsetWidth: 128, offsetHeight: 96, getContext: () => ctx }
+    const lightLayer = { draw: c => c.ops.push({ name: 'LIGHT' }) }
+    const r = new Renderer(canvas, { weatherLayer: stubLayer(), lightLayer })
+    r.viewW = 128; r.viewH = 96
+    r.sprites = { ...r.sprites, ...sprites }
+    const state = scene(null, entities, { light })
+    r.updateCamera(state.player, 0)
+    r.render(state, null)
+    return ctx.ops
+  }
+  const look = (fixtures, t = 0) => ({ dark: 0.7, ambient: [52, 56, 104], kind: 'dungeon', lights: [], fixtures, mode: 'full', t })
+  const draws = (ops, img) => ops.filter(o => o.name === 'drawImage' && o.img === img)
+  const torch = (x, y, ph = 0) => ({ x, y, name: 'in_torch', hung: true, ph })
+
+  it('a torch is drawn whole, exactly over its cell as the tile layer draws it, after the pass and before the fire’s flames', () => {
+    const ops = fixtureFrame(look([torch(2, 0)]))
+    const ds = draws(ops, TORCH)
+    assert.equal(ds.length, 2, 'its head and handle, and its flame')
+    const light = ops.findIndex(o => o.name === 'LIGHT'), flame = ops.findIndex(o => o.name === 'fillRect' && o.fs === '#ef4444')
+    for (const d of ds) assert.ok(ops.indexOf(d) > light && ops.indexOf(d) < flame, 'after the pass, before the flames')
+    // source rows 6-16 to the cell's rows 12-32, rows 0-6 to 0-12: together the 16 × 16 picture on the 32 × 32 cell
+    const rects = ds.map(d => d.a).sort((a, b) => a[1] - b[1])
+    assert.deepEqual(rects[0], [0, 0, 16, 6, 2 * 32 + 16, 0, 32, 12])
+    assert.deepEqual(rects[1], [0, 6, 16, 10, 2 * 32 + 16, 12, 32, 20])
+    assert.ok(!ops.some(o => o.name === 'scale'), 'never mirrored: a mirrored flame would leave the baked one showing beside it')
+  })
+
+  it('its flame flickers in two frames, by strength, over the same pixels', () => {
+    // ph 0: the flicker 0.07 sin 9t + 0.04 sin 23t is 0 at t 0 and below 0 at t 0.4
+    const flameAlpha = t => draws(fixtureFrame(look([torch(2, 0)], t)), TORCH).find(d => d.a[1] === 0).alpha
+    assert.equal(flameAlpha(0), 1)
+    assert.ok(flameAlpha(0.4) < 1 && flameAlpha(0.4) > 0.4, `${flameAlpha(0.4)}`)
+    const handle = draws(fixtureFrame(look([torch(2, 0)], 0.4)), TORCH).find(d => d.a[1] === 6)
+    assert.equal(handle.alpha, 1, 'the handle stays')
+  })
+
+  it('a candle or a crystal: its picture once over its cell; none under someone standing on it', () => {
+    const candle = { x: 2, y: 2, name: 'in_candle', hung: false, ph: 0 }
+    const [d] = draws(fixtureFrame(look([candle])), CANDLE)
+    assert.deepEqual(d.a, [2 * 32 + 16, 64, 32, 32])
+    // the hero stands on (1, 1): a candle there would be drawn over his feet
+    assert.equal(draws(fixtureFrame(look([{ ...candle, x: 1, y: 1 }])), CANDLE).length, 0)
+    assert.equal(draws(fixtureFrame(look([candle]), { entities: [{ type: 'monster', x: 2, y: 2, px: 80, py: 80, hp: 1, maxHp: 1 }] }), CANDLE).length, 0, 'nor under a foe')
+  })
+
+  it('none over somebody whose picture reaches into its cell: south of it, or pressed to the wall under it', () => {
+    const candle = { x: 2, y: 1, name: 'in_candle', hung: false, ph: 0 }
+    const foe = py => ({ type: 'monster', x: 2, y: 2, px: 80, py, hp: 1, maxHp: 1 })
+    // in the middle of the cell south of it, he covers his own cell alone
+    assert.equal(draws(fixtureFrame(look([candle]), { entities: [foe(80)] }), CANDLE).length, 1)
+    assert.equal(draws(fixtureFrame(look([torch(2, 1)]), { entities: [foe(80)] }), TORCH).length, 2)
+    // ten pixels north of that his head is in the cell above: a lying one and a hung one alike stay under him
+    assert.equal(draws(fixtureFrame(look([candle]), { entities: [foe(70)] }), CANDLE).length, 0)
+    assert.equal(draws(fixtureFrame(look([torch(2, 1)]), { entities: [foe(70)] }), TORCH).length, 0)
+    // the hero in the middle of (1, 1): the torch on the face north of him is drawn
+    assert.equal(draws(fixtureFrame(look([torch(1, 0)])), TORCH).length, 2)
+    // a tomb's head is on the face north of its cell: a torch there is behind it
+    assert.equal(draws(fixtureFrame(look([torch(3, 1)]), { entities: [{ type: 'tomb', x: 3, y: 2 }] }), TORCH).length, 0)
+    assert.equal(draws(fixtureFrame(look([torch(3, 0)]), { entities: [{ type: 'tomb', x: 3, y: 2 }] }), TORCH).length, 2)
+  })
+
+  it('none when the light look is null (the pass off), or out of view, or with no picture', () => {
+    assert.equal(draws(fixtureFrame(null), TORCH).length, 0)
+    assert.equal(draws(fixtureFrame(look([torch(9, 0)])), TORCH).length, 0)
+    assert.equal(fixtureFrame(look([torch(2, 0)]), { sprites: {} }).filter(o => o.name === 'drawImage' && o.img === undefined).length, 0)
   })
 })
 

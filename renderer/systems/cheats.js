@@ -19,6 +19,13 @@ export function parseWeaponCheat(buffer) {
   return /mauno$/.test(String(buffer).toLowerCase()) ? 'maunonmiekka' : null
 }
 
+// In-game light cheat: typing "lux" steps the light pass to its next mode
+// (full, plain, off; game.js). Not "lights": its "i" opens the bag, which
+// pauses the game, and the cheat buffer reads keys only while it plays.
+export function parseLightCheat(buffer) {
+  return /lux$/.test(String(buffer).toLowerCase())
+}
+
 // In-game wardrobe cheat: typing "gear" opens all three characters and puts
 // one of every worn piece in the bag (game.js), for trying them on.
 export function parseGearCheat(buffer) {

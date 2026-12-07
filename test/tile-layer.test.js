@@ -506,3 +506,42 @@ describe('land guessed behind a dune', () => {
     assert.equal(over.calls.length, 0)
   })
 })
+
+// ---- no sight fog where the light pass draws the dark (render/canvas.js) ----------
+// A dark dungeon's own dark and the hero's light already say what is out of
+// sight: the Renderer asks for no sight fog there (`sightFog` false), and a
+// cell explored but out of sight is drawn as it is. Land only guessed at and
+// the stairs are what they always were.
+
+describe('tile layer: no sight fog', () => {
+  // row 0 of the explored corner out of sight, a walked-under cell out of sight
+  // at (2, 1), and a cell only guessed at, (8, 8)
+  const setup = () => {
+    const map = floorMap()
+    explore(map, 0, 0, 5, 3)
+    for (let x = 0; x < 5; x++) map[0][x].visible = false
+    roofAt(map, 2, 1, { visible: false })
+    Object.assign(map[8][8], { guessed: true })
+    return map
+  }
+  const frame = (layer, map, ...sightFog) => {
+    const ctx = recordingCtx(), over = recordingCtx()
+    layer.draw(ctx, map, TOP, S, 0, 0, 640, 480, 0.65, 0, 1, ...sightFog)
+    layer.drawOver(over, map, TOP, S, 0, 0, 640, 480, 0.65, 0, 1, null, ...sightFog)   // (null: no top seen through)
+    return { ground: fogs(ctx).map(c => c.a), over: fogs(over).map(c => c.a) }
+  }
+
+  for (const [name, make] of [['the cached layer', () => makeTileLayer(fakeCanvas)], ['the direct layer', () => makeDirectTileLayer()]]) {
+    it(`${name}: a cell out of sight gets no fog, one only guessed at still does`, () => {
+      const got = frame(make(), setup(), false)
+      assert.deepEqual(got.ground, [[8 * S, 8 * S, S, S]], 'only the guessed cell')
+      assert.deepEqual(got.over, [], 'nor the walked-under cell out of sight')
+    })
+
+    it(`${name}: asked for sight fog, or not told, the fog is as it was`, () => {
+      const today = { ground: [[0, 0, 5 * S, S], [8 * S, 8 * S, S, S]], over: [[2 * S, S, S, S]] }
+      assert.deepEqual(frame(make(), setup()), today)
+      assert.deepEqual(frame(make(), setup(), true), today)
+    })
+  }
+})

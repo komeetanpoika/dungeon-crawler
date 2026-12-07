@@ -22,12 +22,12 @@ import { tryStartEnemyAttack, stepEnemyAttack } from './systems/enemy-attack.js'
 import { coreBlocks } from './systems/capsules.js'
 import { updateBrain } from './systems/brain.js'
 import { act } from './systems/act.js'
-import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents } from './systems/cheats.js'
+import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents, parseLightCheat } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
 import { wantsPictures, lookAsked, nextLook } from './scenery/look.js'
 import { pictureTiles } from './data/scenery.js'
 import { dressLevel } from './dungeon/dressed.js'
-import { tickDungeon, bonesOf, wakeMimic, glowSight, MIMIC_BITE } from './systems/dungeon-mechanics.js'
+import { tickDungeon, leaveBones, wakeMimic, glowSight, MIMIC_BITE } from './systems/dungeon-mechanics.js'
 import { kitTiles } from './data/dungeon-kits.js'
 import { makeFeedback, tickFeedback, addFloat, speak, speakFrom, speakAt, think, announce, queueToast, drainToasts, ageHitEffects } from './systems/feedback.js'
 import { makeSfx, sfx, drainSfx } from './systems/sfx.js'
@@ -132,6 +132,7 @@ import { tickJackdaw } from './systems/jackdaw.js'
 import { tickAfflictions } from './systems/afflict.js'
 import { landReprisals } from './systems/reprisal.js'
 import { makeWeather, advanceClock, weatherLook, isNight } from './systems/weather.js'
+import { lightLook, lightModeOf, nextLightMode } from './systems/light.js'
 import { DAY_START } from './data/weather.js'
 import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
@@ -424,6 +425,14 @@ window.addEventListener('keydown', e => {
     gameCheatBuffer = ''
     partyCheat()
   }
+  // "lux": the light pass's next mode, full, plain or off (today's look), and
+  // its cost shown in the corner from now on
+  if (parseLightCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    lightMode = nextLightMode(lightMode)
+    renderer.lightCostOn = true
+    announce(state, `The light pass: ${lightMode}.`)
+  }
 })
 
 // The `party` cheat, in any run but the arena, online and a timewarp run (no
@@ -480,6 +489,12 @@ let net = null
 // The monster bench (tools/monster-bench/, `npm run bench -- <name>`) while
 // it runs: frame delta, freeze test and overlay hooks; null otherwise.
 let bench = null
+// The light pass's mode (systems/light.js), for a developer weighing its look
+// and cost: 'full', 'plain' (every light that moves drawn plain) or 'off'
+// (today's look). `?light=plain` or `?light=off` at load (any other value is
+// full); the "lux" cheat steps it. The query (in init) and the cheat both put
+// the pass's cost in the corner.
+let lightMode = lightModeOf(new URLSearchParams(location.search).get('light'))
 // Tooling hook (verify-npcs.mjs etc.): only wired up when launched with
 // --dcdebug (main.cjs passes it through as a ?dcdebug query param), so a
 // normal run never exposes internal state.
@@ -689,7 +704,9 @@ function creditBurned(before) { for (let n = plainFoes(); n < before; n++) noteH
 // What the dead drop is the driven member's (leadOf): the cull runs inside a
 // swing's or a shot's lens too, where state.player is the member who struck.
 function cullEntities() {
-  for (const e of state.entities) {
+  // (a copy: the bones below go to the head of the list, and walking the list
+  // itself would then meet the same dead foe again at every step, for ever)
+  for (const e of [...state.entities]) {
     if (!(e.hp <= 0) || e.maxHp === undefined) continue
     if (!e.killNoted) { e.killNoted = true; noteHeroKill(e) }
     const def = getMonsterDef(e.type)
@@ -698,7 +715,7 @@ function cullEntities() {
       def || e.loot ? carriedDrop(e) : null,
     ].filter(Boolean)
     // in a crypt the dead leave their bones, and get up from them (systems/dungeon-mechanics.js)
-    const bones = bonesOf(state, e, d => d.type === 'guard' || d.type === 'monster' || !!getMonsterDef(d.type))
+    const bones = leaveBones(state, e, d => d.type === 'guard' || d.type === 'monster' || !!getMonsterDef(d.type))
     if (bones) state.entities.unshift(Object.assign(bones, clearOfTops(state.map, bones.x, bones.y)))
     // and in the Wilds, whoever carried a purse drops it (systems/coin.js purseOf)
     // (the Miser's Ring on the driven member makes it heavier: systems/worn.js)
@@ -825,7 +842,7 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   if (burst.playerBurned && !wornPower(state.player, 'ember')) damagePlayer(state, BURST_DAMAGE, 'hit')   // (the Ember Boots: fire does not burn the wearer)
   state.fireZones.push(makeFireZone(tiles, by))
   state.shockwaves.push({ px: tx * TILE_SIZE + TILE_SIZE / 2, py: ty * TILE_SIZE + TILE_SIZE / 2,
-    t: 0, dur: 0.35, maxRadius: TILE_SIZE * 2.5, color: '#f97316' })
+    t: 0, dur: 0.35, maxRadius: TILE_SIZE * 2.5, color: '#f97316', light: 'burst' })
 }
 
 // The one hit path shared by projectiles, ground zones and lightning: a
@@ -3131,15 +3148,22 @@ function render() {
     maybeComputeFOV(state.map, state.player, (bench ? 40 : surface ? 14 : 8) + sightBonus(state.player, darkNow()) + glowSight(state), { los: !surface })
   }
   const fx = riteVisuals(state)
+  // the clock the frame's own motion runs on (the drift, the flicker)
+  const now = performance.now() / 1000
   if (state.weather) state.weather.look = state.cave ? null : weatherLook(state, activeSave)
+  // What the light pass lights (systems/light.js). For this frame only: it
+  // holds the hero himself (his light's carrier), so it goes again once drawn,
+  // and no copy of the state (a cave's kept surface, a new level, a save) carries it.
+  state.light = lightLook(state, { bench: !!bench, t: now, mode: lightMode })
   // a house is framed whole in the window when it fits
   const frame = state.cave?.label?.startsWith('house:') ? { w: state.map[0].length * TILE_SIZE, h: state.map.length * TILE_SIZE } : null
   // the driven member, or on the way to them after a switch (systems/party.js)
   renderer.updateCamera(cameraPoint(state), state.shake ?? 0, fx, frame)
   // and the view of a hero in his cups drifts (systems/tavern.js)
-  const drift = sway(state.player, performance.now() / 1000)
+  const drift = sway(state.player, now)
   renderer.camX += drift.dx; renderer.camY += drift.dy
   renderer.render(state, fx)
+  state.light = null
   bench?.drawOverlay(renderer.ctx, state, renderer)
   updateHUD(state)
   // the corner minimap: out of doors in the Wilds, where there is a keyboard;
@@ -3409,6 +3433,9 @@ async function endRun(won) {
 async function init() {
   const canvas = document.getElementById('game-canvas')
   renderer = new Renderer(canvas)
+  // the light pass's cost in the corner whenever `?light=` is given at all
+  // (`?light=full` shows it with the full pass, which is how a phone sees it)
+  renderer.lightCostOn = new URLSearchParams(location.search).has('light')
   renderer.resize()
   // Watched from here on, before anything is loaded: a phone shows "Rotate
   // your device" while the sprites come in, and a turn (or the first tap's

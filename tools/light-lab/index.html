@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Light lab</title>
+<style>
+  body { margin: 0; background: #0c0d10; color: #d6d3d1; font: 13px system-ui, sans-serif; }
+  header { padding: 10px 14px; border-bottom: 1px solid #26272c; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; background: #0c0d10; z-index: 5; }
+  h1 { font-size: 14px; margin: 0 6px 0 0; font-weight: 600; letter-spacing: .04em; }
+  label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  input[type=range] { width: 120px; }
+  select, button { background: #1d1e23; color: #e7e5e4; border: 1px solid #3b3c44; border-radius: 4px; padding: 4px 8px; font: inherit; }
+  button { cursor: pointer; }
+  .val { color: #fbbf24; font-variant-numeric: tabular-nums; min-width: 30px; display: inline-block; }
+  #grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px; }
+  #grid.solo { grid-template-columns: minmax(0, 1fr); max-width: 1280px; margin: 0 auto; }
+  #grid.solo figure:not(.on) { display: none; }
+  figure { margin: 0; }
+  figcaption { padding: 6px 2px 0; display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+  figcaption b { color: #f5f5f4; font-size: 14px; }
+  figcaption .cost { color: #fbbf24; font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap; }
+  figure p { margin: 3px 2px 0; color: #a8a29e; line-height: 1.4; }
+  .view { position: relative; aspect-ratio: 3 / 2; background: #000; cursor: crosshair; }
+  .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  #notes { padding: 0 14px 20px; color: #a8a29e; max-width: 1100px; line-height: 1.5; }
+  #bench { padding: 0 14px 14px; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 4px 12px; border-bottom: 1px solid #26272c; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #a8a29e; font-weight: 500; }
+  #benchBox { position: absolute; left: 0; top: 0; width: 1024px; height: 704px; opacity: 0; pointer-events: none; z-index: -1; }
+  #benchBox canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+<header>
+  <h1>LIGHT LAB</h1>
+  <label>place <select id="place"><option value="dungeon">catacombs</option><option value="night">village by night</option><option value="day">village by day</option></select></label>
+  <label>dark <input id="dark" type="range" min="0" max="0.92" step="0.01"><span class="val" id="darkV"></span></label>
+  <label>hero <input id="hero" type="range" min="0" max="1" step="0.01"><span class="val" id="heroV"></span></label>
+  <label>torch <input id="torch" type="range" min="0" max="1" step="0.01"><span class="val" id="torchV"></span></label>
+  <label>mode <select id="mode"><option value="full">full</option><option value="plain">plain</option></select></label>
+  <label>speed <select id="speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.2">⅕×</option><option value="0">paused</option></select></label>
+  <label><input id="auto" type="checkbox" checked> shots by themselves</label>
+  <button id="run">measure this browser</button>
+</header>
+<div id="grid"></div>
+<div id="bench"></div>
+<div id="notes">
+  Both panels are the game's own Renderer and its own light pass, nothing of the lab's: tune the numbers in
+  <code>renderer/data/light.js</code> and reload. Click a picture to cast a fireball there (shift: a spark).
+  Click a name to see that one alone, large; click again for both.
+  The dark slider stands in for a dungeon level's own dark (<code>DUNGEON_DARK</code>), the hero and torch sliders
+  for the strengths of the hero's light and of the torches the dressing hangs (<code>LIGHTS.hero</code>, <code>FIXTURES.in_torch</code>);
+  each starts at the game's own number and can be set in the address, as <code>?dark=0.7&amp;hero=0.5&amp;torch=0.7</code>.
+  Out of doors the night wash makes the night and the pass only adds light, so they are off there. Mode <i>plain</i> draws every light that
+  moves as a ready-made picture, as the pass does on a machine too slow for it (the bench always weighs the full pass).
+  "Measure this browser" times both panels on a 1024 × 704 view against the budget's gates; the figures by the
+  names are the desktop build's kind of canvas (software), kept in <code>bench.json</code>.
+</div>
+<div id="benchBox"></div>
+<script type="module" src="/lab/main.js"></script>

@@ -1,6 +1,12 @@
 import { hasLineOfSight, makeMonster } from './entities.js'
 import { updateBrain } from './brain.js'
 import { act } from './act.js'
+import { LIGHTS } from '../data/light.js'
+
+// The wizard's shots are magic: they light as a spark does, in their own
+// colour (systems/light.js lightsOf). A light field and not a spark's shape,
+// which would draw them with a spark's tail.
+const MAGIC_LIGHT = LIGHTS.spark
 
 const BOLT_SPEED    = 300
 const SPREAD_SPEED  = 200
@@ -44,7 +50,7 @@ export function updateWizard(e, state, delta) {
         state.projectiles.push({
           px: e.px, py: e.py,
           dx: Math.cos(a) * SPREAD_SPEED, dy: Math.sin(a) * SPREAD_SPEED,
-          damage: 1, friendly: false, color: '#a855f7',
+          damage: 1, friendly: false, color: '#a855f7', light: MAGIC_LIGHT,
         })
       }
       e.spellIndex++
@@ -53,7 +59,7 @@ export function updateWizard(e, state, delta) {
       state.projectiles.push({
         px: e.px, py: e.py,
         dx: Math.cos(toAngle) * BOLT_SPEED, dy: Math.sin(toAngle) * BOLT_SPEED,
-        damage: 2, friendly: false, color: '#a855f7',
+        damage: 2, friendly: false, color: '#a855f7', light: MAGIC_LIGHT,
       })
       e.spellIndex++
       e.spellCooldown = SPELL_COOLDOWN

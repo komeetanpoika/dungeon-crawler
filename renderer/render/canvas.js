@@ -23,6 +23,8 @@ import { ERUPT_TIME } from '../systems/monsters/maahinen.js'
 import { getMonsterDef, drawGeneratedMonster, isStoryCreature, drawMonsterFx, drawnTop } from '../systems/monsters.js'
 import { STRIKE_LIFE, LIGHTNING } from '../systems/spells/lightning.js'
 import { makeWeatherLayer, drawNight, drawFog, drawHaze, drawHeat, hazeClearRect } from './weather.js'
+import { makeLightLayer } from './light.js'
+import { torchFlicker } from '../systems/torches.js'
 import { makeTranceLayer, makeHueWheel, drawRainbow, drawWash } from './trance.js'
 import { isPoisoned } from '../systems/poison.js'
 import { isFrog } from '../systems/hex.js'
@@ -1446,6 +1448,57 @@ export function drawBossBySkin(ctx, e, camX, camY, S, sprites,
   else impl.vector(ctx, e, camX, camY, S)
 }
 
+// What the dressing hung and laid that gives light, those the light pass lit
+// this frame (state.light.fixtures, systems/light.js), drawn again after the
+// pass: the tile layer drew them under the dark, and this is the same
+// picture on the same cell (as tiles.js drawTile lays it), so they glow. A
+// torch's flame (its art's top rows) flickers in two frames, drawn fainter
+// while the flicker dips (systems/torches.js torchFlicker): over the same
+// pixels as the flame the dark took, so none of that shows beside it, as it
+// would beside a mirrored flame. One whose cell somebody's picture reaches
+// into is not drawn again: he is in front of it (on it, south of it, under
+// it at the wall), and it would come out over his feet or his head.
+const TORCH_ART = 16, TORCH_FLAME = 6, FLAME_DIP = 0.6
+function drawFixtures(ctx, fixtures, sprites, t, camX, camY, S, W, H, state) {
+  let covered = null
+  for (const f of fixtures) {
+    const img = sprites[f.name]
+    if (!img) continue
+    const x = Math.round(f.x * S - camX), y = Math.round(f.y * S - camY)
+    if (x + S <= 0 || x >= W || y + S <= 0 || y >= H) continue
+    covered ??= coveredCells(state, S)
+    if (covered.has(`${f.x},${f.y}`)) continue
+    if (f.name !== 'in_torch') { ctx.drawImage(img, x, y, S, S); continue }
+    const aw = img.width || TORCH_ART, ah = img.height || TORCH_ART
+    const sy = Math.round(ah * TORCH_FLAME / TORCH_ART), dy = Math.round(S * TORCH_FLAME / TORCH_ART)
+    ctx.drawImage(img, 0, sy, aw, ah - sy, x, y + dy, S, S - dy)
+    const dip = torchFlicker(t, f.ph) < 0
+    if (dip) ctx.globalAlpha = FLAME_DIP
+    ctx.drawImage(img, 0, 0, aw, sy, x, y, S, dy)
+    if (dip) ctx.globalAlpha = 1
+  }
+}
+
+// The cells somebody's picture reaches into: the hero, the party, every
+// creature (a picture is a cell wide and tall round the body's middle, and
+// its outer eighth is mostly air, so a body in the middle of its cell covers
+// that cell alone), and a tomb, whose head is on the wall's face north of it.
+function coveredCells(state, S) {
+  const out = new Set(), air = S / 8
+  const add = b => {
+    const cx = b.px ?? b.x * S + S / 2, cy = b.py ?? b.y * S + S / 2
+    const x0 = Math.floor((cx - S / 2 + air) / S), x1 = Math.floor((cx + S / 2 - air - 1) / S)
+    const y0 = Math.floor((cy - S / 2 + air) / S), y1 = Math.floor((cy + S / 2 - air - 1) / S)
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.add(`${x},${y}`)
+  }
+  for (const b of [state.player, ...visibleFollowers(state)]) if (b) add(b)
+  for (const e of state.entities ?? []) {
+    if (e.maxHp !== undefined) add(e)
+    else if (e.type === 'tomb') { out.add(`${e.x},${e.y}`); out.add(`${e.x},${e.y - 1}`) }
+  }
+  return out
+}
+
 // A depth's tint on the cells that are walked under (their tops are drawn
 // after the people, so the frame's own tint fill missed them): one fill for
 // each run of such cells along a row.
@@ -1474,7 +1527,7 @@ export class Renderer {
   // quarter-resolution offscreen canvases the weather passes paint through.
   // `tileLayer` likewise: the chunk cache in the app, the direct per-cell
   // path where there is no document to make offscreen canvases from.
-  constructor(canvas, { weatherLayer, tileLayer, tranceLayer, hueWheel } = {}) {
+  constructor(canvas, { weatherLayer, tileLayer, tranceLayer, hueWheel, lightLayer } = {}) {
     this.canvas = canvas
     this.ctx = canvas.getContext('2d')
     this.ctx.imageSmoothingEnabled = false
@@ -1484,12 +1537,22 @@ export class Renderer {
     this.camX = 0
     this.camY = 0
     this.debug = false
+    // The light pass's cost in the corner (_drawLightCost), on its own switch
+    // so the tools' --dcdebug pictures stay as they were; and its time each
+    // frame of the last second ({ t, ms }; t by `now`, in ms).
+    this.lightCostOn = false
+    this.lightCost = []
+    this.now = () => performance.now()
     // Under a full sandstorm the world is drawn only where the haze lets it
     // show (render()); false draws it all, for a side-by-side check.
     this.clipToHaze = true
     this.sprites = {}
     this.weatherLayer = weatherLayer
       ?? (typeof document !== 'undefined' ? makeWeatherLayer(() => document.createElement('canvas')) : null)
+    // The light pass (render/light.js), injectable likewise. It sizes its own
+    // buffers from the view it is handed each frame, so resize() leaves it be.
+    this.lightLayer = lightLayer
+      ?? (typeof document !== 'undefined' ? makeLightLayer(() => document.createElement('canvas')) : null)
     this.tileLayer = tileLayer
       ?? (typeof document !== 'undefined' ? makeTileLayer(() => document.createElement('canvas')) : makeDirectTileLayer())
     // The mushroom trip's two pieces, injectable like the layers above.
@@ -1799,8 +1862,12 @@ export class Renderer {
     this.tileLayer.setScenery?.(this.sceneryNow())
     // (in a trip the world is another colour than the pictures: no cover then)
     this.coverOff = colour > 0
+    // Where the light pass draws a dungeon's dark, that dark and the hero's
+    // light say what is out of sight: the fog of war would dim it a second
+    // time, so it is left off there (cells only guessed at are fogged still).
+    const sightFog = !(state.light?.kind === 'dungeon' && state.light.dark > 0)
     this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
-      worldHue, 1 + 0.6 * colour)
+      worldHue, 1 + 0.6 * colour, sightFog)
 
     // Whoever of the party is more than 40 % behind a top is seen through it
     // (render/see-behind.js): the stretch over him fades to see-through.
@@ -1933,7 +2000,7 @@ export class Renderer {
     // or a wall, a gate's arch (wilds/over.js), and the pennants that fly from
     // them. Whoever stands there is behind it.
     this.tileLayer.drawOver?.(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
-      worldHue, 1 + 0.6 * colour, see)
+      worldHue, 1 + 0.6 * colour, see, sightFog)
     // (a depth's tint was laid over the tiles before the people: what is drawn
     // over them gets it here, or the back of a dungeon wall would be another
     // colour than the wall it belongs to)
@@ -1975,8 +2042,14 @@ export class Renderer {
       drawHeat(ctx, this.weatherLayer, look, { W, H })
       drawNight(ctx, this.weatherLayer, look, { camX, camY }, { W, H }, S)
     }
+    // The light pass where the night is: a dark dungeon, and what fires and
+    // spells light, with the walls' shadows. state.light (systems/light.js
+    // lightLook) is null where there is nothing to light.
+    this.lightLayer?.draw(ctx, state, { camX, camY, W, H, S, dpr: this.viewDpr ?? 1 })
     // Kalevanlinna's lit windows and the smith's sparks stay bright in the dark
     if (state.cityRun && !state.cave) drawCityGlow(ctx, state, sprites, look, camX, camY, S)
+    // and so do a dark dungeon's torches, candles and crystals, as the fire's flames below
+    if (state.light?.fixtures?.length) drawFixtures(ctx, state.light.fixtures, baseSprites, state.light.t ?? 0, camX, camY, S, W, H, state)
 
     // Fireball zones: flickering flames per burning tile. Deterministic
     // flicker seeded by zone age + tile coords (no wall-clock), fading over
@@ -2061,6 +2134,7 @@ export class Renderer {
     this._drawFeedback(state)
 
     if (this.debug) this._drawDebug(state, c0, c1, r0, r1)
+    if (this.lightCostOn) this._drawLightCost()
   }
 
   // Prominent message layer: rising damage/heal numbers, the city people's
@@ -2178,5 +2252,32 @@ export class Renderer {
     for (let row = r0; row < r1; row++)
       for (let col = c0; col < c1; col++)
         ctx.fillText(`${col},${row}`, Math.round(col * S - camX), Math.round(row * S - camY) + 9)
+  }
+
+  // One line in the bottom left corner: the light pass's own time (its stats,
+  // render/light.js) as the mean of the last second, its mode, and how many
+  // lights it worked out in full, drew plain and baked as fixed. None while it
+  // has nothing to do.
+  _drawLightCost() {
+    const stats = this.lightLayer?.stats
+    if (!stats) return
+    const now = this.now(), kept = this.lightCost
+    if (stats.mode) kept.push({ t: now, ms: stats.ms })
+    while (kept.length && kept[0].t <= now - 1000) kept.shift()
+    if (!stats.mode || !kept.length) return
+    let sum = 0
+    for (const k of kept) sum += k.ms
+    const text = `light ${(sum / kept.length).toFixed(2)} ms · ${stats.mode} · ${stats.full} full, ${stats.plain} plain, ${stats.fixed ?? 0} fixed`
+    const { ctx } = this
+    ctx.save()
+    ctx.font = 'bold 12px monospace'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'bottom'
+    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(0,0,0,0.8)'
+    ctx.strokeText(text, 10, this.viewH - 10)
+    ctx.fillStyle = '#f8fafc'
+    ctx.fillText(text, 10, this.viewH - 10)
+    ctx.restore()
   }
 }
