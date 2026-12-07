@@ -23,7 +23,7 @@ export const FAMILIES = [
   { id: 'dungeons', title: 'Dungeons: walls, floors, doors, stairs, props', order: 3, redone: '2026-12-07', match: /^(tile_\d+|floor|wall|door|stairs?|dg_)/ },
   { id: 'ground', title: 'Plain ground of the green lands: grass, dirt, flowers', redone: '2026-12-07', match: /^(ow_(grass|dirt|deco_(flower|bloom|sprout)|patch|deco_crop)|sc_gr_)/ },
   { id: 'village', title: 'Village kit: houses, roofs, fences, wells, tents, ruins, props', redone: '2026-12-07', match: /^(ow_(house|roof|fence|well|tent|ruin|stall|prop_(?!fillet)|sign|beehive|brick|castle|cave_arch|statue|kiln|boat|deco_(firepit|skull|peat))|sc_vl_)/ },
-  { id: 'water', title: 'Water: ponds, lakes, the sea, shores, mud, banks', redone: null, match: /^(ow_(water|pond|shore|mud|bank|lily|deco_reeds)|sc_wt_(?!shade|pile))/ },
+  { id: 'water', title: 'Water: ponds, lakes, the sea, shores, mud, banks', redone: '2026-12-07', match: /^(ow_(water|pond|shore|mud|bank|lily|deco_reeds)|sc_wt_(?!shade|pile))/ },
   { id: 'desert', title: 'Desert: sand, dunes, hardpan, cactus, palms', redone: null, match: /^ow_(sand|dune|hardpan|cactus|shrub|tree_palm|landmark_|deco_(drygrass|tumbleweed|bones|ribs|pottery)|pave_sand|path_sand|well_sand|brick_sand)/ },
   { id: 'roads', title: 'Roads and ways', redone: null, match: /^ow_(road|deco_road|cobble|stone_ground)/ },
   // The user, picking the water's look (2026-12-07): "the bridges building needs a revamp anyway ... make a
