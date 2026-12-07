@@ -1,16 +1,27 @@
 // Drawing scenery items (scenery/place.js) with their pictures
 // (scenery/pictures.js).
 
+const CELL_PX = 16   // art pixels to a cell (scenery/place.js CELL)
+
 // Draw each item with its picture's foot on the item's point. `k` is screen
 // pixels per art pixel (2 in the game), (ox, oy) the screen offset of map
 // pixel (0, 0). Items must come back to front (itemsIn sorts them). An item
 // whose picture is not built is skipped. Returns how many were drawn.
+// An item with `clip` ([[cellX, cellY], ...]: the tile layer's, for a picture
+// on ground not all seen yet) is drawn on those cells only.
 export function drawItems(ctx, items, pictures, k, ox = 0, oy = 0) {
   let n = 0
   for (const it of items) {
     const p = pictures[it.flip ? `${it.pic}#flip` : it.pic]
     if (!p) continue
+    if (it.clip) {
+      ctx.save()
+      ctx.beginPath()
+      for (const [cx, cy] of it.clip) ctx.rect(cx * CELL_PX * k - ox, cy * CELL_PX * k - oy, CELL_PX * k, CELL_PX * k)
+      ctx.clip()
+    }
     ctx.drawImage(p.canvas, (it.x - p.fx) * k - ox, (it.y - p.fy) * k - oy, p.w * k, p.h * k)
+    if (it.clip) ctx.restore()
     n++
   }
   return n

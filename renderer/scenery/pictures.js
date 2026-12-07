@@ -78,8 +78,10 @@ export function buildPictures(sprites, createCanvas, defs = PICTURES, scale = 1)
     m.translate(box.w * scale, 0)
     m.scale(-1, 1)
     m.drawImage(canvas, 0, 0)
-    out[name] = { canvas, ...box }
-    out[`${name}#flip`] = { canvas: mirror, ...box, fx: box.w - 1 - box.fx }
+    // (`cut`: a picture that lies on the ground and may be drawn in part, on the cells seen so far)
+    const cut = def.cut ? { cut: true } : null
+    out[name] = { canvas, ...box, ...cut }
+    out[`${name}#flip`] = { canvas: mirror, ...box, fx: box.w - 1 - box.fx, ...cut }
   }
   return out
 }

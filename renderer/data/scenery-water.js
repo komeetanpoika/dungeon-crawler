@@ -218,7 +218,8 @@ export const FOAM_TILES = Object.fromEntries(SAND_RIMS.map(skin => [skin, `sc_${
 export const WATER_PICTURES = {
   ...LILIES,
   ...Object.fromEntries(REEDS.map((p, i) => [p, one(`ow_deco_reeds_${i}`)])),
-  ...Object.fromEntries([...DEPTH.mid, ...DEPTH.deep].map(p => [p, grid(`sc_${p}`, 2, 2, [16, 23])])),
+  // (cut: where not all the ground under a patch is seen yet, it is drawn on the cells that are)
+  ...Object.fromEntries([...DEPTH.mid, ...DEPTH.deep].map(p => [p, { ...grid(`sc_${p}`, 2, 2, [16, 23]), cut: true }])),
   ...Object.fromEntries(CATS.map(p => [p, { tiles: [[`sc_${p}_0_0`], [`sc_${p}_0_1`]], foot: [8, 31] }])),
   ...Object.fromEntries([...DEPTH.plain, ...GLINTS, ...STONES, ...RUSHES, 'wt_pad_0', 'wt_pad_1', ...WEED, ...SHELLS, 'wt_pile', ...SHADE, ...WAVES, ...CAPS,
     ...seq('wt_swash_h', 2), ...seq('wt_swash_v', 2), ...ROCK_PICTURES, ...SAND_RIMS.map(foamOf)].map(p => [p, one(`sc_${p}`)])),

@@ -58,3 +58,16 @@ test('a tile that is not loaded leaves the picture out and the look not ready', 
   assert.equal(drawItems(out.getContext(), [{ pic: 'pine', x: 0, y: 0, flip: false }], pics, 2), 0)
   assert.equal(out.calls.length, 0)
 })
+
+test('an item with a clip is drawn on its cells only, and a picture made to be cut says so, mirror and all', () => {
+  const pics = buildPictures(sprites, fakeCanvas, { pine: { ...PICTURES.pine_a, cut: true } })
+  assert.ok(pics.pine.cut && pics['pine#flip'].cut)
+  assert.equal(buildPictures(sprites, fakeCanvas, DEFS).pine.cut, undefined)
+  const calls = []
+  const ctx = new Proxy({}, { get: (_, name) => (...a) => calls.push([name, ...a]) })
+  drawItems(ctx, [{ pic: 'pine', x: 40, y: 64, flip: false, clip: [[2, 3], [3, 3]] }, { pic: 'pine', x: 8, y: 31, flip: false }], pics, 2, 10, 20)
+  assert.deepEqual(calls.map(c => c[0]), ['save', 'beginPath', 'rect', 'rect', 'clip', 'drawImage', 'restore', 'drawImage'])
+  // a cell is 16 art pixels: cell (2, 3) at two screen pixels to one, less the offset
+  assert.deepEqual(calls[2], ['rect', 2 * 32 - 10, 3 * 32 - 20, 32, 32])
+  assert.deepEqual(calls[3], ['rect', 3 * 32 - 10, 3 * 32 - 20, 32, 32])
+})

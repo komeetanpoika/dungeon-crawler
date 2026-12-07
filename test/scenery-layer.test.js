@@ -130,6 +130,21 @@ describe('the tile layer bakes scenery', () => {
     }
   })
 
+  it('a picture made to be cut does not wait: it is drawn at once, on the cells seen so far', () => {
+    const FLOORED = { cover: 'front', recipes: { ow_tree_pine_trunk: { items: [{ pics: ['floor'], under: true }, { pics: ['pine'] }] }, ow_tree_pine_top: { partOf: 'ow_tree_pine_trunk' } } }
+    const pics = { ...PICS, floor: { canvas: 'FLOORPATCH', w: 32, h: 32, fx: 16, fy: 23, cut: true }, 'floor#flip': { canvas: 'FLOORPATCH', w: 32, h: 32, fx: 15, fy: 23, cut: true } }
+    for (const make of [() => makeTileLayer(fakeCanvas), makeDirectTileLayer]) {
+      const map = land(); pine(map, 5, 5)
+      map[5][6].explored = false
+      const layer = make()
+      layer.setScenery({ look: FLOORED, pictures: pics })
+      const drawn = ctx => (layer.rekey.length ? chunkAt(ctx, 0, 0).baked : ctx.calls.filter(c => c.name === 'drawImage'))
+      const before = drawn(draw(layer, map))
+      assert.ok(imgs(before).includes('FLOORPATCH'), 'the cut floor is not drawn while a cell under it is unseen')
+      assert.ok(imgs(before).indexOf('FLOORPATCH') < imgs(before).indexOf('PINE'))
+    }
+  })
+
   it('a re-centred window keeps its bakes and its trees', () => {
     // the same land twice: `east` holds `west`'s cells 80 columns on, as after the window moved a piece
     const west = land(48, 16), east = land(128, 16, false)

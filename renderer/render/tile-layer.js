@@ -70,19 +70,29 @@ export function dressed(sc, nameAt, t, col, row, sprites) {
 }
 // What lies on the ground waits until all the ground it lies on is seen:
 // the floor of a wood never spreads onto the dark beside it. (A tree stands
-// whole once its own cell is seen, its crown over the dark and all.) The
-// items come with the ones on the ground first; `seen` is exploredAt(map).
+// whole once its own cell is seen, its crown over the dark and all.) A
+// picture made to be `cut` (the deeper water, data/scenery-water.js) does
+// not wait: it is drawn on the cells seen so far (`clip`), so water is no
+// paler at the rim of what one has seen. The items come with the ones on the
+// ground first; `seen` is exploredAt(map).
 function onSeenGround(items, pictures, seen) {
   if (!items.length || !items[0].under) return items
-  return items.filter(it => {
-    if (!it.under) return true
+  const out = []
+  for (const it of items) {
+    if (!it.under) { out.push(it); continue }
     const b = itemBox(it, pictures)
-    if (!b) return false
+    if (!b) continue
+    let all = true, cells = null
     for (let y = Math.floor(b.y0 / CELL); y <= Math.floor((b.y1 - 1) / CELL); y++) {
-      for (let x = Math.floor(b.x0 / CELL); x <= Math.floor((b.x1 - 1) / CELL); x++) if (!seen(x, y)) return false
+      for (let x = Math.floor(b.x0 / CELL); x <= Math.floor((b.x1 - 1) / CELL); x++) {
+        if (seen(x, y)) (cells ??= []).push([x, y])
+        else all = false
+      }
     }
-    return true
-  })
+    if (all) out.push(it)
+    else if (cells && pictures[it.pic]?.cut) out.push({ ...it, clip: cells })
+  }
+  return out
 }
 // With scenery the things of a bake go down in this order, over the cells'
 // bare ground: what lies on the ground (the floor of a wood), what stands on
