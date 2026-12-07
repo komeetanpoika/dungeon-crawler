@@ -56,6 +56,17 @@ function useScenery(sc) {
   return { look: sc.look, pictures: sc.pictures, offX: sc.offX ?? 0, offY: sc.offY ?? 0, seed: sc.seed ?? 0 }
 }
 const exploredAt = map => (x, y) => !!map[y]?.[x]?.explored
+// A look may draw one tile in place of another (`look.swap`: { tile: tile },
+// a roof laid with thatch): the sprites as that look sees them. One view is
+// kept for each sprite table and swap.
+const SWAPPED = new WeakMap()
+export function swapped(sprites, swap) {
+  if (!swap || !sprites) return sprites
+  let views = SWAPPED.get(sprites)
+  if (!views) SWAPPED.set(sprites, views = new Map())
+  if (!views.has(swap)) views.set(swap, new Proxy(sprites, { get: (all, name) => (Object.hasOwn(swap, name) && all[swap[name]]) || all[name] }))
+  return views.get(swap)
+}
 // What lies on the ground waits until all the ground it lies on is seen:
 // the floor of a wood never spreads onto the dark beside it. (A tree stands
 // whole once its own cell is seen, its crown over the dark and all.) The
@@ -315,6 +326,7 @@ export function makeTileLayer(createCanvas) {
       layer.map = map
     },
     draw(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1) {
+      sprites = swapped(sprites, layer.scenery?.look.swap)
       if (map !== layer.map) { layer.map = map; layer.chunks.clear() }
       const sc = layer.scenery
       const dirty = takeDirtyTiles(map)
@@ -399,6 +411,7 @@ export function makeTileLayer(createCanvas) {
     // `see`: a Map of seeKey(col, row) → opacity for the tops somebody of the
     // party stands behind (render/see-behind.js); the rest are drawn solid.
     drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1, see = null) {
+      sprites = swapped(sprites, layer.scenery?.look.swap)
       if (map !== layer.map) return
       const CS = CHUNK * S
       // in a trip a top turns colour in the frame its chunk's ground does (so
@@ -449,6 +462,7 @@ export function makeDirectTileLayer() {
     rekey() {},
     setScenery(given) { layer.scenery = useScenery(given) },
     draw(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1) {
+      sprites = swapped(sprites, layer.scenery?.look.swap)
       const cells = viewCells(map, S, camX, camY, W, H)
       const sc = layer.scenery, nameAt = sc ? artOf(map) : null
       let late = null, stand = null
@@ -473,6 +487,7 @@ export function makeDirectTileLayer() {
       drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha)
     },
     drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1, see = null) {
+      sprites = swapped(sprites, layer.scenery?.look.swap)
       const cells = viewCells(map, S, camX, camY, W, H)
       let any = false
       for (let row = cells.r0; row < cells.r1; row++) {

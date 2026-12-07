@@ -30,6 +30,7 @@
 
 import { MTN } from '../terrain/mountain.js'
 import { GROUND_PICTURES, GROUNDS } from './scenery-ground.js'
+import { VILLAGE_PICTURES, VILLAGES } from './scenery-village.js'
 
 const one = name => ({ tiles: [[name]], foot: [8, 15] })
 const pair = (top, trunk) => ({ tiles: [[top], [trunk]], foot: [8, 31] })
@@ -68,6 +69,8 @@ export const PICTURES = {
   ...Object.fromEntries([0, 1, 2].map(v => [`pk_l${v}`, grid(`sc_pk_l${v}`, 3, 3, [24, 46])])),
   // the plain ground (data/scenery-ground.js; tools/make-ground-tiles.mjs)
   ...GROUND_PICTURES,
+  // the village kit (data/scenery-village.js; tools/make-village-tiles.mjs)
+  ...VILLAGE_PICTURES,
 }
 
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
@@ -194,6 +197,14 @@ const withWood = m => ({ recipes: { ...DEEPWOOD.recipes, ...m.recipes }, picture
 // the game's wood and mountains (the picks of rounds 1 and 2) on a ground of data/scenery-ground.js
 const PEAKS = withWood(peaks())
 const withGround = g => ({ ...PEAKS, ground: g.ground, pictures: [...PEAKS.pictures, ...g.pictures] })
+// the game's look (the meadow, the pick of round 4) with the village kit dressed by data/scenery-village.js
+const MEADOW = withGround(GROUNDS.meadow)
+const withVillage = v => ({
+  ...MEADOW,
+  ground: (...at) => { const out = MEADOW.ground(...at), more = v.ground(...at); return more.length ? out.concat(more) : out },
+  pictures: [...MEADOW.pictures, ...v.pictures],
+  ...(v.swap && { swap: v.swap }),
+})
 
 export const LOOKS = {
   // the game as it was before the scenery: no recipe, every cell its own tile
@@ -215,8 +226,12 @@ export const LOOKS = {
   peaks: { about: 'Peaks in the hand of the trees: grey rock with an ink outline, rocks at the rim, peaks behind, the great ones under snow.', cover: 'ghost', ...PEAKS },
   // Round 4, the plain ground of the green lands: the game's wood and peaks on three grounds.
   mended: { about: 'The ground as it is, its edges mended: grass grows a little way onto bare earth, corners are cut, and a path laid in steps runs slanted.', cover: 'ghost', ...withGround(GROUNDS.mended) },
-  meadow: { about: 'A living meadow: the mended edges, grass in drifts of lighter and deeper green, flowers of four colours gathered into drifts, tufts between.', cover: 'ghost', ...withGround(GROUNDS.meadow) },
+  meadow: { about: 'A living meadow: the mended edges, grass in drifts of lighter and deeper green, flowers of four colours gathered into drifts, tufts between.', cover: 'ghost', ...MEADOW },
   rough: { about: 'Rough country: the mended edges, tall grass and seed heads standing in thickets on rank ground, stones and a lone flower between.', cover: 'ghost', ...withGround(GROUNDS.rough) },
+  // Round 5, the village kit: the game's look with houses, fences and props dressed three ways.
+  grounded: { about: 'The village as it is, standing on the ground: shade south and east of every building, under fences and barrels, and grass worn to earth before a door.', cover: 'ghost', ...withVillage(VILLAGES.grounded) },
+  homely: { about: 'Lived in: the shade and doorsteps, flowers under the windows, ivy up a wall\'s end, moss on the eaves.', cover: 'ghost', ...withVillage(VILLAGES.homely) },
+  thatched: { about: 'Thatch: the shade and doorsteps, and the red roofs laid with reed (the blue stay slate).', cover: 'ghost', ...withVillage(VILLAGES.thatched) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and
@@ -229,6 +244,8 @@ export const LEFT_AS_TODAY = ['ow_greytree_0', 'ow_greytree_1', 'ow_tree_apple',
 export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 
 // every tile the pictures are made of (the game loads them with the Wilds' own)
-export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
+// (with the tiles a look draws in place of others: `swap`)
+export const swapTiles = () => [...new Set(Object.values(LOOKS).flatMap(l => Object.values(l.swap ?? {})))]
+export const pictureTiles = (defs = PICTURES) => [...new Set([...Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean), ...(defs === PICTURES ? swapTiles() : [])])]
 
 export const DEFAULT_LOOK = 'meadow'

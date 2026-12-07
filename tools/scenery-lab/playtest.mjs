@@ -35,10 +35,11 @@ const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO
 // The door page. It lives only in the copy: the game's own tree has no such page.
 const { LOOKS, DEFAULT_LOOK } = await import(path.join(out, 'renderer/data/scenery.js'))
 const { spotById, SEED } = await import(path.join(out, 'tools/scenery-lab/spots.mjs'))
-// where the door can set the hero down: the ground spots of round 4, the deep wood, and the mountain spots of round 2
-const spots = ['meadow', 'dirt', 'farm', 'ameadow', 'village', 'marsh', 'deep', 'pass', 'range'].map(spotById).filter(Boolean)
-// the looks of the round being shown (round 4: the grounds), each beside the game as it is
-const ROUND = ['mended', 'meadow', 'rough'].filter(n => LOOKS[n])
+// where the door can set the hero down: the villages of round 5, the ground spots of round 4, the deep wood, and the mountain spots of round 2
+const spots = ['village', 'vsea', 'vmountain', 'vautumn', 'farmyard', 'inn', 'mill', 'ruin', 'meadow', 'dirt', 'farm', 'ameadow', 'marsh', 'deep', 'pass', 'range'].map(spotById).filter(Boolean)
+// the looks of the round being shown (round 5: the village kit), each beside the game as it is; and round 4's grounds
+const ROUND = ['grounded', 'homely', 'thatched'].filter(n => LOOKS[n])
+const GROUNDS = ['mended', 'meadow', 'rough'].filter(n => LOOKS[n])
 const looks = Object.keys(LOOKS)
 fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -51,10 +52,12 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 </style>
 <h1>Scenery playtest</h1>
 <p><small>Build ${commit}. Its saves are this address's own and touch no other playtest.</small></p>
-<h2>The ground (round 4): three looks to choose from</h2>
-<p><small>Grass, bare earth and flowers. Nothing changes where one can walk: these are pictures only. Stand somewhere (step 1 below: <b>Open meadow</b>, <b>Bare earth among grass</b>), then open the game under a look:</small></p>
+<h2>The villages (round 5): three looks to choose from</h2>
+<p><small>Houses, roofs, fences, wells and what stands in a yard. Nothing changes where one can walk: these are pictures only. Stand somewhere (step 1 below: <b>A village by the trees</b>, <b>A village by the sea</b>), then open the game under a look:</small></p>
 ${ROUND.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
-<p><small><b>F6</b> goes to the next look while you play. <a class="plain" id="lab4" href="#">The three side by side with the game as it is</a>: seven spots, desktop and phone size.</small></p>
+<p><small><b>F6</b> goes to the next look while you play. <a class="plain" id="lab5" href="#">The three side by side with the game as it is</a>: nine village spots, desktop and phone size.</small></p>
+<h2>The ground (round 4): on this build the game's ground is the ${DEFAULT_LOOK}</h2>
+<p><small>Not shipped yet. The other grounds are a word away:</small> ${GROUNDS.map(n => `<a href="index.html?look=${n}">${n}</a>`).join(' ')} <a href="index.html?look=peaks">as it is live</a><br><small><a class="plain" id="lab4" href="#">The grounds side by side with the game as it is live</a>.</small></p>
 <h2>The dungeons (round 3, shipped)</h2>
 <p>${[1, 2, 3, 4, 5].map(d => `<a href="index.html?depth=${d}">Depth ${d}: ${({ 1: 'the keep', 2: 'the crypt', 3: 'the sand halls', 4: 'the drowned crypt', 5: 'the dragon\'s cave' })[d]}</a>`).join(' ')}<br>
 <small>Each starts Dungeon Rush at that depth (on the title, typing <code>level3</code> does the same; <b>Dungeon Rush</b> itself plays down from the top). <a class="plain" href="index.html?look=today&depth=1">The dungeons as they were drawn</a>, to compare (their new mechanics stay). A cave of the open land is one of these too, by how far from home it is.</small></p>
@@ -78,7 +81,8 @@ ${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n
   import { isWalkable } from './systems/entities.js'
   document.getElementById('lab').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=all'
   document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
-  document.getElementById('lab4').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=ground&look=${[DEFAULT_LOOK, ...ROUND].join(',')}'
+  document.getElementById('lab5').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=village&look=${[DEFAULT_LOOK, ...ROUND].join(',')}'
+  document.getElementById('lab4').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=ground&look=${['peaks', ...GROUNDS].join(',')}'
   document.getElementById('lab3').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=dungeons'
   for (const button of document.querySelectorAll('button.put')) button.addEventListener('click', () => {
     const spot = JSON.parse(button.dataset.spot), seed = ${SEED}

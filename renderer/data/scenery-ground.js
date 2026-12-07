@@ -81,8 +81,8 @@ function edges(near, skin, out) {
 const TUFTS = seq('gr_tuft_', 4), TALL = seq('gr_tall_', 3), SEEDS = seq('gr_seed_', 2), PEBBLES = seq('gr_peb_', 2)
 const COLOURS = ['y', 'w', 'p', 'b']
 // a flower's colour goes by the land: whole slopes of one, others here and there
-const colourAt = (X, Y, seed) => { const c = drift(X, Y, seed, 3, 14); return COLOURS[c < 0.4 ? 0 : c < 0.5 ? 1 : c < 0.6 ? 2 : 3] }
-const flowersOf = c => [`gr_fl_${c}0`, `gr_fl_${c}0`, `gr_fl_${c}1`]
+export const colourAt = (X, Y, seed) => { const c = drift(X, Y, seed, 3, 14); return COLOURS[c < 0.4 ? 0 : c < 0.5 ? 1 : c < 0.6 ? 2 : 3] }
+export const flowersOf = c => [`gr_fl_${c}0`, `gr_fl_${c}0`, `gr_fl_${c}1`]
 
 // May a drift's patch lie round this cell? It spreads half a cell to every
 // side, so all of that must be grass with nothing on it that is to stay in
@@ -129,7 +129,7 @@ function meadow() {
     out.push(thick > 0.58
       ? { pics: flowersOf(colourAt(X, Y, seed)), chance: Math.min(0.75, (thick - 0.58) * 4), n: [1, 2], dx: [-5, 5], dy: [-6, 3], salt: 2 }
       : { pics: flowersOf(COLOURS[(X * 7 + Y * 13) & 3]), chance: 0.012, dx: [-5, 5], dy: [-6, 3], salt: 2 })
-    out.push({ pics: TUFTS, chance: patch === 'deep' ? 0.22 : 0.09, dx: [-4, 4], dy: [-8, 3], flip: true, salt: 3 })
+    out.push({ pics: TUFTS, chance: patch === 'deep' ? 0.22 : 0.09, dx: [-4, 4], dy: [-7, 3], flip: true, salt: 3 })
     return out
   }
   return { ground, pictures: [...edgePictures(), ...SWEPT, 'gr_plain', ...seq('gr_lite_', 2), ...seq('gr_deep_', 2), ...TUFTS, ...COLOURS.flatMap(c => [`gr_fl_${c}0`, `gr_fl_${c}1`])] }
@@ -154,10 +154,10 @@ function rough() {
       out.push({ pics: TALL.slice(1), chance: thick * (0.1 + 0.8 * knot), n: [1, 2], dx: [-3, 2], dy: [-7, 0], flip: true, salt: 2 })
       out.push({ pics: TALL.slice(0, 1), chance: thick * knot * 0.45, dx: [-1, 0], dy: [-7, 0], flip: true, salt: 8 })
       out.push({ pics: SEEDS, chance: 0.15, dx: [-3, 2], dy: [-5, 0], flip: true, salt: 3 })
-      out.push({ pics: TUFTS, chance: 0.25, dx: [-4, 4], dy: [-8, 3], flip: true, salt: 9 })
+      out.push({ pics: TUFTS, chance: 0.25, dx: [-4, 4], dy: [-7, 3], flip: true, salt: 9 })
     } else {
-      out.push({ pics: TUFTS, chance: 0.1, dx: [-4, 4], dy: [-8, 3], flip: true, salt: 3 })
-      out.push({ pics: PEBBLES, chance: 0.02, dx: [-4, 4], dy: [-8, 0], flip: true, salt: 4 })
+      out.push({ pics: TUFTS, chance: 0.1, dx: [-4, 4], dy: [-7, 3], flip: true, salt: 3 })
+      out.push({ pics: PEBBLES, chance: 0.02, dx: [-4, 4], dy: [-7, 0], flip: true, salt: 4 })
       out.push({ pics: [`gr_fl_${colourAt(X, Y, seed)}1`], chance: 0.03, dx: [-5, 5], dy: [-6, 3], salt: 5 })
     }
     return out

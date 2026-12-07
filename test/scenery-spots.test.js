@@ -30,6 +30,11 @@ test('every spot stands on walkable ground in the land its title says, among tre
       let mass = 0
       for (let j = s.y - 11; j < s.y + 11; j++) for (let i = s.x - 20; i < s.x + 20; i++) if (piece.cells[j][i].overlay?.startsWith('ow_mtn_lat')) mass++
       assert.ok(mass / 880 > 0.2, `${s.id} has little rock`)
+    } else if (s.set === 'village') {
+      // a village spot has buildings, fences or props in view
+      let kit = 0
+      for (let j = s.y - 11; j < s.y + 11; j++) for (let i = s.x - 20; i < s.x + 20; i++) if (/^ow_(house|roof|fence|well|tent|ruin|prop_|brick|castle)/.test(piece.cells[j][i].overlay ?? '')) kit++
+      assert.ok(kit >= 12, `${s.id} holds little of the village kit (${kit})`)
     } else if (s.set === 'ground') {
       // a ground spot is mostly open grass and bare earth
       const v = viewStats(piece.cells, s.x, s.y)
