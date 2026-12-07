@@ -121,12 +121,13 @@ function drawView(canvas, spot, lookName, size, withCast) {
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, w, h)
   layer.draw(ctx, map, sprites, S, camX, camY, w, h, 0)
-  if (!withCast) return
-  for (const who of made.cast) {
+  if (withCast) for (const who of made.cast) {
     if (!who.tile || !sprites[who.tile]) continue
     ctx.drawImage(sprites[who.tile], who.x * S - camX, who.y * S - camY, S, S)
     if (!who.front) renderer.drawCover(ctx, map, who.x * S + S / 2, who.y * S + S / 2)
   }
+  // what is walked under (a roof's top row, wilds/over.js) goes over the people, as in the game
+  layer.drawOver?.(ctx, map, sprites, S, camX, camY, w, h, 0)
 }
 
 const caption = (name, spot) => (!spot?.dungeon ? `<b>${name}</b> — ${LOOKS[name].about ?? ''}`

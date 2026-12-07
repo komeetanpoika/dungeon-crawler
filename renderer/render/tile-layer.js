@@ -41,7 +41,7 @@ import { seeKey } from './see-behind.js'
 import { TILE } from '../systems/entities.js'
 import { takeDirtyTiles } from '../systems/tile-dirty.js'
 import { drawTile } from './tiles.js'
-import { itemsIn, rootOf, artOf, BOX, REACH, CELL } from '../scenery/place.js'
+import { itemsIn, rootOf, artOf, nearOf, BOX, REACH, CELL } from '../scenery/place.js'
 import { drawItems, itemBox } from '../scenery/draw.js'
 import { ready } from '../scenery/pictures.js'
 import { KEEP_SEEN } from '../data/scenery.js'
@@ -56,6 +56,16 @@ function useScenery(sc) {
   return { look: sc.look, pictures: sc.pictures, offX: sc.offX ?? 0, offY: sc.offY ?? 0, seed: sc.seed ?? 0 }
 }
 const exploredAt = map => (x, y) => !!map[y]?.[x]?.explored
+// A look may draw what stands on a cell as another tile (`look.art`: a roof
+// laid with thatch, on one house and not on the next): the cell as that look
+// draws it. The cell itself is not changed; where the other tile is not
+// loaded the cell's own is drawn.
+export function dressed(sc, nameAt, t, col, row, sprites) {
+  const art = sc?.look.art
+  if (!art || !t.overlay) return t
+  const name = art(nearOf(nameAt, col, row), t.overlay, sc.offX + col, sc.offY + row, sc.seed)
+  return name && name !== t.overlay && sprites[name] ? { __proto__: t, overlay: name } : t
+}
 // What lies on the ground waits until all the ground it lies on is seen:
 // the floor of a wood never spreads onto the dark beside it. (A tree stands
 // whole once its own cell is seen, its crown over the dark and all.) The
@@ -175,9 +185,9 @@ function bake(chunk, map, cx, cy, S, sprites, createCanvas, sc = null) {
       drawTile(ctx, t.tile, c * S, r * S, S, sprites, t, waits ? 'bare' : 'under')
       if (waits) {
         if (KEEP_SEEN.has(t.overlay)) (late ??= []).push(c * S, r * S, t)
-        else if (!bareAt(sc, map, nameAt, cx * CHUNK + c, cy * CHUNK + r)) (stand ??= []).push(c * S, r * S, t)
+        else if (!bareAt(sc, map, nameAt, cx * CHUNK + c, cy * CHUNK + r)) (stand ??= []).push(c * S, r * S, dressed(sc, nameAt, t, cx * CHUNK + c, cy * CHUNK + r, sprites))
       }
-      if (t.over) (tops ??= []).push(c, r, t)
+      if (t.over) (tops ??= []).push(c, r, dressed(sc, nameAt, t, cx * CHUNK + c, cy * CHUNK + r, sprites))
     }
   }
   if (sc) {
@@ -460,7 +470,7 @@ export function makeDirectTileLayer() {
           if (part === 'under' && sc && t.explored && t.overlay && !t.over) {
             part = 'bare'
             if (KEEP_SEEN.has(t.overlay)) (late ??= []).push(px, py, t)
-            else if (!bareAt(sc, map, nameAt, col, row)) (stand ??= []).push(px, py, t)
+            else if (!bareAt(sc, map, nameAt, col, row)) (stand ??= []).push(px, py, dressed(sc, nameAt, t, col, row, sprites))
           }
           if (part) drawTile(ctx, t.tile, px, py, S, sprites, t, part)
         }
@@ -474,6 +484,7 @@ export function makeDirectTileLayer() {
     },
     drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1, see = null) {
       const cells = viewCells(map, S, camX, camY, W, H)
+      const sc = layer.scenery, nameAt = sc?.look.art ? artOf(map) : null
       let any = false
       for (let row = cells.r0; row < cells.r1; row++) {
         for (let col = cells.c0; col < cells.c1; col++) {
@@ -482,7 +493,7 @@ export function makeDirectTileLayer() {
           any = true
           const a = see?.get(seeKey(col, row)) ?? 1
           if (a < 1) ctx.globalAlpha = a
-          drawTile(ctx, t.tile, Math.round(col * S - camX), Math.round(row * S - camY), S, sprites, t, 'over')
+          drawTile(ctx, t.tile, Math.round(col * S - camX), Math.round(row * S - camY), S, sprites, nameAt ? dressed(sc, nameAt, t, col, row, sprites) : t, 'over')
           if (a < 1) ctx.globalAlpha = 1
         }
       }

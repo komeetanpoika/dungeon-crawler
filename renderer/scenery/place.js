@@ -9,6 +9,10 @@
 // stands at their border without asking each other, and felling a tree
 // (the name leaves the cell) takes its scenery with it.
 //
+// A look may also dress the ground itself (`look.ground`): what lies or
+// grows on a cell for what it is made of (its skin), whatever stands on it.
+// That never replaces a tile; it only adds items.
+//
 // Units: a map cell is 16 art pixels. An item is { pic, x, y, flip, under }
 // with (x, y) the art pixel, in map space, on which the picture's foot
 // stands. DOM-free.
@@ -33,6 +37,8 @@ export function fitsBox(b, jitter = JITTER) {
 }
 export const CELL = 16
 
+// a number in 0..1 for a world tile: the same whoever asks
+export const roll = (X, Y, seed, salt) => rnd(X, Y, seed, salt)
 function rnd(X, Y, seed, salt) {
   let h = (Math.imul(X | 0, 0x9E3779B1) ^ Math.imul(Y | 0, 0x85EBCA77) ^ Math.imul(seed | 0, 0xC2B2AE3D) ^ Math.imul(salt | 0, 0x27D4EB2F)) | 0
   h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D)
@@ -53,6 +59,37 @@ export function artOf(map) {
   return f
 }
 
+// what a recipe may read: the names within REACH of its cell
+export function nearOf(nameAt, x, y) {
+  const near = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt(x + dx, y + dy) ?? null : null)
+  near.ground = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.ground?.(x + dx, y + dy) ?? null : null)
+  near.deco = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.deco?.(x + dx, y + dy) ?? null : null)
+  // The one thing read from farther off: the north-west corner of the block
+  // of cells passing `is` that the cell at (dx, dy) is part of (a house, so
+  // that all of it is dressed alike), as [dx, dy]: west along its row, then
+  // north up that column, at most `far` cells each way.
+  near.corner = (is, dx = 0, dy = 0, far = 8) => {
+    const x0 = x + dx, y0 = y + dy
+    let i = 0, j = 0
+    while (i > -far && is(nameAt(x0 + i - 1, y0) ?? null)) i--
+    while (j > -far && is(nameAt(x0 + i, y0 + j - 1) ?? null)) j--
+    return [dx + i, dy + j]
+  }
+  return near
+}
+
+// A number in 0..1 that changes slowly over the land: the same for a world
+// tile whoever asks, and smooth over `scale` cells, so what a ground recipe
+// scatters by it gathers into drifts. (Value noise: a number at every
+// `scale`-th tile, eased between.)
+export function drift(X, Y, seed, salt, scale) {
+  const gx = Math.floor(X / scale), gy = Math.floor(Y / scale)
+  const fx = X / scale - gx, fy = Y / scale - gy
+  const ex = fx * fx * (3 - 2 * fx), ey = fy * fy * (3 - 2 * fy)
+  const a = rnd(gx, gy, seed, salt), b = rnd(gx + 1, gy, seed, salt), c = rnd(gx, gy + 1, seed, salt), d = rnd(gx + 1, gy + 1, seed, salt)
+  return (a + (b - a) * ex) * (1 - ey) + (c + (d - c) * ex) * ey
+}
+
 // The item specs that apply at (x, y): null when the cell draws as today,
 // [] when the cell is drawn by another cell's recipe.
 function specsAt(look, nameAt, x, y) {
@@ -67,10 +104,7 @@ function specsAt(look, nameAt, x, y) {
     if (!e.alone) return null
     e = e.alone
   }
-  // what a recipe may read: the names within REACH of its cell
-  const near = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt(x + dx, y + dy) ?? null : null)
-  near.ground = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.ground?.(x + dx, y + dy) ?? null : null)
-  near.deco = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.deco?.(x + dx, y + dy) ?? null : null)
+  const near = nearOf(nameAt, x, y)
   // (a recipe that puts nothing there leaves the cell its tile: never a
   // tree that stands in the way and is not drawn)
   if (typeof e === 'function') { const got = e(near, name); return got?.length ? got : null }
@@ -92,11 +126,25 @@ export function rootOf(look, nameAt, x, y) {
   return specs.length ? { x, y } : { x, y: y + 1 }
 }
 
-// The scenery rooted at map cell (x, y), which is world tile (X, Y).
-export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0) {
-  const specs = specsAt(look, nameAt, x, y)
-  if (!specs || !specs.length) return []
+// The ground's own run of random numbers, apart from that of what stands on it.
+const GROUND_SEED = 0x6A09E667
+
+// The scenery rooted at map cell (x, y), which is world tile (X, Y): what
+// stands in for the cell's overlay tile, and (`ground`: unless told not to)
+// what the look lays on the ground the cell is made of.
+export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0, ground = true) {
   const out = []
+  const specs = specsAt(look, nameAt, x, y)
+  if (specs?.length) lay(out, specs, x, y, X, Y, seed)
+  if (ground && look.ground) {
+    const skin = nameAt.ground?.(x, y)
+    const on = skin ? look.ground(nearOf(nameAt, x, y), skin, X, Y, seed) : null
+    if (on?.length) lay(out, on, x, y, X, Y, seed ^ GROUND_SEED)
+  }
+  return out
+}
+
+function lay(out, specs, x, y, X, Y, seed) {
   let base = 1
   for (const s of specs) {
     // Each spec its own run of numbers, however many it draws: by its place
@@ -112,23 +160,25 @@ export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0) {
       const dx = between(rnd(X, Y, seed, salt++), s.dx ?? [0, 0])
       const dy = between(rnd(X, Y, seed, salt++), s.dy ?? [0, 0])
       const flip = s.flip ? rnd(X, Y, seed, salt++) < 0.5 : false
-      out.push({ pic, x: x * CELL + 8 + dx, y: y * CELL + 15 + dy, flip, under: !!s.under })
+      out.push({ pic, x: x * CELL + 8 + dx, y: y * CELL + 15 + dy, flip, under: s.under || false })
     }
   }
-  return out
 }
 
-// back to front: what lies on the ground first, then by foot
+// back to front: what lies on the ground first (`under`: true, or a number
+// for what lies deeper still, the deepest first), then by foot
 export const backToFront = (a, b) => (b.under - a.under) || a.y - b.y || a.x - b.x || (a.pic < b.pic ? -1 : a.pic > b.pic ? 1 : 0)
 
 // Every item rooted in the cells x0..x1-1, y0..y1-1, back to front.
 // (offX, offY) is the world tile of map cell (0, 0). `rooted(x, y)`, when
 // given, says whether a cell's scenery is to be drawn (explored or not).
-export function itemsIn(look, nameAt, x0, y0, x1, y1, offX = 0, offY = 0, seed = 0, rooted = null) {
+// `ground: false` leaves out what lies on the ground (the cover of people
+// asks only for what stands).
+export function itemsIn(look, nameAt, x0, y0, x1, y1, offX = 0, offY = 0, seed = 0, rooted = null, ground = true) {
   const out = []
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     if (rooted && !rooted(x, y)) continue
-    const items = sceneryOf(look, nameAt, x, y, x + offX, y + offY, seed)
+    const items = sceneryOf(look, nameAt, x, y, x + offX, y + offY, seed, ground)
     for (const it of items) out.push(it)
   }
   return out.sort(backToFront)
