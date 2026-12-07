@@ -32,11 +32,27 @@ export const SPOTS = [
   { id: 'mdesert', set: 'mountains', title: 'Mountains at the desert\'s edge', land: 'desert', wx: 2, wy: -1, x: 27, y: 21 },
 ]
 
-export const spotById = id => SPOTS.find(s => s.id === id) ?? null
+// The dungeon spots (round 3): a level of the room-and-corridor generator
+// (systems/map.js) made from a seed, and where in it the view is centred:
+// `start` (the way in and the first rooms), `big` (the largest room), `far`
+// (the room farthest from the way in: the one with the door down), `lair`
+// (the boss's hall). tools/scenery-lab/dungeon-view.js makes and draws them.
+export const DUNGEON_SPOTS = [
+  { id: 'd1start', set: 'dungeons', title: 'The keep (depth 1): the way in', dungeon: { depth: 1, seed: 11, at: 'start' } },
+  { id: 'd1room', set: 'dungeons', title: 'The keep (depth 1): the largest room', dungeon: { depth: 1, seed: 11, at: 'big' } },
+  { id: 'd2far', set: 'dungeons', title: 'The crypt (depth 2): rooms and corridors', dungeon: { depth: 2, seed: 23, at: 'far' } },
+  { id: 'd3sand', set: 'dungeons', title: 'The sand halls (depth 3): the largest room', dungeon: { depth: 3, seed: 5, at: 'big' } },
+  { id: 'd4lair', set: 'dungeons', title: 'The drowned crypt (depth 4): the lair', dungeon: { depth: 4, seed: 8, at: 'lair' } },
+  { id: 'd5start', set: 'dungeons', title: 'The dragon\'s cave (depth 5): the way in', dungeon: { depth: 5, seed: 3, at: 'start' } },
+  { id: 'd5mid', set: 'dungeons', title: 'The dragon\'s cave (depth 5): chambers and tunnels', dungeon: { depth: 5, seed: 3, at: 'mid' } },
+  { id: 'd5lair', set: 'dungeons', title: 'The dragon\'s cave (depth 5): the hall', dungeon: { depth: 5, seed: 3, at: 'lair' } },
+]
+
+export const spotById = id => SPOTS.find(s => s.id === id) ?? DUNGEON_SPOTS.find(s => s.id === id) ?? null
 // The spots of a round: 'woods' (round 1), 'mountains' (round 2, with the
-// wood at a mountain's foot), or 'all'.
-export const SETS = ['woods', 'mountains']
-export const spotsOf = set => (set === 'all' ? SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : [])
+// wood at a mountain's foot), 'dungeons' (round 3), or 'all' (the open land).
+export const SETS = ['woods', 'mountains', 'dungeons']
+export const spotsOf = set => (set === 'all' ? SPOTS : set === 'dungeons' ? DUNGEON_SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : [])
 
 // The gallery's two view sizes, in game pixels (a cell is 32).
 export const SIZES = { desktop: { w: 1280, h: 720 }, phone: { w: 390, h: 700 } }

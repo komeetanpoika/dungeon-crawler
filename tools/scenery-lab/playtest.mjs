@@ -48,14 +48,19 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
   small { color: #a9b8a6 } code { background: #0004; padding: 0 .3em; border-radius: 3px }
 </style>
 <h1>Scenery playtest</h1>
-<p><small>Build ${commit}. The game here is the branch <code>scenery-layer</code>; its saves are this address's own and touch no other playtest.</small></p>
+<p><small>Build ${commit}. Its saves are this address's own and touch no other playtest.</small></p>
+<h2>The dungeons (round 3)</h2>
+<p>${[1, 2, 3, 4, 5].map(d => `<a href="index.html?depth=${d}">Depth ${d}: ${({ 1: 'the keep', 2: 'the crypt', 3: 'the sand halls', 4: 'the drowned crypt', 5: 'the dragon\'s cave' })[d]}</a>`).join(' ')}<br>
+<small>Each starts Dungeon Rush at that depth (on the title, typing <code>level3</code> does the same; <b>Dungeon Rush</b> itself plays down from the top). <a class="plain" href="index.html?look=today&depth=1">The dungeons as they were drawn</a>, to compare (their new mechanics stay). A cave of the open land is one of these too, by how far from home it is.</small></p>
+<p><small><b>The keep</b>: bands of spike plates across corridors (down, points showing, up: cross on the beat), and now and then a chest that is no chest (watch its lid). <b>The crypt</b>: what dies there leaves bones and gets up again unless somebody walks over them; tombs against the walls hold loot or the dead (a restless one stirs when you are near). <b>The dragon's cave</b>: real caves, loose roof over the tunnels (grit on the floor; it comes down a breath after you pass under), glow crystals that lend sight, bats in flocks, chests in the dead ends. <b>Everywhere</b>: you walk behind a wall from its far side, one row deep, as behind the north row of a wall in the city (walk south against any wall); once more than 40 % of you is behind it, the wall over you turns see-through.</small></p>
+<p><a class="plain" id="lab3" href="#">The dungeons side by side</a>: eight views of the five depths, before and now.</p>
 <h2>1. Stand somewhere</h2>
 <p>${spots.map((s, i) => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')} <span id="said"></span><br>
 <small>Writes a new Adventure save for this address (seed ${SEED}), standing where that spot's gallery picture was taken. Skip it to walk from the village.</small></p>
 <h2>2. Walk it</h2>
 <p><a href="index.html">Play</a> The game as it now is: its look is <b>${DEFAULT_LOOK}</b>. Choose Adventure on the title.</p>
 <h2>To compare: the same game under each look</h2>
-${looks.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
+${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
 <p><small>Opened from one of these, <b>F6</b> goes to the next look while you play.</small></p>
 <h2>The same spots side by side</h2>
 <p><a class="plain" id="lab" href="#">The gallery</a>: every spot under every look, desktop and phone size. <a class="plain" id="lab2" href="#">Only the mountains</a>.</p>
@@ -67,6 +72,7 @@ ${looks.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ??
   import { isWalkable } from './systems/entities.js'
   document.getElementById('lab').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=all'
   document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
+  document.getElementById('lab3').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=dungeons'
   for (const button of document.querySelectorAll('button.put')) button.addEventListener('click', () => {
     const spot = JSON.parse(button.dataset.spot), seed = ${SEED}
     const cells = generatePiece(seed, spot.wx, spot.wy).cells

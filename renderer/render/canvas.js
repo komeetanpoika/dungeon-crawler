@@ -1,3 +1,4 @@
+import { seeKey, seeTargets, stepSee } from './see-behind.js'
 import { visibleFollowers } from '../systems/party.js'
 import { drawSunbeam } from './sunbeam.js'
 import { FACING_ANGLE, isWalkable, makeGarbContents } from '../systems/entities.js'
@@ -42,6 +43,7 @@ import { activeLook } from '../scenery/look.js'
 import { buildPictures, ready, pictureDefsFromFile, wholeDefs } from '../scenery/pictures.js'
 import { itemsIn, artOf, BOX, CELL } from '../scenery/place.js'
 import { drawItems, coverItems } from '../scenery/draw.js'
+import { THING_TYPES, drawDungeonThing, mimicLift } from './dungeon-things.js'
 
 // how solid a crown is drawn over whoever stands behind it (a look with cover 'ghost')
 const COVER_ALPHA = 0.5
@@ -201,7 +203,8 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
     return
   }
   if (entity.type === 'key') {
-    // Placeholder: the 🔑 emoji centered in the tile (no sprite asset).
+    // (tools/make-dungeon-tiles.mjs draws it; the emoji only where its tile is not loaded)
+    if (sprites.dg_key) { ctx.drawImage(sprites.dg_key, px, py, S, S); return }
     ctx.save()
     ctx.font = `${Math.round(S * 0.9)}px serif`
     ctx.textAlign = 'center'
@@ -222,9 +225,10 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
   }
   if (entity.type === 'chest') {
     const s = sprites[`chest_${entity.frame}`]
-    if (s) ctx.drawImage(s, px, py, S, S)
+    if (s) ctx.drawImage(s, px, py - mimicLift(entity, S), S, S)
     return
   }
+  if (THING_TYPES.has(entity.type)) return drawDungeonThing(ctx, entity, px, py, S, sprites)
   if (entity.type === 'dragon') {
     if (sprites.dragon) {
       const ds = S * 3
@@ -1471,6 +1475,29 @@ function drawTorches(ctx, torches, sprites, t, camX, camY, S, W, H) {
   }
 }
 
+// A depth's tint on the cells that are walked under (their tops are drawn
+// after the people, so the frame's own tint fill missed them): one fill for
+// each run of such cells along a row.
+export function tintOver(ctx, map, tint, S, camX, camY, W, H, see = null) {
+  const c0 = Math.max(0, Math.floor(camX / S)), c1 = Math.min(map[0].length - 1, Math.floor((camX + W) / S))
+  const r0 = Math.max(0, Math.floor(camY / S)), r1 = Math.min(map.length - 1, Math.floor((camY + H) / S))
+  ctx.fillStyle = tint
+  for (let y = r0; y <= r1; y++) {
+    const row = map[y]
+    for (let x = c0; x <= c1; x++) {
+      if (!row[x].over || !row[x].explored) continue
+      // (a top that is seen through takes as much of the tint as there is of it)
+      const a = see?.get(seeKey(x, y)) ?? 1
+      let end = x
+      while (end < c1 && row[end + 1].over && row[end + 1].explored && (see?.get(seeKey(end + 1, y)) ?? 1) === a) end++
+      if (a < 1) ctx.globalAlpha = a
+      ctx.fillRect(Math.round(x * S - camX), Math.round(y * S - camY), (end - x + 1) * S, S)
+      if (a < 1) ctx.globalAlpha = 1
+      x = end
+    }
+  }
+}
+
 export class Renderer {
   // `weatherLayer` is injectable for tests; in the app it is the pair of
   // quarter-resolution offscreen canvases the weather passes paint through.
@@ -1703,19 +1730,66 @@ export class Renderer {
   // (pushed up against the wall's face from behind, his feet would show on
   // it). Clip him at every side whose neighbour is solid and not walked under.
   // Returns true if the context was saved and clipped (restore it after).
+  // The tops the party is seen through this frame, faded toward what
+  // seeTargets asks for: a Map for drawOver and tintOver, or null when every
+  // top is solid. Kept for one map: on another, every top starts solid.
+  seeBehind(state, map) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    if (this._seeMap !== map) { this._seeMap = map; this._see = new Map(); this._seeWant = new Map() }
+    const dt = Math.max(0, Math.min(0.1, (now - (this._seeAt ?? now)) / 1000))
+    this._seeAt = now
+    const S = this.S, at = b => ({ px: b.px ?? b.x * S + S / 2, py: b.py ?? b.y * S + S / 2 })
+    const bodies = state.player ? [at(state.player), ...visibleFollowers(state).map(at)] : []
+    stepSee(this._see, seeTargets(map, bodies, S, this._seeWant), dt)
+    return this._see.size ? this._see : null
+  }
+
   clipBehind(map, x, y) {
-    if (!map[y]?.[x]?.over) return false
-    const shut = (dx, dy) => { const c = map[y + dy]?.[x + dx]; return !!c && !c.over && !isWalkable(c.tile, c) }
-    const w = shut(-1, 0), e = shut(1, 0), n = shut(0, -1), s = shut(0, 1)
-    if (!w && !e && !n && !s) return false
-    const { ctx, S, camX, camY } = this, FAR = 1e5
-    const l = w ? Math.round(x * S - camX) : -FAR, r = e ? Math.round((x + 1) * S - camX) : FAR
-    const t = n ? Math.round(y * S - camY) : -FAR, b = s ? Math.round((y + 1) * S - camY) : FAR
+    const box = this.behindBox(map, x, y)
+    if (!box) return false
+    const { ctx } = this
     ctx.save()
     ctx.beginPath()
-    ctx.rect(l, t, r - l, b - t)
+    ctx.rect(box.l, box.t, box.r - box.l, box.b - box.t)
     ctx.clip()
     return true
+  }
+
+  // the box clipBehind keeps of whoever stands on (x, y), or null when nothing of him is cut
+  behindBox(map, x, y) {
+    const here = map[y]?.[x]
+    // (north of a dungeon wall that is not walked under, he stands behind it
+    // all the same: his feet are cut at its edge, dungeon/dress.js `footBehind`)
+    if (!here?.over && !here?.footBehind) return null
+    const shut = (dx, dy) => { const c = map[y + dy]?.[x + dx]; return !!c && !c.over && !isWalkable(c.tile, c) }
+    const under = !!here.over
+    const w = under && shut(-1, 0), e = under && shut(1, 0), n = under && shut(0, -1), s = shut(0, 1)
+    if (!w && !e && !n && !s) return null
+    const { S, camX, camY } = this, FAR = 1e5
+    return {
+      l: w ? Math.round(x * S - camX) : -FAR, r: e ? Math.round((x + 1) * S - camX) : FAR,
+      t: n ? Math.round(y * S - camY) : -FAR, b: s ? Math.round((y + 1) * S - camY) : FAR,
+    }
+  }
+
+  // A member of the party seen through a top is seen whole: what clipBehind
+  // cut of him (his feet on the wall behind) is drawn again outside the box,
+  // as faint as the top over him is open, so he is the same ghost all over
+  // (the top at opacity a over him = him at 1 - a over the wall).
+  drawCutAway(map, body, draw) {
+    const a = map[body.y]?.[body.x]?.over ? this._see?.get(seeKey(body.x, body.y)) : undefined
+    if (a === undefined || a >= 1) return
+    const box = this.behindBox(map, body.x, body.y)
+    if (!box) return
+    const { ctx } = this, FAR = 2e5
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(-FAR, -FAR, 2 * FAR, 2 * FAR)
+    ctx.rect(box.l, box.t, box.r - box.l, box.b - box.t)
+    ctx.clip('evenodd')
+    ctx.globalAlpha *= 1 - a
+    draw()
+    ctx.restore()
   }
 
   render(state, fx = null) {
@@ -1770,6 +1844,10 @@ export class Renderer {
     const sightFog = !(state.light?.kind === 'dungeon' && state.light.dark > 0)
     this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
       worldHue, 1 + 0.6 * colour, sightFog)
+
+    // Whoever of the party is more than 40 % behind a top is seen through it
+    // (render/see-behind.js): the stretch over him fades to see-through.
+    const see = this.seeBehind(state, map)
 
     // Depth tint overlay (after tiles, before entities)
     if (theme.tint) {
@@ -1838,14 +1916,17 @@ export class Renderer {
     for (const m of visibleFollowers(state)) {
       const behindM = this.clipBehind(map, m.x, m.y)
       drawHero(ctx, m, sprites, camX, camY, S, { trail: null })
-      if (behindM) ctx.restore()
+      if (behindM) { ctx.restore(); this.drawCutAway(map, m, () => drawHero(ctx, m, sprites, camX, camY, S, { trail: null })) }
       this.drawCover(ctx, map, m.px ?? m.x * S + S / 2, m.py ?? m.y * S + S / 2)
     }
     const heroBehind = this.clipBehind(map, player.x, player.y)
     if (state.coachRide) drawCoach(ctx, state.coachRide, player, sprites, camX, camY, S)
     else drawHero(ctx, player, sprites, camX, camY, S,
       { lift, trail: player.blinkTrail ?? state.blinkTrail, greenAlpha: fx?.greenAlpha ?? 0 })
-    if (heroBehind) ctx.restore()
+    if (heroBehind) {
+      ctx.restore()
+      if (!state.coachRide) this.drawCutAway(map, player, () => drawHero(ctx, player, sprites, camX, camY, S, { lift }))
+    }
     if (!state.coachRide) this.drawCover(ctx, map, player.px ?? player.x * S + S / 2, player.py ?? player.y * S + S / 2)
     drawMonsterFx(ctx, entities, map, camX, camY, S)
     const dragon = entities.find(e => e.type === 'dragon')
@@ -1895,7 +1976,11 @@ export class Renderer {
     // or a wall, a gate's arch (wilds/over.js), and the pennants that fly from
     // them. Whoever stands there is behind it.
     this.tileLayer.drawOver?.(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
-      worldHue, 1 + 0.6 * colour, sightFog)
+      worldHue, 1 + 0.6 * colour, see, sightFog)
+    // (a depth's tint was laid over the tiles before the people: what is drawn
+    // over them gets it here, or the back of a dungeon wall would be another
+    // colour than the wall it belongs to)
+    if (theme.tint) tintOver(ctx, map, theme.tint, S, camX, camY, W, H, see)
     if (state.cityRun && !state.cave) drawCityOver(ctx, state, sprites, camX, camY, S, W, H)
     // Health bars after that, so the bar of someone under a roof still shows above it.
     drawHealthBars(ctx, entities, map, camX, camY, S, state)

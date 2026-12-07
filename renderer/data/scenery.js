@@ -190,7 +190,8 @@ const withWood = m => ({ recipes: { ...DEEPWOOD.recipes, ...m.recipes }, picture
 
 export const LOOKS = {
   // the game as it was before the scenery: no recipe, every cell its own tile
-  today: { about: 'The game as it was: one thing to a cell.', cover: 'front', recipes: {} },
+  // (`dungeon: 'none'`: the dungeons too as they were, before the kits of data/dungeon-kits.js)
+  today: { about: 'The game as it was: one thing to a cell.', cover: 'front', recipes: {}, dungeon: 'none' },
   // The title screen's wood, as it is there: the pack's own trees, two or
   // three to a tree cell, off the grid and overlapping. Crowns lie over the
   // gaps one can walk, and people are drawn in front of everything.

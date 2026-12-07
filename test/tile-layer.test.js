@@ -527,7 +527,7 @@ describe('tile layer: no sight fog', () => {
   const frame = (layer, map, ...sightFog) => {
     const ctx = recordingCtx(), over = recordingCtx()
     layer.draw(ctx, map, TOP, S, 0, 0, 640, 480, 0.65, 0, 1, ...sightFog)
-    layer.drawOver(over, map, TOP, S, 0, 0, 640, 480, 0.65, 0, 1, ...sightFog)
+    layer.drawOver(over, map, TOP, S, 0, 0, 640, 480, 0.65, 0, 1, null, ...sightFog)   // (null: no top seen through)
     return { ground: fogs(ctx).map(c => c.a), over: fogs(over).map(c => c.a) }
   }
 

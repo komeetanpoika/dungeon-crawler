@@ -11,7 +11,8 @@ import { PIECE } from '../renderer/wilds/layout.js'
 import { SPOTS, SEED } from '../tools/scenery-lab/spots.mjs'
 
 const TILES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../renderer/assets/tiles')
-const NEW = Object.keys(LOOKS).filter(n => n !== 'today')
+// (the looks that dress dungeons draw the open land as the game's look does: not walked twice)
+const NEW = Object.keys(LOOKS).filter(n => n !== 'today' && !LOOKS[n].dungeon)
 const isWay = g => typeof g === 'string' && /^ow_(dirt|road|path|cobble)/.test(g)
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
 
