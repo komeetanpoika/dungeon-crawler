@@ -144,7 +144,8 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
   return { recipes, pictures: [...pictures] }
 }
 
-// The look the game draws is DEFAULT_LOOK, below: the deep wood (the user's
+// The look the game draws is DEFAULT_LOOK, below: since round 4 the meadow
+// (the deep wood and the peaks on the living meadow's ground). Before it: the deep wood (the user's
 // pick of round 1, 2026-12-06) with the peaks (their pick of round 2, the
 // same day). The others stay for the gallery (tools/scenery-lab) and for
 // ?look=<name>: `deepwood` is the game's wood with the mountains as they were.
@@ -230,4 +231,4 @@ export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 // every tile the pictures are made of (the game loads them with the Wilds' own)
 export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
-export const DEFAULT_LOOK = 'peaks'
+export const DEFAULT_LOOK = 'meadow'

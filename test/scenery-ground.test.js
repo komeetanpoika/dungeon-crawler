@@ -76,6 +76,12 @@ test('where the edge does not run on slanted it is rounded: a lone corner, the e
   assert.equal(stateAt(square, 1, 1, 'ne'), 'sa', 'along its side a plain fringe')
   assert.equal(stateAt(square, 1, 1, 'sw'), 'sb')
   assert.equal(stateAt(square, 1, 1, 'se'), null)
+  // one cell of earth standing out of a path's side: a round tab, not a point
+  const tab = ['ggggg', 'ggegg', 'eeeee', 'ggggg']
+  assert.equal(stateAt(tab, 2, 1, 'nw'), 'outr')
+  assert.equal(stateAt(tab, 2, 1, 'ne'), 'outr')
+  assert.equal(stateAt(tab, 2, 1, 'sw'), 'tb', 'below the round the fringe runs out to the wedge beside it')
+  assert.equal(stateAt(tab, 1, 1, 'se'), 'wedge')
   // a strip of grass one cell wide ending in earth: a round end, and the earth beside it follows the round
   const strip = ['eeeee', 'eeeee', 'eegee', 'eegee', 'eegee']
   assert.equal(stateAt(strip, 2, 2, 'nw'), 'wedger')
@@ -120,7 +126,7 @@ test('mended: pieces on the ground where grass meets earth, nothing anywhere els
   assert.deepEqual(at(0, 0), [], 'grass away from earth')
   assert.deepEqual(at(4, 4), [], 'water')
   const top = at(2, 1)
-  assert.deepEqual(top.map(i => i.pic.replace(/\d$/, '')).sort(), ['gr_ne_out', 'gr_nw_out', 'gr_se_tb', 'gr_sw_tb'], 'the tip of the earth: cut off to either side, the fringes below running out')
+  assert.deepEqual(top.map(i => i.pic.replace(/\d$/, '')).sort(), ['gr_ne_outr', 'gr_nw_outr', 'gr_se_tb', 'gr_sw_tb'], 'the tip of the earth: rounded, the fringes below running out')
   for (const it of top) assert.deepEqual([it.x, it.y, it.under, it.flip], [2 * CELL + 8, 1 * CELL + 15, true, false], 'laid square on its cell')
   assert.deepEqual(at(1, 1).map(i => i.pic.replace(/\d$/, '')), ['gr_se_wedge'], 'the grass cell in the bend')
   // earth against water has no fringe on that side: the fringes north and south run straight to it

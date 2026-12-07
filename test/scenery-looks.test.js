@@ -21,7 +21,7 @@ const pieces = SPOTS.map(s => ({ spot: s, cells: generatePiece(SEED, s.wx, s.wy)
 const placed = (look, p) => itemsIn(LOOKS[look], artOf(p.cells), 0, 0, PIECE, PIECE, p.spot.wx * PIECE, p.spot.wy * PIECE, SEED)
 
 test('three looks besides today; the game draws the deep wood, and today is still there to compare with', () => {
-  assert.equal(DEFAULT_LOOK, 'peaks')
+  assert.equal(DEFAULT_LOOK, 'meadow')
   assert.deepEqual(LOOKS.today.recipes, {})
   assert.ok(NEW.length >= 3, `looks: ${NEW}`)
   for (const name of NEW) assert.ok(['front', 'ghost'].includes(LOOKS[name].cover))

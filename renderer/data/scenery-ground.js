@@ -41,7 +41,9 @@ export function quarterState(k, dx, dy) {
   const me = k(0, 0), A = k(0, dy), B = k(dx, 0)
   if (me === 'earth') {
     const gA = A === 'grass', gB = B === 'grass'
-    if (gA && gB) return (k(-dx, 0) !== 'grass' && k(-dx, dy) === 'earth') || (k(0, -dy) !== 'grass' && k(dx, -dy) === 'earth') ? 'out' : 'outr'
+    // (a tip, grass on three sides, is no step of a slant: it is rounded)
+    const tip = k(-dx, 0) === 'grass' || k(0, -dy) === 'grass'
+    if (gA && gB) return !tip && (k(-dx, dy) === 'earth' || k(dx, -dy) === 'earth') ? 'out' : 'outr'
     // (slanted when the grass cell's wedge is: the two cells asked are the
     // ones its own rule below asks, seen from here)
     if (gA) return k(dx, dy) !== 'earth' ? 'sa' : k(dx, 2 * dy) === 'grass' || k(-dx, 0) === 'grass' ? 'ta' : 'tar'
