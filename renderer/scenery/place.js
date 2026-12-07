@@ -37,6 +37,8 @@ export function fitsBox(b, jitter = JITTER) {
 }
 export const CELL = 16
 
+// a number in 0..1 for a world tile: the same whoever asks
+export const roll = (X, Y, seed, salt) => rnd(X, Y, seed, salt)
 function rnd(X, Y, seed, salt) {
   let h = (Math.imul(X | 0, 0x9E3779B1) ^ Math.imul(Y | 0, 0x85EBCA77) ^ Math.imul(seed | 0, 0xC2B2AE3D) ^ Math.imul(salt | 0, 0x27D4EB2F)) | 0
   h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D)
@@ -58,10 +60,21 @@ export function artOf(map) {
 }
 
 // what a recipe may read: the names within REACH of its cell
-function nearOf(nameAt, x, y) {
+export function nearOf(nameAt, x, y) {
   const near = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt(x + dx, y + dy) ?? null : null)
   near.ground = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.ground?.(x + dx, y + dy) ?? null : null)
   near.deco = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.deco?.(x + dx, y + dy) ?? null : null)
+  // The one thing read from farther off: the north-west corner of the block
+  // of cells passing `is` that the cell at (dx, dy) is part of (a house, so
+  // that all of it is dressed alike), as [dx, dy]: west along its row, then
+  // north up that column, at most `far` cells each way.
+  near.corner = (is, dx = 0, dy = 0, far = 8) => {
+    const x0 = x + dx, y0 = y + dy
+    let i = 0, j = 0
+    while (i > -far && is(nameAt(x0 + i - 1, y0) ?? null)) i--
+    while (j > -far && is(nameAt(x0 + i, y0 + j - 1) ?? null)) j--
+    return [dx + i, dy + j]
+  }
   return near
 }
 

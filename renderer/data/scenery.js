@@ -147,8 +147,9 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
   return { recipes, pictures: [...pictures] }
 }
 
-// The look the game draws is DEFAULT_LOOK, below: since round 4 the meadow
-// (the deep wood and the peaks on the living meadow's ground). Before it: the deep wood (the user's
+// The look the game draws is DEFAULT_LOOK, below: since round 5 the hamlet
+// (the deep wood and the peaks on the living meadow's ground, round 4, with
+// the village kit dressed house by house). Before it: the deep wood (the user's
 // pick of round 1, 2026-12-06) with the peaks (their pick of round 2, the
 // same day). The others stay for the gallery (tools/scenery-lab) and for
 // ?look=<name>: `deepwood` is the game's wood with the mountains as they were.
@@ -203,7 +204,7 @@ const withVillage = v => ({
   ...MEADOW,
   ground: (...at) => { const out = MEADOW.ground(...at), more = v.ground(...at); return more.length ? out.concat(more) : out },
   pictures: [...MEADOW.pictures, ...v.pictures],
-  ...(v.swap && { swap: v.swap }),
+  ...(v.art && { art: v.art }),
 })
 
 export const LOOKS = {
@@ -232,6 +233,8 @@ export const LOOKS = {
   grounded: { about: 'The village as it is, standing on the ground: shade south and east of every building, under fences and barrels, and grass worn to earth before a door.', cover: 'ghost', ...withVillage(VILLAGES.grounded) },
   homely: { about: 'Lived in: the shade and doorsteps, flowers under the windows, ivy up a wall\'s end, moss on the eaves.', cover: 'ghost', ...withVillage(VILLAGES.homely) },
   thatched: { about: 'Thatch: the shade and doorsteps, and the red roofs laid with reed (the blue stay slate).', cover: 'ghost', ...withVillage(VILLAGES.thatched) },
+  // The pick of round 5 (2026-12-07): the shade everywhere, and all three as varieties, house by house.
+  hamlet: { about: 'The game\'s look: shade and doorsteps everywhere, and every house its own: tile or thatch, ivy and moss or bare walls, flowers under the windows or none.', cover: 'ghost', ...withVillage(VILLAGES.hamlet) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and
@@ -244,8 +247,6 @@ export const LEFT_AS_TODAY = ['ow_greytree_0', 'ow_greytree_1', 'ow_tree_apple',
 export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 
 // every tile the pictures are made of (the game loads them with the Wilds' own)
-// (with the tiles a look draws in place of others: `swap`)
-export const swapTiles = () => [...new Set(Object.values(LOOKS).flatMap(l => Object.values(l.swap ?? {})))]
-export const pictureTiles = (defs = PICTURES) => [...new Set([...Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean), ...(defs === PICTURES ? swapTiles() : [])])]
+export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
-export const DEFAULT_LOOK = 'meadow'
+export const DEFAULT_LOOK = 'hamlet'

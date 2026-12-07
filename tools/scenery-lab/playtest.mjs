@@ -37,7 +37,7 @@ const { LOOKS, DEFAULT_LOOK } = await import(path.join(out, 'renderer/data/scene
 const { spotById, SEED } = await import(path.join(out, 'tools/scenery-lab/spots.mjs'))
 // where the door can set the hero down: the villages of round 5, the ground spots of round 4, the deep wood, and the mountain spots of round 2
 const spots = ['village', 'vsea', 'vmountain', 'vautumn', 'farmyard', 'inn', 'mill', 'ruin', 'meadow', 'dirt', 'farm', 'ameadow', 'marsh', 'deep', 'pass', 'range'].map(spotById).filter(Boolean)
-// the looks of the round being shown (round 5: the village kit), each beside the game as it is; and round 4's grounds
+// round 5's village looks (the user's pick: all of them as varieties, house by house: `hamlet`, the game's look) and round 4's grounds
 const ROUND = ['grounded', 'homely', 'thatched'].filter(n => LOOKS[n])
 const GROUNDS = ['mended', 'meadow', 'rough'].filter(n => LOOKS[n])
 const looks = Object.keys(LOOKS)
@@ -52,11 +52,11 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 </style>
 <h1>Scenery playtest</h1>
 <p><small>Build ${commit}. Its saves are this address's own and touch no other playtest.</small></p>
-<h2>The villages (round 5): three looks to choose from</h2>
-<p><small>Houses, roofs, fences, wells and what stands in a yard. Nothing changes where one can walk: these are pictures only. Stand somewhere (step 1 below: <b>A village by the trees</b>, <b>A village by the sea</b>), then open the game under a look:</small></p>
-${ROUND.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
-<p><small><b>F6</b> goes to the next look while you play. <a class="plain" id="lab5" href="#">The three side by side with the game as it is</a>: nine village spots, desktop and phone size.</small></p>
-<h2>The ground (round 4): on this build the game's ground is the ${DEFAULT_LOOK}</h2>
+<h2>The villages (round 5): your pick, to walk</h2>
+<p><small>Shade everywhere, and the three looks kept as varieties: every house is its own (tile or thatch, ivy and moss or bare walls, flowers under the windows or none). This is the game's look on this build. Stand somewhere (step 1 below: <b>A village by the sea</b>, <b>A village in the autumn land</b>), then:</small></p>
+<p><a href="index.html">Play</a> ${LOOKS[DEFAULT_LOOK].about ?? ''}</p>
+<p><small>The three as they were shown: ${ROUND.map(n => `<a class="plain" href="index.html?look=${n}">${n}</a>`).join(', ')}. <a class="plain" id="lab5" href="#">Side by side</a>: the villages before, as picked, and the three; nine spots, desktop and phone size. Not shipped yet.</small></p>
+<h2>The ground (round 4): on this build the game's ground is the meadow</h2>
 <p><small>Not shipped yet. The other grounds are a word away:</small> ${GROUNDS.map(n => `<a href="index.html?look=${n}">${n}</a>`).join(' ')} <a href="index.html?look=peaks">as it is live</a><br><small><a class="plain" id="lab4" href="#">The grounds side by side with the game as it is live</a>.</small></p>
 <h2>The dungeons (round 3, shipped)</h2>
 <p>${[1, 2, 3, 4, 5].map(d => `<a href="index.html?depth=${d}">Depth ${d}: ${({ 1: 'the keep', 2: 'the crypt', 3: 'the sand halls', 4: 'the drowned crypt', 5: 'the dragon\'s cave' })[d]}</a>`).join(' ')}<br>
@@ -81,7 +81,7 @@ ${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n
   import { isWalkable } from './systems/entities.js'
   document.getElementById('lab').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=all'
   document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
-  document.getElementById('lab5').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=village&look=${[DEFAULT_LOOK, ...ROUND].join(',')}'
+  document.getElementById('lab5').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=village&look=${['meadow', DEFAULT_LOOK, ...ROUND].join(',')}'
   document.getElementById('lab4').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=ground&look=${['peaks', ...GROUNDS].join(',')}'
   document.getElementById('lab3').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=dungeons'
   for (const button of document.querySelectorAll('button.put')) button.addEventListener('click', () => {

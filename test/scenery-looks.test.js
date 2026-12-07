@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isBuilding } from '../renderer/data/scenery-village.js'
 import { LOOKS, PICTURES, DEFAULT_LOOK, LEFT_AS_TODAY, KEEP_SEEN, pictureTiles, isSoft, isKeptClear, isMass } from '../renderer/data/scenery.js'
 import { itemsIn, picturesOf, hidesOverlay, sceneryOf, fitsBox, artOf, BOX, CELL, REACH, JITTER } from '../renderer/scenery/place.js'
 import { pictureBox } from '../renderer/scenery/pictures.js'
@@ -21,7 +22,7 @@ const pieces = SPOTS.map(s => ({ spot: s, cells: generatePiece(SEED, s.wx, s.wy)
 const placed = (look, p) => itemsIn(LOOKS[look], artOf(p.cells), 0, 0, PIECE, PIECE, p.spot.wx * PIECE, p.spot.wy * PIECE, SEED)
 
 test('three looks besides today; the game draws the deep wood, and today is still there to compare with', () => {
-  assert.equal(DEFAULT_LOOK, 'meadow')
+  assert.equal(DEFAULT_LOOK, 'hamlet')
   assert.deepEqual(LOOKS.today.recipes, {})
   assert.ok(NEW.length >= 3, `looks: ${NEW}`)
   for (const name of NEW) assert.ok(['front', 'ghost'].includes(LOOKS[name].cover))
@@ -207,12 +208,14 @@ test('felling a tree moves no tree beside it', () => {
 test('a look reads no further than REACH, so a change redraws only its neighbourhood', () => {
   const deep = pieces.find(p => p.spot.id === 'deep')
   const nameAt = artOf(deep.cells)
+  // (but for a house's corner, near.corner: along the house's own cells and one past them; no play changes a house)
+  const alongHouse = (qx, qy) => isBuilding(nameAt(qx, qy)) || isBuilding(nameAt(qx + 1, qy)) || isBuilding(nameAt(qx, qy + 1))
   for (const name of NEW) {
     let asked = 0
     const spy = (x, y) => nameAt(x, y)
     spy.ground = nameAt.ground
     for (let y = 30; y < 40; y++) for (let x = 20; x < 30; x++) {
-      const far = (qx, qy) => { if (Math.abs(qx - x) > REACH || Math.abs(qy - y) > REACH + 1) asked++; return nameAt(qx, qy) }
+      const far = (qx, qy) => { if ((Math.abs(qx - x) > REACH || Math.abs(qy - y) > REACH + 1) && !alongHouse(qx, qy)) asked++; return nameAt(qx, qy) }
       far.ground = (qx, qy) => { if (Math.abs(qx - x) > REACH || Math.abs(qy - y) > REACH + 1) asked++; return nameAt.ground(qx, qy) }
       far.deco = (qx, qy) => { if (Math.abs(qx - x) > REACH || Math.abs(qy - y) > REACH + 1) asked++; return nameAt.deco(qx, qy) }
       hidesOverlay(LOOKS[name], far, x, y)
