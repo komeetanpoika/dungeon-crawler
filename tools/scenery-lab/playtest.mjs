@@ -35,11 +35,13 @@ const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO
 // The door page. It lives only in the copy: the game's own tree has no such page.
 const { LOOKS, DEFAULT_LOOK } = await import(path.join(out, 'renderer/data/scenery.js'))
 const { spotById, SEED } = await import(path.join(out, 'tools/scenery-lab/spots.mjs'))
-// where the door can set the hero down: the villages of round 5, the ground spots of round 4, the deep wood, and the mountain spots of round 2
-const spots = ['village', 'vsea', 'vmountain', 'vautumn', 'farmyard', 'inn', 'mill', 'ruin', 'meadow', 'dirt', 'farm', 'ameadow', 'marsh', 'deep', 'pass', 'range'].map(spotById).filter(Boolean)
+// where the door can set the hero down: the water of round 6, the villages of round 5, the ground spots of round 4, the deep wood, and the mountain spots of round 2
+const spots = ['woodlake', 'river', 'pond', 'pools', 'alake', 'beach', 'boat', 'opensea', 'wadi', 'harbour', 'village', 'vsea', 'vmountain', 'vautumn', 'farmyard', 'inn', 'mill', 'ruin', 'meadow', 'dirt', 'farm', 'ameadow', 'marsh', 'deep', 'pass', 'range'].map(spotById).filter(Boolean)
 // round 5's village looks (the user's pick: all of them as varieties, house by house: `hamlet`, the game's look) and round 4's grounds
 const ROUND = ['grounded', 'homely', 'thatched'].filter(n => LOOKS[n])
 const GROUNDS = ['mended', 'meadow', 'rough'].filter(n => LOOKS[n])
+// round 6's water looks as they were shown (the user's pick: deeps and reedbank together: `waterside`, the game's look)
+const WATERS = ['deeps', 'reedbank', 'swell'].filter(n => LOOKS[n])
 const looks = Object.keys(LOOKS)
 fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -52,12 +54,12 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 </style>
 <h1>Scenery playtest</h1>
 <p><small>Build ${commit}. Its saves are this address's own and touch no other playtest.</small></p>
-<h2>The villages (round 5): your pick, to walk</h2>
-<p><small>Shade everywhere, and the three looks kept as varieties: every house is its own (tile or thatch, ivy and moss or bare walls, flowers under the windows or none). This is the game's look on this build. Stand somewhere (step 1 below: <b>A village by the sea</b>, <b>A village in the autumn land</b>), then:</small></p>
+<h2>The water (round 6): your pick, to walk</h2>
+<p><small>The depth and the grown banks together, with the shade and the piles under the bridges: this is the game's look on this build. Stand somewhere by water (step 1 below: <b>A lake in the wood</b>, <b>A river and its bridge</b>, <b>Marsh pools and lilies</b>, <b>A sand shore</b>), then:</small></p>
 <p><a href="index.html">Play</a> ${LOOKS[DEFAULT_LOOK].about ?? ''}</p>
-<p><small>The three as they were shown: ${ROUND.map(n => `<a class="plain" href="index.html?look=${n}">${n}</a>`).join(', ')}. <a class="plain" id="lab5" href="#">Side by side</a>: the villages before, as picked, and the three; nine spots, desktop and phone size. Not shipped yet.</small></p>
-<h2>The ground (round 4): on this build the game's ground is the meadow</h2>
-<p><small>Not shipped yet. The other grounds are a word away:</small> ${GROUNDS.map(n => `<a href="index.html?look=${n}">${n}</a>`).join(' ')} <a href="index.html?look=peaks">as it is live</a><br><small><a class="plain" id="lab4" href="#">The grounds side by side with the game as it is live</a>.</small></p>
+<p><small>The three as they were shown: ${WATERS.map(n => `<a class="plain" href="index.html?look=${n}">${n}</a>`).join(', ')}; <a class="plain" href="index.html?look=hamlet">the water as it is live</a>. <a class="plain" id="lab6" href="#">Side by side</a>: the water before, as picked, and the three; fourteen spots, desktop and phone size. Not shipped yet.</small></p>
+<h2>The villages and the ground (rounds 5 and 4, shipped)</h2>
+<p><small>The looks they were picked from: ${[...ROUND, ...GROUNDS].map(n => `<a class="plain" href="index.html?look=${n}">${n}</a>`).join(', ')}. <a class="plain" id="lab5" href="#">The villages side by side</a>, <a class="plain" id="lab4" href="#">the grounds side by side</a>.</small></p>
 <h2>The dungeons (round 3, shipped)</h2>
 <p>${[1, 2, 3, 4, 5].map(d => `<a href="index.html?depth=${d}">Depth ${d}: ${({ 1: 'the keep', 2: 'the crypt', 3: 'the sand halls', 4: 'the drowned crypt', 5: 'the dragon\'s cave' })[d]}</a>`).join(' ')}<br>
 <small>Each starts Dungeon Rush at that depth (on the title, typing <code>level3</code> does the same; <b>Dungeon Rush</b> itself plays down from the top). <a class="plain" href="index.html?look=today&depth=1">The dungeons as they were drawn</a>, to compare (their new mechanics stay). A cave of the open land is one of these too, by how far from home it is.</small></p>
@@ -81,17 +83,18 @@ ${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n
   import { isWalkable } from './systems/entities.js'
   document.getElementById('lab').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=all'
   document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
-  document.getElementById('lab5').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=village&look=${['meadow', DEFAULT_LOOK, ...ROUND].join(',')}'
+  document.getElementById('lab6').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=water&look=${['hamlet', DEFAULT_LOOK, ...WATERS].join(',')}'
+  document.getElementById('lab5').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=village&look=${['meadow', 'hamlet', ...ROUND].join(',')}'
   document.getElementById('lab4').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=ground&look=${['peaks', ...GROUNDS].join(',')}'
   document.getElementById('lab3').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=dungeons'
   for (const button of document.querySelectorAll('button.put')) button.addEventListener('click', () => {
     const spot = JSON.parse(button.dataset.spot), seed = ${SEED}
     const cells = generatePiece(seed, spot.wx, spot.wy).cells
-    // the free cell nearest the spot
+    // the free cell nearest the spot (a bridge's deck is one: a spot may lie out on a causeway)
     let at = null
     for (let r = 0; r < 12 && !at; r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r; dx++) {
       const c = cells[spot.y + dy]?.[spot.x + dx]
-      if (Math.max(Math.abs(dx), Math.abs(dy)) === r && c && isWalkable(c.tile, c) && !c.overlay) { at = { x: spot.x + dx, y: spot.y + dy }; break }
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === r && c && isWalkable(c.tile, c) && (!c.overlay || c.overlay.startsWith('ow_pier_deck'))) { at = { x: spot.x + dx, y: spot.y + dy }; break }
     }
     const world = makeWorld(null, { seed })
     world.pos = { X: spot.wx * PIECE + at.x, Y: spot.wy * PIECE + at.y }

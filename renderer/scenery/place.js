@@ -21,7 +21,7 @@
 // picture may stand out of its root cell: BOX.up cells up, BOX.side to
 // either side, BOX.down down (the floor of a wood spreads round its tree).
 // The tile layer bakes that margin round every chunk.
-export const REACH = 2
+export const REACH = 3   // (3 since the water, round 6: how far out open water lies is read three cells round)
 export const BOX = { up: 4, side: 2, down: 1 }
 // How far a recipe may set a foot from the middle of its cell's bottom row,
 // art pixels either way, with any picture that fits (fitsBox).

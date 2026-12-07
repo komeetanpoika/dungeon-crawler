@@ -18,14 +18,19 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 // `order` is the user's own order for the first three rounds; the rest go by age.
 export const FAMILIES = [
   { id: 'forests', title: 'Forests: pines, autumn trees, small trees, bushes, stumps, dead and grey trees', order: 1, redone: '2026-12-06',
-    match: /^(ow_tree_(pine|small|autumn|apple)|ow_bush|ow_deadtree|ow_greytree|ow_stump|ow_prop_stump|ow_prop_log|ow_mushroom|sc_(?!gr_|pk_|vl_))/ },
+    match: /^(ow_tree_(pine|small|autumn|apple)|ow_bush|ow_deadtree|ow_greytree|ow_stump|ow_prop_stump|ow_prop_log|ow_mushroom|sc_(?!gr_|pk_|vl_|wt_))/ },
   { id: 'mountains', title: 'Mountains: rock mass, faces, rims, lone rocks', order: 2, redone: '2026-12-06', match: /^(ow_(mtn|outcrop|rock_|landmark_(spire|cairn))|sc_pk_)/ },
   { id: 'dungeons', title: 'Dungeons: walls, floors, doors, stairs, props', order: 3, redone: '2026-12-07', match: /^(tile_\d+|floor|wall|door|stairs?|dg_)/ },
   { id: 'ground', title: 'Plain ground of the green lands: grass, dirt, flowers', redone: '2026-12-07', match: /^(ow_(grass|dirt|deco_(flower|bloom|sprout)|patch|deco_crop)|sc_gr_)/ },
-  { id: 'village', title: 'Village kit: houses, roofs, fences, wells, tents, ruins, props', redone: '2026-12-07', match: /^(ow_(house|roof|fence|well|tent|ruin|stall|prop_|sign|beehive|brick|castle|cave_arch|statue|kiln|boat|deco_(firepit|skull|peat))|sc_vl_)/ },
-  { id: 'water', title: 'Water: ponds, piers, shores, mud, banks', redone: null, match: /^ow_(water|pond|shore|mud|bank|pier|lily|deco_reeds)/ },
+  { id: 'village', title: 'Village kit: houses, roofs, fences, wells, tents, ruins, props', redone: '2026-12-07', match: /^(ow_(house|roof|fence|well|tent|ruin|stall|prop_(?!fillet)|sign|beehive|brick|castle|cave_arch|statue|kiln|boat|deco_(firepit|skull|peat))|sc_vl_)/ },
+  { id: 'water', title: 'Water: ponds, lakes, the sea, shores, mud, banks', redone: '2026-12-07', match: /^(ow_(water|pond|shore|mud|bank|lily|deco_reeds)|sc_wt_(?!shade|pile))/ },
   { id: 'desert', title: 'Desert: sand, dunes, hardpan, cactus, palms', redone: null, match: /^ow_(sand|dune|hardpan|cactus|shrub|tree_palm|landmark_|deco_(drygrass|tumbleweed|bones|ribs|pottery)|pave_sand|path_sand|well_sand|brick_sand)/ },
   { id: 'roads', title: 'Roads and ways', redone: null, match: /^ow_(road|deco_road|cobble|stone_ground)/ },
+  // The user, picking the water's look (2026-12-07): "the bridges building needs a revamp anyway ... make a
+  // note to go through the bridges separately". A round of their own: how bridges are built (where they
+  // run and how wide: wilds/features.js, terrain.js) and how they are drawn (wilds/bridge-art.js). The
+  // shade and the piles of round 6 (sc_wt_shade_*, sc_wt_pile) are theirs to keep or redo.
+  { id: 'bridges', title: 'Bridges and piers: decks, beams, posts, their shade and piles (the user: to be gone through separately)', redone: null, match: /^(ow_(pier|prop_fillet)|sc_wt_(shade|pile))/ },
   { id: 'city', title: 'The city', redone: null, match: /^(ow_city|ow_fountain|fx_city|ow_deco_city|ow_roof_slate2)/ },
   { id: 'interiors', title: 'House interiors', redone: null, match: /^(in_|int_|hi_)/ },
   { id: 'people', title: 'People and animals (not scenery)', redone: null, match: /^(tf_|npc_|ow_lalli)/ },
