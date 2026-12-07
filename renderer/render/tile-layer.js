@@ -37,6 +37,7 @@
 // bakes, cut by each canvas, and the marks and the dirty cells that force a
 // rebake reach that margin too. With no scenery set, or the look `today`,
 // nothing here differs from before.
+import { seeKey } from './see-behind.js'
 import { TILE } from '../systems/entities.js'
 import { takeDirtyTiles } from '../systems/tile-dirty.js'
 import { drawTile } from './tiles.js'
@@ -395,7 +396,9 @@ export function makeTileLayer(createCanvas) {
     },
     // What is walked under, over the people: the tops of the chunks draw()
     // just baked (call it after draw, in the same frame), then their fog.
-    drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1) {
+    // `see`: a Map of seeKey(col, row) → opacity for the tops somebody of the
+    // party stands behind (render/see-behind.js); the rest are drawn solid.
+    drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1, see = null) {
       if (map !== layer.map) return
       const CS = CHUNK * S
       // in a trip a top turns colour in the frame its chunk's ground does (so
@@ -415,7 +418,20 @@ export function makeTileLayer(createCanvas) {
             ? tripColour(top, hue, sat, CS, createCanvas, { left: chunk.hued && chunk.hueStep === step && chunk.huedAt === chunk.marks ? 1 : 0 })
             : dropColour(top)
           const ox = Math.round(cx * CS - camX), oy = Math.round(cy * CS - camY)
-          for (const r of top.rects) ctx.drawImage(img, r.x, r.y, r.w, r.h, ox + r.x, oy + r.y, r.w, r.h)
+          if (!see?.size) { for (const r of top.rects) ctx.drawImage(img, r.x, r.y, r.w, r.h, ox + r.x, oy + r.y, r.w, r.h); continue }
+          // a strip with a top that is seen through goes in pieces, each at its own opacity
+          for (const r of top.rects) {
+            const row = cy * CHUNK + r.y / S, col0 = cx * CHUNK + r.x / S, n = r.w / S
+            for (let i = 0; i < n;) {
+              const a = see.get(seeKey(col0 + i, row)) ?? 1
+              let j = i + 1
+              while (j < n && (see.get(seeKey(col0 + j, row)) ?? 1) === a) j++
+              ctx.globalAlpha = a
+              ctx.drawImage(img, r.x + i * S, r.y, (j - i) * S, r.h, ox + r.x + i * S, oy + r.y, (j - i) * S, r.h)
+              i = j
+            }
+          }
+          ctx.globalAlpha = 1
         }
       }
       if (any) drawFogRuns(ctx, map, S, camX, camY, viewCells(map, S, camX, camY, W, H), fogAlpha, true)
@@ -456,7 +472,7 @@ export function makeDirectTileLayer() {
       }
       drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha)
     },
-    drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha) {
+    drawOver(ctx, map, sprites, S, camX, camY, W, H, fogAlpha, hue = 0, sat = 1, see = null) {
       const cells = viewCells(map, S, camX, camY, W, H)
       let any = false
       for (let row = cells.r0; row < cells.r1; row++) {
@@ -464,7 +480,10 @@ export function makeDirectTileLayer() {
           const t = map[row][col]
           if (!t.over || !t.explored) continue
           any = true
+          const a = see?.get(seeKey(col, row)) ?? 1
+          if (a < 1) ctx.globalAlpha = a
           drawTile(ctx, t.tile, Math.round(col * S - camX), Math.round(row * S - camY), S, sprites, t, 'over')
+          if (a < 1) ctx.globalAlpha = 1
         }
       }
       if (any) drawFogRuns(ctx, map, S, camX, camY, cells, fogAlpha, true)

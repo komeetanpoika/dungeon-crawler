@@ -1465,6 +1465,64 @@ describe('Renderer.render: a follower is clipped by his own cell', () => {
   })
 })
 
+describe('behind a dungeon wall', () => {
+  const grid = () => { const map = createMap(5, 4); for (const row of map) for (const c of row) { c.tile = TILE.FLOOR; c.explored = true; c.visible = true } return map }
+  const rendererOn = ctx => { const r = new Renderer({ width: 160, height: 128, offsetWidth: 160, offsetHeight: 128, getContext: () => ctx }, { weatherLayer: stubLayer() }); r.camX = 0; r.camY = 0; return r }
+
+  it('north of a wall that stays shut the feet are cut at its edge, and at no other side', () => {
+    const map = grid()
+    map[1][2].footBehind = 1
+    map[2][2].tile = TILE.WALL
+    map[1][1].tile = TILE.WALL        // a wall beside him is no reason to cut him there
+    const ctx = orderCtx(), r = rendererOn(ctx)
+    assert.equal(r.clipBehind(map, 2, 1), true)
+    const [l, t, w, h] = ctx.ops.find(o => o.name === 'rect').args
+    assert.ok(l < -1e4 && t < -1e4 && w > 1e4, 'open west, north and east')
+    assert.equal(t + h, 2 * r.S, 'cut at the wall\'s top edge')
+    assert.equal(r.clipBehind(map, 3, 1), false, 'a plain cell is not cut')
+  })
+
+  it('a member seen through a top is seen whole: what the wall behind cut of him is drawn again, as faint as the top is open', () => {
+    const map = grid()
+    map[1][2].over = true
+    map[2][2].tile = TILE.WALL
+    const ops = []
+    const ctx = { globalAlpha: 1, save: () => ops.push(['save', ctx.globalAlpha]), restore: () => { ops.push(['restore']); ctx.globalAlpha = 1 }, beginPath() {}, rect: (...a) => ops.push(['rect', ...a]), clip: rule => ops.push(['clip', rule]) }
+    const r = rendererOn(new Proxy(ctx, { get: (t, p) => (p in t ? t[p] : () => {}), set: (t, p, v) => { t[p] = v; return true } }))
+    let drawn = []
+    const draw = () => drawn.push(r.ctx.globalAlpha)
+    r.drawCutAway(map, { x: 2, y: 1 }, draw)
+    assert.deepEqual(drawn, [], 'a solid top: nothing more of him is drawn')
+    r._see = new Map([[1 * 65536 + 2, 0.4]])
+    r.drawCutAway(map, { x: 2, y: 1 }, draw)
+    assert.equal(drawn.length, 1)
+    assert.ok(Math.abs(drawn[0] - 0.6) < 1e-9, `at 1 - 0.4: ${drawn[0]}`)
+    assert.deepEqual(ops.find(o => o[0] === 'clip'), ['clip', 'evenodd'], 'outside the box clipBehind kept')
+    const inner = ops.filter(o => o[0] === 'rect')[1]
+    assert.equal(inner[2] + inner[4], 2 * r.S, 'the box ends at the wall\'s top edge')
+    assert.equal(r.ctx.globalAlpha, 1)
+    // on a plain cell, or a cell whose top is open but cuts nothing of him: nothing
+    drawn = []
+    r._see.set(1 * 65536 + 3, 0.4)
+    map[1][3].over = true
+    r.drawCutAway(map, { x: 3, y: 1 }, draw)
+    r.drawCutAway(map, { x: 1, y: 1 }, draw)
+    assert.deepEqual(drawn, [])
+  })
+
+  it('a depth\'s tint is laid on what is walked under too: one fill for each run of seen tops', async () => {
+    const { tintOver } = await import('../renderer/render/canvas.js')
+    const map = grid()
+    for (const x of [1, 2, 4]) map[2][x].over = true
+    map[3][0].over = true
+    map[3][0].explored = false         // never seen: nothing is drawn there, so nothing is tinted
+    const fills = []
+    const ctx = { fillStyle: '', fillRect: (...a) => fills.push([ctx.fillStyle, ...a]) }
+    tintOver(ctx, map, 'rgba(60,10,0,0.35)', 32, 0, 0, 160, 128)
+    assert.deepEqual(fills, [['rgba(60,10,0,0.35)', 32, 64, 64, 32], ['rgba(60,10,0,0.35)', 128, 64, 32, 32]])
+  })
+})
+
 describe('a captive', () => {
   it('is drawn as a bound figure: the Archer\'s sprite and three rope strokes', () => {
     const ops = []

@@ -5,7 +5,7 @@
 //
 //   gate     walks in through the north gate
 //   tops     under the wall's walk, the gate's arch and a roof's first row: walked
-//            under, hidden there, and what falls there lands beside it
+//            under, seen through it there (render/see-behind.js), and what falls there lands beside it
 //   dawn     the square at dawn
 //   crier    the crier at his box: his hand bell and his news
 //   talk     two talking pairs on the square at once, each with its own bubbles
@@ -300,7 +300,8 @@ try {
       const faceEast = await cellAt(75, 181)
       let same = false
       for (let i = 0; i < 3 && !same; i++) { same = Buffer.compare(await strip(0), await strip(1)) === 0; if (!same) await sleep(400) }
-      if (face.overlay === faceEast.overlay) check(same && off.dy > 0, 'pushed against the face from behind, his feet do not show on it', JSON.stringify(off))
+      // (since the tops are seen through, render/see-behind.js: he is seen whole there, his feet faint on the face)
+      if (face.overlay === faceEast.overlay) check(!same && off.dy > 0, 'pushed against the face from behind, he is seen whole through the top: his feet show faint on the face', JSON.stringify(off))
       else note(`(the face tiles differ here, ${face.overlay} / ${faceEast.overlay}: the feet check is skipped)`)
       await shot('tops-wall-pushed')
     }
@@ -309,9 +310,10 @@ try {
     await shot('tops-wall')
     if (check(walkCell.overlay === east.overlay && east.seen, 'the next cell of the walk is the same tile, in sight', JSON.stringify(east))) {
       // (a bird or a wisp of smoke may cross either cell: three looks, one clean one is enough)
-      let same = false
-      for (let i = 0; i < 3 && !same; i++) { same = Buffer.compare(await clip(0), await clip(1)) === 0; if (!same) await sleep(500) }
-      check(same, 'under the walk the hero is hidden: his cell looks like the one beside it')
+      // (both cells are see-through round him, feathered alike: what differs is him)
+      let differs = false
+      for (let i = 0; i < 3 && !differs; i++) { differs = Buffer.compare(await clip(0), await clip(1)) !== 0; if (!differs) await sleep(500) }
+      check(differs, 'under the walk the hero is seen through it: his cell does not look like the one beside it')
     }
     await ev(() => { const p = window.__dc.state.player; p.py -= 16 })
     await sleep(300)

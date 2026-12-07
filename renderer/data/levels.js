@@ -176,13 +176,23 @@ const LOOT_TIERS = {
   20: 1,                                            // the Wilds surface (each piece rolls on its own toughness)
 }
 
+// `kind`: what sort of place a depth is. It names the kit its walls and floors
+// are dressed in (data/dungeon-kits.js) and what the place holds and does
+// (systems/dungeon-features.js lays it out, systems/dungeon-mechanics.js runs
+// it): a keep's spike plates (`spikes`: bands) and mimics (`mimics`: the share
+// of its chests), a crypt's tombs (`tombs`; `restless`: the share that hold the
+// dead) and its dead that rise, a cavern's loose roof (`rockfalls`), glow
+// crystals (`crystals`) and bats (`flocks`). The old trap and puzzle markers
+// did nothing and are no longer strewn about these depths (their densities
+// are 0); `caves`: cut as natural caves (systems/cavegen.js).
 export const LEVEL_CONFIG = [
   { depth: 0, mapW: 26, mapH: 18, staircaseWidth: 1, guardCount: 0, monsterDensity: 0, trapDensity: 0, puzzleDensity: 0, weaponDensity: 0, potionDensity: 0, landmark: null, weapons: ['dagger'] },
-  { depth: 1, mapW: 50, mapH: 32, staircaseWidth: 1, guardCount: 2, monsterDensity: 0,     trapDensity: 0.03, puzzleDensity: 0.01, weaponDensity: 0.012, potionDensity: 0.008, landmark: 'CRAB_LAIR',      weapons: ['dagger'] },
-  { depth: 2, mapW: 64, mapH: 40, staircaseWidth: 1, guardCount: 3, monsterDensity: 0,     trapDensity: 0.04, puzzleDensity: 0.02, weaponDensity: 0.012, potionDensity: 0.008, landmark: 'WIZARD_SANCTUM',  weapons: ['dagger', 'sword'] },
-  { depth: 3, mapW: 80, mapH: 50, staircaseWidth: 1, guardCount: 5, monsterDensity: 0.006, trapDensity: 0.06, puzzleDensity: 0.03, weaponDensity: 0.012, potionDensity: 0.008, landmark: null,             weapons: ['sword', 'longsword'], cyclopsArena: true },
-  { depth: 4, mapW: 80, mapH: 50, staircaseWidth: 1, guardCount: 7, monsterDensity: 0.010, trapDensity: 0.08, puzzleDensity: 0.03, weaponDensity: 0.012, potionDensity: 0.008, landmark: 'DRAGON_LAIR',    weapons: ['longsword', 'axe'] },
-  { depth: 5, mapW: 80, mapH: 50, staircaseWidth: 1, guardCount: 4, monsterDensity: 0.004, trapDensity: 0.05, puzzleDensity: 0.02, weaponDensity: 0.012, potionDensity: 0.012, landmark: 'GREAT_LAIR',     weapons: ['longsword', 'axe'] },
+  { depth: 1, kind: 'keep',   spikes: 3, mimics: 0.12, mapW: 50, mapH: 32, staircaseWidth: 1, guardCount: 2, monsterDensity: 0,     trapDensity: 0, puzzleDensity: 0, weaponDensity: 0.012, potionDensity: 0.008, landmark: 'CRAB_LAIR',      weapons: ['dagger'] },
+  { depth: 2, kind: 'crypt',  tombs: 6, restless: 0.35, props: ['prop_gravestone', 'prop_grave'], mapW: 64, mapH: 40, staircaseWidth: 1, guardCount: 3, monsterDensity: 0,     trapDensity: 0, puzzleDensity: 0, weaponDensity: 0.012, potionDensity: 0.008, landmark: 'WIZARD_SANCTUM',  weapons: ['dagger', 'sword'] },
+  { depth: 3, kind: 'keep',   spikes: 8, mimics: 0.2, props: ['prop_barrel', 'prop_anvil', 'prop_table'], mapW: 80, mapH: 50, staircaseWidth: 1, guardCount: 5, monsterDensity: 0.006, trapDensity: 0, puzzleDensity: 0, weaponDensity: 0.012, potionDensity: 0.008, landmark: null,             weapons: ['sword', 'longsword'], cyclopsArena: true },
+  { depth: 4, kind: 'crypt',  tombs: 10, restless: 0.45, variantPool: ['medium', 'medium', 'weak'], mapW: 80, mapH: 50, staircaseWidth: 1, guardCount: 7, monsterDensity: 0.010, trapDensity: 0, puzzleDensity: 0, weaponDensity: 0.012, potionDensity: 0.008, landmark: 'DRAGON_LAIR',    weapons: ['longsword', 'axe'] },
+  // (the cave is twice the floor of the level it replaced: its densities are halved to hold as much)
+  { depth: 5, kind: 'cavern', rockfalls: 12, crystals: 6, flocks: 4, variantPool: ['strong', 'strong', 'weak'], props: [], mapW: 104, mapH: 64, caves: true, staircaseWidth: 1, guardCount: 4, monsterDensity: 0.004, trapDensity: 0, puzzleDensity: 0, weaponDensity: 0.005, potionDensity: 0.006, landmark: 'GREAT_LAIR',     weapons: ['longsword', 'axe'] },
   // Depth 6 — cheat-only sandbox for the derived 'castle' ruleset (not part of the 1..5 run).
   { depth: 6, mapW: 180, mapH: 116, staircaseWidth: 1, guardCount: 2, monsterDensity: 0, trapDensity: 0.03, puzzleDensity: 0.01, weaponDensity: 0.012, potionDensity: 0.008, landmark: null, weapons: ['dagger'] },
   // Depths 7-18 — the Adventure chain of static open maps (7, 11-18

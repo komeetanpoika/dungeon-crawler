@@ -228,6 +228,37 @@ export const RECIPES = {
   'walrus-snort': { kind: 'seq', dur: 0.4, vol: 0.6, parts: [
     { at: 0, kind: 'burst', freq: 210, q: 0.8, dur: 0.24, vol: 1 },
     { at: 0.06, kind: 'blip', wave: 'square', f0: 115, f1: 72, dur: 0.32, vol: 0.5 } ] },
+  // What the kinds of dungeon do (systems/dungeon-mechanics.js). A band of
+  // spike plates standing up: iron through stone. A mimic's bite: a snap, then
+  // its growl. A tomb's lid dragged aside. Bones kicked apart, and bones
+  // knocking together as they get up. Loose roof cracking before it comes
+  // down (the landing is the trolls' `rockfall`). A glow crystal breaking.
+  'spikes': { kind: 'seq', dur: 0.16, vol: 0.55, parts: [
+    { at: 0, kind: 'swoosh', f0: 700, f1: 2600, dur: 0.07, vol: 0.7 },
+    { at: 0.05, kind: 'burst', freq: 2100, q: 5, dur: 0.08, vol: 1 } ] },
+  'mimic': { kind: 'seq', dur: 0.4, vol: 0.9, parts: [
+    { at: 0, kind: 'burst', freq: 1300, q: 3, dur: 0.06, vol: 1 },
+    { at: 0.07, kind: 'blip', wave: 'square', f0: 170, f1: 90, dur: 0.3, vol: 0.7 } ] },
+  'tomb-open': { kind: 'seq', dur: 0.6, vol: 0.8, parts: [
+    { at: 0, kind: 'rumble', freq: 62, dur: 0.5, vol: 1 },
+    { at: 0.42, kind: 'burst', freq: 260, q: 1.2, dur: 0.12, vol: 0.8 } ] },
+  'bones-scatter': { kind: 'seq', dur: 0.26, vol: 0.6, parts: [
+    { at: 0, kind: 'burst', freq: 1500, q: 4, dur: 0.05, vol: 1 },
+    { at: 0.07, kind: 'burst', freq: 1100, q: 4, dur: 0.05, vol: 0.8 },
+    { at: 0.15, kind: 'burst', freq: 1800, q: 4, dur: 0.05, vol: 0.6 } ] },
+  'bones-rise': { kind: 'seq', dur: 0.6, vol: 0.7, parts: [
+    { at: 0, kind: 'burst', freq: 1200, q: 4, dur: 0.05, vol: 0.7 },
+    { at: 0.1, kind: 'burst', freq: 1500, q: 4, dur: 0.05, vol: 0.8 },
+    { at: 0.2, kind: 'burst', freq: 1800, q: 4, dur: 0.05, vol: 0.9 },
+    { at: 0.28, kind: 'blip', wave: 'triangle', f0: 180, f1: 420, dur: 0.3, vol: 0.6 } ] },
+  'rock-crack': { kind: 'seq', dur: 0.5, vol: 0.6, parts: [
+    { at: 0, kind: 'burst', freq: 900, q: 2.5, dur: 0.05, vol: 1 },
+    { at: 0.14, kind: 'burst', freq: 650, q: 2, dur: 0.06, vol: 0.8 },
+    { at: 0.22, kind: 'rumble', freq: 70, dur: 0.28, vol: 0.5 } ] },
+  'crystal-break': { kind: 'seq', dur: 0.5, vol: 0.55, parts: [
+    { at: 0, kind: 'burst', freq: 3200, q: 6, dur: 0.06, vol: 1 },
+    { at: 0.05, kind: 'blip', wave: 'triangle', f0: 1760, f1: 2640, dur: 0.18, vol: 0.6 },
+    { at: 0.2, kind: 'blip', wave: 'triangle', f0: 2640, f1: 3520, dur: 0.28, vol: 0.4 } ] },
   // A drink at a well or an oasis's water (wilds/heat.js, once each time the
   // hero comes to it): the splash of water scooped up, then three gulps, each
   // a little lower. Positionless, quieter than a blow.

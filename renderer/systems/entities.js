@@ -456,10 +456,19 @@ export function computePlayerFOV(map, player, radius = 8, { los = true, far = 0 
   }
   const lit = []
   const { x: px, y: py } = player
+  const stood = los === true ? [] : null   // where each lit cell one can stand on is (x, y, x, y, ...)
+  // the middle of a small rock (`core`, dungeon/dress.js) is seen with the walls round it
+  const core = (x, y) => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const c = map[y + dy]?.[x + dx]
+      if (c?.core && !c.visible) { light(c, x + dx, y + dy); core(x + dx, y + dy) }
+    }
+  }
   const light = (t, tx, ty) => {
     t.visible = true
     t.explored = true
     lit.push(t)
+    if (stood && t.tile !== TILE.WALL && t.tile !== TILE.COLUMN) stood.push(tx, ty)
     // a house's lower wall face lights the face row and wall top above it,
     // which no ray reaches past it (renderer/interior/walls.js)
     for (let k = 1; k <= (t.seeUp ?? 0); k++) {
@@ -490,6 +499,21 @@ export function computePlayerFOV(map, player, radius = 8, { los = true, far = 0 
     for (let dx = -1; dx <= 1; dx++) {
       const t = map[py + dy]?.[px + dx]
       if (t && !t.visible) light(t, px + dx, py + dy)
+    }
+  }
+  // Underground and indoors, whoever sees a floor sees the wall it ends at:
+  // the walls and columns round every lit cell one can stand on are lit with
+  // it, past the radius too. Without this the light's rim cuts a dressed
+  // dungeon's floor off raw, with no wall top or face to end it (dungeon/dress.js).
+  if (stood) {
+    for (let i = 0; i < stood.length; i += 2) {
+      const tx = stood[i], ty = stood[i + 1]
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const w = map[ty + dy]?.[tx + dx]
+        if (!w || (w.tile !== TILE.WALL && w.tile !== TILE.COLUMN)) continue
+        if (!w.visible) light(w, tx + dx, ty + dy)
+        core(tx + dx, ty + dy)
+      }
     }
   }
   // (after the crest and the eight round the player, which light some of them)
@@ -576,6 +600,7 @@ const MONSTER_VARIANTS = {
   medium: { hp: 2, damage: 1 },
   strong: { hp: 3, damage: 1 },
   boss:   { hp: 5, damage: 2 },
+  mimic:  { hp: 3, damage: 1 },   // a keep's chest that got up (systems/dungeon-mechanics.js)
 }
 
 export function makeMonster(x, y, variant = 'weak') {

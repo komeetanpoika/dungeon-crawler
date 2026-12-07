@@ -36,6 +36,7 @@ const VARIANTS = {
   medium: { taxon: 'beast', kiteBand: [70, 120] },  // shooting spider: kite inside its 130px range
   strong: { taxon: 'beast' },
   boss:   { taxon: 'beast' },
+  mimic:  { taxon: 'beast', speed: 95, sightRange: 260 },   // hops after whoever woke it, and does not run
 }
 
 export function getAIConfig(e) {

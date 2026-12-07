@@ -70,12 +70,15 @@ export const CREATURE_NAMES = {
 // What falls besides coin. `who`: the creature or the place; `what`: the rule.
 // (systems/drops.js deathDrop for defs with behavior.drops 'chest'; game.js
 // boss death; systems/monsters/mursu.js; game.js SUN_LOOT_DEPTH; wilds/tale-run.js;
-// wilds/city/sampo-end.js; systems/monsters/para.js.) Meat is not here: the
+// wilds/city/sampo-end.js; systems/monsters/para.js; systems/dungeon-mechanics.js
+// tombs and mimics.) Meat is not here: the
 // page reads its odds from data/npcs.js.
 export const LEAVINGS = [
   { who: 'The antlion, the Mountain King and Syöjätär', what: 'each leave one chest’s roll where they die, at the tier of the land they stood on.' },
   { who: 'The walrus', what: 'is fought at the gong, to a yield. The first win gives a talent, the second lays one chest’s roll at his feet.' },
   { who: 'Any cave’s boss', what: 'drops the cave’s key. The first one you fell in the Wilds also drops the Ranger’s Coat; the cyclops drops the Knight’s Tabard with a Plate Cuirass and an Iron Helm, the first time.' },
+  { who: 'A crypt’s tombs', what: '(dungeon depths 2 and 4, and caves as deep): walk onto one to open it. About three in five hold one chest’s roll at the depth’s tier; the rest hold the dead.' },
+  { who: 'A keep’s false chest', what: '(depths 1 and 3): a chest that bites and gets up. Kill it and it drops what the chest held.' },
   { who: 'The para', what: '(the coven’s yarn-ball thief) carries off one thing from your bag: food, a potion or wood. It gives it back when it dies.' },
   { who: 'The glassmaker’s sunroom', what: '(Päivölä, in the first village and about one village in four): turn the mirrors until the light reaches the seed. One chest, rolled at tier 3 wherever the house stands.' },
   { who: 'A tale you were already paid for in another village', what: 'pays what the village can instead of its once-in-a-world reward: two things, each one chest’s roll at that village’s tier.' },
