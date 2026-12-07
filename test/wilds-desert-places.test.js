@@ -502,8 +502,9 @@ test('the inn is the same inn', () => {
 // desert inns in the probe): in the desert its house is of mud brick and its
 // yard walled with it, but its door record keeps the wall the draws gave it,
 // so it and the house inside are what they are with the dress off. Four
-// known ones, two of wood and two of stone.
-const SMALL_INNS = [[7, 4, 0, 8], [1, 6, -2, 3], [7, 12, 9, 0], [1, 5, -1, 10]]
+// known ones, of wood and of stone. (7,4,0 deal 8 was one until gates kept to
+// dry land, bridges round: its roads left room for the big inn after that.)
+const SMALL_INNS = [[7, 17, -4, 3], [1, 6, -2, 3], [7, 12, 9, 0], [1, 5, -1, 10]]
 test('the smaller desert inn is of mud brick, and the same inn', () => {
   const walls = new Set()
   for (const [seed, wx, wy, deal] of SMALL_INNS) {
