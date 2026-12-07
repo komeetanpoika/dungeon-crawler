@@ -18,11 +18,11 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 // `order` is the user's own order for the first three rounds; the rest go by age.
 export const FAMILIES = [
   { id: 'forests', title: 'Forests: pines, autumn trees, small trees, bushes, stumps, dead and grey trees', order: 1, redone: '2026-12-06',
-    match: /^(ow_tree_(pine|small|autumn|apple)|ow_bush|ow_deadtree|ow_greytree|ow_stump|ow_prop_stump|ow_prop_log|ow_mushroom|sc_)/ },
-  { id: 'mountains', title: 'Mountains: rock mass, faces, rims, lone rocks', order: 2, redone: '2026-12-06', match: /^ow_(mtn|outcrop|rock_|landmark_(spire|cairn))/ },
+    match: /^(ow_tree_(pine|small|autumn|apple)|ow_bush|ow_deadtree|ow_greytree|ow_stump|ow_prop_stump|ow_prop_log|ow_mushroom|sc_(?!gr_|pk_|vl_))/ },
+  { id: 'mountains', title: 'Mountains: rock mass, faces, rims, lone rocks', order: 2, redone: '2026-12-06', match: /^(ow_(mtn|outcrop|rock_|landmark_(spire|cairn))|sc_pk_)/ },
   { id: 'dungeons', title: 'Dungeons: walls, floors, doors, stairs, props', order: 3, redone: '2026-12-07', match: /^(tile_\d+|floor|wall|door|stairs?|dg_)/ },
-  { id: 'ground', title: 'Plain ground of the green lands: grass, dirt, flowers', redone: null, match: /^ow_(grass|dirt|deco_(flower|bloom|sprout)|patch|deco_crop)/ },
-  { id: 'village', title: 'Village kit: houses, roofs, fences, wells, tents, ruins, props', redone: null, match: /^ow_(house|roof|fence|well|tent|ruin|stall|prop_|sign|beehive|brick|castle|cave_arch|statue|kiln|boat|deco_(firepit|skull|peat))/ },
+  { id: 'ground', title: 'Plain ground of the green lands: grass, dirt, flowers', redone: '2026-12-07', match: /^(ow_(grass|dirt|deco_(flower|bloom|sprout)|patch|deco_crop)|sc_gr_)/ },
+  { id: 'village', title: 'Village kit: houses, roofs, fences, wells, tents, ruins, props', redone: '2026-12-07', match: /^(ow_(house|roof|fence|well|tent|ruin|stall|prop_|sign|beehive|brick|castle|cave_arch|statue|kiln|boat|deco_(firepit|skull|peat))|sc_vl_)/ },
   { id: 'water', title: 'Water: ponds, piers, shores, mud, banks', redone: null, match: /^ow_(water|pond|shore|mud|bank|pier|lily|deco_reeds)/ },
   { id: 'desert', title: 'Desert: sand, dunes, hardpan, cactus, palms', redone: null, match: /^ow_(sand|dune|hardpan|cactus|shrub|tree_palm|landmark_|deco_(drygrass|tumbleweed|bones|ribs|pottery)|pave_sand|path_sand|well_sand|brick_sand)/ },
   { id: 'roads', title: 'Roads and ways', redone: null, match: /^ow_(road|deco_road|cobble|stone_ground)/ },

@@ -29,6 +29,8 @@
 // `pictures` lists what a look with recipes in code draws.
 
 import { MTN } from '../terrain/mountain.js'
+import { GROUND_PICTURES, GROUNDS } from './scenery-ground.js'
+import { VILLAGE_PICTURES, VILLAGES } from './scenery-village.js'
 
 const one = name => ({ tiles: [[name]], foot: [8, 15] })
 const pair = (top, trunk) => ({ tiles: [[top], [trunk]], foot: [8, 31] })
@@ -65,6 +67,10 @@ export const PICTURES = {
   ...Object.fromEntries([0, 1, 2, 3].flatMap(v => [[`pk_s${v}`, one(`sc_pk_s${v}`)], [`pk_m${v}`, grid(`sc_pk_m${v}`, 2, 2, [16, 30])]])),
   ...Object.fromEntries([0, 1].flatMap(v => [[`pk_n${v}`, grid(`sc_pk_n${v}`, 2, 2, [16, 30])], [`pk_foot${v}`, grid(`sc_pk_foot${v}`, 2, 2, [16, 23])]])),
   ...Object.fromEntries([0, 1, 2].map(v => [`pk_l${v}`, grid(`sc_pk_l${v}`, 3, 3, [24, 46])])),
+  // the plain ground (data/scenery-ground.js; tools/make-ground-tiles.mjs)
+  ...GROUND_PICTURES,
+  // the village kit (data/scenery-village.js; tools/make-village-tiles.mjs)
+  ...VILLAGE_PICTURES,
 }
 
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
@@ -141,7 +147,9 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
   return { recipes, pictures: [...pictures] }
 }
 
-// The look the game draws is DEFAULT_LOOK, below: the deep wood (the user's
+// The look the game draws is DEFAULT_LOOK, below: since round 5 the hamlet
+// (the deep wood and the peaks on the living meadow's ground, round 4, with
+// the village kit dressed house by house). Before it: the deep wood (the user's
 // pick of round 1, 2026-12-06) with the peaks (their pick of round 2, the
 // same day). The others stay for the gallery (tools/scenery-lab) and for
 // ?look=<name>: `deepwood` is the game's wood with the mountains as they were.
@@ -187,6 +195,17 @@ function peaks({ great = 0.2, tall = 0.7, deep = 0.5 } = {}) {
 // the game's wood (the user's pick of round 1), which every mountain look keeps
 const DEEPWOOD = wood({ tones: ['b', 'c'], gaps: 'closed', count: [2, 3], fir: 0.35, floor: true })
 const withWood = m => ({ recipes: { ...DEEPWOOD.recipes, ...m.recipes }, pictures: [...DEEPWOOD.pictures, ...m.pictures] })
+// the game's wood and mountains (the picks of rounds 1 and 2) on a ground of data/scenery-ground.js
+const PEAKS = withWood(peaks())
+const withGround = g => ({ ...PEAKS, ground: g.ground, pictures: [...PEAKS.pictures, ...g.pictures] })
+// the game's look (the meadow, the pick of round 4) with the village kit dressed by data/scenery-village.js
+const MEADOW = withGround(GROUNDS.meadow)
+const withVillage = v => ({
+  ...MEADOW,
+  ground: (...at) => { const out = MEADOW.ground(...at), more = v.ground(...at); return more.length ? out.concat(more) : out },
+  pictures: [...MEADOW.pictures, ...v.pictures],
+  ...(v.art && { art: v.art }),
+})
 
 export const LOOKS = {
   // the game as it was before the scenery: no recipe, every cell its own tile
@@ -205,7 +224,17 @@ export const LOOKS = {
   deepwood: { about: 'A deep, dark wood: deeper greens, crowns closed over the gaps, great firs. You show through the crowns you walk under.', cover: 'ghost', ...DEEPWOOD },
   // Round 2, the mountains: the game's wood with the peaks. (The looks not picked, a massif of the
   // mountain sheet's own cones and a tableland with cliff faces, are in the branch's history: d9258663.)
-  peaks: { about: 'Peaks in the hand of the trees: grey rock with an ink outline, rocks at the rim, peaks behind, the great ones under snow.', cover: 'ghost', ...withWood(peaks()) },
+  peaks: { about: 'Peaks in the hand of the trees: grey rock with an ink outline, rocks at the rim, peaks behind, the great ones under snow.', cover: 'ghost', ...PEAKS },
+  // Round 4, the plain ground of the green lands: the game's wood and peaks on three grounds.
+  mended: { about: 'The ground as it is, its edges mended: grass grows a little way onto bare earth, corners are cut, and a path laid in steps runs slanted.', cover: 'ghost', ...withGround(GROUNDS.mended) },
+  meadow: { about: 'A living meadow: the mended edges, grass in drifts of lighter and deeper green, flowers of four colours gathered into drifts, tufts between.', cover: 'ghost', ...MEADOW },
+  rough: { about: 'Rough country: the mended edges, tall grass and seed heads standing in thickets on rank ground, stones and a lone flower between.', cover: 'ghost', ...withGround(GROUNDS.rough) },
+  // Round 5, the village kit: the game's look with houses, fences and props dressed three ways.
+  grounded: { about: 'The village as it is, standing on the ground: shade south and east of every building, under fences and barrels, and grass worn to earth before a door.', cover: 'ghost', ...withVillage(VILLAGES.grounded) },
+  homely: { about: 'Lived in: the shade and doorsteps, flowers under the windows, ivy up a wall\'s end, moss on the eaves.', cover: 'ghost', ...withVillage(VILLAGES.homely) },
+  thatched: { about: 'Thatch: the shade and doorsteps, and the red roofs laid with reed (the blue stay slate).', cover: 'ghost', ...withVillage(VILLAGES.thatched) },
+  // The pick of round 5 (2026-12-07): the shade everywhere, and all three as varieties, house by house.
+  hamlet: { about: 'The game\'s look: shade and doorsteps everywhere, and every house its own: tile or thatch, ivy and moss or bare walls, flowers under the windows or none.', cover: 'ghost', ...withVillage(VILLAGES.hamlet) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and
@@ -220,4 +249,4 @@ export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 // every tile the pictures are made of (the game loads them with the Wilds' own)
 export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
-export const DEFAULT_LOOK = 'peaks'
+export const DEFAULT_LOOK = 'hamlet'
