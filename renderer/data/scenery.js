@@ -31,6 +31,7 @@
 import { MTN } from '../terrain/mountain.js'
 import { GROUND_PICTURES, GROUNDS } from './scenery-ground.js'
 import { VILLAGE_PICTURES, VILLAGES } from './scenery-village.js'
+import { WATER_PICTURES, WATERS } from './scenery-water.js'
 
 const one = name => ({ tiles: [[name]], foot: [8, 15] })
 const pair = (top, trunk) => ({ tiles: [[top], [trunk]], foot: [8, 31] })
@@ -71,6 +72,8 @@ export const PICTURES = {
   ...GROUND_PICTURES,
   // the village kit (data/scenery-village.js; tools/make-village-tiles.mjs)
   ...VILLAGE_PICTURES,
+  // the water (data/scenery-water.js; tools/make-water-tiles.mjs)
+  ...WATER_PICTURES,
 }
 
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
@@ -207,6 +210,15 @@ const withVillage = v => ({
   ...(v.art && { art: v.art }),
 })
 
+// the game's look (the hamlet, the pick of round 5) with the water dressed by data/scenery-water.js
+const HAMLET = withVillage(VILLAGES.hamlet)
+const withWater = w => ({
+  ...HAMLET,
+  ground: (...at) => { const out = HAMLET.ground(...at), more = w.ground(...at); return more.length ? out.concat(more) : out },
+  pictures: [...HAMLET.pictures, ...w.pictures],
+  art: w.art ? (...at) => HAMLET.art(...at) ?? w.art(...at) : HAMLET.art,
+})
+
 export const LOOKS = {
   // the game as it was before the scenery: no recipe, every cell its own tile
   // (`dungeon: 'none'`: the dungeons too as they were, before the kits of data/dungeon-kits.js)
@@ -234,7 +246,11 @@ export const LOOKS = {
   homely: { about: 'Lived in: the shade and doorsteps, flowers under the windows, ivy up a wall\'s end, moss on the eaves.', cover: 'ghost', ...withVillage(VILLAGES.homely) },
   thatched: { about: 'Thatch: the shade and doorsteps, and the red roofs laid with reed (the blue stay slate).', cover: 'ghost', ...withVillage(VILLAGES.thatched) },
   // The pick of round 5 (2026-12-07): the shade everywhere, and all three as varieties, house by house.
-  hamlet: { about: 'The game\'s look: shade and doorsteps everywhere, and every house its own: tile or thatch, ivy and moss or bare walls, flowers under the windows or none.', cover: 'ghost', ...withVillage(VILLAGES.hamlet) },
+  hamlet: { about: 'The game\'s look: shade and doorsteps everywhere, and every house its own: tile or thatch, ivy and moss or bare walls, flowers under the windows or none.', cover: 'ghost', ...HAMLET },
+  // Round 6, the water: the game's look with ponds, lakes, the sea and their banks dressed three ways.
+  deeps: { about: 'Water with depth: the shallows by the bank as they are, deeper blue a cell out and deep blue beyond, stones on the bed, the sun glinting far out. Bridges shade the water.', cover: 'ghost', ...withWater(WATERS.deeps) },
+  reedbank: { about: 'Grown banks: reeds, rushes and cattails in beds along grass and mud, lily pads in drifts, duckweed on the marsh, sedge on the bank, shells on the sand. Bridges stand on piles.', cover: 'ghost', ...withWater(WATERS.reedbank) },
+  swell: { about: 'Water that moves: wave marks in rows, white caps at sea, surf breaking along every sand shore and its swash a cell out.', cover: 'ghost', ...withWater(WATERS.swell) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and

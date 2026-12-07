@@ -39,6 +39,15 @@ test('every spot stands on walkable ground in the land its title says, among tre
       // a ground spot is mostly open grass and bare earth
       const v = viewStats(piece.cells, s.x, s.y)
       assert.ok(v.open + v.paths > 0.5, `${s.id} has little open ground`)
+    } else if (s.set === 'water') {
+      // a water spot has water in view, and banks
+      let wet = 0, rim = 0
+      for (let j = s.y - 11; j < s.y + 11; j++) for (let i = s.x - 20; i < s.x + 20; i++) {
+        const g = piece.cells[j][i].skin ?? ''
+        if (/^ow_(water|pond_|shore_|mud_)/.test(g)) wet++
+        if (/^ow_(pond_|shore_|mud_|bank_)/.test(g)) rim++
+      }
+      assert.ok(wet / 880 > 0.05 && rim >= 20, `${s.id} holds little water (${wet} cells, ${rim} of bank)`)
     } else if (!s.sparse) assert.ok(viewStats(piece.cells, s.x, s.y).trees > 0.15, `${s.id} has few trees`)
   }
   const stats = id => { const s = spotById(id); return viewStats(generatePiece(SEED, s.wx, s.wy).cells, s.x, s.y) }
