@@ -8,8 +8,8 @@ import { Renderer } from '/render/canvas.js'
 import { makeLightLayer } from '/render/light.js'
 import { lightLook } from '/systems/light.js'
 import { weatherLook } from '/systems/weather.js'
-import { DUNGEON_DARK, LIGHTS } from '/data/light.js'
-import { S, CLOCK, loadData, dungeonScene, villageScene, sight } from '/lab/scene.js'
+import { DUNGEON_DARK, LIGHTS, FIXTURES } from '/data/light.js'
+import { S, CLOCK, loadData, dungeonScene, villageScene, sight, fullSight } from '/lab/scene.js'
 import { makeSim, resetSim, step, fire, walkHero, circle } from '/lab/sim.js'
 import { makeCampfire } from '/systems/campfire.js'
 
@@ -18,7 +18,7 @@ const PANELS = [
   { id: 'today', name: 'Today', lit: false,
     text: 'The game without the light pass (state.light null): a dungeon has no dark, and at night only the night wash’s holes round fires open it.' },
   { id: 'light', name: 'Light', lit: true,
-    text: 'The game’s light pass: the dungeon’s dark and the hero’s light, the wall torches and the stairs’ glow, and what fireballs, sparks and fire light, walls and bodies throwing shadows. In the corner: the pass’s own time, its mode, and how many lights it worked out in full, drew plain and baked as fixed.' },
+    text: 'The game’s light pass: the dungeon’s dark and the hero’s light, the torches and candles of its dressing and the stairs’ glow, and what fireballs, sparks and fire light, walls and bodies throwing shadows. In the corner: the pass’s own time, its mode, and how many lights it worked out in full, drew plain and baked as fixed.' },
 ]
 // Each place: the scene it is drawn from and, in the village, the hour.
 const PLACES = {
@@ -37,11 +37,15 @@ const SIX_FIRES = [[45, 22], [49, 22], [45, 24], [51, 24], [45, 27], [51, 27]]
 // The budget's gates: what the Light panel's frame may cost over the Today
 // panel's, on a 1024 x 704 view, in ms. The dark and the lights' strengths
 // are the game's own (data/light.js), whatever the sliders say.
-// `placeLights`: the catacombs' own lights, its wall torches and the stairs'
-// glow (systems/light.js), on for the mode. They are off in the others, so
-// those weigh what they always weighed (quiet: the hero's light alone); the
-// panels on the page show them, as the game does. They are fixed lights,
-// baked per chunk (render/light.js), so torches should cost what quiet does.
+// `placeLights`: the catacombs' own lights, what its dressing hung and laid
+// that gives light and the stairs' glow (systems/light.js), on for the mode.
+// They are off in the others, so those weigh what they always weighed
+// (quiet: the hero's light alone); the panels on the page show them, as the
+// game does. They are fixed lights, baked per chunk (render/light-bake.js),
+// so torches should cost what quiet does. `sight`: what is in sight is what
+// the hero sees as he walks, as on the page and in the game; left out (every
+// mode here), every explored cell is in sight, as before the catacombs had
+// sight, so the figures stand beside the runs before it.
 const MODES = [
   { id: 'quiet', place: 'dungeon', gate: 2, frames: 150, text: 'catacombs: the dark, the hero walking with his light' },
   { id: 'one', place: 'dungeon', gate: 4, shot: 0, text: 'catacombs: the same and a fireball’s flight, burst and fire (in the open: its fire is lit by one light)' },
@@ -50,7 +54,7 @@ const MODES = [
   { id: 'day', place: 'day', gate: 0, frames: 150, text: 'village by day, no lights: the pass must not run' },
   { id: 'night', place: 'night', gate: null, shot: 0, text: 'village by night, its campfire and a fireball (for information: the night wash still draws the night)' },
   { id: 'fires', place: 'dungeon', gate: null, frames: 150, fires: SIX_FIRES, text: 'catacombs: six fires burning in the pillar room and the hero walking (for information: still lights, kept, take no place under the cap)' },
-  { id: 'torches', place: 'dungeon', gate: null, frames: 150, placeLights: true, text: 'catacombs: the hero walking among the place’s own lights, its wall torches and the stairs’ glow (for information: fixed lights, baked, so about what quiet costs)' },
+  { id: 'torches', place: 'dungeon', gate: null, frames: 150, placeLights: true, text: 'catacombs: the hero walking among the place’s own lights, the torches and candles its dressing put there and the stairs’ glow (for information: fixed lights, baked, so about what quiet costs)' },
 ]
 
 // The mode's campfires into the dungeon's state, any other mode's out.
@@ -63,7 +67,7 @@ const data = await loadData()
 const scenes = { dungeon: dungeonScene(data), village: villageScene() }
 for (const sc of Object.values(scenes)) { const p = sc.state.player; sc.home = { px: p.px, py: p.py, x: p.x, y: p.y, facing: p.facing } }
 const sim = makeSim()
-const opts = { place: 'dungeon', dark: DUNGEON_DARK[2].dark, hero: LIGHTS.hero.a, torch: LIGHTS.torch.a, mode: 'full', speed: 1, auto: true, circle: 0 }
+const opts = { place: 'dungeon', dark: DUNGEON_DARK[2].dark, hero: LIGHTS.hero.a, torch: FIXTURES.in_torch.a, mode: 'full', speed: 1, auto: true, circle: 0 }
 let scene = scenes.dungeon
 
 // The place's state as it is at the start: no shots, the hero at home.
@@ -79,7 +83,7 @@ function usePlace(key) {
 
 // What the light pass is told this frame (systems/light.js lightLook), the
 // dark slider standing in for a dungeon's own dark and the hero and torch
-// sliders for the strengths of the hero's light and of the wall torches (the
+// sliders for the strengths of the hero's light and of the torches (the
 // game's own numbers scaled to them, so the hero's flicker stays). Out of
 // doors the pass draws no dark of its own (the night wash does), so the dark
 // slider is off there. placeLights: false leaves out the place's own lights
@@ -90,7 +94,7 @@ function lookFor(st, { mode, dark, hero, torch, placeLights = true }) {
   if (look.kind === 'dungeon') look.dark = dark
   for (const l of look.lights) {
     if (l.carrier) l.a *= hero / LIGHTS.hero.a
-    else if (l.fixed && l.id?.startsWith('t')) l.a *= torch / LIGHTS.torch.a
+    else if (l.fixed && l.id?.startsWith('t')) l.a *= torch / FIXTURES.in_torch.a
   }
   return look
 }
@@ -213,8 +217,10 @@ function benchLayer() {
 // plain, and the most in view at once (the two together in one frame).
 function runMode(m, p) {
   const st = () => scene.state
+  const seeing = m.sight === true
   const setup = () => {
     usePlace(m.place)
+    if (!seeing) fullSight(scene)
     labFires(scene, m.fires)
     if (m.shot !== undefined) {
       const s = typeof m.shot === 'number' ? scene.shots[m.shot] : m.shot
@@ -228,13 +234,13 @@ function runMode(m, p) {
   const advance = () => {
     if (m.circle) { sim.t += 1 / 60; circle(scene, sim.t, m.circle) } else step(sim, scene, 1 / 60, { auto: false })
     walkHero(sim, scene)
-    sight(scene)
+    if (seeing) sight(scene)
     weatherNow()
   }
   const flush = () => p.r.ctx.getImageData(0, 0, 1, 1)
   p.r.lightLayer = benchLayer()
   setup()
-  const how = { mode: 'full', dark: DUNGEON_DARK[2].dark, hero: LIGHTS.hero.a, torch: LIGHTS.torch.a, placeLights: !!m.placeLights }
+  const how = { mode: 'full', dark: DUNGEON_DARK[2].dark, hero: LIGHTS.hero.a, torch: FIXTURES.in_torch.a, placeLights: !!m.placeLights }
   for (let f = 0; f < WARM; f++) { advance(); draw(p, how); flush() }   // tiles baked, pictures made
   setup()
   p.r.lightLayer.js = 0

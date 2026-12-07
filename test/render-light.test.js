@@ -902,7 +902,7 @@ describe('makeLightLayer: fixed lights are baked', () => {
 
   it('a moving light over a baked chunk: its box starts from the bake, and no area is laid twice or missed', () => {
     const whole = (v, dpr) => Math.abs(v * dpr - Math.round(v * dpr)) < 1e-9
-    for (const dpr of [1, 1.25, 1.5]) {
+    for (const dpr of [1, 1.25, 1.5, 2]) {
       const map = room(40, 30)
       const torch = torchAt(6.5, 6.5), ball = lightAt(9.5, 6.5, 3, 0.8)
       const look = lookOf({ lights: [torch, ball] })
@@ -984,14 +984,14 @@ describe('makeLightLayer: fixed lights are baked', () => {
     const spy = countingShadowMap()
     const layer = makeLightLayer(fakeCanvas, { shadowMap: spy })
     const map = room(40, 15)
-    map[10][30].explored = false
+    map[7][27].explored = false   // under the second torch's light
     const state = stateOf(lookOf({ lights: [torchAt(5.5, 5.5), torchAt(25.5, 5.5)] }), map)
     const view = viewOf(1000, 400)
     layer.draw(recordingCtx(), state, view)
     assert.equal(layer.stats.baked, 2); assert.equal(spy.calls, 2)
     layer.draw(recordingCtx(), state, view)
     assert.equal(layer.stats.baked, 0)
-    map[10][30].explored = true
+    map[7][27].explored = true
     const ctx = recordingCtx()
     layer.draw(ctx, state, view)
     assert.equal(layer.stats.baked, 1, 'one chunk')
@@ -1034,6 +1034,82 @@ describe('makeLightLayer: fixed lights are baked', () => {
     layer.draw(ctx, state, viewOf(1536, 1024))
     assert.equal(layer.stats.baked, 2)
     assert.equal(multiplyBlits(ctx).filter(isChunk).length, 6)
+  })
+
+  it('a box over two baked chunks starts from both bakes: it holds every light as the per-pixel path has them together', () => {
+    const map = room(40, 20)
+    // two torches by the chunks' border (x 16), each reaching into both, and a light that moves across it
+    const west = torchAt(14.5, 6.5), east = torchAt(17.5, 6.5), ball = lightAt(16, 8.5, 3, 0.8)
+    const look = lookOf({ lights: [west, east, ball] })
+    const state = { ...stateOf(look, map), player: { x: 35, y: 18, px: 35.5 * S, py: 18.5 * S } }
+    const ctx = recordingCtx()
+    makeLightLayer(fakeCanvas).draw(ctx, state, viewOf(1280, 640))
+    const blits = multiplyBlits(ctx), boxes = blits.filter(b => !isChunk(b))
+    assert.equal(boxes.length, 1)
+    const [ux0, uy0, bw0, bh0] = boxes[0].a
+    assert.ok(ux0 < 256 && ux0 + bw0 > 256, `the box (${ux0} to ${ux0 + bw0}) crosses the border at 256`)
+    assert.deepEqual([...new Set(blits.filter(isChunk).map(b => Math.floor(b.a[4] / 512)))].sort(), [0, 1], 'both chunks laid round it')
+    const box = boxPicture(boxes[0]), bw = box.width
+    const all = shade(map, [{ ...west, fixed: false }, { ...east, fixed: false }, ball], flatOf(look), { bufCells: [40, 20] }).mulData
+    let apart = 0, n = 0, west0 = 0, east0 = 0
+    for (let y = uy0; y < uy0 + bh0; y++) for (let x = ux0; x < ux0 + bw0; x++) {
+      const i = (y * bw + x) * 4, j = (y * 640 + x) * 4
+      n++
+      if (box.data[i] !== all[j] || box.data[i + 1] !== all[j + 1] || box.data[i + 2] !== all[j + 2]) { apart++; if (x < 256) west0++; else east0++ }
+    }
+    assert.ok(apart <= 4, `${apart} of ${n} pixels apart (${west0} west of the border, ${east0} east)`)
+  })
+
+  it('a cell explored where no light of its chunk reaches bakes nothing; one under their light bakes the chunk again', () => {
+    // one torch at (5.5, 5.5): its light reaches art pixels 34 to 143 each way, cells 2 to 8
+    const map = room(40, 15)
+    map[12][14].explored = false; map[5][7].explored = false
+    const layer = makeLightLayer(fakeCanvas)
+    const state = stateOf(lookOf({ lights: [torchAt(5.5, 5.5)] }), map)
+    const baked = () => { layer.draw(recordingCtx(), state, viewOf()); return layer.stats.baked }
+    assert.equal(baked(), 1)
+    map[12][14].explored = true
+    assert.equal(baked(), 0, 'cell (14, 12): out of the light')
+    map[5][7].explored = true
+    assert.equal(baked(), 1, 'cell (7, 5): under it')
+    assert.equal(baked(), 0)
+  })
+
+  it('a chunk under the box of a light that moves or of one that stands still is baked before the others waiting, however far off', () => {
+    const lights = []
+    for (let cy = 0; cy < 2; cy++) for (let cx = 0; cx < 3; cx++) lights.push(torchAt(cx * 16 + 8.5, cy * 16 + 8.5))
+    // a fireball in chunk (0, 0) and a campfire in chunk (2, 1): the two farthest from the view's middle
+    const ball = lightAt(4.5, 4.5, 3, 0.8), fire = campfireAt(36.5, 20.5)
+    const layer = makeLightLayer(fakeCanvas)
+    const state = { ...stateOf(lookOf({ lights: [...lights, ball, fire] }), room(48, 32)), player: { x: 20, y: 28, px: 20.5 * S, py: 28.5 * S } }
+    const ctx = recordingCtx()
+    layer.draw(ctx, state, viewOf(1536, 1024))
+    assert.equal(layer.stats.baked, LIGHT.bakeFrame)
+    const laid = [...new Set(multiplyBlits(ctx).filter(isChunk).map(b => `${Math.floor(b.a[4] / 512)},${Math.floor(b.a[5] / 512)}`))].sort()
+    assert.deepEqual(laid, ['0,0', '2,1'])
+  })
+
+  it(`at most LIGHT.bakeKeep (${LIGHT.bakeKeep}) chunks' bakes are kept: the one laid longest ago goes first, never one laid this frame`, () => {
+    assert.equal(LIGHT.bakeKeep, 48)
+    // a row of chunks, a torch in each, the view over one chunk at a time
+    const n = LIGHT.bakeKeep + 2
+    const lights = Array.from({ length: n }, (_, cx) => torchAt(cx * 16 + 8.5, 8.5))
+    const layer = makeLightLayer(fakeCanvas)
+    const state = stateOf(lookOf({ lights }), room(n * 16, 16))
+    const over = cx => { layer.draw(recordingCtx(), state, viewOf(512, 512, cx * 512, 0)); return layer.stats.baked }
+    for (let cx = 0; cx < n; cx++) assert.equal(over(cx), 1, `chunk ${cx} baked as the view comes to it`)
+    assert.equal(over(2), 0, 'chunk 2 is still kept')
+    assert.equal(over(0), 1, 'chunk 0, laid longest ago, was let go (and 1 with it)')
+    assert.equal(over(3), 1, 'then chunk 3, chunk 2 having been laid since')
+    assert.equal(over(2), 0)
+    // more chunks in view than may be kept: all of them are held
+    const keep = LIGHT.bakeKeep
+    LIGHT.bakeKeep = 2
+    try {
+      const three = makeLightLayer(fakeCanvas), s3 = stateOf(lookOf({ lights: lights.slice(0, 3) }), room(48, 16))
+      const draw3 = () => { three.draw(recordingCtx(), s3, viewOf(1536, 512)); return three.stats.baked }
+      assert.deepEqual([draw3(), draw3(), draw3(), draw3()], [2, 1, 0, 0], 'three in view, all three kept')
+    } finally { LIGHT.bakeKeep = keep }
   })
 
   it('a body by a torch throws no shadow from it, and still throws one from a light that moves', () => {

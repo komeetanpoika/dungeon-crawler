@@ -51,10 +51,15 @@
 // cells are seen (systems/torches.js), when the trace starts.
 //
 // --torches (in a depth, with --light) sets the hero down before the trace
-// on the room floor with the most wall torches within a screen of it (16
-// cells either side, 10 above and below), all of that seen as a walk round
-// it would have it: the trace then walks among them (the start, by the
-// entrance's stairs, has no torch on screen). A boss's room is passed over.
+// on the room floor with the most torches the dressing hung within a screen
+// of it (16 cells either side, 10 above and below), all of that seen as a
+// walk round it would have it: the trace then walks among them (the start,
+// by the entrance's stairs, has none on screen). A boss's room is passed
+// over. With --fresh that screen is left unseen and the hero walks on east
+// and south instead of round a square, so the frames carry the bakes of a
+// chunk of fixed light baked again as more of it is seen; the run then
+// prints what the light pass baked while the trace ran (render/light.js
+// stats: the frames, the chunks baked, their time, the longest frame's).
 //
 // --party, --fight and --light (and `wilds`) launch with --dcdebug, for
 // window.__dc.
@@ -157,9 +162,10 @@ if (light) {
   await sleep(2700)   // and its banner (2.5 s) gone before the trace
   const inDepth = !wilds && !bench && level !== 'pvp'
   if (toTorches && inDepth) {
-    const room = await page.evaluate(async () => {
+    const room = await page.evaluate(async seen => {
       const { torchesOf } = await import('./systems/torches.js')
       const { canMoveTo } = await import('./systems/nav.js')
+      const { TILE } = await import('./systems/entities.js')
       const s = window.__dc.state, m = s.map, ts = torchesOf(m), SX = 16, SY = 10
       const boss = new Set(s.entities.filter(e => e.isBoss).map(e => m[e.y]?.[e.x]?.roomId))
       // room floor with room to walk the square (three free cells east and south)
@@ -173,20 +179,20 @@ if (light) {
         if (!best || n > best.n) best = { x, y, n }
       }
       if (!best) return null
-      for (let y = best.y - SY; y <= best.y + SY; y++) for (let x = best.x - SX; x <= best.x + SX; x++) {
+      if (seen) for (let y = best.y - SY; y <= best.y + SY; y++) for (let x = best.x - SX; x <= best.x + SX; x++) {
         if (!m[y]?.[x]) continue
         let near = false
-        for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) { const c = m[y + dy]?.[x + dx]; if (c && c.tile !== 0) { near = true; break } }
+        for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) { const c = m[y + dy]?.[x + dx]; if (c && c.tile !== TILE.WALL) { near = true; break } }
         if (near) m[y][x].explored = true
       }
       for (const b of [s.player, ...Object.values(s.party?.members ?? {})]) { b.x = best.x; b.y = best.y; b.px = best.x * 32 + 16; b.py = best.y * 32 + 16 }
       return { at: [best.x, best.y], torchesNear: best.n }
-    })
+    }, !fresh)
     if (!room) await fail(app, `no room with a torch to stand in at ${level}`)
     console.log('torch room', JSON.stringify(room))
     await sleep(1500)
   }
-  // in a depth: the wall torches and glowing stair runs on screen whose cells are seen, and all the map has
+  // in a depth: the hung torches and glowing stair runs on screen whose cells are seen, and all the map has
   if (inDepth) torches = await page.evaluate(async () => {
     const { torchesOf, stairRunsOf } = await import('./systems/torches.js')
     const r = window.__dc.renderer, m = window.__dc.state.map, W = r.viewW, H = r.viewH
@@ -268,6 +274,18 @@ const sampleFight = async () => {
 }
 if (fight) await heal()
 
+// with --torches --fresh: the light pass's bakes tallied while the trace runs
+const tallyBakes = toTorches && fresh
+if (tallyBakes) await page.evaluate(() => {
+  const layer = window.__dc.renderer.lightLayer, draw = layer.draw
+  const t = window.__bakeTally = { frames: 0, baked: 0, bakeMs: 0, longestBakeMs: 0, passMs: 0, on: false }
+  layer.draw = (...a) => {
+    draw(...a)
+    if (!t.on) return
+    t.frames++; t.baked += layer.stats.baked; t.bakeMs += layer.stats.bakeMs; t.passMs += layer.stats.ms
+    if (layer.stats.bakeMs > t.longestBakeMs) t.longestBakeMs = layer.stats.bakeMs
+  }
+})
 const cdp = await app.context().newCDPSession(page)
 const events = []
 cdp.on('Tracing.dataCollected', ({ value }) => events.push(...value))
@@ -276,6 +294,7 @@ await cdp.send('Tracing.start', {
   transferMode: 'ReportEvents',
 })
 const keys = fresh ? ['ArrowRight', 'ArrowDown'] : ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']
+if (tallyBakes) await page.evaluate(() => { window.__bakeTally.on = true })
 const t0 = Date.now()
 for (let i = 0; Date.now() - t0 < secs * 1000; i++) {
   await page.keyboard.down(keys[i % keys.length])
@@ -285,6 +304,11 @@ for (let i = 0; Date.now() - t0 < secs * 1000; i++) {
 }
 const done = new Promise(r => cdp.on('Tracing.tracingComplete', r))
 await cdp.send('Tracing.end'); await done
+const bakes = tallyBakes ? await page.evaluate(() => {
+  const t = window.__bakeTally
+  t.on = false
+  return { frames: t.frames, baked: t.baked, bakeMs: +t.bakeMs.toFixed(1), longestBakeMs: +t.longestBakeMs.toFixed(2), passMsAFrame: +(t.passMs / Math.max(1, t.frames)).toFixed(2) }
+}) : null
 const alive = fight ? await page.evaluate(() => window.__dc.state.entities.filter(e => e.id?.startsWith?.('dbg') && e.hp > 0).length) : 0
 // what the scenery holds in view, and what the layer has baked
 const scenery = wilds ? await page.evaluate(async () => {
@@ -312,7 +336,7 @@ for (const [s, t] of tasks) {
   if (!cur || s > cur[1]) { if (cur) busy += cur[1] - cur[0]; cur = [s, t] } else cur[1] = Math.max(cur[1], t)
 }
 if (cur) busy += cur[1] - cur[0]
-console.log(JSON.stringify({ level, ...(light ? { light } : {}), ...(torches ? { torches } : {}), ...(fresh ? { fresh } : {}), ...(wood ? { wood } : {}), ...(scenery ? { scenery } : {}), ...(party ? { party: members } : {}),
+console.log(JSON.stringify({ level, ...(light ? { light } : {}), ...(torches ? { torches } : {}), ...(fresh ? { fresh } : {}), ...(bakes ? { bakes } : {}), ...(wood ? { wood } : {}), ...(scenery ? { scenery } : {}), ...(party ? { party: members } : {}),
   ...(fight ? { fight: { wolves: placed, alive, samples, noticing, aims, downs } } : {}),
   wallMs: Math.round(wall), frames, fps: +(frames / wall * 1000).toFixed(1), mainBusyPct: Math.round(busy / 1000 / wall * 100) }))
 // the long frames: a chunk baked in a frame shows here, not in the mean

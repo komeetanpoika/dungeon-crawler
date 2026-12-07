@@ -1,12 +1,16 @@
 // The lab's places, built with the game's own generators: a seeded catacombs
-// level at depth 2 (the room with four pillars, its corridors and
-// neighbours, five wall torches lighting into the bench's view and a run of
-// stairs), and Koivula, the Wilds' first village, by night and by day.
+// level at depth 2, dressed as the game dresses it (dungeon/dressed.js: its
+// walls, the torches and candles the dressing puts there, which give the
+// place's own light), the room with four pillars, its corridors and
+// neighbours and a run of stairs; and Koivula, the Wilds' first village, by
+// night and by day.
 // Each comes back as a state the real Renderer draws and the game's
 // lightLook reads, a camera centre, and the shots the script fires.
 import { generateLevel } from '/systems/map.js'
 import { decorateMap, rulesetHasOverlays } from '/systems/decorate.js'
 import { DEPTH_THEMES, LEVEL_CONFIG } from '/data/levels.js'
+import { kitTiles } from '/data/dungeon-kits.js'
+import { dressLevel } from '/dungeon/dressed.js'
 import { DAY_LENGTH } from '/data/weather.js'
 import { TILE, makeMonster, makeGuard, makeChest, makePlayer, maybeComputeFOV } from '/systems/entities.js'
 import { makeNpc } from '/systems/npc.js'
@@ -47,15 +51,19 @@ export async function loadData() {
   const names = new Set()
   for (const set of Object.values(rulesets)) for (const n of Object.keys(set.tiles ?? {})) names.add(n)
   for (const s of Object.values(structures)) for (const c of s.cells ?? []) { if (c.skin) names.add(c.skin); if (c.overlay) names.add(c.overlay) }
-  return { rulesets, structures, spriteNames: [...names, ...WILDS_SKINS] }
+  // (and the dungeons' dressing, as game.js loads it)
+  return { rulesets, structures, spriteNames: [...names, ...WILDS_SKINS, ...kitTiles()] }
 }
 
 export function dungeonScene({ rulesets, structures }) {
   const depth = 2
-  const theme = DEPTH_THEMES.find(t => t.depths.includes(depth)), cfg = LEVEL_CONFIG.find(c => c.depth === depth)
+  const cfg = LEVEL_CONFIG.find(c => c.depth === depth)
+  let theme = DEPTH_THEMES.find(t => t.depths.includes(depth))
   const { map, entitySpawns } = seeded(3, () => {
     const lvl = generateLevel(depth, cfg.mapW, cfg.mapH, { skipProps: rulesetHasOverlays(rulesets[theme.ruleset]), structures })
     decorateMap(lvl.map, rulesets[theme.ruleset])
+    // dressed as game.js dresses a level when it is made (the dressing's rng the seeded Math.random)
+    theme = dressLevel(lvl.map, depth, theme, lvl.entitySpawns)
     return lvl
   })
   // explored: every floor and the walls round it, as a player who walked it
@@ -70,7 +78,7 @@ export function dungeonScene({ rulesets, structures }) {
   // (the level's own are far off, in its north-west corner): so the place's
   // own lights on screen are torches and a stair run's glow, in a room the
   // hero has seen and cannot see from where he stands
-  for (let col = 0; col < 3; col++) Object.assign(map[22][34 + col], { tile: TILE.STAIR, stairWidth: 3, stairCol: col, skin: null, overlay: null })
+  for (let col = 0; col < 3; col++) Object.assign(map[22][34 + col], { tile: TILE.STAIR, stairWidth: 3, stairCol: col, skin: null, overlay: null, over: false })
   const entities = entitySpawns.flatMap(s => {
     if (s.kind === 'guard') return [at(makeGuard(s.x, s.y), s.x, s.y)]
     if (s.kind === 'prop') return [{ type: 'prop', propType: s.propType, x: s.x, y: s.y }]
@@ -106,6 +114,15 @@ export function dungeonScene({ rulesets, structures }) {
 // another cell: in the catacombs only (every cell of the village is in sight).
 export function sight(scene) {
   if (scene.key === 'dungeon') maybeComputeFOV(scene.state.map, scene.state.player)
+}
+
+// Every explored cell in sight, as the catacombs were before they had sight
+// (the bench's modes run so unless they ask for sight, so their figures stand
+// beside the runs before it). The next sight() works it out again in full.
+export function fullSight(scene) {
+  const p = scene.state.player
+  for (const row of scene.state.map) for (const c of row) c.visible = !!c.explored
+  p._fovMap = null; p._fovLitMap = null
 }
 
 // The village has a day clock as the Wilds do (systems/weather.js
