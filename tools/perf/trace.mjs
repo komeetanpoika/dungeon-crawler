@@ -47,12 +47,13 @@
 // nothing, but launches as the other two do). It stops with a FAIL if the
 // cheat did not say that mode. The cheat turns the pass's cost readout on:
 // it is turned off again, so its text is not in the trace. In a dungeon a
-// run with --light prints the wall torches and stair runs on screen whose
+// run with --light prints the light-givers and stair runs on screen whose
 // cells are seen (systems/torches.js), when the trace starts.
 //
 // --torches (in a depth, with --light) sets the hero down before the trace
-// on the room floor with the most torches the dressing hung within a screen
-// of it (16 cells either side, 10 above and below), all of that seen as a
+// on the room floor with the most light-givers within a screen of it (16
+// cells either side, 10 above and below: what the dressing hung and laid
+// that gives light, and the cavern's glow crystals), all of that seen as a
 // walk round it would have it: the trace then walks among them (the start,
 // by the entrance's stairs, has none on screen). A boss's room is passed
 // over. With --fresh that screen is left unseen and the hero walks on east
@@ -163,10 +164,13 @@ if (light) {
   const inDepth = !wilds && !bench && level !== 'pvp'
   if (toTorches && inDepth) {
     const room = await page.evaluate(async seen => {
-      const { torchesOf } = await import('./systems/torches.js')
+      const { lightGiversOf } = await import('./systems/torches.js')
       const { canMoveTo } = await import('./systems/nav.js')
       const { TILE } = await import('./systems/entities.js')
-      const s = window.__dc.state, m = s.map, ts = torchesOf(m), SX = 16, SY = 10
+      const s = window.__dc.state, m = s.map, SX = 16, SY = 10
+      // each light-giver by the floor cell its light is on (a hung one's, the cell south of its face)
+      const ts = [...lightGiversOf(m).map(f => ({ x: f.x, y: f.hung ? f.y + 1 : f.y })),
+        ...s.entities.filter(e => e.type === 'crystal' && !e.broken).map(e => ({ x: e.x, y: e.y }))]
       const boss = new Set(s.entities.filter(e => e.isBoss).map(e => m[e.y]?.[e.x]?.roomId))
       // room floor with room to walk the square (three free cells east and south)
       const free = (x, y) => canMoveTo(m, x * 32 + 16, y * 32 + 16, 8)
@@ -175,7 +179,7 @@ if (light) {
         const id = m[y][x].roomId
         if (id == null || boss.has(id) || !free(x, y)) continue
         if (![1, 2, 3].every(d => free(x + d, y) && free(x + 3, y + d))) continue
-        const n = ts.filter(t => Math.abs(t.x - x) <= SX - 2 && Math.abs(t.y + 1 - y) <= SY - 2).length
+        const n = ts.filter(t => Math.abs(t.x - x) <= SX - 2 && Math.abs(t.y - y) <= SY - 2).length
         if (!best || n > best.n) best = { x, y, n }
       }
       if (!best) return null
@@ -186,18 +190,19 @@ if (light) {
         if (near) m[y][x].explored = true
       }
       for (const b of [s.player, ...Object.values(s.party?.members ?? {})]) { b.x = best.x; b.y = best.y; b.px = best.x * 32 + 16; b.py = best.y * 32 + 16 }
-      return { at: [best.x, best.y], torchesNear: best.n }
+      return { at: [best.x, best.y], giversNear: best.n }
     }, !fresh)
-    if (!room) await fail(app, `no room with a torch to stand in at ${level}`)
-    console.log('torch room', JSON.stringify(room))
+    if (!room) await fail(app, `no room with a light-giver to stand in at ${level}`)
+    console.log('light-giver room', JSON.stringify(room))
     await sleep(1500)
   }
-  // in a depth: the hung torches and glowing stair runs on screen whose cells are seen, and all the map has
+  // in a depth: the light-givers (torches, candles, crystals: the dressing's and the cavern's) and
+  // glowing stair runs on screen whose cells are seen, and all the map has
   if (inDepth) torches = await page.evaluate(async () => {
-    const { torchesOf, stairRunsOf } = await import('./systems/torches.js')
-    const r = window.__dc.renderer, m = window.__dc.state.map, W = r.viewW, H = r.viewH
+    const { lightGiversOf, stairRunsOf } = await import('./systems/torches.js')
+    const r = window.__dc.renderer, s = window.__dc.state, m = s.map, W = r.viewW, H = r.viewH
     const seen = t => m[t.y][t.x].explored && (t.x + 1) * 32 > r.camX && t.x * 32 < r.camX + W && (t.y + 1) * 32 > r.camY && t.y * 32 < r.camY + H
-    const all = torchesOf(m), runs = stairRunsOf(m)
+    const all = [...lightGiversOf(m), ...s.entities.filter(e => e.type === 'crystal' && !e.broken)], runs = stairRunsOf(m)
     return { onScreen: all.filter(seen).length, onMap: all.length, stairRunsOnScreen: runs.filter(run => run.cells.some(seen)).length }
   })
 }
