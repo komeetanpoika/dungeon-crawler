@@ -27,7 +27,7 @@ import { heroPortrait } from './render/hero-look.js'
 import { wantsPictures, lookAsked, nextLook } from './scenery/look.js'
 import { pictureTiles } from './data/scenery.js'
 import { dressLevel } from './dungeon/dressed.js'
-import { tickDungeon, bonesOf, wakeMimic, glowSight, MIMIC_BITE } from './systems/dungeon-mechanics.js'
+import { tickDungeon, leaveBones, wakeMimic, glowSight, MIMIC_BITE } from './systems/dungeon-mechanics.js'
 import { kitTiles } from './data/dungeon-kits.js'
 import { makeFeedback, tickFeedback, addFloat, speak, speakFrom, speakAt, think, announce, queueToast, drainToasts, ageHitEffects } from './systems/feedback.js'
 import { makeSfx, sfx, drainSfx } from './systems/sfx.js'
@@ -715,7 +715,7 @@ function cullEntities() {
       def || e.loot ? carriedDrop(e) : null,
     ].filter(Boolean)
     // in a crypt the dead leave their bones, and get up from them (systems/dungeon-mechanics.js)
-    const bones = bonesOf(state, e, d => d.type === 'guard' || d.type === 'monster' || !!getMonsterDef(d.type))
+    const bones = leaveBones(state, e, d => d.type === 'guard' || d.type === 'monster' || !!getMonsterDef(d.type))
     if (bones) state.entities.unshift(Object.assign(bones, clearOfTops(state.map, bones.x, bones.y)))
     // and in the Wilds, whoever carried a purse drops it (systems/coin.js purseOf)
     // (the Miser's Ring on the driven member makes it heavier: systems/worn.js)

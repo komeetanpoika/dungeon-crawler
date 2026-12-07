@@ -53,6 +53,16 @@ export function bonesOf(state, e, canRise = () => true) {
   return { type: 'bones', x: e.x, y: e.y, t: RISE.after, spawn }
 }
 
+// The cull's own call (game.js cullEntities): a dead foe leaves its bones once.
+// A monster with a death pose stays in the list at 0 hp while the pose plays
+// (systems/dying.js), and the frame culls again for as long as it is there.
+export function leaveBones(state, e, canRise) {
+  if (e.bonesLeft) return null
+  const bones = bonesOf(state, e, canRise)
+  if (bones) e.bonesLeft = true
+  return bones
+}
+
 // What gets up when a mimic is opened: a foe on the chest's cell, carrying
 // the chest's contents (it drops them where it dies: systems/drops.js carriedDrop).
 export const wakeMimic = chest => ({ kind: 'monster', variant: 'mimic', x: chest.x, y: chest.y, loot: chest.contents })

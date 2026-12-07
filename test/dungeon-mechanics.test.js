@@ -7,9 +7,10 @@ import { generateLevel } from '../renderer/systems/map.js'
 import { TILE, isWalkable } from '../renderer/systems/entities.js'
 import { LEVEL_CONFIG } from '../renderer/data/levels.js'
 import { SPIKES, SPIKE_CYCLE } from '../renderer/systems/dungeon-features.js'
-import { tickDungeon, spikeFrame, bonesOf, wakeMimic, glowSight, RISE, ROCK, GLOW, SPIKE_DAMAGE } from '../renderer/systems/dungeon-mechanics.js'
+import { tickDungeon, spikeFrame, bonesOf, leaveBones, wakeMimic, glowSight, RISE, ROCK, GLOW, SPIKE_DAMAGE } from '../renderer/systems/dungeon-mechanics.js'
 import { THING_TILES, THING_TYPES } from '../renderer/render/dungeon-things.js'
 import { kindOf, kitFor, KITS } from '../renderer/data/dungeon-kits.js'
+import { cullDead, tickDying, DEATH_TIME } from '../renderer/systems/dying.js'
 
 const TILES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../renderer/assets/tiles')
 const mulberry = seed => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
@@ -312,4 +313,47 @@ test('a crypt kill ends: one dead foe leaves one heap of bones', () => {
   assert.equal(steps, 3)
   assert.equal(state.entities.filter(e => e.type === 'bones').length, 1)
   assert.equal(state.entities.length, 4)
+})
+
+// A monster with a death pose stays in the list at 0 hp for DEATH_TIME, and
+// the frame culls again for as long as a dead foe is in it: without a mark the
+// same foe left a heap of bones every frame of its pose, and forty got up.
+test('a crypt kill leaves one heap of bones, also from a foe that plays a death pose', () => {
+  const crypt = { theme: { kind: 'crypt' } }
+  const foe = { type: 'klovni', x: 5, y: 5, hp: 0, maxHp: 6 }
+  const first = leaveBones(crypt, foe)
+  assert.deepEqual(first, bonesOf(crypt, { ...foe }))
+  assert.equal(leaveBones(crypt, foe), null, 'the same dead foe left bones twice')
+  assert.equal(leaveBones(crypt, { ...foe, isBoss: true }), null)
+  assert.equal(leaveBones({ theme: { kind: 'keep' } }, { ...foe }), null)
+  const kept = { type: 'guard', x: 1, y: 1, hp: 0, maxHp: 2 }
+  assert.equal(leaveBones(crypt, kept, () => false), null)
+  assert.ok(leaveBones(crypt, kept), 'a foe refused bones once is not marked')
+
+  // the frame as game.js runs it, for the whole pose and a little more
+  const state = { ...crypt, entities: [{ type: 'klovni', x: 7, y: 7, hp: 0, maxHp: 6 }, { type: 'monster', x: 2, y: 2, hp: 0, maxHp: 4 }] }
+  const hasPose = e => e.type === 'klovni'
+  let frames = 0
+  for (let t = 0; t < DEATH_TIME + 0.2; t += 1 / 60) {
+    frames++
+    if (state.entities.some(e => e.hp <= 0 && e.maxHp !== undefined)) {
+      for (const e of [...state.entities]) {
+        if (!(e.hp <= 0) || e.maxHp === undefined) continue
+        const bones = leaveBones(state, e)
+        if (bones) state.entities.unshift(bones)
+      }
+      state.entities = cullDead(state.entities, hasPose)
+    }
+    state.entities = tickDying(state.entities, 1 / 60)
+  }
+  assert.ok(frames > 40)
+  assert.deepEqual(state.entities.map(e => `${e.type}@${e.x},${e.y}`).sort(), ['bones@2,2', 'bones@7,7'])
+})
+
+test('the cull leaves bones through leaveBones, which marks the foe', () => {
+  const src = fs.readFileSync(new URL('../renderer/game.js', import.meta.url), 'utf8')
+  const at = src.indexOf('function cullEntities() {')
+  const cull = src.slice(at, src.indexOf('\n}\n', at))
+  assert.match(cull, /const bones = leaveBones\(state, e, /)
+  assert.ok(!cull.includes('bonesOf('), 'bonesOf alone has no memory of the foe')
 })
