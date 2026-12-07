@@ -471,6 +471,7 @@ test('no dune on a way', () => {
       assert.equal(t.decoAt(x, y), null, `${at}: a crest at ${x},${y} under ${t.decoAt(x, y)}`)
     })
     for (const [side, g] of Object.entries(piece.gates)) {
+      if (!t.gateOpen(side)) continue
       assert.ok(t.walkable(g.x, g.y), `${at}: gate ${side} is blocked`)
       assert.ok(!dune(g.x, g.y), `${at}: a crest on gate ${side}`)
     }

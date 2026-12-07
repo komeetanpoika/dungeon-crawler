@@ -5,7 +5,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTerrain, WILDS_SKINS, TERRAIN_SKINS, ROAD_WIDTH, setRoadWidth } from '../renderer/wilds/terrain.js'
 import { PIECE, FRAME, MARGIN, biomeAt, pieceBiome } from '../renderer/wilds/layout.js'
-import { gateAt } from '../renderer/wilds/gates.js'
+import { gateAt, gateState } from '../renderer/wilds/gates.js'
 import { hashInt } from '../renderer/wilds/rand.js'
 import { TREE_PAIRS } from '../renderer/terrain/lib.js'
 import { isMountainGround } from '../renderer/terrain/mountain.js'
@@ -68,11 +68,19 @@ test('gates line up and are open on both sides', () => {
     assert.equal(A.gates.S.x, S.gates.N.x)
     assert.equal(E.gates.W.x, 0)
     assert.equal(A.gates.S.y, PIECE - 1)
+    // an open gate's corridor is walked: all four lanes on land, the worn ones (a path's middle two,
+    // a road's three) over water too, as planks; a shut gate has none (gates.js)
+    const worn = (t, side, o) => gateState(seed, t.wx, t.wy, side).road ? o >= 1 - (ROAD_WIDTH >> 1) && o < 1 - (ROAD_WIDTH >> 1) + ROAD_WIDTH : o === 0 || o === 1
+    const lane = (t, side, o, x, y) => worn(t, side, o) || t.rawKind(x, y) !== 'water'
     for (let d = 0; d < FRAME; d++) for (let o = -1; o <= 2; o++) {
-      assert.ok(A.b.walkable(PIECE - 1 - d + MARGIN, A.gates.E.y + o + MARGIN), `A east corridor d${d} o${o}`)
-      assert.ok(E.b.walkable(d + MARGIN, E.gates.W.y + o + MARGIN), `E west corridor d${d} o${o}`)
-      assert.ok(A.b.walkable(A.gates.S.x + o + MARGIN, PIECE - 1 - d + MARGIN), `A south corridor d${d} o${o}`)
-      assert.ok(S.b.walkable(S.gates.N.x + o + MARGIN, d + MARGIN), `S north corridor d${d} o${o}`)
+      if (A.gateOpen('E')) {
+        if (lane(A, 'E', o, PIECE - 1 - d, A.gates.E.y + o)) assert.ok(A.b.walkable(PIECE - 1 - d + MARGIN, A.gates.E.y + o + MARGIN), `A east corridor d${d} o${o}`)
+        if (lane(E, 'W', o, d, E.gates.W.y + o)) assert.ok(E.b.walkable(d + MARGIN, E.gates.W.y + o + MARGIN), `E west corridor d${d} o${o}`)
+      }
+      if (A.gateOpen('S')) {
+        if (lane(A, 'S', o, A.gates.S.x + o, PIECE - 1 - d)) assert.ok(A.b.walkable(A.gates.S.x + o + MARGIN, PIECE - 1 - d + MARGIN), `A south corridor d${d} o${o}`)
+        if (lane(S, 'N', o, S.gates.N.x + o, d)) assert.ok(S.b.walkable(S.gates.N.x + o + MARGIN, d + MARGIN), `S north corridor d${d} o${o}`)
+      }
     }
     assert.deepEqual(A.gateInner('N'), { x: A.gates.N.x, y: FRAME })
     assert.deepEqual(A.gateInner('E'), { x: PIECE - 1 - FRAME, y: A.gates.E.y })
@@ -166,7 +174,7 @@ test('open and path make walkable ground through anything', () => {
         seen.add(`${nx},${ny}`); stack.push([nx, ny])
       }
     }
-    for (const side of ['N', 'E', 'S', 'W']) assert.ok(seen.has(`${t.gates[side].x},${t.gates[side].y}`), `${b} gate ${side} unreachable (seed ${seed})`)
+    for (const side of ['N', 'E', 'S', 'W']) if (t.gateOpen(side)) assert.ok(seen.has(`${t.gates[side].x},${t.gates[side].y}`), `${b} gate ${side} unreachable (seed ${seed})`)
     for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++)
       if (dx * dx + dy * dy <= 25) assert.ok(t.free(40 + dx, 40 + dy), `pad cell ${dx},${dy} not free in ${b}`)
   }

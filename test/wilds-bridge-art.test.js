@@ -661,18 +661,20 @@ test('one bridge, one planking; a gate corridor is planked across the crossing',
 })
 
 test('a bridge runs on across a piece edge: no beam on the seam, whatever each side was dealt', () => {
-  // seed 2: (-6,-2) | (-5,-2) meet at an east gate over the sea, (-6,-2) / (-6,-1) at a south gate
-  const A = piece(2, -6, -2), East = piece(2, -5, -2, 3), South = piece(2, -6, -1, 3)
+  // seed 2: (8,8) | (9,8) meet at an east gate whose path runs over water across the seam, (3,6) /
+  // (3,7) at such a south gate. (The pair was (-6,-2)'s east and south gates over the sea; since gates
+  // keep to dry land, bridges round, neither has water on its seam.)
+  const A = piece(2, 3, 6), B = piece(2, 8, 8), East = piece(2, 9, 8, 3), South = piece(2, 3, 7, 3)
   let seam = 0
   for (let i = 0; i < PIECE; i++) {
-    const a = parse(A.cells[i][PIECE - 1].overlay), e = parse(East.cells[i][0].overlay)
+    const a = parse(B.cells[i][PIECE - 1].overlay), e = parse(East.cells[i][0].overlay)
     assert.equal(!!a, !!e, `east seam row ${i}`)
     if (a) { seam++; assert.equal(a.mask & E, 0); assert.equal(e.mask & W, 0); assert.equal(a.boards, e.boards) }
     const s = parse(A.cells[PIECE - 1][i].overlay), t = parse(South.cells[0][i].overlay)
     assert.equal(!!s, !!t, `south seam column ${i}`)
     if (s) { seam++; assert.equal(s.mask & S, 0); assert.equal(t.mask & N, 0); assert.equal(s.boards, t.boards) }
   }
-  assert.ok(seam >= 4, 'the sample seams carry no bridge')
+  assert.ok(seam >= 4, `the sample seams carry ${seam} deck cells`)
 })
 
 test('the frame\'s art does not change with the deal', () => {

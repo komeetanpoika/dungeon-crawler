@@ -11,7 +11,7 @@
 //
 // Local cell (x, y), 0..PIECE-1, is builder cell (x + MARGIN, y + MARGIN).
 import { PIECE, FRAME, BLEND, MARGIN, biomeSampler } from './layout.js'
-import { gateAt } from './gates.js'
+import { gateState } from './gates.js'
 import { roadSides } from './roads.js'
 import { inBay } from './city/geometry.js'
 import { hash, hashInt, noise2, mulberry32 } from './rand.js'
@@ -315,30 +315,33 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     return false
   }
 
-  // Gates: the crossing on each edge of the piece a cell belongs to. A cell
-  // in a gate corridor is always open: 'v' for a north/south crossing, 'h'
-  // for east/west.
+  // Gates: the crossing on each edge of the piece a cell belongs to, as its
+  // edge decides it (gates.js: where, and whether water shuts it). A cell in
+  // an open gate's corridor is open ground: 'v' for a north/south crossing,
+  // 'h' for east/west; over water only its worn lanes are, as planks (the
+  // lay loop below). A shut gate has no corridor: its frame is the land's own.
   // (kept by piece and side, for this piece and the eight round it: every
   // cell the rules ask of lies in one of them)
   const SIDE_IX = { N: 0, E: 1, S: 2, W: 3 }
   const gateCache = new Map(), gateNear = new Array(36)
-  const gateOf = (pwx, pwy, side) => {
+  const stateOf = (pwx, pwy, side) => {
     const dx = pwx - wx, dy = pwy - wy, s = SIDE_IX[side]
-    if (s !== undefined && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) return gateNear[((dy + 1) * 3 + dx + 1) * 4 + s] ??= gateAt(seed, pwx, pwy, side)
+    if (s !== undefined && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) return gateNear[((dy + 1) * 3 + dx + 1) * 4 + s] ??= gateState(seed, pwx, pwy, side)
     const k = `${pwx},${pwy},${side}`
     let g = gateCache.get(k)
-    if (g === undefined) gateCache.set(k, g = gateAt(seed, pwx, pwy, side))
+    if (g === undefined) gateCache.set(k, g = gateState(seed, pwx, pwy, side))
     return g
   }
+  const gateOf = (pwx, pwy, side) => stateOf(pwx, pwy, side).at
   const corridor = memo((x, y) => {
     const px = Math.floor(x / PIECE), py = Math.floor(y / PIECE)
     const lx = x - px * PIECE, ly = y - py * PIECE
     const pwx = wx + px, pwy = wy + py
-    const inLane = (o, g) => o >= g - 1 && o <= g + 2
-    if (ly < FRAME && inLane(lx, gateOf(pwx, pwy, 'N'))) return 'v'
-    if (ly >= PIECE - FRAME && inLane(lx, gateOf(pwx, pwy, 'S'))) return 'v'
-    if (lx < FRAME && inLane(ly, gateOf(pwx, pwy, 'W'))) return 'h'
-    if (lx >= PIECE - FRAME && inLane(ly, gateOf(pwx, pwy, 'E'))) return 'h'
+    const inLane = (o, side) => { const g = stateOf(pwx, pwy, side); return g.open && o >= g.at - 1 && o <= g.at + 2 }
+    if (ly < FRAME && inLane(lx, 'N')) return 'v'
+    if (ly >= PIECE - FRAME && inLane(lx, 'S')) return 'v'
+    if (lx < FRAME && inLane(ly, 'W')) return 'h'
+    if (lx >= PIECE - FRAME && inLane(ly, 'E')) return 'h'
     return null
   }, () => new Array(ESIZE * ESIZE).fill(undefined))
   // Which sides of the piece a cell belongs to carry a road: the edge's, so
@@ -478,7 +481,8 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     if (blank?.(x, y)) { put(x, y, GRASS[0], null, true); continue }
     const k = rawKind(x, y), cor = corridor(x, y)
     if (k === 'water') {
-      if (cor) put(x, y, waterSkin(x, y), PIER[cor], true)
+      // (over water a corridor is as wide as its worn lanes: a path's two, a road's ROAD_WIDTH)
+      if (cor && laneOf(x, y)) put(x, y, waterSkin(x, y), PIER[cor], true)
       else put(x, y, waterSkin(x, y), !nearLand(x, y) && rnd(x, y, 26) < 0.006 ? pickBy(SKERRY, x, y, 22) : null, false)
     } else if (k === 'mass') {
       if (cor) put(x, y, laneOf(x, y) === 'road' ? roadGround(floorSkin(x, y), x, y) : floorSkin(x, y), null, true)
@@ -504,7 +508,8 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     const lx = x - px * PIECE, ly = y - py * PIECE
     const pwx = wx + px, pwy = wy + py
     const wear = (o, side) => {
-      const g = gateOf(pwx, pwy, side)
+      const st = stateOf(pwx, pwy, side), g = st.at
+      if (!st.open) return null
       if (!sidesOf(pwx, pwy)[side]) return o === g || o === g + 1 ? 'path' : null
       const a = roadLane0(g)
       return o >= a && o < a + ROAD_WIDTH ? 'road' : null
@@ -820,6 +825,8 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     // what the land is before anything is laid on it ('land', 'water', 'mass'), up to EXT cells beyond the piece
     rawKind: (x, y) => rawKind(x, y),
     kind, free, inside, open, claim, keepOpen, clear: openCell, path, road, tracePaths, gates, gateInner, finish,
+    // whether this piece's gate on `side` is open (gates.js): a shut one has no corridor and no way to it
+    gateOpen: side => stateOf(wx, wy, side).open,
     // a walkable line one cell wide with no path art: a way through the trees
     // for something that must be reachable but not signposted
     clearLine: (x0, y0, x1, y1) => {

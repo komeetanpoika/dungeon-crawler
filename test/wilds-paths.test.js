@@ -86,7 +86,7 @@ function checkPaths(b) {
   for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++)
     if (t.onPath(x, y) && !t.onSite(x, y)) assert.ok(walk(x, y), `${at}: the path is built over at ${x},${y} (${t.propAt(x, y) ?? t.groundAt(x, y)})`)
   const seen = flood(piece.spawnPoint, alongPaths(b))
-  for (const [side, g] of Object.entries(piece.gates)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: the road to gate ${side} is broken`)
+  for (const [side, g] of Object.entries(piece.gates)) if (t.gateOpen(side)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: the road to gate ${side} is broken`)
   for (const s of b.trailed) assert.ok(inPad(seen, s), `${at}: the trail to the ${s.kind} at ${s.x},${s.y} is broken`)
 }
 
@@ -206,7 +206,7 @@ test('the game\'s cells: no bridge joined at a corner, and nothing a trail leads
     const at = `seed ${seed} piece ${wx},${wy} deal ${deal} (${p.biome} ${p.main.kind})`
     assert.deepEqual(cornerJoints(walk(p), (x, y) => isPier(p.cells[y]?.[x]?.overlay)), [], `${at}: pier cells joined only at a corner`)
     const seen = flood(p.spawnPoint, walk(p))
-    for (const [side, g] of Object.entries(p.gates)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off`)
+    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side))) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off`)
     for (const s of p.small) {
       assert.ok(inPad(seen, s), `${at}: the ${s.kind} at ${s.x},${s.y} is cut off`)
       // a hut whose door could not be reached lost it without a word
@@ -335,7 +335,7 @@ test('every gate and small thing of a road piece is still reached on foot from t
   for (const b of [...roadSample(), ...villageSample()]) {
     const { piece, walk, at } = b
     const seen = flood(piece.spawnPoint, walk)
-    for (const [side, g] of Object.entries(piece.gates)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off`)
+    for (const [side, g] of Object.entries(piece.gates)) if (b.t.gateOpen(side)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off`)
     for (const s of piece.small) { small++; assert.ok(inPad(seen, s), `${at}: the ${s.kind} at ${s.x},${s.y} is cut off`) }
     checkPaths(b)
   }
