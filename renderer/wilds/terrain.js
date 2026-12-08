@@ -12,6 +12,7 @@
 // Local cell (x, y), 0..PIECE-1, is builder cell (x + MARGIN, y + MARGIN).
 import { PIECE, FRAME, BLEND, MARGIN, biomeSampler } from './layout.js'
 import { gateState } from './gates.js'
+import { route } from './ways.js'
 import { roadSides } from './roads.js'
 import { inBay } from './city/geometry.js'
 import { hash, hashInt, noise2, mulberry32 } from './rand.js'
@@ -129,6 +130,7 @@ const HARDPAN = 'ow_hardpan_0'
 // A path over sand: the dirt of a path over grass, its tufts turned to drifts of sand.
 const SAND_PATH = ['ow_path_sand_0', 'ow_path_sand_1', 'ow_path_sand_2', 'ow_path_sand_3']
 const PIER = { h: 'ow_pier_log', v: 'ow_pier_log_v' }
+const isPierSkin = s => !!s && s.startsWith('ow_pier')
 // the two-tile trees, the desert's palm among them: cleared whole
 const TOP_OF = new Map([...TREE_PAIRS, PALMS.tall].map(([top, trunk]) => [trunk, top]))
 const TRUNK_OF = new Map([...TREE_PAIRS, PALMS.tall].map(([top, trunk]) => [top, trunk]))
@@ -579,19 +581,26 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   // cell between as well. That is what makes a one-wide trail a stair, and
   // two bridges that brush past each other one deck. (`has`: what is laid;
   // `add` lays the cell between.)
-  const joinCorners = (has, x, y, pier, add) => {
+  // (`shy`: a routed footpath's cell lays no plank to join a corner: it takes
+  // the dry cell of the two between, and leaves the corner where both are water)
+  const openWater = (x, y) => inside(x, y) && isWaterSkin(skinAt(b.ground, x, y)) && !isPierSkin(skinAt(b.prop, x, y))
+  const joinCorners = (has, x, y, pier, add, shy = false) => {
     for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
       if (!has(x + dx, y + dy) || has(x + dx, y) || has(x, y + dy)) continue
-      const along = pier === PIER.h ? inside(x, y + dy) : !inside(x + dx, y)
+      let along = pier === PIER.h ? inside(x, y + dy) : !inside(x + dx, y)
+      if (shy && openWater(along ? x : x + dx, along ? y + dy : y)) {
+        along = !along
+        if (openWater(along ? x : x + dx, along ? y + dy : y)) continue
+      }
       if (along) add(x, y + dy); else add(x + dx, y)
     }
   }
-  const pathCell = (x, y, pier, road = false) => {
+  const pathCell = (x, y, pier, road = false, shy = false) => {
     if (!inside(x, y)) return
     if (road) roadCells.add(y * PIECE + x)
     if (!pathCells.has(y * PIECE + x)) {
       pathCells.add(y * PIECE + x)
-      joinCorners(laid, x, y, pier, (cx, cy) => pathCell(cx, cy, pier, road))
+      joinCorners(laid, x, y, pier, (cx, cy) => pathCell(cx, cy, pier, road, shy), shy)
     }
     const bx = x + MARGIN, by = y + MARGIN
     const g = b.palette[b.ground[by][bx]]
@@ -611,14 +620,37 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   // step is held where its whole square stays inside, so the road keeps its
   // width along a border; a path's keeps the old rule (clampIn), and with it
   // every piece laid before roads. (`cell` lays one cell: tracePaths only notes it.)
+  //
+  // That line is kept wherever it stays dry (the bridges round, spec rule 1).
+  // Where it would get wet the way is found by ways.js instead: round the
+  // water by land, or over it by one straight span where it is narrow; a
+  // road, which always arrives, in straight legs. A footpath with no such way
+  // is not laid at all, and wander says so (false).
   const wander = (x0, y0, x1, y1, width, lo, road, cell = pathCell) => {
     const hold = road ? v => Math.max(FRAME - lo, Math.min(PIECE - FRAME - width - lo, v)) : clampIn
     const dx = x1 - x0, dy = y1 - y0
     const len = Math.hypot(dx, dy)
+    if (cell === pathCell && len >= 1) {
+      // (traced first, corner joints and all, as it would be laid on the paths already here)
+      const traced = new Set()
+      let wet = false
+      const has = (x, y) => traced.has(y * PIECE + x) || laid(x, y)
+      const note = (x, y, pier) => {
+        if (wet || !inside(x, y) || traced.has(y * PIECE + x)) return
+        if (openWater(x, y)) { wet = true; return }
+        traced.add(y * PIECE + x)
+        if (!pathCells.has(y * PIECE + x)) joinCorners(has, x, y, pier, (cx, cy) => note(cx, cy, pier))
+      }
+      wander(x0, y0, x1, y1, width, lo, road, note)
+      if (wet) {
+        if (routed(x0, y0, x1, y1, width, lo, road, hold)) return true
+        if (!road) return false
+      }
+    }
     if (len < 1) {
       const sx = road ? hold(x0) : x0, sy = road ? hold(y0) : y0
       for (let a = 0; a < width; a++) for (let c = 0; c < width; c++) cell(sx + lo + a, sy + lo + c, PIER.h, road)
-      return
+      return true
     }
     const nx = -dy / len, ny = dx / len
     const s1 = (hash(dealSeed, x0 * 131 + x1, y0 * 131 + y1, 60) - 0.5) * 2
@@ -634,6 +666,47 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
       const px = hold(Math.round(x0 + dx * t + nx * off)), py = hold(Math.round(y0 + dy * t + ny * off))
       for (let a = 0; a < width; a++) for (let c = 0; c < width; c++) cell(px + lo + a, py + lo + c, pier, road)
     }
+    return true
+  }
+  // The piece as ways.js reads it, in local cells and as it lies now (made
+  // anew at each call: ways.js keeps what it read of a grid). The interior,
+  // and of the frame only an open gate's worn lanes, which are where a way
+  // from a gate starts: every other cell is out.
+  const waysGrid = () => ({
+    w: PIECE, h: PIECE,
+    at: (x, y) => {
+      if (x < 0 || y < 0 || x >= PIECE || y >= PIECE) return 'out'
+      const p = skinAt(b.prop, x, y), wet = isWaterSkin(skinAt(b.ground, x, y))
+      if (!inside(x, y)) return !corridor(x, y) || !laneOf(x, y) ? 'out' : !wet ? 'land' : isPierSkin(p) ? 'deck' : 'out'
+      if (wet) return isPierSkin(p) ? 'deck' : 'water'
+      // (rock is cut through at a price, mountain's or an outcrop's; a tree is land: a path clears it)
+      return isMassSkin(p) || p === OUTCROP_LAID ? 'mass' : 'land'
+    },
+    wiggle: (x, y) => noise2(dealSeed + 62, X0 + x, Y0 + y, { freq: 1 / 7, octaves: 1 }),
+  })
+  // The gate whose inner point (x, y) is, when it is open: the node in the
+  // frame a way of that width comes in by (on the gate's worn lanes, just
+  // outside the interior) and the direction it is going.
+  const gateIn = (x, y, width, lo) => {
+    for (const side of ['N', 'E', 'S', 'W']) {
+      const g = gateInner(side)
+      if (g.x !== x || g.y !== y || !stateOf(wx, wy, side).open) continue
+      return side === 'W' ? { x: FRAME - width, y: y + lo, leave: 'E' } : side === 'N' ? { x: x + lo, y: FRAME - width, leave: 'S' }
+        : side === 'E' ? { x: PIECE - FRAME, y: y + lo, leave: 'W' } : { x: x + lo, y: PIECE - FRAME, leave: 'N' }
+    }
+    return null
+  }
+  // Lay the way ways.js finds between the two points (true), or nothing
+  // where it finds none (false). Its ends are wander's own first and last
+  // squares, moved in where a square would stand in the frame.
+  const routed = (x0, y0, x1, y1, width, lo, road, hold) => {
+    const fit = v => Math.max(FRAME, Math.min(PIECE - FRAME - width, hold(v) + lo))
+    const gate = gateIn(x0, y0, width, lo)
+    const from = gate ?? { x: fit(x0), y: fit(y0) }
+    const r = route(waysGrid(), from, { x: fit(x1), y: fit(y1) }, { width, road, leave: gate?.leave ?? null })
+    if (!r) return false
+    for (const c of r.cells) pathCell(c.x, c.y, c.dir === 'h' ? PIER.h : PIER.v, road, !road)
+    return true
   }
   const path = (x0, y0, x1, y1, width = 2) => wander(x0, y0, x1, y1, width, 0, false)
   // The cells these paths ([[x0, y0, x1, y1, width], ...], laid in order on a
@@ -652,7 +725,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   }
   // A road: a path ROAD_WIDTH wide wearing the road's ground, set about its
   // line so that from a gate's inner point it covers the frame's road lanes.
-  const road = (x0, y0, x1, y1) => wander(x0, y0, x1, y1, ROAD_WIDTH, roadLane0(0), true)
+  const road = (x0, y0, x1, y1) => { wander(x0, y0, x1, y1, ROAD_WIDTH, roadLane0(0), true) }
 
   const gates = {
     N: { x: gateOf(wx, wy, 'N'), y: 0 },
@@ -824,7 +897,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     biome: (x, y) => biome(x, y),
     // what the land is before anything is laid on it ('land', 'water', 'mass'), up to EXT cells beyond the piece
     rawKind: (x, y) => rawKind(x, y),
-    kind, free, inside, open, claim, keepOpen, clear: openCell, path, road, tracePaths, gates, gateInner, finish,
+    kind, free, inside, open, claim, keepOpen, clear: openCell, path, road, tracePaths, waysGrid, gates, gateInner, finish,
     // whether this piece's gate on `side` is open (gates.js): a shut one has no corridor and no way to it
     gateOpen: side => stateOf(wx, wy, side).open,
     // a walkable line one cell wide with no path art: a way through the trees
