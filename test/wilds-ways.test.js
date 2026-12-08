@@ -209,3 +209,18 @@ test('fast enough: 50 routes on an 80x80 grid with a river', () => {
   assert.equal(found, 50)
   assert.ok(ms < 500, `${ms.toFixed(0)} ms`)
 })
+
+test('with no cap a reach keeps to its own land, whatever was reached before on the same grid', () => {
+  // a river 5 wide: a bridge's worth for a footpath, nothing for a reach by land alone
+  const g = river(5)
+  for (const width of [1, 2]) {
+    const far = y => 20 + y * g.w, near = y => 5 + y * g.w
+    const over = reachOver(g, { x: 5, y: 10 }, { width })
+    assert.equal(over[far(10)], 1, `width ${width}: a reach with bridges crosses`)
+    const own = reachOver(g, { x: 5, y: 10 }, { width, cap: 0 })
+    assert.equal(own[near(10)], 1)
+    assert.equal(own[far(10)], 0, `width ${width}: a reach by land alone crossed the river`)
+    // and the survey kept for the grid still knows its bridges afterwards
+    assert.equal(reachOver(g, { x: 5, y: 10 }, { width })[far(10)], 1)
+  }
+})

@@ -9,6 +9,8 @@ import { villageAt, villagesNear, pieceBiome, pieceKey } from './layout.js'
 import { hash, hashInt } from './rand.js'
 import { isCityPiece } from './city/geometry.js'
 import { pieceClass } from './roads.js'
+import { gateState } from './gates.js'
+import { CITY_KEYS } from './city/geometry.js'
 
 export const REACH = 3       // pieces (Chebyshev) from the village
 export const SPACING = 3     // pieces between two places of one kind: never two of a kind in one window
@@ -119,16 +121,52 @@ export function taleRecord(world, v) {
   return rec
 }
 
+// The pieces a walker from village v can come to without leaving its reach:
+// from piece to piece through gates the water has not shut (gates.js; a road
+// gate is always open). The city's pieces count as reached and are walked
+// through: it stands on the roads, as every village does. Pure in the seed,
+// so it is the same for every deal of every piece (the bridges round: water
+// too wide to bridge is a barrier, and a tale sends nobody across one).
+const WALKED_MAX = 400
+const walkedSets = new Map()
+const WALK_STEPS = [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]]
+export function walkedTo(seed, v, reach = REACH) {
+  const memo = `${seed}:${v.wx},${v.wy}:${reach}`
+  let out = walkedSets.get(memo)
+  if (out) return out
+  const within = (wx, wy) => Math.max(Math.abs(wx - v.wx), Math.abs(wy - v.wy)) <= reach
+  out = new Set([pieceKey(v.wx, v.wy)])
+  const queue = [{ wx: v.wx, wy: v.wy }]
+  for (const key of CITY_KEYS) {
+    const c = parseKey(key)
+    if (within(c.wx, c.wy) && !out.has(key)) { out.add(key); queue.push(c) }
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i]
+    for (const [side, dx, dy] of WALK_STEPS) {
+      const wx = c.wx + dx, wy = c.wy + dy, key = pieceKey(wx, wy)
+      if (!within(wx, wy) || out.has(key) || !gateState(seed, c.wx, c.wy, side).open) continue
+      out.add(key)
+      queue.push({ wx, wy })
+    }
+  }
+  if (walkedSets.size >= WALKED_MAX) walkedSets.clear()
+  walkedSets.set(memo, out)
+  return out
+}
+
 // May this piece become the place of village v's tale? New land (no record),
 // the tale's home land within reach, not farmland (the first road piece out of
-// a town holds a farm: roads.js pieceClass), and far enough from every other
-// place of its kind that no two are ever in one window: the quest code finds
-// its creature by type. Places of different kinds may be neighbours. A place
-// already recorded stays wherever it is.
+// a town holds a farm: roads.js pieceClass), where the village can walk to
+// (walkedTo), and far enough from every other place of its kind that no two
+// are ever in one window: the quest code finds its creature by type. Places
+// of different kinds may be neighbours. A place already recorded stays
+// wherever it is.
 export function eligible(world, v, id, wx, wy, reach = REACH) {
   const key = pieceKey(wx, wy)
   if (world.records.has(key) || world.places.has(key)) return false
   if (!fitsOf(world.seed, v, reach)[id].some(p => p.wx === wx && p.wy === wy)) return false
+  if (!walkedTo(world.seed, v, reach).has(key)) return false
   if (pieceClass(world.seed, wx, wy) === 'farmland') return false
   for (const [other, place] of world.places) if (place.id === id && cheb(parseKey(other), { wx, wy }) < SPACING) return false
   return true

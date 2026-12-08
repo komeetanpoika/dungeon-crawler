@@ -338,3 +338,66 @@ test('no story promises a side whose fitting land is all farmland', () => {
   }
   assert.ok(stories > 100, `only ${stories} promised sides scanned`)
 })
+
+// ---- the bridges round: a place appears only where its village can walk to ---------
+// (spec: "a tale does not appear on a piece that cannot be reached from its
+// village through open gates")
+import { walkedTo } from '../renderer/wilds/tales.js'
+import { gateState } from '../renderer/wilds/gates.js'
+import { isCityPiece } from '../renderer/wilds/city/geometry.js'
+
+const WALK_SEEDS = [1, 7, 42]
+const emptyWorld = seed => ({ seed, records: new Map(), places: new Map(), tales: new Map(), pieces: new Map() })
+const nearVillages = seed => [{ wx: 0, wy: 0 }, ...villagesNear(seed, 0, 0, 6).filter(v => v.wx || v.wy)]
+// the same flood, written out plainly: from the village, edge by edge through open gates, inside the reach
+function walkPlainly(seed, v, reach) {
+  const key = (wx, wy) => `${wx},${wy}`
+  const seen = new Set([key(v.wx, v.wy)]), queue = [{ wx: v.wx, wy: v.wy }]
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i]
+    for (const [side, dx, dy] of [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]]) {
+      const n = { wx: c.wx + dx, wy: c.wy + dy }
+      if (Math.max(Math.abs(n.wx - v.wx), Math.abs(n.wy - v.wy)) > reach || seen.has(key(n.wx, n.wy))) continue
+      if (!(isCityPiece(c.wx, c.wy) && isCityPiece(n.wx, n.wy)) && !gateState(seed, c.wx, c.wy, side).open) continue
+      seen.add(key(n.wx, n.wy)); queue.push(n)
+    }
+  }
+  return seen
+}
+
+test('a tale never appears on a piece its village cannot reach through open gates', () => {
+  let asked = 0
+  for (const seed of WALK_SEEDS) for (const v of nearVillages(seed)) {
+    const id = taleOf(seed, v)
+    if (!id) continue
+    const plain = walkPlainly(seed, v, REACH), walked = walkedTo(seed, v)
+    // (the city's pieces count as reached: it stands on the roads, as every village does)
+    for (const k of plain) assert.ok(walked.has(k), `seed ${seed} village ${v.wx},${v.wy}: ${k} is walked to and not in walkedTo`)
+    for (const k of walked) assert.ok(plain.has(k) || isCityPiece(...k.split(',').map(Number)), `seed ${seed} village ${v.wx},${v.wy}: ${k} in walkedTo and not walked to`)
+    const world = emptyWorld(seed)
+    for (const p of fitsOf(seed, v)[id]) {
+      asked++
+      if (eligible(world, v, id, p.wx, p.wy)) assert.ok(walked.has(`${p.wx},${p.wy}`), `seed ${seed} village ${v.wx},${v.wy}: the ${id} may appear on ${p.wx},${p.wy}, which cannot be walked to`)
+    }
+  }
+  assert.ok(asked >= 100, `${asked} fitting pieces asked`)
+})
+
+// (rare: 40 fitting pieces behind shut gates in seeds 1-60, villages within
+// ten pieces of home, and none for seeds 1, 7 and 42; these three seeds hold nine)
+const CUT_SEEDS = [2, 4, 5]
+test('such pieces exist and are refused', () => {
+  const cut = []
+  for (const seed of CUT_SEEDS) for (const v of [{ wx: 0, wy: 0 }, ...villagesNear(seed, 0, 0, 10).filter(v => v.wx || v.wy)]) {
+    const id = taleOf(seed, v)
+    if (!id) continue
+    const walked = walkedTo(seed, v), world = emptyWorld(seed)
+    for (const p of fitsOf(seed, v)[id]) {
+      if (walked.has(`${p.wx},${p.wy}`)) continue
+      cut.push(`seed ${seed} ${v.wx},${v.wy} ${id} ${p.wx},${p.wy}`)
+      assert.equal(eligible(world, v, id, p.wx, p.wy), false, `seed ${seed} village ${v.wx},${v.wy}: the ${id} may appear on ${p.wx},${p.wy} behind shut gates`)
+    }
+  }
+  // (if this fails the rule went untested: no fitting piece of these villages lies behind shut gates)
+  assert.ok(cut.length >= 5, `${cut.length} fitting pieces cut off by shut gates for seeds ${CUT_SEEDS.join(', ')}, villages within 10 pieces of home`)
+})
