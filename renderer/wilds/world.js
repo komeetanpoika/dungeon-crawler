@@ -8,20 +8,22 @@
 //            "x,y" keys of felled trees and cleared rocks, and the play time
 //            the piece was last in the window
 //   deals    key -> how many times the piece has been forgotten
-import { makeSampo, loadSampo, exportSampo, SAMPO_PLACES } from './city/sampo.js'
+import { makeSampo, loadSampo, exportSampo, SAMPO_PLACES, SAMPO_FROM, PLACE_WALK, kindOfPlace } from './city/sampo.js'
 import { loadMap, exportMap, forgetMap } from './map.js'
 import { generatePiece } from './piece.js'
 import { generateCityPiece } from './city/piece.js'
-import { pieceKey, isPermanent, villageAt } from './layout.js'
+import { PIECE, pieceKey, isPermanent, villageAt } from './layout.js'
 import { townOf } from './roads.js'
 import { isCityPiece } from './city/geometry.js'
-import { kindOf } from './tales.js'
+import { kindOf, admit, walkedInto } from './tales.js'
+import { TILE } from '../systems/entities.js'
 import { TALE_IDS } from '../data/tales.js'
 
 // Bump when the generator's output changes: spawn indices and the ground
 // itself in an older save no longer match, so its records are dropped.
 // 14: lairs, some camps and a rare wanderer hold champions (features.js).
-export const GEN = 14
+// 15: bridges are rare and straight; gates sit on dry land or are shut (gates.js, ways.js).
+export const GEN = 15
 export const FORGET_PIECES = 5      // Chebyshev pieces from the player
 export const FORGET_SECONDS = 1200  // of play since the piece was last in the window
 export const CACHE_MAX = 49
@@ -104,7 +106,7 @@ export function makeWorld(saved = null, { seed = 1 } = {}) {
   if (Array.isArray(saved.found)) for (const key of saved.found) if (world.places.has(key)) world.found.add(key)
   // the towns heard of stay heard of: villages do not move with the generator
   if (Array.isArray(saved.heard)) hear(world, saved.heard)
-  if (saved.gen !== GEN) return world
+  if (saved.gen !== GEN) { releaseSealed(world); return world }
   loadMap(world, saved.map)
   for (const [key, rec] of Object.entries(saved.records ?? {})) {
     if (!rec || typeof rec !== 'object') continue
@@ -154,6 +156,59 @@ export function getPiece(world, wx, wy) {
   if (world.pieces.size > CACHE_MAX) evict(world)
   return piece
 }
+
+// Whether the place of tale `id`, built on piece (wx, wy) as the world would
+// deal it now, can be walked into from village v: from a side the village
+// comes to the piece by (tales.js walkedInto), over the piece's own cells to
+// where its ways meet. The gates cannot know this: what lies inside a piece
+// is the deal's, and now and then a place stands on an island of its own
+// (the bridges round: water too wide to bridge is a barrier, and a tale
+// sends nobody across one). It builds the piece, so tales.js asks it only of
+// a piece a tale is about to take (admitTales). `also`: labels of the piece's
+// points that must be walked to as well (a pier's end: city/sampo.js PLACE_WALK).
+export function placeWalkable(world, v, id, wx, wy, also = []) {
+  const sides = walkedInto(world.seed, v, wx, wy)
+  if (!sides.length) return false
+  const p = generatePiece(world.seed, wx, wy, world.deals.get(pieceKey(wx, wy)) ?? 0, id, null)
+  const floor = (x, y) => p.cells[y]?.[x]?.tile === TILE.FLOOR
+  if (!floor(p.spawnPoint.x, p.spawnPoint.y)) return false
+  const seen = new Uint8Array(PIECE * PIECE), stack = [p.spawnPoint.y * PIECE + p.spawnPoint.x]
+  seen[stack[0]] = 1
+  while (stack.length) {
+    const i = stack.pop(), x = i % PIECE, y = (i - x) / PIECE
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const j = (y + dy) * PIECE + x + dx
+      if (floor(x + dx, y + dy) && !seen[j]) { seen[j] = 1; stack.push(j) }
+    }
+  }
+  if (!sides.some(side => seen[p.gates[side].y * PIECE + p.gates[side].x] === 1)) return false
+  return also.every(label => { const q = p.points?.find(o => o.label === label); return !!q && seen[q.y * PIECE + q.x] === 1 })
+}
+// The Sampo's place of a kind the same: walked into from the city (city/sampo-places.js admitSampo).
+export const sampoWalkable = (world, kind, wx, wy) => placeWalkable(world, SAMPO_FROM, `sampo_${kind}`, wx, wy, PLACE_WALK[kind])
+// A generator change may move the water. A place kept from an older world
+// that can no longer be walked into is released, as one on a city piece is:
+// its tale keeps its flags and finds another place; Seppo's word finds
+// another bay. A place that is done stays, and so does one of the Sampo's
+// whose guardian is beaten: its piece lies there, or is carried already.
+function releaseSealed(world) {
+  for (const [key, p] of [...world.places]) {
+    if (p.done) continue
+    const { wx, wy } = parseKey(key)
+    const kind = kindOfPlace(p.id)
+    let ok
+    if (kind) ok = !!world.sampo.flags[`won_${kind}`] || sampoWalkable(world, kind, wx, wy)
+    else {
+      const v = parseKey(p.village)
+      ok = !Number.isInteger(v.wx) || !Number.isInteger(v.wy) || placeWalkable(world, v, p.id, wx, wy)
+    }
+    if (ok) continue
+    world.places.delete(key)
+    for (const t of world.tales.values()) if (t.place === key) t.place = null
+  }
+}
+// tales.js admit, with the world's own answer to whether a place can be walked into
+export const admitTales = (world, pieces) => admit(world, pieces, { walkable: placeWalkable })
 
 // Drop the cached pieces farthest from the window's centre. Their records
 // stay: a dropped piece is regenerated from its seed and deal and the record

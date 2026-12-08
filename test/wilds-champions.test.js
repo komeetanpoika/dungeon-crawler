@@ -41,7 +41,7 @@ function sample() {
 }
 const crowned = p => p.spawns.filter(s => s.champion)
 
-test('GEN is 14', () => assert.equal(GEN, 14))
+test('GEN is bumped: champions were placed (14)', () => assert.ok(GEN >= 14, `GEN ${GEN}`))
 
 test('every camp\'s champ names an eligible foe of its own', () => {
   for (const [name, table] of [['CAMPS', CAMPS], ['DESERT_CAMPS', DESERT_CAMPS]]) for (const c of table) {

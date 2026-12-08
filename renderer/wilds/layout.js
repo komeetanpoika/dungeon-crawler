@@ -239,13 +239,5 @@ export function isPermanent(seed, wx, wy) {
   return Math.max(Math.abs(wx), Math.abs(wy)) <= 1 || isCityPiece(wx, wy) || !!villageAt(seed, wx, wy)
 }
 
-// Where the path crosses a piece edge, as an offset along that edge. It is a
-// property of the edge, so the two pieces that share it always agree.
-export function gateAt(seed, wx, wy, side) {
-  const [ex, ey, salt] =
-    side === 'E' ? [wx, wy, 321] :
-    side === 'W' ? [wx - 1, wy, 321] :
-    side === 'S' ? [wx, wy, 322] :
-                   [wx, wy - 1, 322]
-  return 20 + hashInt(seed, ex, ey, salt) % 40
-}
+// (Where a way crosses a piece edge, gateAt, is gates.js's: it reads the
+// frame's water, which this file must not import.)

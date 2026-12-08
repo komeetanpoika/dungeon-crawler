@@ -103,7 +103,7 @@ test('every piece is crossable and its things are reachable', () => {
     const at = `seed ${seed} piece ${wx},${wy} deal ${deal} (${p.biome} ${p.main.kind})`
     assert.ok(walk(p.cells[p.spawnPoint.y][p.spawnPoint.x]), `${at}: spawn point blocked`)
     const seen = flood(p, p.spawnPoint)
-    for (const [side, g] of Object.entries(p.gates)) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} unreachable`)
+    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side) && !p.pockets.some(k => k.side === side))) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} unreachable`)
     for (const s of p.spawns) assert.ok(seen.has(`${s.x},${s.y}`), `${at}: ${s.kind} at ${s.x},${s.y} unreachable`)
     for (const c of p.caves) assert.ok(seen.has(`${c.x},${c.y}`), `${at}: cave mouth unreachable`)
     for (const d of p.doors) assert.ok(seen.has(`${d.x},${d.y}`), `${at}: door unreachable`)
@@ -447,7 +447,7 @@ test('rock built on a road never shuts a gate', () => {
     n++
     const p = generatePiece(42, wx, wy)
     const seen = flood(p, p.spawnPoint)
-    for (const [side, g] of Object.entries(p.gates)) assert.ok(seen.has(`${g.x},${g.y}`), `${kind} at ${wx},${wy}: gate ${side} is cut off`)
+    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side) && !p.pockets.some(k => k.side === side))) assert.ok(seen.has(`${g.x},${g.y}`), `${kind} at ${wx},${wy}: gate ${side} is cut off`)
   }
   assert.ok(n >= 100)
 })
@@ -489,7 +489,7 @@ test('a tale piece has its named points, each reachable from every gate', () => 
     assert.equal(p.main.kind, `tale_${id}`)
     assert.deepEqual(p.points.map(q => q.label).sort(), [...POINTS[id]].sort(), at)
     const seen = flood(p, p.spawnPoint)
-    for (const [side, g] of Object.entries(p.gates)) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} cut off`)
+    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side) && !p.pockets.some(k => k.side === side))) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} cut off`)
     for (const q of p.points) {
       if (SEALED[id]?.includes(q.label)) continue
       const beside = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${q.x + dx},${q.y + dy}`))
@@ -602,7 +602,7 @@ test('a village is built for the tale it carries, and stays a whole village', ()
       assert.ok(safe.length >= 4, `${at}: ${safe.length} houses`)
       for (const d of safe) assert.ok(seen.has(`${d.x},${d.y + 1}`), `${at}: a doorstep is blocked`)
       assert.equal(around(p, p.main, 2, s => s === 'ow_well'), 1, `${at}: no well`)
-      for (const [side, g] of Object.entries(p.gates)) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} cut off`)
+      for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side) && !p.pockets.some(k => k.side === side))) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} cut off`)
     }
   }
 })
@@ -800,8 +800,16 @@ test('the pieces are cell for cell what they were before doors told their looks'
   // trolls' and was not kept (tribes-cast.js PACK_ODDS): the land's own were dealt in its place by the
   // draws that follow from that (three spiders and a pack of skeletons for a bear); not a cell of it
   // changed, nor a door, and with the tribes off it hashes as before (c6f49faf72d5cb18). The other
-  // seven hold no tribe: 2,3 is sea country but its packs stayed the land's.)
-  const BEFORE = { '0,0': 'f134d70e3f2e22b0', '1,0': '3c5354cffe09f3cf', '0,-1': '4ad523c46e90d711', '2,3': 'a70a0017d3a88a61', '-3,1': 'f7270fea10aba69d', '4,-2': '17d43b0bf7703fa3', '-5,-5': '33ca9c61e541e030', '6,1': 'a4fe92c5c238b8e4' }
+  // seven hold no tribe: 2,3 is sea country but its packs stayed the land's.
+  // And again in the bridges round (GEN 15), when a gate went to dry land where its edge has any
+  // (gates.js): the five whose gates moved changed (1,0 E 39->34, 0,-1 E 40->45, 2,3 N 34->45 and
+  // S 24->20, -3,1 S 33->36, -5,-5 S 44->49 and W 51->24); 0,0, 4,-2 and 6,1 kept their gates and
+  // hash as before. And again in the same round when ways went by land first (ways.js) and the main
+  // thing kept to the mainland: the five with water where their ways ran changed (0,-1, 2,3, -3,1,
+  // -5,-5 and 6,1: 49, 220, 14, 152 and 12 plank cells before, 0, 16, 0, 12 and 12 after; the cave of
+  // 0,-1 and of 2,3 and the farmstead of -5,-5 moved); 0,0, 1,0 and 4,-2, dry where their ways run,
+  // hash as they did when the gates had moved.)
+  const BEFORE = { '0,0': 'f134d70e3f2e22b0', '1,0': '966cadd623ef3b55', '0,-1': '32068551805b59c0', '2,3': 'ea399f6c885bf2d1', '-3,1': '3553047bc3d228b8', '4,-2': '17d43b0bf7703fa3', '-5,-5': 'a0d39da5abde9d1d', '6,1': '3f20dc4abeb42db4' }
   for (const [key, want] of Object.entries(BEFORE)) {
     const [wx, wy] = key.split(',').map(Number)
     const p = generatePiece(12345, wx, wy, 0)

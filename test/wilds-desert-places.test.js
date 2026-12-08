@@ -502,8 +502,12 @@ test('the inn is the same inn', () => {
 // desert inns in the probe): in the desert its house is of mud brick and its
 // yard walled with it, but its door record keeps the wall the draws gave it,
 // so it and the house inside are what they are with the dress off. Four
-// known ones, two of wood and two of stone.
-const SMALL_INNS = [[7, 4, 0, 8], [1, 6, -2, 3], [7, 12, 9, 0], [1, 5, -1, 10]]
+// known ones, of wood and of stone. (7,4,0 deal 8 was one until gates kept to
+// dry land, bridges round: its roads left room for the big inn after that;
+// so did those of 1,6,-2 deal 3 when ways went by land first, and seed 2's
+// 3,2 deal 6 came in for it, of wood: the nine of seeds 1, 7 and 42 within
+// 18 pieces are of stone now.)
+const SMALL_INNS = [[7, 17, -4, 3], [2, 3, 2, 6], [7, 12, 9, 0], [1, 5, -1, 10]]
 test('the smaller desert inn is of mud brick, and the same inn', () => {
   const walls = new Set()
   for (const [seed, wx, wy, deal] of SMALL_INNS) {
@@ -573,7 +577,9 @@ test("the desert farmland's walled well is of mud brick, its date palms two cell
       assert.match(p.cells[y][x].overlay ?? '', ADOBE, `${s.at}: ${p.cells[y][x].overlay} at ${x},${y} of the house at ${d.x},${d.y}`)
     // its wall: the pieces a fence would have, in mud brick, round its box; nothing of it inside
     const wall = around(p, mx, my, 8).filter(({ c }) => (c.overlay ?? '').startsWith('ow_prop_wall_sand'))
-    assert.ok(wall.length >= 24, `${s.at}: ${wall.length} cells of wall`)
+    // (of the ring's 32 cells: a path through it takes a cell or two, one that runs along a side takes
+    // the cells it walks: seed 7's 6,4 keeps 22 since ways go by land first)
+    assert.ok(wall.length >= 22, `${s.at}: ${wall.length} cells of wall`)
     const X0 = Math.min(...wall.map(q => q.x)), X1 = Math.max(...wall.map(q => q.x)), Y0 = Math.min(...wall.map(q => q.y)), Y1 = Math.max(...wall.map(q => q.y))
     assert.ok(X1 - X0 === 8 && Y1 - Y0 === 8, `${s.at}: a wall ${X1 - X0 + 1} by ${Y1 - Y0 + 1}`)
     for (const { x, y, c } of wall) {
@@ -796,7 +802,10 @@ test('a swap changes the name and nothing else', () => {
       hutCells++
     }
   }
-  for (const old of seen) assert.ok(swapped[old] > 0, `${old} occurs and is never swapped: ${JSON.stringify(swapped)}`)
+  // (an inn's two planters are one swap: its awnings stand where most of them stood, and which of the
+  // two is left to be swapped is the sample's luck)
+  const swaps = old => old.startsWith('ow_prop_city_planter_') ? swapped.ow_prop_city_planter_0 + swapped.ow_prop_city_planter_1 : swapped[old]
+  for (const old of seen) assert.ok(swaps(old) > 0, `${old} occurs and is never swapped: ${JSON.stringify(swapped)}`)
   // (every row of the table occurs in the sample)
   assert.equal([...seen].sort().join(' '), Object.keys(SWAPS).sort().join(' '), `rows that never occur: ${Object.keys(SWAPS).filter(o => !seen.has(o))}`)
   assert.ok(pen >= 10, `only ${pen} cells of mud-brick pen`)

@@ -338,3 +338,110 @@ test('no story promises a side whose fitting land is all farmland', () => {
   }
   assert.ok(stories > 100, `only ${stories} promised sides scanned`)
 })
+
+// ---- the bridges round: a place appears only where its village can walk to ---------
+// (spec: "a tale does not appear on a piece that cannot be reached from its
+// village through open gates")
+import { walkedTo } from '../renderer/wilds/tales.js'
+import { gateState } from '../renderer/wilds/gates.js'
+import { isCityPiece } from '../renderer/wilds/city/geometry.js'
+
+const WALK_SEEDS = [1, 7, 42]
+const emptyWorld = seed => ({ seed, records: new Map(), places: new Map(), tales: new Map(), pieces: new Map() })
+const nearVillages = seed => [{ wx: 0, wy: 0 }, ...villagesNear(seed, 0, 0, 6).filter(v => v.wx || v.wy)]
+// the same flood, written out plainly: from the village, edge by edge through open gates, inside the reach
+function walkPlainly(seed, v, reach) {
+  const key = (wx, wy) => `${wx},${wy}`
+  const seen = new Set([key(v.wx, v.wy)]), queue = [{ wx: v.wx, wy: v.wy }]
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i]
+    for (const [side, dx, dy] of [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]]) {
+      const n = { wx: c.wx + dx, wy: c.wy + dy }
+      if (Math.max(Math.abs(n.wx - v.wx), Math.abs(n.wy - v.wy)) > reach || seen.has(key(n.wx, n.wy))) continue
+      if (!(isCityPiece(c.wx, c.wy) && isCityPiece(n.wx, n.wy)) && !gateState(seed, c.wx, c.wy, side).open) continue
+      seen.add(key(n.wx, n.wy)); queue.push(n)
+    }
+  }
+  return seen
+}
+
+test('a tale never appears on a piece its village cannot reach through open gates', () => {
+  let asked = 0
+  for (const seed of WALK_SEEDS) for (const v of nearVillages(seed)) {
+    const id = taleOf(seed, v)
+    if (!id) continue
+    const plain = walkPlainly(seed, v, REACH), walked = walkedTo(seed, v)
+    // (the city's pieces count as reached: it stands on the roads, as every village does)
+    for (const k of plain) assert.ok(walked.has(k), `seed ${seed} village ${v.wx},${v.wy}: ${k} is walked to and not in walkedTo`)
+    for (const k of walked) assert.ok(plain.has(k) || isCityPiece(...k.split(',').map(Number)), `seed ${seed} village ${v.wx},${v.wy}: ${k} in walkedTo and not walked to`)
+    const world = emptyWorld(seed)
+    for (const p of fitsOf(seed, v)[id]) {
+      asked++
+      if (eligible(world, v, id, p.wx, p.wy)) assert.ok(walked.has(`${p.wx},${p.wy}`), `seed ${seed} village ${v.wx},${v.wy}: the ${id} may appear on ${p.wx},${p.wy}, which cannot be walked to`)
+    }
+  }
+  assert.ok(asked >= 100, `${asked} fitting pieces asked`)
+})
+
+// (rare: 40 fitting pieces behind shut gates in seeds 1-60, villages within
+// ten pieces of home, and none for seeds 1, 7 and 42; these three seeds hold nine)
+const CUT_SEEDS = [2, 4, 5]
+test('such pieces exist and are refused', () => {
+  const cut = []
+  for (const seed of CUT_SEEDS) for (const v of [{ wx: 0, wy: 0 }, ...villagesNear(seed, 0, 0, 10).filter(v => v.wx || v.wy)]) {
+    const id = taleOf(seed, v)
+    if (!id) continue
+    const walked = walkedTo(seed, v), world = emptyWorld(seed)
+    for (const p of fitsOf(seed, v)[id]) {
+      if (walked.has(`${p.wx},${p.wy}`)) continue
+      cut.push(`seed ${seed} ${v.wx},${v.wy} ${id} ${p.wx},${p.wy}`)
+      assert.equal(eligible(world, v, id, p.wx, p.wy), false, `seed ${seed} village ${v.wx},${v.wy}: the ${id} may appear on ${p.wx},${p.wy} behind shut gates`)
+    }
+  }
+  // (if this fails the rule went untested: no fitting piece of these villages lies behind shut gates)
+  assert.ok(cut.length >= 5, `${cut.length} fitting pieces cut off by shut gates for seeds ${CUT_SEEDS.join(', ')}, villages within 10 pieces of home`)
+})
+
+// A piece the village can walk to may still hold its tale's place on an
+// island of its own (the deal's doing, which the gates cannot know): the
+// world builds the place before a tale takes the piece and passes it over.
+import { placeWalkable, admitTales } from '../renderer/wilds/world.js'
+import { walkedInto } from '../renderer/wilds/tales.js'
+
+test('a tale passes over a piece whose place could not be walked into', () => {
+  let n = 0
+  for (const seed of SEEDS) for (const v of villages(seed)) {
+    if (taleOf(seed, v) !== 'tar') continue
+    n++
+    const far = p => Math.hypot(p.wx - v.wx, p.wy - v.wy)
+    const fresh = makeWorld(null, { seed })
+    const order = fitsOf(seed, v).tar.filter(p => eligible(fresh, v, 'tar', p.wx, p.wy))
+      .sort((a, b) => far(a) - far(b) || (pieceKey(a.wx, a.wy) < pieceKey(b.wx, b.wy) ? -1 : 1))
+    if (order.length < 2) continue
+    const world = makeWorld(null, { seed })
+    const nine = []
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) nine.push({ wx: v.wx + dx, wy: v.wy + dy })
+    const asked = []
+    admit(world, nine, { walkable: (w, vill, id, wx, wy) => { asked.push(`${id}:${wx},${wy}`); return !(wx === order[0].wx && wy === order[0].wy) } })
+    assert.equal(taleRecord(world, v).place, pieceKey(order[1].wx, order[1].wy), `seed ${seed} village ${v.wx},${v.wy}: not the next nearest`)
+    assert.ok(asked.includes(`tar:${order[0].wx},${order[0].wy}`))
+    // and the piece passed over is no longer open to the tale
+    assert.equal(eligible(world, v, 'tar', order[0].wx, order[0].wy), false)
+    if (n >= 4) break
+  }
+  assert.ok(n >= 2, `${n} tar villages`)
+})
+
+test('the world knows a place on an island of its own: seed 42, the tar pit of 5,5 on piece 4,2', () => {
+  const world = makeWorld(null, { seed: 42 }), v = { wx: 5, wy: 5 }
+  assert.equal(taleOf(42, v), 'tar')
+  // the village walks to the piece by its one open gate, the east one
+  assert.deepEqual(walkedInto(42, v, 4, 2), ['E'])
+  assert.equal(placeWalkable(world, v, 'tar', 4, 2), false)
+  // most pieces are walked into: of the tale's other fitting pieces nearly all
+  const others = fitsOf(42, v).tar.filter(p => eligible(world, v, 'tar', p.wx, p.wy) && !(p.wx === 4 && p.wy === 2)).slice(0, 8)
+  const ok = others.filter(p => placeWalkable(world, v, 'tar', p.wx, p.wy)).length
+  assert.ok(others.length >= 4 && ok >= others.length - 1, `${ok} of ${others.length} walked into`)
+  // and the session's own admitting asks the world
+  assert.equal(typeof admitTales, 'function')
+})

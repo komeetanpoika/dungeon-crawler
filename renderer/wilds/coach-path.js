@@ -17,7 +17,8 @@
 // be, and keeps to the road everywhere else.
 import { roadsFrom, townOf } from './roads.js'
 import { getPiece } from './world.js'
-import { PIECE, gateAt, pieceKey } from './layout.js'
+import { PIECE, pieceKey } from './layout.js'
+import { gateAt } from './gates.js'
 import { ROAD_WIDTH, roadLane0 } from './terrain.js'
 import { boardingTile, isRoadCell } from './coach.js'
 import { cityFor } from './city/build.js'

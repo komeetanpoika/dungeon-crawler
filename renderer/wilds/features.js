@@ -512,11 +512,39 @@ export function placeFeatures(t, piece) {
     straight(corner, on(axis, STREET_TO))
   }
 
+  // ---- land and water (the bridges round) --------------------------------------
+  // Water nobody has bridged, and whether a cell has none within r cells of it.
+  const openWater = (x, y) => t.kind(x, y) === 'water' && !(t.propAt(x, y) ?? '').startsWith('ow_pier')
+  const dryRound = (x, y, r) => {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (openWater(x + dx, y + dy)) return false
+    return true
+  }
+  // The mainland as the land lies now (t.reach, one byte a cell), or null
+  // where a way two wide can stand nowhere.
+  const mainland = () => {
+    const cellsOf = r => { let n = 0; for (let i = 0; i < r.length; i++) n += r[i]; return n }
+    const meet = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] && b[i]) return true; return false }
+    const sets = SIDES.filter(side => t.gateOpen(side)).map(side => { const g = t.gateInner(side); return t.reach(g.x, g.y, 2) })
+    let best = null
+    for (const r of sets) {
+      const held = sets.filter(o => meet(r, o)).length, cells = cellsOf(r)
+      if (!best || held > best.held || (held === best.held && cells > best.cells)) best = { r, held, cells }
+    }
+    if (best?.cells) return best.r
+    best = null
+    for (let y = 10; y < PIECE; y += 10) for (let x = 10; x < PIECE; x += 10) {
+      if (best?.r[y * PIECE + x]) continue
+      const r = t.reach(x, y, 2), cells = cellsOf(r)
+      if (!best || cells > best.cells) best = { r, cells }
+    }
+    return best?.cells ? best.r : null
+  }
+
   // ---- the main thing -------------------------------------------------------
   // A tale's place takes the main thing over: its parts are laid out first so
   // roads, small things and packs keep clear of them.
   // (a tale whose place is not built yet is dealt as ordinary land)
-  const geo = piece.tale && TALE_PAD[piece.tale] !== undefined ? layoutTale(piece.tale, rng, side => t.gateInner(side)) : null
+  const geo = piece.tale && TALE_PAD[piece.tale] !== undefined ? layoutTale(piece.tale, rng, side => t.gateOpen(side) ? t.gateInner(side) : null) : null
   const dealt = geo ? `tale_${piece.tale}` : mainKind(seed, wx, wy, deal)
   const home = wx === 0 && wy === 0
   // the roads of a road piece that is neither a village nor a tale's place come first
@@ -536,7 +564,25 @@ export function placeFeatures(t, piece) {
   const wayside = WAYSIDE.has(kind) && besideRoads
   const pad = geo ? TALE_PAD[piece.tale] : PAD[kind]
   const spot = farm ? farm.spot : wayside ? waysideBesideTheRoads(mid, pad) : besideRoads ? besideTheRoads(junction, pad) : null
-  const mx = geo ? geo.cx : home ? 40 : spot ? spot.x : ri(18, PIECE - 19), my = geo ? geo.cy : home ? 40 : spot ? spot.y : ri(18, PIECE - 19)
+  let mx = geo ? geo.cx : home ? 40 : spot ? spot.x : ri(18, PIECE - 19), my = geo ? geo.cy : home ? 40 : spot ? spot.y : ri(18, PIECE - 19)
+  // A main thing free to stand anywhere stands on the mainland (the bridges
+  // round, spec rule 8): the land a path from the most open gates comes to,
+  // by land and footbridges (of two that many come to, the larger; with no
+  // gate open, the largest land there is). It is drawn as it always was, and
+  // only one that falls off the mainland (on an islet, in a lake) is moved, to
+  // the nearest cell of it three cells from any water: no draw is spent, and a
+  // piece without water is laid as before.
+  if (!geo && !home && !spot && kind !== 'village') {
+    const land = mainland()
+    if (land && !land[my * PIECE + mx]) {
+      let best = null
+      for (let y = 18; y <= PIECE - 19; y++) for (let x = 18; x <= PIECE - 19; x++) {
+        const d = (x - mx) ** 2 + (y - my) ** 2
+        if (land[y * PIECE + x] && (!best || d < best.d) && dryRound(x, y, 2)) best = { x, y, d }
+      }
+      if (best) { mx = best.x; my = best.y }
+    }
+  }
   // where the trail from the junction ends: a wayside place's edge nearest the junction, else its middle
   const hub = geo ? geo.hub : wayside ? spot.hub : { x: mx, y: my }
   // a village's and a tale's place's roads meet at its hub: a tale's place's
@@ -570,15 +616,50 @@ export function placeFeatures(t, piece) {
   // gate to its hub, a path from the others. A village: a street from each
   // road gate, then a trail from the others (laid after the streets, a trail
   // that meets one corner to corner adds trail and not street).
-  if (besideRoads) t.path(junction.x, junction.y, hub.x, hub.y, 1)
+  //
+  // A gate the water shuts has no way at all (the bridges round, spec rule 5).
+  // An open gate whose path finds no way, by land or by a footbridge where
+  // the water is narrow (t.path says so and lays nothing), is tried once more
+  // when the others are laid, whose bridges it may walk; and failing that it
+  // gets a shore trail (rule 5a): over its own land to the cell nearest where
+  // it was going that lies two cells back from any water, and there it ends,
+  // on dry ground. piece.pockets lists these; where a gate's land has no such
+  // cell the corridor is all there is, and the pocket ends at the gate.
+  piece.pockets = []
+  const unjoined = []
+  const fromGate = (side, to, width) => {
+    if (!t.gateOpen(side)) return
+    const g = t.gateInner(side)
+    if (!t.path(g.x, g.y, to.x, to.y, width)) unjoined.push({ side, to, width })
+  }
+  // A place beside the roads is never cut off from them: where its trail
+  // finds no way (at sea, a place on its pad off a road bridge: a footbridge
+  // does not join a road's on the water), the ground between is made, as a
+  // tale's ways make theirs, and the trail laid on it.
+  if (besideRoads && !t.path(junction.x, junction.y, hub.x, hub.y, 1)) {
+    for (const c of wayCells(hub.x, hub.y, junction.x, junction.y)) if (!t.onRoad(c.x, c.y)) t.clear(c.x, c.y)
+    t.path(junction.x, junction.y, hub.x, hub.y, 1)
+  }
   for (const side of SIDES) {
     const g = t.gateInner(side)
-    if (!roadPiece) t.path(g.x, g.y, hub.x, hub.y, 2)
-    else if (besideRoads) { if (!sides[side]) t.path(g.x, g.y, junction.x, junction.y, 1) }
-    else if (geo) { if (sides[side]) t.road(g.x, g.y, hub.x, hub.y); else t.path(g.x, g.y, hub.x, hub.y, 2) }
+    if (!roadPiece) fromGate(side, hub, 2)
+    else if (besideRoads) { if (!sides[side]) fromGate(side, junction, 1) }
+    else if (geo) { if (sides[side]) t.road(g.x, g.y, hub.x, hub.y); else fromGate(side, hub, 2) }
     else if (sides[side]) street(side, g, mx, my)
   }
-  if (roadPiece && !besideRoads && !geo) for (const side of SIDES) if (!sides[side]) { const g = t.gateInner(side); t.path(g.x, g.y, hub.x, hub.y, 1) }
+  if (roadPiece && !besideRoads && !geo) for (const side of SIDES) if (!sides[side]) fromGate(side, hub, 1)
+  for (const { side, to, width } of unjoined) {
+    const g = t.gateInner(side)
+    if (t.path(g.x, g.y, to.x, to.y, width)) continue
+    const own = t.reach(g.x, g.y, width, false)
+    let end = null
+    for (let y = FRAME; y < PIECE - FRAME; y++) for (let x = FRAME; x < PIECE - FRAME; x++) {
+      const d = (x - to.x) ** 2 + (y - to.y) ** 2
+      if (own[y * PIECE + x] && (!end || d < end.d) && dryRound(x, y, 2)) end = { x, y, d }
+    }
+    if (end && !t.path(g.x, g.y, end.x, end.y, width)) end = null
+    piece.pockets.push({ side, end: end ? { x: end.x, y: end.y } : { x: piece.gates[side].x, y: piece.gates[side].y } })
+  }
   // where the small things' trails lead
   const meet = junction ?? hub
 
@@ -654,6 +735,17 @@ export function placeFeatures(t, piece) {
   const onWay = villageRoads
     ? t.tracePaths(SIDES.map(side => { const g = t.gateInner(side); return [g.x, g.y, hub.x, hub.y, 2] }))
     : (x, y) => t.onPath(x, y)
+  // Nothing is dealt where nobody can walk (the bridges round, spec rule 9):
+  // only where its pad, which makes its own ground, comes to ground a trail
+  // can reach from where the trails meet, by land and footbridges. (Where
+  // they meet on no ground at all, nothing is refused.)
+  const walked = t.reach(meet.x, meet.y, 1)
+  const anyWalked = walked.some(v => v === 1)
+  const walkedTo = (x, y, r) => {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++)
+      if (dx * dx + dy * dy <= r * r && walked[(y + dy) * PIECE + x + dx]) return true
+    return false
+  }
   const want = 2 + Math.floor(rng() * 3)
   const lo = FRAME + 5, hi = PIECE - FRAME - 6
   for (let i = 0; i < want; i++) {
@@ -666,18 +758,20 @@ export function placeFeatures(t, piece) {
       if (piece.small.some(s => Math.hypot(x - s.x, y - s.y) < 10)) continue
       let crossed = false
       for (let dy = -pad - 1; dy <= pad + 1 && !crossed; dy++) for (let dx = -pad - 1; dx <= pad + 1; dx++) if (onWay(x + dx, y + dy)) { crossed = true; break }
-      if (crossed) continue
+      if (crossed || (anyWalked && !villageRoads && !walkedTo(x, y, pad))) continue
       piece.small.push({ kind: k, x, y })
       break
     }
   }
+  // (nor is one of a village's dealt again where nobody can walk to it: it is left out too)
   if (villageRoads) piece.small = piece.small.filter(s => {
     const r = padOf(s.kind) + 1
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (t.onPath(s.x + dx, s.y + dy)) return false
-    return true
+    return !anyWalked || walkedTo(s.x, s.y, padOf(s.kind))
   })
   for (const s of piece.small) t.open(s.x, s.y, padOf(s.kind))
-  for (const s of piece.small) t.path(s.x, s.y, meet.x, meet.y, 1)
+  // (one whose trail still finds no way, a third bridge off, is left out: its pad is a clearing)
+  piece.small = piece.small.filter(s => t.path(s.x, s.y, meet.x, meet.y, 1))
 
   // ---- stamp the main thing ---------------------------------------------------
   const sandy = here === 'desert' || here === 'sea'
@@ -1183,7 +1277,12 @@ export function placeFeatures(t, piece) {
       now = later; later = []
     }
   }
-  for (const side of ['N', 'E', 'S', 'W']) { const g = t.gateInner(side); clearWay((x, y) => x === g.x && y === g.y) }
+  // (a shut gate and a gate with a shore trail have no way from where the paths meet)
+  for (const side of ['N', 'E', 'S', 'W']) {
+    if (!t.gateOpen(side) || piece.pockets.some(k => k.side === side)) continue
+    const g = t.gateInner(side)
+    clearWay((x, y) => x === g.x && y === g.y)
+  }
   for (const s of piece.small) clearWay((x, y) => Math.hypot(x - s.x, y - s.y) <= padOf(s.kind))
   // nor does it stand in the corner between two cells of a bridge, which would then only touch
   const deck = (x, y) => t.walkable(x, y) && (t.propAt(x, y) ?? '').startsWith('ow_pier')

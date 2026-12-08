@@ -22,7 +22,8 @@ import {
   crestAt, crestField, duneField, duneHeight, crestHeightAt, windAt, setDunes, dunesOn, isDuneSkin, isRippleSkin, isHardpanSkin, isShadeSkin,
   cornersOf, DUNE_SKINS, SHADE_SKINS, LIGHT,
 } from '../renderer/wilds/desert-art.js'
-import { PIECE, FRAME, MARGIN, pieceBiome, pieceKey, tierAt, lootDepthFor, gateAt } from '../renderer/wilds/layout.js'
+import { PIECE, FRAME, MARGIN, pieceBiome, pieceKey, tierAt, lootDepthFor } from '../renderer/wilds/layout.js'
+import { gateAt } from '../renderer/wilds/gates.js'
 import { pieceClass } from '../renderer/wilds/roads.js'
 import { inGentleRing, deep, DEEP } from '../renderer/wilds/desert.js'
 import { hashInt, mulberry32 } from '../renderer/wilds/rand.js'
@@ -470,6 +471,7 @@ test('no dune on a way', () => {
       assert.equal(t.decoAt(x, y), null, `${at}: a crest at ${x},${y} under ${t.decoAt(x, y)}`)
     })
     for (const [side, g] of Object.entries(piece.gates)) {
+      if (!t.gateOpen(side)) continue
       assert.ok(t.walkable(g.x, g.y), `${at}: gate ${side} is blocked`)
       assert.ok(!dune(g.x, g.y), `${at}: a crest on gate ${side}`)
     }

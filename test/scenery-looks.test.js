@@ -129,8 +129,9 @@ test('no crown lies half over something that is to stay in sight: a sign, a fenc
         for (let cy = Math.floor(y0 / CELL); cy <= y; cy++) for (let cx = Math.floor(x0 / CELL); cx <= Math.floor((x1 - 1) / CELL); cx++) {
           if (cx === x && cy === y) continue
           const on = nameAt(cx, cy)
-          // (rock lies on rock: a mountain's pictures overlap on its own cells)
-          if (isSoft(on) || KEEP_SEEN.has(on) || (isMass(on) && isMass(nameAt(x, y)))) continue
+          // (rock lies on rock: a mountain's pictures overlap on its own cells; and what grows on a
+          // house lies on that house: moss rooted on an eave may reach the roof cell above it)
+          if (isSoft(on) || KEEP_SEEN.has(on) || (isMass(on) && isMass(nameAt(x, y))) || (isBuilding(on) && isBuilding(nameAt(x, y)))) continue
           hard++
           const w = Math.min(x1, (cx + 1) * CELL) - Math.max(x0, cx * CELL), h = Math.min(y1, (cy + 1) * CELL) - Math.max(y0, cy * CELL)
           if (w * h >= CELL * CELL / 2) assert.fail(`${name} at ${p.spot.id}: ${it.pic} rooted at ${x},${y} lies over ${on} at ${cx},${cy}`)

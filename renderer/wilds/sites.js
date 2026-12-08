@@ -462,7 +462,9 @@ export function layoutTale(tale, rng, gateInner = null) {
     const cx = ri(26, 44), cy = ri(34, 52)
     const burrow = { x: cx + ri(13, 16), y: cy - ri(8, 11) }
     // the wood the village burns: four bands along the longest road in, the one from the farthest gate
-    const far = ['N', 'E', 'S', 'W'].map(side => gateInner(side)).sort((a, b) => Math.hypot(b.x - cx, b.y - cy) - Math.hypot(a.x - cx, a.y - cy))[0]
+    // (of the open ones: `gateInner` gives null for a gate the water shuts; with none open, from the farther side wall)
+    const far = ['N', 'E', 'S', 'W'].map(side => gateInner(side)).filter(Boolean).sort((a, b) => Math.hypot(b.x - cx, b.y - cy) - Math.hypot(a.x - cx, a.y - cy))[0]
+      ?? { x: cx < 40 ? 73 : 6, y: cy }
     const burns = [0.2, 0.38, 0.56, 0.74].map(f => ({ x: Math.round(far.x + (cx - far.x) * f), y: Math.round(far.y + (cy - far.y) * f) }))
     const hub = { x: cx, y: cy + 2 }
     // a sure way from the den to the burrow's mouth, whatever grows between

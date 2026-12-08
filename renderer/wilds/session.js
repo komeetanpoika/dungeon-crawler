@@ -9,8 +9,7 @@
 import { PIECE, pieceKey, pieceOf } from './layout.js'
 import { assemble, toWindow, toWorld, recentreStep, WIN, WIN_TILES } from './window.js'
 import { shiftState } from './shift.js'
-import { getPiece, recordFor, sweep, exportWorld } from './world.js'
-import { admit } from './tales.js'
+import { getPiece, recordFor, sweep, exportWorld, admitTales } from './world.js'
 import { noteSeen } from './map.js'
 import { admitSampo } from './city/sampo-places.js'
 import { arrivedRecord } from './coach-ride.js'
@@ -164,7 +163,7 @@ export function enterWilds(state, world, target, { buildEntities }) {
   }
   const { wx: cwx, wy: cwy } = pieceOf(goal.X, goal.Y)
   world.origin = { wx: cwx - 1, wy: cwy - 1 }
-  admit(world, nineAt(world.origin))
+  admitTales(world, nineAt(world.origin))
   admitSampo(world, nineAt(world.origin))
   const grid = windowGrid(world)
   state.map = assemble(grid)
@@ -226,7 +225,7 @@ function recentre(state, world, dx, dy, buildEntities) {
   })
   shiftState(state, -dx * PIECE, -dy * PIECE)
   world.origin = next
-  admit(world, nineAt(next))
+  admitTales(world, nineAt(next))
   admitSampo(world, nineAt(next))
   const grid = windowGrid(world)
   state.map = assemble(grid)

@@ -7,6 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { generatePiece } from '../renderer/wilds/piece.js'
 import { makeTerrain, ROAD_WIDTH } from '../renderer/wilds/terrain.js'
 import { placeFeatures } from '../renderer/wilds/features.js'
@@ -14,6 +15,7 @@ import { layoutTale, isVillageStreet } from '../renderer/wilds/sites.js'
 import { roadSides, pieceClass } from '../renderer/wilds/roads.js'
 import { PIECE, FRAME, BIOMES, pieceKey, tierAt, pieceBiome, lootDepthFor, villageAt, biomeAt } from '../renderer/wilds/layout.js'
 import { hashInt, mulberry32 } from '../renderer/wilds/rand.js'
+import { isCityPiece } from '../renderer/wilds/city/geometry.js'
 import { TILE } from '../renderer/systems/entities.js'
 
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]]
@@ -86,7 +88,13 @@ function checkPaths(b) {
   for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++)
     if (t.onPath(x, y) && !t.onSite(x, y)) assert.ok(walk(x, y), `${at}: the path is built over at ${x},${y} (${t.propAt(x, y) ?? t.groundAt(x, y)})`)
   const seen = flood(piece.spawnPoint, alongPaths(b))
-  for (const [side, g] of Object.entries(piece.gates)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: the road to gate ${side} is broken`)
+  for (const [side, g] of Object.entries(piece.gates)) {
+    if (!t.gateOpen(side)) continue
+    // (a gate the land cannot join to the hub has a shore trail instead: features.js, piece.pockets)
+    const pocket = piece.pockets.find(p => p.side === side)
+    if (!pocket) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: the road to gate ${side} is broken`)
+    else assert.equal(flood(g, alongPaths(b))[pocket.end.y * PIECE + pocket.end.x], 1, `${at}: the shore trail from gate ${side} is broken`)
+  }
   for (const s of b.trailed) assert.ok(inPad(seen, s), `${at}: the trail to the ${s.kind} at ${s.x},${s.y} is broken`)
 }
 
@@ -108,23 +116,30 @@ function pieceIn(seed, biome) {
 }
 
 test('a trail one cell wide is a stair: every step shares an edge', () => {
+  let laidTrails = 0
   for (const seed of SEEDS) for (const biome of ['sea', 'mountain', 'forest']) {
     const { wx, wy } = pieceIn(seed, biome)
     // long diagonals, each alone on its piece so nothing else joins it up
     for (const [x0, y0, x1, y1] of [[12, 14, 66, 61], [64, 10, 13, 58], [10, 40, 68, 52], [38, 9, 47, 70]]) {
       const t = makeTerrain(seed, wx, wy, 0)
-      t.path(x0, y0, x1, y1, 1)
+      const there = t.path(x0, y0, x1, y1, 1)
       const seen = flood({ x: x0, y: y0 }, (x, y) => t.onPath(x, y) && t.walkable(x, y))
       let cells = 0
       for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) if (t.onPath(x, y)) {
         cells++
         assert.equal(seen[y * PIECE + x], 1, `${biome} seed ${seed}: the trail ${x0},${y0} to ${x1},${y1} breaks before ${x},${y}`)
       }
+      // (the bridges round: over the sea a trail goes round by land or by a
+      // short span, or there is no way and not a cell of it is laid)
+      if (biome !== 'sea') assert.equal(there, true)
+      if (!there) { assert.equal(cells, 0, `${biome} seed ${seed}: ${cells} cells of a trail that has no way`); continue }
+      laidTrails++
       assert.equal(seen[y1 * PIECE + x1], 1)
-      // still a trail: a stair of n steps, not a road
-      assert.ok(cells < 2.2 * Math.hypot(x1 - x0, y1 - y0), `${cells} cells for a trail ${Math.hypot(x1 - x0, y1 - y0).toFixed(0)} long`)
+      // still a trail: a stair of n steps, not a road (one that goes round water may be longer)
+      if (biome !== 'sea') assert.ok(cells < 2.2 * Math.hypot(x1 - x0, y1 - y0), `${cells} cells for a trail ${Math.hypot(x1 - x0, y1 - y0).toFixed(0)} long`)
     }
   }
+  assert.ok(laidTrails >= 24, `${laidTrails} trails laid`)
 })
 
 test('two paths that brush past each other are joined, not left corner to corner', () => {
@@ -140,7 +155,8 @@ test('off a site\'s own ground nothing is built on a path', () => {
     const { wx, wy } = pieceIn(77, biome)
     const t = makeTerrain(77, wx, wy, 0)
     t.open(40, 40, 4)
-    t.path(10, 40, 40, 40, 2)
+    // (from the first of these the pad can be come to: over the sea not every one can)
+    assert.ok([40, 25, 55, 12, 68].some(y0 => t.path(10, y0, 40, 40, 2)), `${biome}: no way to the pad`)
     const far = []
     for (let y = 0; y < PIECE; y++) for (let x = 0; x < 30; x++) if (t.onPath(x, y)) far.push({ x, y })
     assert.ok(far.length >= 30 && far.every(c => !t.onSite(c.x, c.y)))
@@ -152,9 +168,12 @@ test('off a site\'s own ground nothing is built on a path', () => {
     t.setProp(far[0].x, far[0].y, 'ow_deco_flower_0', { walkable: true })
     assert.equal(t.propAt(far[0].x, far[0].y), 'ow_deco_flower_0')
     // on the pad, and on ground a site claims, the site may build what it likes
-    assert.ok(t.onPath(38, 40) && t.onSite(38, 40))
-    t.setProp(38, 40, 'ow_well')
-    assert.ok(!t.walkable(38, 40))
+    // (where the path comes onto the pad: from the west on dry land, from wherever its way round the water brings it by the sea)
+    let on = null
+    for (let y = 36; y <= 44 && !on; y++) for (let x = 36; x <= 44; x++) if (t.onPath(x, y) && t.onSite(x, y)) { on = { x, y }; break }
+    assert.ok(on, `${biome}: the path does not come onto the pad`)
+    t.setProp(on.x, on.y, 'ow_well')
+    assert.ok(!t.walkable(on.x, on.y))
     t.claim(far[3].x, far[3].y)
     t.setWater(far[3].x, far[3].y)
     assert.ok(!t.walkable(far[3].x, far[3].y))
@@ -171,10 +190,11 @@ test('every road and trail of a piece can be walked from end to end, and no brid
     trails += b.trailed.length
     for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) if (isPier(b.t.propAt(x, y))) piers++
   }
-  // the sample is worth its name: every country, every kind of main thing, plenty of bridge
+  // the sample is worth its name: every country, every kind of main thing, and
+  // bridges (few since the bridges round: 6 400 pier cells before it, 880 after)
   assert.deepEqual([...seen.biomes].sort(), [...BIOMES].sort())
   for (const kind of ['village', 'ring', 'cave', 'camp', 'boss', 'ruin', 'landmark']) assert.ok(seen.mains.has(kind), `no ${kind} in the sample`)
-  assert.ok(piers > 3000 && trails > 250, `${piers} pier cells, ${trails} trails`)
+  assert.ok(piers > 300 && trails > 250, `${piers} pier cells, ${trails} trails`)
 })
 
 const TALE_SPOTS = { elk: ['forest', 'autumn'], tar: ['sea', 'marsh'], kivihiisi: ['mountain'], nakki: ['forest', 'autumn', 'marsh'], fold: ['forest', 'autumn', 'mountain'], flame: ['marsh', 'autumn', 'forest'], lalli: ['forest', 'autumn', 'marsh'] }
@@ -206,7 +226,7 @@ test('the game\'s cells: no bridge joined at a corner, and nothing a trail leads
     const at = `seed ${seed} piece ${wx},${wy} deal ${deal} (${p.biome} ${p.main.kind})`
     assert.deepEqual(cornerJoints(walk(p), (x, y) => isPier(p.cells[y]?.[x]?.overlay)), [], `${at}: pier cells joined only at a corner`)
     const seen = flood(p.spawnPoint, walk(p))
-    for (const [side, g] of Object.entries(p.gates)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off`)
+    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side) && !p.pockets.some(k => k.side === side))) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off`)
     for (const s of p.small) {
       assert.ok(inPad(seen, s), `${at}: the ${s.kind} at ${s.x},${s.y} is cut off`)
       // a hut whose door could not be reached lost it without a word
@@ -335,7 +355,7 @@ test('every gate and small thing of a road piece is still reached on foot from t
   for (const b of [...roadSample(), ...villageSample()]) {
     const { piece, walk, at } = b
     const seen = flood(piece.spawnPoint, walk)
-    for (const [side, g] of Object.entries(piece.gates)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off`)
+    for (const [side, g] of Object.entries(piece.gates)) if (b.t.gateOpen(side) && !piece.pockets.some(k => k.side === side)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off`)
     for (const s of piece.small) { small++; assert.ok(inPad(seen, s), `${at}: the ${s.kind} at ${s.x},${s.y} is cut off`) }
     checkPaths(b)
   }
@@ -372,9 +392,14 @@ test('a wild piece is laid out as before', () => {
     assert.ok(!laid.some(l => l.kind === 'road'), `${at}: a road laid on a wild piece`)
     const hub = { x: piece.main.x, y: piece.main.y }
     const endsAtHub = l => l.x1 === hub.x && l.y1 === hub.y
+    // (the bridges round: a shut gate has no path; one the land cannot join to the hub has a shore trail)
     for (const side of SIDES) {
       const g = t.gateInner(side)
-      assert.ok(laid.some(l => l.kind === 'path' && l.width === 2 && l.x0 === g.x && l.y0 === g.y && endsAtHub(l)), `${at}: no path two wide from gate ${side} to the hub`)
+      const from = laid.filter(l => l.kind === 'path' && l.width === 2 && l.x0 === g.x && l.y0 === g.y)
+      if (!t.gateOpen(side)) { assert.equal(from.length, 0, `${at}: a path from shut gate ${side}`); continue }
+      assert.ok(from.some(endsAtHub), `${at}: no path two wide from gate ${side} to the hub`)
+      const pocket = piece.pockets.find(k => k.side === side)
+      if (pocket && !(pocket.end.x === piece.gates[side].x && pocket.end.y === piece.gates[side].y)) assert.ok(from.some(l => l.x1 === pocket.end.x && l.y1 === pocket.end.y), `${at}: no shore trail from gate ${side}`)
     }
     for (const s of piece.small) for (const l of laid.filter(l => l.x0 === s.x && l.y0 === s.y)) assert.ok(endsAtHub(l), `${at}: the ${s.kind}'s trail leads elsewhere`)
   }
@@ -400,7 +425,8 @@ test('a village is entered by its roads: each reaches the square over road cells
       streets++
     }
     // a gate with no road keeps a trail
-    for (const s of SIDES.filter(s => !piece.road.sides[s])) {
+    // (an open one: a gate the water shuts has no way at all)
+    for (const s of SIDES.filter(s => !piece.road.sides[s] && t.gateOpen(s))) {
       const g = t.gateInner(s)
       assert.ok(laid.some(l => l.kind === 'path' && l.width === 1 && l.x0 === g.x && l.y0 === g.y), `${at}: gate ${s} has no trail`)
     }
@@ -445,10 +471,14 @@ test('a fold village\'s pen never stands on a road, and every road gate reaches 
 // name the glassmaker's house by it) and seeds what is inside: a village keeps
 // the square and the houses it had before roads. Pinned from main (a39a509):
 // the village houses of each village in villageSample(), as label, story,
-// kind and look.
+// kind and look. Re-pinned in the bridges round (GEN 15, which wakes old saves at
+// their last village, so no save names a house that went): a gate went to dry
+// land where its edge has any (gates.js), and four of the 24 village deals, all
+// seed 1, deal their houses along the ways in as they now run (seed 1's home: its
+// south road gate moved from 47 to 29). The square and its four houses stay.
 const MAIN_HOUSES = {
-  '1:0,0:0': '24393bc7594f', '1:0,0:1': '5ca4b5ce5c04', '1:1,-1:0': '22c934cf565c', '1:1,-1:1': '0e849a18ffe2',
-  '1:-1,0:0': '88a2e96bd537', '1:-1,0:1': '96c952829b2e', '1:-1,-2:0': '199c11ea64bf', '1:-1,-2:1': 'f29af7d83f45',
+  '1:0,0:0': '19003265b615', '1:0,0:1': '5ca4b5ce5c04', '1:1,-1:0': '22c934cf565c', '1:1,-1:1': 'e98e01dedb13',
+  '1:-1,0:0': '88a2e96bd537', '1:-1,0:1': 'ea54f4e77375', '1:-1,-2:0': '73d90961604e', '1:-1,-2:1': 'f29af7d83f45',
   '3:0,0:0': '39c36c0968b7', '3:0,0:1': '98aba61623d7', '3:3,-4:0': '444497116155', '3:3,-4:1': '670582985d21',
   '3:-4,-1:0': 'c9a15eea71bc', '3:-4,-1:1': 'fa1ec35cd324', '3:-4,0:0': '74d800a8da06', '3:-4,0:1': 'c3de4fb6c445',
   '2024:0,0:0': '2f59c8a1d9a5', '2024:0,0:1': '8b383679a58b', '2024:2,-1:0': '40d1c16cc04e', '2024:2,-1:1': '6a90bceac18b',
@@ -472,4 +502,262 @@ test('a village keeps the square and the houses it had before roads', () => {
     seen.add(key)
   }
   assert.equal(seen.size, Object.keys(MAIN_HOUSES).length)
+})
+
+// ---- the bridges round: ways go round water, a bridge is one straight span ----------
+// (spec docs/superpowers/specs/2026-12-07-bridges-design.md, rules 1-4 and 6)
+const CAP = 8
+const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/wilds-piece-hashes.json', import.meta.url), 'utf8'))
+// as tools/wilds/piece-hashes.mjs hashes a piece
+const pieceHash = p => {
+  const h = createHash('sha1')
+  for (const row of p.cells) for (const c of row) h.update(`${c.skin}|${c.overlay ?? ''}|${c.deco ?? ''}|${c.tile};`)
+  return h.digest('hex')
+}
+
+test('a dry piece is laid exactly as before', () => {
+  // (the fixture: main before the bridges round. A piece with no plank on it and its hashed gates on dry land)
+  let n = 0
+  const moved = []
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    for (const [key, was] of Object.entries(FIXTURE)) {
+      if (was.deck !== 0 || !was.dryGates) continue
+      const [seed, at, deal] = key.split(':'), [wx, wy] = at.split(',').map(Number)
+      n++
+      if (pieceHash(generatePiece(Number(seed), wx, wy, Number(deal))) !== was.hash) moved.push(key)
+    }
+  } finally { console.warn = warn }
+  assert.ok(n >= 25, `only ${n} dry pieces in the fixture`)
+  assert.equal(moved.join(' '), '', 'dry pieces laid differently')
+})
+
+// The sample of the tests above, built once; and home's block of seed 1 re-dealt.
+let sampled = null
+const sampleBuilt = () => sampled ??= [
+  ...SEEDS.flatMap(seed => samplePieces(seed).map(({ wx, wy, deal }) => built(seed, wx, wy, deal))),
+  ...[1, 2, 3].flatMap(deal => [-1, 0, 1].flatMap(wy => [-1, 0, 1].map(wx => built(1, wx, wy, deal)))),
+]
+// The decks of a piece's interior that no site laid, as groups of cells sharing an edge.
+function deckGroups({ t }) {
+  const deck = (x, y) => t.inside(x, y) && isPier(t.propAt(x, y)) && !t.onSite(x, y)
+  const id = new Int32Array(PIECE * PIECE).fill(-1), groups = []
+  for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) {
+    if (!deck(x, y) || id[y * PIECE + x] >= 0) continue
+    const cells = [], stack = [[x, y]]
+    id[y * PIECE + x] = groups.length
+    while (stack.length) {
+      const [cx, cy] = stack.pop()
+      cells.push({ x: cx, y: cy })
+      for (const [dx, dy] of N4) {
+        const nx = cx + dx, ny = cy + dy
+        if (deck(nx, ny) && id[ny * PIECE + nx] < 0) { id[ny * PIECE + nx] = groups.length; stack.push([nx, ny]) }
+      }
+    }
+    groups.push(cells)
+  }
+  return { groups, id }
+}
+// Why a group of deck cells is not one straight footbridge (null: it is one):
+// at most two lanes side by side, each unbroken, at most CAP long, with dry
+// ground to walk on at both ends of every lane.
+function notFootbridge({ t, walk }, cells) {
+  const has = new Set(cells.map(c => c.y * PIECE + c.x))
+  const xs = cells.map(c => c.x), ys = cells.map(c => c.y)
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+  // (a site's own ground is an end too: what stands on it there is walked round)
+  const dry = (x, y) => (walk(x, y) || t.onSite(x, y)) && !isPier(t.propAt(x, y)) && t.kind(x, y) !== 'water'
+  const reasons = []
+  for (const horizontal of [true, false]) {
+    const [a0, a1, b0, b1] = horizontal ? [x0, x1, y0, y1] : [y0, y1, x0, x1]   // a along the span, b across it
+    const at = (a, b) => horizontal ? [a, b] : [b, a]
+    if (b1 - b0 + 1 > 2) { reasons.push(`${b1 - b0 + 1} lanes`); continue }
+    if (a1 - a0 + 1 > CAP) { reasons.push(`${a1 - a0 + 1} long`); continue }
+    let why = null
+    for (let b = b0; b <= b1 && !why; b++) {
+      const lane = []
+      for (let a = a0; a <= a1; a++) { const [x, y] = at(a, b); if (has.has(y * PIECE + x)) lane.push(a) }
+      if (lane.length !== lane.at(-1) - lane[0] + 1) why = 'a lane with a gap'
+      else if (!dry(...at(lane[0] - 1, b)) || !dry(...at(lane.at(-1) + 1, b))) why = 'a lane that ends on no land'
+    }
+    if (!why) return null
+    reasons.push(why)
+  }
+  return reasons.join(' / ')
+}
+
+test('every deck cell is one straight span or a road\'s', () => {
+  const wrong = []
+  let foot = 0, road = 0, cells = 0
+  for (const b of sampleBuilt()) {
+    for (const g of deckGroups(b).groups) {
+      cells += g.length
+      if (g.every(c => b.t.onRoad(c.x, c.y))) { road++; continue }
+      const why = notFootbridge(b, g)
+      if (why) wrong.push(`${b.at}: ${g.length} cells from ${g[0].x},${g[0].y}: ${why}`)
+      else foot++
+    }
+  }
+  assert.equal(wrong.length, 0, `${wrong.length} decks that are no straight footbridge:\n${wrong.slice(0, 12).join('\n')}`)
+  // the sample is worth its name: some footbridges, some road bridges
+  assert.ok(foot >= 5 && road >= 3, `${foot} footbridges, ${road} road bridges, ${cells} deck cells`)
+})
+
+test('no footbridge touches another', () => {
+  const wrong = []
+  for (const b of sampleBuilt()) {
+    const { id } = deckGroups(b)
+    for (let y = 1; y < PIECE; y++) for (let x = 1; x < PIECE - 1; x++) {
+      const a = id[y * PIECE + x]
+      if (a < 0) continue
+      for (const dx of [-1, 1]) { const o = id[(y - 1) * PIECE + x + dx]; if (o >= 0 && o !== a) wrong.push(`${b.at}: at ${x},${y}`) }
+    }
+  }
+  assert.equal(wrong.length, 0, wrong.slice(0, 8).join('\n'))
+})
+
+test('a pass through the mountains is still cut', () => {
+  let cut = 0
+  for (const seed of SEEDS) {
+    const { wx, wy } = pieceIn(seed, 'mountain')
+    for (const deal of [0, 1]) {
+      const b = built(seed, wx, wy, deal)
+      checkPaths(b)   // every open gate is reached along the paths
+      for (let y = FRAME; y < PIECE - FRAME; y++) for (let x = FRAME; x < PIECE - FRAME; x++) {
+        if (!b.t.onPath(x, y) || b.t.onSite(x, y) || b.t.rawKind(x, y) !== 'mass') continue
+        cut++
+        assert.ok(b.walk(x, y) && /^ow_(mtn_|road_mtn)/.test(b.t.groundAt(x, y)), `${b.at}: the pass at ${x},${y} is ${b.t.propAt(x, y) ?? b.t.groundAt(x, y)}`)
+      }
+    }
+  }
+  assert.ok(cut > 100, `${cut} cells of pass`)
+})
+
+test('a path says whether it was laid, and lays nothing when there is no way', () => {
+  // seed 7's piece 2,3: a lake country piece (the spec's worst picture)
+  const t = makeTerrain(7, 2, 3, 0)
+  let dry = null, far = null
+  for (let y = FRAME + 2; y < PIECE - FRAME - 2 && !far; y++) for (let x = FRAME + 2; x < PIECE - FRAME - 2; x++) {
+    if (t.kind(x, y) !== 'land' || t.kind(x + 1, y) !== 'land') continue
+    dry ??= { x, y }
+    // a cell of land that water more than the cap wide keeps from the first
+    if (dry && Math.abs(x - dry.x) + Math.abs(y - dry.y) > 30) far ??= { x, y }
+  }
+  assert.ok(dry)
+  assert.equal(t.path(dry.x, dry.y, dry.x + 1, dry.y, 1), true)
+  // out in the lake there is nothing to stand on: no way, and not a cell laid
+  let lake = null
+  for (let y = FRAME + 10; y < PIECE - FRAME - 10 && !lake; y++) for (let x = FRAME + 10; x < PIECE - FRAME - 10; x++) {
+    let wet = true
+    for (let dy = -9; dy <= 9 && wet; dy++) for (let dx = -9; dx <= 9; dx++) if (t.rawKind(x + dx, y + dy) !== 'water') { wet = false; break }
+    if (wet) { lake = { x, y }; break }
+  }
+  assert.ok(lake, 'no open water in the piece')
+  const before = []
+  for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) if (t.onPath(x, y)) before.push(y * PIECE + x)
+  assert.equal(t.path(dry.x, dry.y, lake.x, lake.y, 2), false)
+  let after = 0
+  for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) if (t.onPath(x, y)) after++
+  assert.equal(after, before.length)
+})
+
+// ---- the bridges round: the mainland, shore trails, shut gates -------------------------
+// (spec rules 5, 5a, 8 and 9.) Seed 7's pieces round home, deals 0 and 1, each
+// built once and judged on the spot: only what was found wrong is kept.
+let block = null
+const blockOf7 = () => {
+  if (block) return block
+  block = { pieces: 0, wild: 0, split: 0, offMainland: [], gates: 0, pockets: 0, bare: 0, cutOff: [], badTrail: [], small: 0, smallCut: [], shut: 0, shutPath: [] }
+  const overlap = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] && b[i]) return true; return false }
+  for (let wy = -4; wy <= 4; wy++) for (let wx = -4; wx <= 4; wx++) for (const deal of [0, 1]) {
+    if (isCityPiece(wx, wy)) continue
+    const b = built(7, wx, wy, deal)
+    const { t, piece, walk, at, laid } = b
+    block.pieces++
+    const open = SIDES.filter(side => t.gateOpen(side))
+    const wet = (x, y) => t.kind(x, y) === 'water' && !isPier(t.propAt(x, y))
+    const dryRound = (c, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (wet(c.x + dx, c.y + dy)) return false; return true }
+    // rule 8: a main thing free to stand anywhere stands on the land most open gates come to
+    if (!sidesOf(roadSides(7, wx, wy)).length && piece.main.kind !== 'village' && !(wx === 0 && wy === 0)) {
+      block.wild++
+      const raw = makeTerrain(7, wx, wy, deal)
+      const sets = open.map(side => { const g = raw.gateInner(side); return raw.reach(g.x, g.y, 2) })
+      const held = sets.map(r => sets.filter(o => overlap(r, o)).length)
+      const most = Math.max(0, ...held)
+      if (held.some(n => n < most)) block.split++
+      const lands = sets.filter((r, i) => held[i] === most)
+      const room = lands.some(r => { for (let y = 18; y <= 61; y++) for (let x = 18; x <= 61; x++) if (r[y * PIECE + x] && [-2, -1, 0, 1, 2].every(dy => [-2, -1, 0, 1, 2].every(dx => raw.kind(x + dx, y + dy) !== 'water'))) return true; return false })
+      if (room && !lands.some(r => r[piece.main.y * PIECE + piece.main.x])) block.offMainland.push(at)
+    }
+    // rules 5 and 5a: an open gate is reached from the spawn point, or has a shore trail onto dry land
+    const seen = flood(piece.spawnPoint, walk)
+    for (const side of open) {
+      block.gates++
+      const g = piece.gates[side], pocket = piece.pockets.find(k => k.side === side)
+      if (seen[g.y * PIECE + g.x] === 1) continue
+      if (!pocket) { block.cutOff.push(`${at}: gate ${side}`); continue }
+      block.pockets++
+      // (where the gate's own land has no cell two back from the water, the trail is the corridor alone)
+      if (pocket.end.x === g.x && pocket.end.y === g.y) { block.bare++; continue }
+      if (flood(g, alongPaths(b))[pocket.end.y * PIECE + pocket.end.x] !== 1) block.badTrail.push(`${at}: gate ${side}: the trail does not come to ${pocket.end.x},${pocket.end.y}`)
+      else if (!dryRound(pocket.end, 2)) block.badTrail.push(`${at}: gate ${side}: the trail ends by the water at ${pocket.end.x},${pocket.end.y}`)
+    }
+    // rule 9: nothing small is dealt where nobody can walk
+    for (const s of piece.small) { block.small++; if (!inPad(seen, s)) block.smallCut.push(`${at}: the ${s.kind} at ${s.x},${s.y}`) }
+    // rule 5: a shut gate has no way to it
+    for (const side of SIDES.filter(side => !open.includes(side))) {
+      block.shut++
+      // (no path or road is laid from it or to it; one bound elsewhere may pass by)
+      const g = t.gateInner(side)
+      if (laid.some(l => (l.x0 === g.x && l.y0 === g.y) || (l.x1 === g.x && l.y1 === g.y))) block.shutPath.push(`${at}: gate ${side}`)
+    }
+  }
+  return block
+}
+const few = list => `${list.length}:\n${list.slice(0, 10).join('\n')}`
+
+test('a free-placed main stands on the mainland', () => {
+  const k = blockOf7()
+  assert.equal(k.offMainland.length, 0, few(k.offMainland))
+  // the sample is worth its name: wild pieces whose gates the water parts
+  assert.ok(k.wild >= 60 && k.split >= 5, `${k.wild} wild pieces, ${k.split} with gates on more than one land`)
+})
+
+test('every open gate is reached or has a shore trail', () => {
+  const k = blockOf7()
+  assert.equal(k.cutOff.length, 0, few(k.cutOff))
+  assert.equal(k.badTrail.length, 0, few(k.badTrail))
+  assert.ok(k.gates >= 500 && k.pockets >= 3, `${k.gates} open gates, ${k.pockets} shore trails`)
+  // a gate with no land of its own to lay a trail on is rare
+  assert.ok(k.bare <= k.gates / 50, `${k.bare} gates of ${k.gates} with a corridor and nothing more`)
+})
+
+test('every small thing can be walked to from the spawn point', () => {
+  const k = blockOf7()
+  assert.equal(k.smallCut.length, 0, few(k.smallCut))
+  assert.ok(k.small >= 300, `${k.small} small things`)
+})
+
+test('a shut gate has no path to it', () => {
+  const k = blockOf7()
+  assert.equal(k.shutPath.length, 0, few(k.shutPath))
+  assert.ok(k.shut >= 10, `${k.shut} shut gates`)
+})
+
+test('a tale\'s place lays out toward an open gate', () => {
+  // the fold's wood lies along the way in from the farthest gate: of the open ones
+  const inner = { N: { x: 40, y: 6 }, E: { x: 73, y: 40 }, S: { x: 40, y: 73 }, W: { x: 6, y: 40 } }
+  const lay = shut => layoutTale('fold', mulberry32(5), side => shut.includes(side) ? null : inner[side])
+  const all = lay([])
+  const dist = (g, geo) => Math.hypot(g.x - geo.cx, g.y - geo.cy)
+  const far = SIDES.slice().sort((a, b) => dist(inner[b], all) - dist(inner[a], all))
+  // (the first band lies a fifth of the way in from the gate)
+  const from = (geo, side) => Math.hypot(geo.burns[0].x - Math.round(inner[side].x + (geo.cx - inner[side].x) * 0.2), geo.burns[0].y - Math.round(inner[side].y + (geo.cy - inner[side].y) * 0.2))
+  assert.equal(from(all, far[0]), 0)
+  const less = lay([far[0]])
+  assert.equal(less.cx, all.cx)
+  assert.equal(from(less, far[1]), 0, 'the wood does not lie toward the farthest open gate')
+  // with every gate shut it is laid as before, not left out
+  assert.equal(lay(SIDES).burns.length, 4)
 })

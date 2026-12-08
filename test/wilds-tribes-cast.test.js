@@ -69,7 +69,7 @@ function pieces() {
 }
 const withSite = site => pieces().filter(p => p.main.site === site)
 
-test('GEN is bumped: the spawn lists of mountain, marsh and sea pieces changed (13), then champions were placed (14)', () => assert.equal(GEN, 14))
+test('GEN is bumped: the spawn lists of mountain, marsh and sea pieces changed (13), then champions were placed (14)', () => assert.ok(GEN >= 14, `GEN ${GEN}`))
 
 test('tribeAt: the trolls hold the mountains, the coven the marsh, the seal folk the sea; nobody with the switch off', () => {
   assert.equal(tribes(), true)
@@ -266,11 +266,16 @@ function stallOf(p, heart) {
   return trader
 }
 // nothing that hunts within 24 tiles of a haven's heart, and no pack dealt there
+// A den's own stand by their nest, and a nest is a small thing: it may stand
+// wherever one may, its pad and 8 cells from the main thing (an ogres' den
+// since the ogre took the manticore's places). The calm kept round a haven is
+// of the packs.
+const ofNest = (p, s) => p.small.some(n => n.kind === 'nest' && dist(s, n) <= 3)
 function calmRound(p, heart) {
   for (const k of p.packs) assert.ok(dist(k, heart) >= 24, `${p.key}: a pack ${dist(k, heart).toFixed(1)} from the haven`)
   for (const s of p.spawns) {
     if (s.kind === 'chest') assert.ok(dist(s, heart) > 8, `${p.key}: a chest in the haven`)
-    if (['ogre', 'guard'].includes(s.kind)) assert.ok(dist(s, heart) >= 20, `${p.key}: ${s.kind} by the haven`)
+    if (['ogre', 'guard'].includes(s.kind) && !ofNest(p, s)) assert.ok(dist(s, heart) >= 20, `${p.key}: ${s.kind} by the haven`)
   }
 }
 
@@ -330,7 +335,7 @@ test('the walrus\'s court: a ring of stones walked through from outside to its m
     assert.equal(count(p.spawns, 'norppalaulaja'), 1, `${p.key}: a singer`)
     assert.equal(count(p.spawns, 'norppavahti'), 3, `${p.key}: three guards`)
     // (an ogre may roam the land far out, as a manticore once did; none holds the court)
-    assert.ok(!p.spawns.some(s => s.kind === 'ogre' && dist(s, c.ring) < 20), `${p.key}: no ogre holds a court`)
+    assert.ok(!p.spawns.some(s => s.kind === 'ogre' && dist(s, c.ring) < 20 && !ofNest(p, s)), `${p.key}: no ogre holds a court`)
     // outside the ring: the seat, the gong, the stall and its wares, the guards
     for (const s of p.spawns) if (s.kind === 'ware' || tribeOfKind(s.kind) === 'norpat') assert.ok(dist(s, c.ring) > c.ring.r + 0.5 && dist(s, c.ring) <= 9, `${p.key}: ${s.kind} ${dist(s, c.ring).toFixed(1)} from the ring's middle`)
     // the ring: stones on its circle, open ground inside, and a way in from the piece's paths

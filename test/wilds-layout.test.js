@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { hash, hashInt, noise2 } from '../renderer/wilds/rand.js'
 import {
   PIECE, BIOMES, biomeAt, pieceBiome, tierAt, lootDepthFor, caveDepthFor, fixedMain,
-  villageAt, villagesNear, villageName, blockVillage, NAME_REACH, clearNameMemo, isPermanent, gateAt, pieceKey, pieceOf,
+  villageAt, villagesNear, villageName, blockVillage, NAME_REACH, clearNameMemo, isPermanent, pieceKey, pieceOf,
 } from '../renderer/wilds/layout.js'
+import { gateAt } from '../renderer/wilds/gates.js'
 
 const SEEDS = [1, 7, 42, 1234, 987654]
 
