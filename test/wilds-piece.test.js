@@ -103,7 +103,7 @@ test('every piece is crossable and its things are reachable', () => {
     const at = `seed ${seed} piece ${wx},${wy} deal ${deal} (${p.biome} ${p.main.kind})`
     assert.ok(walk(p.cells[p.spawnPoint.y][p.spawnPoint.x]), `${at}: spawn point blocked`)
     const seen = flood(p, p.spawnPoint)
-    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side))) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} unreachable`)
+    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side) && !p.pockets.some(k => k.side === side))) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} unreachable`)
     for (const s of p.spawns) assert.ok(seen.has(`${s.x},${s.y}`), `${at}: ${s.kind} at ${s.x},${s.y} unreachable`)
     for (const c of p.caves) assert.ok(seen.has(`${c.x},${c.y}`), `${at}: cave mouth unreachable`)
     for (const d of p.doors) assert.ok(seen.has(`${d.x},${d.y}`), `${at}: door unreachable`)
@@ -447,7 +447,7 @@ test('rock built on a road never shuts a gate', () => {
     n++
     const p = generatePiece(42, wx, wy)
     const seen = flood(p, p.spawnPoint)
-    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side))) assert.ok(seen.has(`${g.x},${g.y}`), `${kind} at ${wx},${wy}: gate ${side} is cut off`)
+    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side) && !p.pockets.some(k => k.side === side))) assert.ok(seen.has(`${g.x},${g.y}`), `${kind} at ${wx},${wy}: gate ${side} is cut off`)
   }
   assert.ok(n >= 100)
 })
@@ -489,7 +489,7 @@ test('a tale piece has its named points, each reachable from every gate', () => 
     assert.equal(p.main.kind, `tale_${id}`)
     assert.deepEqual(p.points.map(q => q.label).sort(), [...POINTS[id]].sort(), at)
     const seen = flood(p, p.spawnPoint)
-    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side))) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} cut off`)
+    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side) && !p.pockets.some(k => k.side === side))) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} cut off`)
     for (const q of p.points) {
       if (SEALED[id]?.includes(q.label)) continue
       const beside = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${q.x + dx},${q.y + dy}`))
@@ -602,7 +602,7 @@ test('a village is built for the tale it carries, and stays a whole village', ()
       assert.ok(safe.length >= 4, `${at}: ${safe.length} houses`)
       for (const d of safe) assert.ok(seen.has(`${d.x},${d.y + 1}`), `${at}: a doorstep is blocked`)
       assert.equal(around(p, p.main, 2, s => s === 'ow_well'), 1, `${at}: no well`)
-      for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side))) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} cut off`)
+      for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side) && !p.pockets.some(k => k.side === side))) assert.ok(seen.has(`${g.x},${g.y}`), `${at}: gate ${side} cut off`)
     }
   }
 })

@@ -137,8 +137,8 @@ const inGrid = (S, p) => p.x >= 0 && p.y >= 0 && p.x < S.w && p.y < S.h
 const DIRS = { E: 0, S: 1, W: 2, N: 3 }
 
 // The cells a way of that width could come to from `from`: over land, deck
-// and rock, and by spans of at most `cap`. One byte a cell (1: reached).
-// (`leave`: as for route.)
+// and rock, and by spans of at most `cap` (cap 0: by land alone). One byte a
+// cell (1: reached). (`leave`: as for route.)
 export function reachOver(grid, from, { cap = COST.CAP, width = 1, leave = null } = {}) {
   const S = survey(grid, width)
   const { w, h, n, foot } = S
@@ -149,7 +149,8 @@ export function reachOver(grid, from, { cap = COST.CAP, width = 1, leave = null 
   const visit = node => { if (!seen[node]) { seen[node] = 1; stack.push(node) } }
   // over the water in line beyond the dry node (px, py), if a span runs there
   const across = (px, py, d) => {
-    const sp = spanFrom(S, px, py, d, cap)
+    // (a survey keeps the spans it found for the footbridge's cap: none is asked for here with another)
+    const sp = cap > 0 ? spanFrom(S, px, py, d, cap) : null
     if (sp) visit((py + DY[d] * (sp.k + 1)) * w + px + DX[d] * (sp.k + 1))
   }
   visit(from.y * w + from.x)

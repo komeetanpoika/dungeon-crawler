@@ -60,6 +60,9 @@ export function generatePiece(seed, wx, wy, deal = 0, tale = null, villageTale =
     spawnPoint: null, gates: t.gates, lootDepth: lootDepthFor(tier),
     // the sides whose gate water shuts (gates.js): no corridor, no way in
     shut: ['N', 'E', 'S', 'W'].filter(side => !t.gateOpen(side)),
+    // the open gates the land cannot join to where the paths meet, each with
+    // where its shore trail ends (features.js): [{ side, end: { x, y } }]
+    pockets: [],
   }
   placeFeatures(t, piece)
   t.finish()
@@ -99,7 +102,7 @@ export function generatePiece(seed, wx, wy, deal = 0, tale = null, villageTale =
   piece.doors = piece.doors.filter(ok)
   piece.caves = piece.caves.filter(ok)
   for (const [side, g] of Object.entries(piece.gates))
-    if (!piece.shut.includes(side) && !ok(g)) console.warn(`wilds: gate ${side} of piece ${piece.key} (deal ${deal}) is cut off`)
+    if (!piece.shut.includes(side) && !piece.pockets.some(k => k.side === side) && !ok(g)) console.warn(`wilds: gate ${side} of piece ${piece.key} (deal ${deal}) is cut off`)
   // Last, when everything is placed: the top row of each building is walked
   // under (over.js). It joins no two places, so what was reachable still is
   // and nothing else has become so.

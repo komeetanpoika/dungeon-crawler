@@ -12,7 +12,7 @@
 // Local cell (x, y), 0..PIECE-1, is builder cell (x + MARGIN, y + MARGIN).
 import { PIECE, FRAME, BLEND, MARGIN, biomeSampler } from './layout.js'
 import { gateState } from './gates.js'
-import { route } from './ways.js'
+import { route, reachOver } from './ways.js'
 import { roadSides } from './roads.js'
 import { inBay } from './city/geometry.js'
 import { hash, hashInt, noise2, mulberry32 } from './rand.js'
@@ -533,10 +533,12 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   }
   // Remove whatever stands on a cell. A two-tile tree goes whole: half a
   // tree is the broken look the asset review rejected.
+  let grid = null   // waysGrid()'s, while the ground it read still lies so
   const clearCell = (x, y) => {
     const bx = x + MARGIN, by = y + MARGIN
     const i = b.prop[by][bx], p = i >= 0 ? b.palette[i] : undefined
     if (p === undefined) return null
+    grid = null
     if (TOP_OF.has(p) && skinAt(b.prop, x, y - 1) === TOP_OF.get(p)) { b.prop[by - 1][bx] = -1; b.walkG[by - 1][bx] = true }
     if (TRUNK_OF.has(p) && skinAt(b.prop, x, y + 1) === TRUNK_OF.get(p)) { b.prop[by + 1][bx] = -1; b.walkG[by + 1][bx] = true }
     b.prop[by][bx] = -1
@@ -548,7 +550,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     const bx = x + MARGIN, by = y + MARGIN
     const was = clearCell(x, y)
     const g = b.palette[b.ground[by][bx]]
-    if (isWaterSkin(g)) b.ground[by][bx] = b.skin(dryGround(x, y))
+    if (isWaterSkin(g)) { b.ground[by][bx] = b.skin(dryGround(x, y)); grid = null }
     else if (isMassSkin(was) && !isFloor(g)) b.ground[by][bx] = b.skin(floorSkin(x, y))
     b.walkG[by][bx] = true
   }
@@ -607,6 +609,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     if (isWaterSkin(g)) {
       b.prop[by][bx] = b.skin(pier)
       b.walkG[by][bx] = true
+      grid = null
       return
     }
     const was = clearCell(x, y)
@@ -669,10 +672,11 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     return true
   }
   // The piece as ways.js reads it, in local cells and as it lies now (made
-  // anew at each call: ways.js keeps what it read of a grid). The interior,
+  // anew once the ground has changed: ways.js keeps what it read of a grid,
+  // and whatever changes a cell's kind drops this one). The interior,
   // and of the frame only an open gate's worn lanes, which are where a way
   // from a gate starts: every other cell is out.
-  const waysGrid = () => ({
+  const waysGrid = () => grid ??= ({
     w: PIECE, h: PIECE,
     at: (x, y) => {
       if (x < 0 || y < 0 || x >= PIECE || y >= PIECE) return 'out'
@@ -709,6 +713,15 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     return true
   }
   const path = (x0, y0, x1, y1, width = 2) => wander(x0, y0, x1, y1, width, 0, false)
+  // The cells a way of that width could come to from (x, y), as ways.js
+  // reachOver gives them (one byte a local cell): over land and by
+  // footbridges, or with `bridges` false by land alone. From a gate's inner
+  // point it starts as a path from that gate does.
+  const reach = (x, y, width = 2, bridges = true) => {
+    const gate = gateIn(x, y, width, 0)
+    const fit = v => Math.max(FRAME, Math.min(PIECE - FRAME - width, v))
+    return reachOver(waysGrid(), gate ?? { x: fit(x), y: fit(y) }, { width, leave: gate?.leave ?? null, ...(bridges ? {} : { cap: 0 }) })
+  }
   // The cells these paths ([[x0, y0, x1, y1, width], ...], laid in order on a
   // piece with no other path) would cover, without laying them: for a caller
   // that must decide as if only they were there.
@@ -897,7 +910,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     biome: (x, y) => biome(x, y),
     // what the land is before anything is laid on it ('land', 'water', 'mass'), up to EXT cells beyond the piece
     rawKind: (x, y) => rawKind(x, y),
-    kind, free, inside, open, claim, keepOpen, clear: openCell, path, road, tracePaths, waysGrid, gates, gateInner, finish,
+    kind, free, inside, open, claim, keepOpen, clear: openCell, path, road, tracePaths, waysGrid, reach, gates, gateInner, finish,
     // whether this piece's gate on `side` is open (gates.js): a shut one has no corridor and no way to it
     gateOpen: side => stateOf(wx, wy, side).open,
     // a walkable line one cell wide with no path art: a way through the trees
@@ -918,9 +931,10 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     // the deco of a local cell (a road's verge), up to MARGIN cells beyond the piece; after finish()
     decoAt: (x, y) => deco[(y + MARGIN) * SIZE + x + MARGIN] ?? null,
     // stamp helpers in local coordinates, for interior cells only
-    setGround: (x, y, skin) => { if (inside(x, y)) b.ground[y + MARGIN][x + MARGIN] = b.skin(skin) },
+    setGround: (x, y, skin) => { if (inside(x, y)) { b.ground[y + MARGIN][x + MARGIN] = b.skin(skin); grid = null } },
     setProp: (x, y, skin, { walkable = false } = {}) => {
       if (!inside(x, y) || (!walkable && pathKept(x, y))) return
+      grid = null
       b.prop[y + MARGIN][x + MARGIN] = b.skin(skin)
       b.walkG[y + MARGIN][x + MARGIN] = walkable
     },
@@ -932,6 +946,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     setMass: (x, y) => {
       if (!inside(x, y) || pathKept(x, y)) return
       clearCell(x, y)
+      grid = null
       b.ground[y + MARGIN][x + MARGIN] = b.skin(floorSkin(x, y))
       b.prop[y + MARGIN][x + MARGIN] = b.skin(MTN.lat[0][0])
       b.walkG[y + MARGIN][x + MARGIN] = false
@@ -941,6 +956,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     setOutcrop: (x, y) => {
       if (!inside(x, y) || pathKept(x, y)) return
       clearCell(x, y)
+      grid = null
       if (isWaterSkin(skinAt(b.ground, x, y))) b.ground[y + MARGIN][x + MARGIN] = b.skin(dryGround(x, y))
       b.prop[y + MARGIN][x + MARGIN] = b.skin(OUTCROP_LAID)
       b.walkG[y + MARGIN][x + MARGIN] = false
@@ -953,6 +969,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     setWater: (x, y) => {
       if (!inside(x, y) || pathKept(x, y)) return
       clearCell(x, y)
+      grid = null
       b.ground[y + MARGIN][x + MARGIN] = b.skin(waterSkin(x, y))
       b.walkG[y + MARGIN][x + MARGIN] = false
     },

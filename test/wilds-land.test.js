@@ -150,7 +150,7 @@ test('a farm blocks neither the road nor a trail', () => {
     kinds.add(piece.main.kind)
     // from the farm's yard every gate is reached on foot
     const seen = flood(piece.spawnPoint, walk)
-    for (const [side, g] of Object.entries(piece.gates)) if (t.gateOpen(side)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off from the farm`)
+    for (const [side, g] of Object.entries(piece.gates)) if (t.gateOpen(side) && !piece.pockets.some(k => k.side === side)) assert.equal(seen[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off from the farm`)
     for (const d of piece.doors) assert.equal(seen[d.y * PIECE + d.x], 1, `${at}: the door at ${d.x},${d.y} cannot be reached`)
     // the road is walked end to end, nothing stands on it, and the farm keeps off it
     for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) {
@@ -171,7 +171,7 @@ test('a farm blocks neither the road nor a trail', () => {
     const p = generatePiece(seed, piece.wx, piece.wy, piece.deal)
     const floor = (x, y) => p.cells[y]?.[x]?.tile === TILE.FLOOR
     const cells = flood(p.spawnPoint, floor)
-    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side))) assert.equal(cells[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off in the game's cells`)
+    for (const [side, g] of Object.entries(p.gates).filter(([side]) => !p.shut.includes(side) && !p.pockets.some(k => k.side === side))) assert.equal(cells[g.y * PIECE + g.x], 1, `${at}: gate ${side} cut off in the game's cells`)
     const pier = (x, y) => floor(x, y) && (p.cells[y]?.[x]?.overlay ?? '').startsWith('ow_pier')
     for (let y = 0; y < PIECE - 1; y++) for (let x = 0; x < PIECE; x++) for (const dx of [1, -1])
       if (pier(x, y) && pier(x + dx, y + 1) && !floor(x + dx, y) && !floor(x, y + 1)) assert.fail(`${at}: bridges joined only at a corner at ${x},${y}`)
