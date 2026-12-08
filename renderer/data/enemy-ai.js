@@ -16,7 +16,7 @@ const BASE = {
   cyclops:     { taxon: 'humanoid', speed: 40, wanderSpeed: 20, half: 28, sightRange: 320, stopRange: 40, fleeHp: 0 },
   // npc: speed/wanderSpeed/fleeHp come from the species (see getAIConfig)
   npc:         { taxon: 'humanoid', speed: 70, wanderSpeed: 40, half: 4,  sightRange: 200, stopRange: 20 },
-  // dragon_boss row is documentation only — updateDragonBoss never consults getAIConfig (its stomp navigation is bespoke)
+  // dragon_boss row is documentation only — updateDragonBoss never consults getAIConfig (its walking and its fight are its own: data/dragon-boss.js)
   dragon_boss: { taxon: 'beast',    speed: 0,  wanderSpeed: 0,  half: 28, sightRange: 448, stopRange: 0 },
 }
 

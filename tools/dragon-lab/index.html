@@ -1,0 +1,122 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>dragon lab</title>
+<style>body{margin:0;background:#15131a;color:#ddd;font:12px monospace}canvas{display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+import { makeDragonBoss, updateDragonBoss, BOSS_HP } from '../../renderer/systems/dragonboss.js'
+import { dragonCapsules } from '../../renderer/systems/capsules.js'
+import { headWorld, BREATH } from '../../renderer/systems/dragon-rig.js'
+import { drawDragonBoss } from '../../renderer/render/dragonboss.js'
+import { drawDragonBossPixel } from '../../renderer/render/dragonboss-pixel.js'
+import { createMap } from '../../renderer/systems/map.js'
+import { TILE } from '../../renderer/systems/entities.js'
+
+const T = 32, DT = 1 / 60
+const q = new URLSearchParams(location.search)
+const S = +(q.get('s') ?? 20), PANEL = +(q.get('panel') ?? 480), COLS = +(q.get('cols') ?? 5)
+const skin = q.get('skin') ?? 'vector', hit = q.get('hit') !== '0'
+const sheet = new Image(); sheet.src = '../../renderer/assets/tiles/dragon_boss_parts.png'
+await sheet.decode()
+const sprites = { dragon_parts: sheet }
+
+function scene({ boss = {}, at = [0, -9], secs = 8, until = null, each = null, rng = () => 0.5 }) {
+  const map = createMap(60, 60)
+  for (let y = 1; y < 59; y++) for (let x = 1; x < 59; x++) map[y][x].tile = TILE.FLOOR
+  const e = Object.assign(makeDragonBoss(30, 30), { px: 30 * T + 16, py: 30 * T + 16, facing: -Math.PI / 2, inCombat: true, attackCooldown: 0 }, boss)
+  const player = { px: e.px + at[0] * T, py: e.py + at[1] * T, hp: 1000, maxHp: 1000 }
+  player.x = Math.floor(player.px / T); player.y = Math.floor(player.py / T)
+  const state = { player, map, entities: [e], fireZones: [], projectiles: [] }
+  const n = Math.round(secs / DT)
+  for (let i = 0; i < n; i++) {
+    each?.(e, state, i * DT)
+    player.invulnTimer = 0; player.knockback = null
+    updateDragonBoss(e, state, DT, rng)
+    if (until?.(e, state)) break
+  }
+  return { e, state }
+}
+const st = (name, k = 0) => e => e.state === name && (e.stateDur ? 1 - e.stateTimer / e.stateDur : 1) >= k
+const hold = e => { e.attackCooldown = 99 }
+const p2 = { phase: 2, hp: BOSS_HP * 0.6 }, p3 = { phase: 3, hp: BOSS_HP * 0.2, flightTimer: 99 }
+
+const MOMENTS = [
+  ['idle, walking up',        { at: [0, -14], secs: 3.2, each: hold }],
+  ['turning (tail trails)',   { at: [9, 2], secs: 0.9, each: hold }],
+  ['bite: wind-up',           { at: [0, -6.6], until: st('bite_wind', 0.9) }],
+  ['bite: strike',            { at: [0, -6.6], until: st('bite', 0.9) }],
+  // (the hero steps aside once the head has committed: a bite that lands leaves no opening)
+  ['spent: head + neck open', { at: [0, -6.6], each: (e, s) => { if (e.state === 'bite_wind' && e.stateTimer <= e.stateDur * 0.6 && !s.stepped) { s.stepped = true; s.player.px += 2 * T; s.player.x = Math.floor(s.player.px / T) } }, until: st('spent', 0.3) }],
+  ['breath: wind-up',         { at: [1.5, -10], until: st('breath_wind', 0.8) }],
+  ['breath',                  { at: [1.5, -10], until: st('breath', 0.5) }],
+  ['sweep wind-up (phase 2)', { boss: p2, at: [0, -10], rng: () => 0.9, each: e => { if (e.state === 'breath_wind') e.sweepDir = 1 }, until: st('breath_wind', 0.85) }],
+  ['sweep + burning floor',   { boss: p2, at: [0, -10], rng: () => 0.9, each: e => { if (e.state === 'breath_wind') e.sweepDir = 1 }, until: st('breath', 0.7) }],
+  ['tail lash: cocked',       { at: [1.5, 6], until: st('lash_wind', 0.95) }],
+  ['tail lash: mid-swing',    { at: [1.5, 6], until: st('lash', 0.45) }],
+  ['buffet: wind-up',         { at: [2.4, 0.5], each: e => { e.attackCooldown = 99; e.facing = -Math.PI / 2 }, until: st('buffet_wind', 0.8) }],
+  ['buffet: the beat',        { at: [2.4, 0.5], each: e => { e.attackCooldown = 99; e.facing = -Math.PI / 2 }, until: st('buffet', 0.4) }],
+  ['charge: wind-up + lane',  { boss: { ...p2, forceCharge: true }, at: [0, -10], until: st('charge_wind', 0.8) }],
+  ['charge',                  { boss: { ...p2, forceCharge: true }, at: [0, -10], until: st('charge', 0.25) }],
+  ['stunned at the wall',     { boss: { ...p2, forceCharge: true, px: 30 * T + 16, py: 14 * T + 16, y: 14 }, at: [0, -8], until: st('stunned', 0.3) }],
+  ['roar',                    { boss: { hp: BOSS_HP * 0.6 }, at: [3, -7], each: hold, until: st('roar', 0.5) }],
+  ['takeoff',                 { boss: { ...p3, flightTimer: 0 }, at: [2, -8], until: st('takeoff', 0.7) }],
+  ['strafe',                  { boss: { ...p3, flightTimer: 0 }, at: [2, -8], until: st('strafe', 0.6) }],
+  ['hover: landing fixed',    { boss: { ...p3, flightTimer: 0 }, at: [2, -8], until: st('hover', 0.8) }],
+  ['winded',                  { boss: { ...p3, flightTimer: 0 }, at: [2, -8], until: st('winded', 0.3) }],
+]
+
+const only = q.get('only')?.split(',').map(Number)
+const list = only ? only.map(i => MOMENTS[i]) : MOMENTS
+const rows = Math.ceil(list.length / COLS)
+const canvas = document.getElementById('c')
+canvas.width = COLS * PANEL; canvas.height = rows * PANEL
+const ctx = canvas.getContext('2d')
+ctx.imageSmoothingEnabled = false
+const k = 1, z = S / T   // the game draws at 32 px a tile; the panel is that, scaled
+
+list.forEach(([label, spec], i) => {
+  const { e, state } = scene(spec)
+  const x0 = (i % COLS) * PANEL, y0 = Math.floor(i / COLS) * PANEL
+  ctx.save()
+  ctx.beginPath(); ctx.rect(x0, y0, PANEL, PANEL); ctx.clip()
+  ctx.fillStyle = '#2b2733'; ctx.fillRect(x0, y0, PANEL, PANEL)
+  // the camera sits between the dragon and the hero
+  const fx = (e.px + state.player.px) / 2 * k, fy = (e.py + state.player.py) / 2 * k
+  const camX = fx, camY = fy; ctx.translate(x0 + PANEL / 2, y0 + PANEL / 2); ctx.scale(z, z)
+  // floor grid, walls
+  for (let ty = 0; ty < 60; ty++) for (let tx = 0; tx < 60; tx++) {
+    const sx = tx * T - camX, sy = ty * T - camY
+    if (Math.abs(sx) > PANEL / z || Math.abs(sy) > PANEL / z) continue
+    ctx.fillStyle = state.map[ty][tx].tile === TILE.FLOOR ? ((tx + ty) % 2 ? '#34303d' : '#383441') : '#0e0c12'
+    ctx.fillRect(sx, sy, T, T)
+  }
+  for (const z of state.fireZones) for (const t of z.tiles) {
+    ctx.fillStyle = "rgba(255,110,20,0.55)"; ctx.fillRect(t.x * T - camX + 2, t.y * T - camY + 2, T - 4, T - 4)
+  }
+  if (skin === 'pixel') drawDragonBossPixel(ctx, e, camX, camY, T, sprites)
+  else drawDragonBoss(ctx, e, camX, camY, T)
+  if (hit) {
+    // the hit shapes, and the cone the fire burns in, over the drawing
+    ctx.lineWidth = 1
+    for (const c of dragonCapsules(e)) {
+      ctx.strokeStyle = c.part === 'head' ? '#7CFC9A' : c.part === 'neck' ? '#6fd3ff' : c.part === 'tail' ? '#ffd86f' : '#ffffff'
+      const ax = c.ax * k - camX, ay = c.ay * k - camY, bx = c.bx * k - camX, by = c.by * k - camY, r = c.radius * k
+      const a = Math.atan2(by - ay, bx - ax)
+      ctx.beginPath(); ctx.arc(ax, ay, r, a + Math.PI / 2, a - Math.PI / 2); ctx.arc(bx, by, r, a - Math.PI / 2, a + Math.PI / 2); ctx.closePath(); ctx.stroke()
+    }
+    if (e.state === 'breath') {
+      const { mouth, ang } = headWorld(e)
+      ctx.strokeStyle = '#ff3b3b'; ctx.beginPath(); ctx.moveTo(mouth.x * k - camX, mouth.y * k - camY)
+      ctx.arc(mouth.x * k - camX, mouth.y * k - camY, BREATH.len * k, ang - BREATH.half, ang + BREATH.half); ctx.closePath(); ctx.stroke()
+    }
+  }
+  // the hero
+  ctx.fillStyle = '#4fa3ff'; ctx.beginPath(); ctx.arc(state.player.px * k - camX, state.player.py * k - camY, 12 * k, 0, 7); ctx.fill()
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke()
+  ctx.restore()
+  ctx.fillStyle = '#fff'; ctx.font = '14px monospace'
+  ctx.fillText(`${label}  [${e.state}]`, x0 + 8, y0 + 18)
+  ctx.strokeStyle = '#000'; ctx.strokeRect(x0 + 0.5, y0 + 0.5, PANEL - 1, PANEL - 1)
+})
+window.__done = true
+</script>

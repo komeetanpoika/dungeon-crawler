@@ -122,10 +122,10 @@ test('a ware under a body just taken over is not bought until the driver steps o
 
 test('each enemy steps as the member it goes for: stepFoe under the lens, the sleep test on the driver', () => {
   const update = fn('update')
-  const loop = update.slice(update.indexOf('for (const e of [...state.entities]) {'), update.indexOf('// Footfall screenshake'))
+  const loop = update.slice(update.indexOf('for (const e of [...state.entities]) {'), update.indexOf('// Advance fountain animation timers'))
   assert.ok(loop.length > 0, 'the enemy loop is in update')
   assert.ok(loop.includes('asleep(e, player)'), 'asleep reads the driven member')
-  assert.match(loop, /const aim = aimFor\(state, e, delta\)\n(\s*\/\/[^\n]*\n)*\s*const shots = state\.projectiles\.length\n\s*if \(aim === state\.player\) stepFoe\(e, delta\)\n\s*else withHero\(state, aim, \(\) => stepFoe\(e, delta\)\)\n\s*markLeadOnlyShots\(state, e, shots\)\n\s*\}\s*$/)
+  assert.match(loop, /const aim = aimFor\(state, e, delta\)\n(\s*\/\/[^\n]*\n)*\s*const shots = state\.projectiles\.length\n(\s*\/\/[^\n]*\n)*\s*state\.striker = e\n\s*try \{\n\s*if \(aim === state\.player\) stepFoe\(e, delta\)\n\s*else withHero\(state, aim, \(\) => stepFoe\(e, delta\)\)\n\s*\} finally \{ state\.striker = null \}\n\s*markLeadOnlyShots\(state, e, shots\)\n\s*openOnShots\(state, e, shots\)\n\s*stampShots\(state, e, shots\)\n\s*\}\s*$/)
   assert.ok(loop.indexOf('tickAfflictions(') < loop.indexOf('aimFor('), 'the afflictions tick before the aim')
   for (const s of ['updateNpc(', 'tryStartEnemyAttack(', 'updateBrain(', 'DRAGON_SHOOT_RANGE'])
     assert.ok(!loop.includes(s), `${s} moved out of the loop`)
@@ -187,7 +187,7 @@ test('fire burns its maker: the fireball\'s own zone and its burst, and the ling
   assert.ok(det.includes('const by = keyOf(state, state.player)'))
   assert.equal(det.split('makeFireZone(tiles, by)').length - 1, 2, 'a tarred arrow\'s patch and a fireball\'s')
   const update = fn('update')
-  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy })'))
+  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => z.hostile ? partyBodies(state) : memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker, opens: z => !z.hostile && isDriven(state, memberOf(state, z.by)) })'))
   assert.match(update, /for \(const \{ hero, damage \} of fz\.burns\) if \(!wornPower\(hero, 'ember'\)\) damagePlayer\(state, damage, 'dot', null, hero\)/)
   assert.ok(!update.includes('fz.playerDamage'), 'every burn is its own body\'s')
 })
@@ -230,12 +230,13 @@ test('the death sound plays once: in a party the last faint played it, so the de
   assert.equal(block.split("sfx(state, 'player-death')").length - 1, 1)
 })
 
-test('the lingering flames say what an unstamped zone would do, for whoever adds the first enemy fire', () => {
+test('the lingering flames say a foe\'s zone (the dragon\'s, hostile) burns every member standing in it', () => {
   const update = fn('update')
   const call = update.indexOf('updateFireZones(state.fireZones')
   const above = update.slice(update.lastIndexOf('// Lingering fireball flames', call), call)
-  assert.match(above, /enemy/i)
-  assert.match(above, /stamp/i)
+  assert.match(above, /hostile/)
+  assert.match(above, /every member/)
+  assert.ok(update.slice(call, call + 200).includes('z => z.hostile ? partyBodies(state)'))
 })
 
 test('reviveParty(state) follows each adventureRespawn( in it', () => {
@@ -283,7 +284,10 @@ test('startNewRun brings Rush\'s party and an arena\'s named party in before the
   const arena = body.indexOf('startingParty(state, arenaCfg.party, { kit: false })')
   assert.ok(rush > 0 && arena > 0 && seat > 0)
   assert.ok(rush < seat && arena < seat)
-  assert.match(body, /if \(runMode === 'rush'\) startingParty\(/)
+  // Rush and the test arena with no config of its own start with all three
+  assert.match(body, /const rushStart = runMode === 'rush' \|\| \(depth === 0 && !arenaCfg\)/)
+  assert.match(body, /if \(rushStart\) startingParty\(state, \['ranged', 'magic'\]\)/)
+  assert.match(body, /if \(rushStart\) \{\n\s*player\.talents = \[\.\.\.RUSH_START_TALENTS\]/)
 })
 
 test('a load whose save gained members through v10 queues the join news once, then forgets it', () => {

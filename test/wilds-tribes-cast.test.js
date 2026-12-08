@@ -69,7 +69,7 @@ function pieces() {
 }
 const withSite = site => pieces().filter(p => p.main.site === site)
 
-test('GEN is bumped: the spawn lists of mountain, marsh and sea pieces changed', () => assert.equal(GEN, 13))
+test('GEN is bumped: the spawn lists of mountain, marsh and sea pieces changed (13), then champions were placed (14)', () => assert.equal(GEN, 14))
 
 test('tribeAt: the trolls hold the mountains, the coven the marsh, the seal folk the sea; nobody with the switch off', () => {
   assert.equal(tribes(), true)

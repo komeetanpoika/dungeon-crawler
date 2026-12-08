@@ -76,6 +76,13 @@ describe('canMoveTo', () => {
     // column tile spans x 192..224, y 128..160; body centre 2px left of it overlaps
     assert.equal(canMoveTo(map, 6 * 32 - 2, 4 * 32 + 16, 4), false)
   })
+
+  it('a body as wide as a tile (half 16) stands at the centre of a tile beside a wall: touching is not overlapping', () => {
+    const map = columnMap()   // column tile at (6,4)
+    const cx = 5 * 32 + 16, cy = 4 * 32 + 16   // the tile west of it: the body's east edge is exactly the column's west edge
+    assert.equal(canMoveTo(map, cx, cy, 16), true)
+    assert.equal(canMoveTo(map, cx + 1, cy, 16), false, 'a pixel further is overlap')
+  })
 })
 
 describe('findPath', () => {

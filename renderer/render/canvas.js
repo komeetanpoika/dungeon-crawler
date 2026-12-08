@@ -8,6 +8,8 @@ import { walkTilt } from '../systems/walk.js'
 import { drawDragonBoss } from './dragonboss.js'
 import { drawDragonBossPixel } from './dragonboss-pixel.js'
 import { PIXEL_SKIN } from '../systems/dragonboss.js'
+import { LIFT_TILES, dragonSeen } from './dragon-fx.js'
+import { DRAGON } from '../data/dragon-boss.js'
 import { WEAPONS, getEnemyWeapon } from '../systems/enemy-attack.js'
 import { getSwingArc, CHARGE } from '../systems/melee.js'
 import { GUST_CHARGE } from '../systems/magic.js'
@@ -36,6 +38,8 @@ import { drawTile } from './tiles.js'
 import { makeTileLayer, makeDirectTileLayer, CHUNK } from './tile-layer.js'
 import { drawComboFx, drawArrowTrail, drawBuffSpot, drawBuffUnder, drawBuffOver } from './pvp-fx.js'
 import { BUFF_COLORS } from '../data/pvp.js'
+import { CHAMPION } from '../data/champion.js'
+import { scaleOf, feetBelow } from '../systems/champion.js'
 import { arrestFade } from '../wilds/city/crime.js'
 import { drawCityGround, drawCityOver, drawCityAir, drawCityGlow, drawCartAt } from './city-fx.js'
 import { LOOKS, PICTURES, pictureTiles } from '../data/scenery.js'
@@ -474,6 +478,26 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
     }
   })()
   if (s) drawImg(ctx, s, px, py, S, S, flip)
+}
+
+// A blade turned by the dragon's scales: a few pale sparks flying from where
+// it struck, and no red flash, so a blow that did nothing never looks like one
+// that did. (px, py) is the world point, not a tile. Fades over HIT_LIFE like
+// the flash below.
+function drawGlance(ctx, px, py, camX, camY, S, t = 0) {
+  const k = Math.min(1, t / HIT_LIFE), x = Math.round(px - camX), y = Math.round(py - camY)
+  ctx.save()
+  ctx.globalAlpha = 1 - k * 0.7
+  ctx.strokeStyle = '#f4f1e6'
+  ctx.lineWidth = 2
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.257 + 0.4, r0 = S * (0.12 + 0.3 * k), r1 = S * (0.3 + 0.45 * k)
+    ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0); ctx.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1)
+  }
+  ctx.stroke()
+  ctx.restore()
 }
 
 // A blow's flash, fading over its HIT_LIFE (systems/feedback.js ageHitEffects)
@@ -1269,24 +1293,70 @@ function drawDragonBreath(ctx, dragon, camX, camY) {
   }
 }
 
+// A champion's glow: one radial-gradient ellipse on the ground under its feet
+// (no blur and no filter: the canvas is software-drawn). (fx, fy) is where
+// its feet are on the screen.
+function drawChampionGlow(ctx, fx, fy, S, k) {
+  const rx = S * 0.6 * k, ry = S * 0.28 * k
+  ctx.save()
+  ctx.translate(fx, fy - S * 0.1)
+  ctx.scale(1, ry / rx)
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx)
+  g.addColorStop(0, CHAMPION.glow + 'cc')
+  g.addColorStop(1, CHAMPION.glow + '00')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.arc(0, 0, rx, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+// The dragon boss's bar: four tiles wide over its body, notched where its
+// second and third phases begin (data/dragon-boss.js), so the fight's length
+// can be read. It rides up with a dragon in the air.
+function drawDragonBar(ctx, e, camX, camY, S) {
+  const w = S * 4, h = 6
+  const x = Math.round(e.px - camX - w / 2)
+  const y = Math.round(e.py - camY - S * 2.4 - (e.lift ?? 0) * LIFT_TILES * S)
+  const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp))
+  ctx.fillStyle = '#111'
+  ctx.fillRect(x - 1, y - 1, w + 2, h + 2)
+  ctx.fillStyle = ratio > DRAGON.phaseAt[0] ? '#c0392b' : ratio > DRAGON.phaseAt[1] ? '#e67e22' : '#f1c40f'
+  ctx.fillRect(x, y, Math.round(ratio * w), h)
+  ctx.fillStyle = '#111'
+  for (const at of DRAGON.phaseAt) ctx.fillRect(x + Math.round(at * w) - 1, y, 2, h)
+}
+
 // The bar sits just above the entity's tile — or, for a tall rig that names
 // where its drawing tops out, just above that head.
 export function drawHealthBars(ctx, entities, map, camX, camY, S, state) {
   for (const e of entities) {
-    if (!e.inCombat || e.hp === undefined || e.maxHp === undefined) continue
+    if ((!e.inCombat && !e.champion) || e.hp === undefined || e.maxHp === undefined) continue
     if (e.dying > 0 || e.peaceful) continue   // (one of a tribe at peace is in no fight: systems/tribes.js)
     if (isStoryCreature(e) && creatureAlpha(e, state) === 0) continue
-    if (!map[e.y]?.[e.x]?.visible) continue
+    if (!(e.type === 'dragon_boss' ? dragonSeen(map, e) : map[e.y]?.[e.x]?.visible)) continue
+    if (e.type === 'dragon_boss') { drawDragonBar(ctx, e, camX, camY, S); continue }
     const px = e.px !== undefined ? Math.round(e.px - S/2 - camX) : Math.round(e.x * S - camX)
     const top = e.py !== undefined ? drawnTop(e, S) : null
-    const py = top !== null ? Math.round(e.py + top - camY)
+    let py = top !== null ? Math.round(e.py + top - camY)
       : e.py !== undefined ? Math.round(e.py - S/2 - camY) : Math.round(e.y * S - camY)
+    let bx = px, bw = S
+    if (e.champion && e.py !== undefined) {
+      // A champion is drawn bigger about its feet, so its head is higher by
+      // the same factor; its bar is wider, centred, and has a rim.
+      const k = scaleOf(e), feet = e.py + feetBelow(S) - camY
+      py = Math.round(feet + ((top ?? -S / 2) - S / 2) * k)
+      bw = Math.round(CHAMPION.bar.tiles * S)
+      bx = Math.round(e.px - camX - bw / 2)
+      ctx.fillStyle = CHAMPION.bar.rim
+      ctx.fillRect(bx - 1, py - 8, bw + 2, 6)
+    }
     const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp))
     const color = ratio > 0.6 ? '#22c55e' : ratio > 0.3 ? '#facc15' : '#ef4444'
     ctx.fillStyle = '#111'
-    ctx.fillRect(px, py - 7, S, 4)
+    ctx.fillRect(bx, py - 7, bw, 4)
     ctx.fillStyle = color
-    ctx.fillRect(px, py - 7, Math.round(ratio * S), 4)
+    ctx.fillRect(bx, py - 7, Math.round(ratio * bw), 4)
   }
 }
 
@@ -1890,14 +1960,28 @@ export class Renderer {
     if (state.cityRun && !state.cave) drawCityGround(ctx, state, sprites, camX, camY, S, W, H)
 
     for (const e of entities) {
-      const margin = getMonsterDef(e.type) ? 3 : e.type === 'dragon' ? 5 : e.type === 'dragon_boss' ? 6 : e.type === 'cyclops' ? 2 : 0
+      let margin = getMonsterDef(e.type) ? 3 : e.type === 'dragon' ? 5 : e.type === 'dragon_boss' ? 11 : e.type === 'cyclops' ? 2 : 0
+      const grown = e.champion ? scaleOf(e) : 1
+      if (grown !== 1) margin = Math.ceil((margin + 1) * grown)
       if (e.x + margin < c0 || e.x - margin >= c1 || e.y + margin < r0 || e.y - margin >= r1) continue
-      if (!map[e.y]?.[e.x]?.visible) continue
+      if (!(e.type === 'dragon_boss' ? dragonSeen(map, e) : map[e.y]?.[e.x]?.visible)) continue
       const epx = e.px !== undefined ? Math.round(e.px - S/2 - camX) : Math.round(e.x * S - camX)
       const epy = e.py !== undefined ? Math.round(e.py - S/2 - camY) : Math.round(e.y * S - camY)
       // Rime's freeze tints whatever the enemy is drawn by, so it wraps the
       // whole draw rather than living inside drawEntity.
       const behind = this.clipBehind(map, e.x, e.y)
+      // A champion is drawn bigger about its feet, with everything its draw
+      // holds (a rig's weapon, its swing) inside the one transform.
+      if (grown !== 1) {
+        const fx = epx + S / 2, fy = epy + S / 2 + feetBelow(S)
+        drawChampionGlow(ctx, fx, fy, S, grown)
+        ctx.save()
+        ctx.translate(fx, fy)
+        ctx.scale(grown, grown)
+        ctx.translate(-fx, -fy)
+      }
+      // The tint goes on after the champion's save, glow and transform: set
+      // before them, the restore below would put it back for every later draw.
       const prevFilter = e.frozen ? ctx.filter : null
       if (e.frozen) ctx.filter = FROZEN_FILTER
       if (getMonsterDef(e.type)) {
@@ -1911,6 +1995,7 @@ export class Renderer {
       if (e.stunTimer > 0 && !e.asleep) drawStunStars(ctx, epx + S / 2, epy - 4, e.stunTimer)   // (a sleeper has its z, not stars)
       if (e.shock) drawShockCloud(ctx, epx + S / 2, epy - 14, S, e.shock.tickT + e.shock.left)
       if (e.dots || e.asleep) drawAfflictions(ctx, e, epx + S / 2, epy, S)
+      if (grown !== 1) ctx.restore()
       if (behind) ctx.restore()
       // (only the living are behind a crown: a chest or a thing lying about is drawn in front, in plain sight)
       if (!margin && e.hp !== undefined) this.drawCover(ctx, map, e.px ?? e.x * S + S / 2, e.py ?? e.y * S + S / 2)
@@ -2090,9 +2175,10 @@ export class Renderer {
     }
 
     if (state.hitEffects?.length > 0) {
-      for (const { x, y, t } of state.hitEffects) {
+      for (const { x, y, t, glance, px, py } of state.hitEffects) {
         if (x < c0 || x >= c1 || y < r0 || y >= r1) continue
-        drawHitEffect(ctx, x, y, camX, camY, S, t)
+        if (glance) drawGlance(ctx, px, py, camX, camY, S, t)
+        else drawHitEffect(ctx, x, y, camX, camY, S, t)
       }
     }
 

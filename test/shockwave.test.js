@@ -64,3 +64,16 @@ describe('hit extents (systems/hitbox.js)', () => {
     assert.equal(entities.find(e => e.type === 'monster').hp, 5)
   })
 })
+
+describe('applyShockwave: a champion finished by splash', () => {
+  it('stays in the list, still marked, for the frame cull to credit and drop', () => {
+    const champ = enemy(120, 100, { hp: 2, maxHp: 16, champion: true })
+    const plain = enemy(100, 70, { hp: 1 })
+    const { entities } = applyShockwave([champ, plain], 100, 100, new Set())
+    const dead = entities.find(e => e.champion)
+    assert.ok(dead, 'the dead champion is kept')
+    assert.ok(dead.hp <= 0)
+    assert.equal(dead.champion, true)
+    assert.ok(!entities.some(e => !e.champion && e.hp <= 0), 'a plain splash kill is still dropped')
+  })
+})

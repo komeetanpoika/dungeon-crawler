@@ -32,7 +32,7 @@ import { hasLineOfSight } from './entities.js'
 import { TILE_SIZE as S } from './movement.js'
 import { leadOf, partyBodies, isDriven } from './party.js'
 import { letGo } from './crab.js'
-import { noticed } from './brain.js'
+import { noticed, homing } from './brain.js'
 import { roleOf } from './tribes.js'
 
 // Whether `e` goes only for the driven member and lands blows only on it.
@@ -50,20 +50,33 @@ export const foeOfParty = e => isEnemy(e) && !leadOnly(e)
 // striking): brain.js noticed, or inCombat for one with no brain or that has
 // lost sight of the party since a blow. The helpers' brain takes on only such
 // a foe (systems/party-brain.js engaged).
-export const awake = e => noticed(e) || e.inCombat === true
+// A champion walking home (ai.mode 'return') is no part of a fight, whatever
+// blow it took: helpers do not wear it down on the way.
+export const awake = e => !homing(e) && (noticed(e) || e.inCombat === true)
 
 // A boss: a lair's (isBoss), the dragon, or a tribe's chief (systems/tribes.js roleOf).
 const isBoss = e => e.isBoss === true || e.type === 'dragon_boss' || roleOf(e) === 'boss'
 
+// Whether the party is already fighting `e`: the driven member's blow or its
+// own attack on the party sets the flag (`openFoe`). A helper never opens a
+// fight: it neither strikes nor takes on a foe that is not opened.
+export const opened = e => e?.opened === true
+
+// Marks `e` opened. Does nothing for null or anything with no numeric hp.
+export function openFoe(e) {
+  if (e && typeof e.hp === 'number') e.opened = true
+}
+
 // Whether `hero`'s blow, shot, cone, fire, thorns or lightning passes through
 // `e`: a helper (a member the player does not drive) spares all but the
-// party's foe, and a boss that is not yet `awake` (the user's call after
-// playtest 2: no stray shot or blast of a helper's wakes a boss); the driven
-// member and a body in no party spare nothing. Asked with the member who made
-// the thing (systems/hero-swing.js, magic.js, and game.js's hooks for
-// projectiles.js, fire.js, zones.js and lightning.js).
+// party's foe that is opened (a helper never opens a fight), and a boss that
+// is not yet `awake` (the user's call after playtest 2: no stray shot or
+// blast of a helper's wakes a boss); the driven member and a body in no party
+// spare nothing. Asked with the member who made the thing
+// (systems/hero-swing.js, magic.js, and game.js's hooks for projectiles.js,
+// fire.js, zones.js and lightning.js).
 export const helperSpares = (state, hero, e) => !!state.party && !isDriven(state, hero) &&
-  (!foeOfParty(e) || (isBoss(e) && !awake(e)))
+  (!foeOfParty(e) || (isBoss(e) && !awake(e)) || !opened(e))
 
 // The members `e`'s blows can land on.
 export const struckBodies = (state, e) => leadOnly(e) ? [leadOf(state)] : partyBodies(state)
@@ -76,6 +89,17 @@ export const struckBodies = (state, e) => leadOnly(e) ? [leadOf(state)] : partyB
 export function markLeadOnlyShots(state, e, from) {
   if (!state.party || !leadOnly(e)) return
   for (let i = from; i < state.projectiles.length; i++) state.projectiles[i].leadOnly = true
+}
+
+// A foe whose step launched a hostile shot (a projectile from index `from` of
+// state.projectiles on, not `friendly`) has opened the fight with the party,
+// as a blow of its own would (game.js's enemy loop). A body in no party opens
+// nothing: only helpers read the flag.
+export function openOnShots(state, e, from) {
+  if (!state.party) return
+  for (let i = from; i < state.projectiles.length; i++) {
+    if (!state.projectiles[i].friendly) { openFoe(e); return }
+  }
 }
 
 // Drops the memories of how fast the hero moves, which a change of target
@@ -135,6 +159,19 @@ export function aimFor(state, e, dt) {
   if (holding) {
     if (e.aimKey === undefined) e.aimKey = keyOf(state, lead)
     return cur ?? lead
+  }
+  // a foe that names whom it turns on (the dragon, at the end of an attack:
+  // the member who hurt it most) goes for them at once, if it can see them
+  if (e.turnOn !== undefined) {
+    const want = state.party.members[e.turnOn]
+    e.turnOn = undefined
+    if (want && want !== cur && bodies.includes(want) && sees(state, e, want)) {
+      e.aimKey = keyOf(state, want)
+      e.aimT = PARTY.aimEvery
+      e.aimLostT = 0
+      forgetAim(e)
+      return want
+    }
   }
   e.aimT = (e.aimT ?? 0) - dt
   if (e.aimT > 0) return cur ?? lead

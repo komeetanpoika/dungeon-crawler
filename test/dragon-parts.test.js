@@ -8,6 +8,7 @@ import { readPng } from '../tools/png-read.mjs'
 import { SHEET_SPRITE, PARTS, PART_NAMES, ART_PX } from '../renderer/data/dragon-parts.js'
 import { dragonPartPlacements, BUF } from '../renderer/render/dragonboss-pixel.js'
 import { SPRITES } from '../renderer/render/sprites.js'
+import { DRAGON } from '../renderer/data/dragon-boss.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const SHEET_FILE = join(__dirname, '../renderer/assets/tiles/dragon_boss_parts.png')
@@ -142,12 +143,17 @@ describe('the rig fits inside the compositing buffer', () => {
     for (let t = 0; t < 15; t += 0.1) times.push(t)
     const S = 32
     let worst = { d: -1 }
+    // The extremes the fight drives the pose to (data/dragon-boss.js): the neck
+    // reared or at full lunge, the head turned as far as the breath's sweep
+    // takes it, the tail from cocked to the end of its lash with the lag of a
+    // turn on top, the wings folded, raised and mid-beat.
+    const reach = DRAGON.headYaw + 0.3, lash = DRAGON.lash.through + 0.9
     for (const breathTime of times)
-      for (const state of ['idle', 'cone', 'sweep'])
-        for (const neckRear of [0, 0.5, 1])
-          for (const headAim of [-0.7, 0, 0.7])
-            for (const tailSwing of [-0.6, 0, 1]) {
-              const e = { breathTime, state, neckRear, headAim, tailSwing }
+      for (const [neckRear, lunge] of [[0, 0], [1, 0], [0, 1], [0.5, 0.6]])
+        for (const headAim of [-reach, 0, reach])
+          for (const tailSwing of [-lash, -DRAGON.lash.cock, 0, lash])
+            for (const [wing, wingBeat] of [[0, 0], [-1, 0], [1, 0.35], [1, -0.35]]) {
+              const e = { breathTime, state: 'idle', neckRear, lunge, headAim, tailSwing, wing, wingBeat }
               for (const p of dragonPartPlacements(e, S)) {
                 const b = boxes[p.part]
                 if (!b) continue

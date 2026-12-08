@@ -5,6 +5,7 @@ const TILE = 32
 const DRAG = 40        // 1/s; total slide distance ≈ v0 / DRAG. ~0.075s to settle (snappy).
 const STOP_SPEED = 5   // px/s; below this the slide is finished.
 const SLAM_MIN_SPEED = 400   // px/s; slower wall contact is a drift, not a slam
+const SUBSTEP = 8      // px; the longest piece of a slide that is tested for a wall at once
 
 // Give `entity` a knockback velocity in unit direction (dirX, dirY), calibrated
 // so it slides ~`distance` px before settling. Zero/degenerate input is a no-op.
@@ -25,12 +26,23 @@ export function stepKnockback(entity, delta, canMove) {
   if (!kb) return null
   const speed = Math.hypot(kb.vx, kb.vy)
   let blocked = false
-  const nx = entity.px + kb.vx * delta
-  if (canMove(nx, entity.py)) entity.px = nx
-  else { kb.vx = 0; blocked = true }
-  const ny = entity.py + kb.vy * delta
-  if (canMove(entity.px, ny)) entity.py = ny
-  else { kb.vy = 0; blocked = true }
+  // Each axis is walked in pieces of at most SUBSTEP px and stops at the
+  // first piece that is blocked. Testing only where the frame's whole step
+  // ends let a hard throw (the dragon boss's are 50-85 px in their first
+  // frame) carry its victim clean through a wall two tiles thick.
+  const slide = (dx, dy) => {
+    let left = Math.abs(dx) + Math.abs(dy)
+    const sx = Math.sign(dx), sy = Math.sign(dy)
+    while (left > 0) {
+      const s = Math.min(SUBSTEP, left)
+      if (!canMove(entity.px + sx * s, entity.py + sy * s)) return true
+      entity.px += sx * s; entity.py += sy * s
+      left -= s
+    }
+    return false
+  }
+  if (slide(kb.vx * delta, 0)) { kb.vx = 0; blocked = true }
+  if (slide(0, kb.vy * delta)) { kb.vy = 0; blocked = true }
   entity.x = Math.floor(entity.px / TILE)
   entity.y = Math.floor(entity.py / TILE)
   const decay = Math.exp(-DRAG * delta)
