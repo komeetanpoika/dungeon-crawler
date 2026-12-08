@@ -155,6 +155,38 @@ export function walkedTo(seed, v, reach = REACH) {
   return out
 }
 
+// The sides by which a walker from village v comes to piece (wx, wy) without
+// having crossed it first: walkedTo's flood, never stepping on from that
+// piece. (Which of them the place inside can be reached from is the deal's:
+// world.js placeWalkable.)
+export function walkedInto(seed, v, wx, wy, reach = Math.max(REACH, cheb(v, { wx, wy }))) {
+  const within = (x, y) => Math.max(Math.abs(x - v.wx), Math.abs(y - v.wy)) <= reach
+  const target = pieceKey(wx, wy), sides = new Set()
+  const seen = new Set([pieceKey(v.wx, v.wy)]), queue = [{ wx: v.wx, wy: v.wy }]
+  for (const key of CITY_KEYS) {
+    const c = parseKey(key)
+    if (within(c.wx, c.wy) && !seen.has(key)) { seen.add(key); queue.push(c) }
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i]
+    for (const [side, dx, dy] of WALK_STEPS) {
+      const nx = c.wx + dx, ny = c.wy + dy, key = pieceKey(nx, ny)
+      if (!within(nx, ny) || !gateState(seed, c.wx, c.wy, side).open) continue
+      if (key === target) { sides.add(OPPOSITE[side]); continue }
+      if (seen.has(key)) continue
+      seen.add(key)
+      queue.push({ wx: nx, wy: ny })
+    }
+  }
+  return ['N', 'E', 'S', 'W'].filter(side => sides.has(side))
+}
+const OPPOSITE = { N: 'S', E: 'W', S: 'N', W: 'E' }
+
+// A piece a tale found it could not take: its place, built, cannot be walked
+// into (admit). Kept on the world for the session; it is worked out again,
+// the same, whenever it is needed.
+const barKey = (world, id, key) => `${id}:${key}:${world.deals?.get(key) ?? 0}`
+
 // May this piece become the place of village v's tale? New land (no record),
 // the tale's home land within reach, not farmland (the first road piece out of
 // a town holds a farm: roads.js pieceClass), where the village can walk to
@@ -166,7 +198,7 @@ export function eligible(world, v, id, wx, wy, reach = REACH) {
   const key = pieceKey(wx, wy)
   if (world.records.has(key) || world.places.has(key)) return false
   if (!fitsOf(world.seed, v, reach)[id].some(p => p.wx === wx && p.wy === wy)) return false
-  if (!walkedTo(world.seed, v, reach).has(key)) return false
+  if (!walkedTo(world.seed, v, reach).has(key) || world.barred?.has(barKey(world, id, key))) return false
   if (pieceClass(world.seed, wx, wy) === 'farmland') return false
   for (const [other, place] of world.places) if (place.id === id && cheb(parseKey(other), { wx, wy }) < SPACING) return false
   return true
@@ -188,7 +220,12 @@ function openTo(world, v, id) {
 // need simply takes the eligible piece nearest its village once the village
 // is near; the others roll each eligible piece once, with rising odds.
 // Returns the keys that became places.
-export function admit(world, pieces) {
+//
+// `walkable(world, v, id, wx, wy)` (world.js placeWalkable, by way of
+// admitTales) says whether the place, built on that piece, can be walked
+// into from the village: asked only of a piece about to be taken, since it
+// builds the piece. One that cannot is passed over and barred to the tale.
+export function admit(world, pieces, { walkable = null } = {}) {
   const seed = world.seed
   const entering = new Set(pieces.map(p => pieceKey(p.wx, p.wy)))
   const villages = new Map()
@@ -201,6 +238,11 @@ export function admit(world, pieces) {
     world.places.set(key, { id, village: vKey, done: false })
     world.pieces.delete(key)   // generated out of sight as ordinary land: make it anew
     hits.push(key)
+  }
+  const fits = (v, id, p) => {
+    if (!walkable || walkable(world, v, id, p.wx, p.wy)) return true
+    ;(world.barred ??= new Set()).add(barKey(world, id, pieceKey(p.wx, p.wy)))
+    return false
   }
   // The village nearest the land coming in chooses first: at the start of a
   // new world that is Koivula, whose wood should be the one beside it.
@@ -219,7 +261,8 @@ export function admit(world, pieces) {
       const far = p => Math.hypot(p.wx - v.wx, p.wy - v.wy)
       const open = openTo(world, v, id)
         .sort((a, b) => far(a) - far(b) || (pieceKey(a.wx, a.wy) < pieceKey(b.wx, b.wy) ? -1 : 1))
-      if (open.length) take(v, vKey, id, open[0])
+      const first = open.find(p => fits(v, id, p))
+      if (first) take(v, vKey, id, first)
       continue
     }
     const side = sideOf(seed, v, id)
@@ -241,7 +284,7 @@ export function admit(world, pieces) {
       const chance = left <= 1 || vKey === '0,0' ? 1 : table[Math.min(i, table.length - 1)]
       if (onSide(p)) rec.nSide++; else rec.n++
       tried.add(pieceKey(p.wx, p.wy))
-      if (hash(seed, p.wx, p.wy, 700 + i) < chance) { take(v, vKey, id, p); break }
+      if (hash(seed, p.wx, p.wy, 700 + i) < chance && fits(v, id, p)) { take(v, vKey, id, p); break }
     }
   }
   return hits

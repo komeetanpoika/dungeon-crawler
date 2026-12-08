@@ -401,3 +401,47 @@ test('such pieces exist and are refused', () => {
   // (if this fails the rule went untested: no fitting piece of these villages lies behind shut gates)
   assert.ok(cut.length >= 5, `${cut.length} fitting pieces cut off by shut gates for seeds ${CUT_SEEDS.join(', ')}, villages within 10 pieces of home`)
 })
+
+// A piece the village can walk to may still hold its tale's place on an
+// island of its own (the deal's doing, which the gates cannot know): the
+// world builds the place before a tale takes the piece and passes it over.
+import { placeWalkable, admitTales } from '../renderer/wilds/world.js'
+import { walkedInto } from '../renderer/wilds/tales.js'
+
+test('a tale passes over a piece whose place could not be walked into', () => {
+  let n = 0
+  for (const seed of SEEDS) for (const v of villages(seed)) {
+    if (taleOf(seed, v) !== 'tar') continue
+    n++
+    const far = p => Math.hypot(p.wx - v.wx, p.wy - v.wy)
+    const fresh = makeWorld(null, { seed })
+    const order = fitsOf(seed, v).tar.filter(p => eligible(fresh, v, 'tar', p.wx, p.wy))
+      .sort((a, b) => far(a) - far(b) || (pieceKey(a.wx, a.wy) < pieceKey(b.wx, b.wy) ? -1 : 1))
+    if (order.length < 2) continue
+    const world = makeWorld(null, { seed })
+    const nine = []
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) nine.push({ wx: v.wx + dx, wy: v.wy + dy })
+    const asked = []
+    admit(world, nine, { walkable: (w, vill, id, wx, wy) => { asked.push(`${id}:${wx},${wy}`); return !(wx === order[0].wx && wy === order[0].wy) } })
+    assert.equal(taleRecord(world, v).place, pieceKey(order[1].wx, order[1].wy), `seed ${seed} village ${v.wx},${v.wy}: not the next nearest`)
+    assert.ok(asked.includes(`tar:${order[0].wx},${order[0].wy}`))
+    // and the piece passed over is no longer open to the tale
+    assert.equal(eligible(world, v, 'tar', order[0].wx, order[0].wy), false)
+    if (n >= 4) break
+  }
+  assert.ok(n >= 2, `${n} tar villages`)
+})
+
+test('the world knows a place on an island of its own: seed 42, the tar pit of 5,5 on piece 4,2', () => {
+  const world = makeWorld(null, { seed: 42 }), v = { wx: 5, wy: 5 }
+  assert.equal(taleOf(42, v), 'tar')
+  // the village walks to the piece by its one open gate, the east one
+  assert.deepEqual(walkedInto(42, v, 4, 2), ['E'])
+  assert.equal(placeWalkable(world, v, 'tar', 4, 2), false)
+  // most pieces are walked into: of the tale's other fitting pieces nearly all
+  const others = fitsOf(42, v).tar.filter(p => eligible(world, v, 'tar', p.wx, p.wy) && !(p.wx === 4 && p.wy === 2)).slice(0, 8)
+  const ok = others.filter(p => placeWalkable(world, v, 'tar', p.wx, p.wy)).length
+  assert.ok(others.length >= 4 && ok >= others.length - 1, `${ok} of ${others.length} walked into`)
+  // and the session's own admitting asks the world
+  assert.equal(typeof admitTales, 'function')
+})

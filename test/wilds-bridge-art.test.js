@@ -587,7 +587,8 @@ test('a piece\'s bridges are all deck: walkable, over water, and no bare log lef
       assert.ok(isWaterSkin(c.skin), `${p.key}: deck at ${x},${y} lies on ${c.skin}`)
     }
   }
-  assert.ok(total > 1500, `only ${total} deck cells in the sample`)
+  // (661 since the bridges round: bridges are rare; 1500 and more before it)
+  assert.ok(total > 400, `only ${total} deck cells in the sample`)
 })
 
 test('every deck cell of a piece is cut to the cells beside it', () => {
@@ -639,7 +640,10 @@ test('a piece\'s slanted edges: cut deck you walk, fillets on water that stays s
       if (isCut) { cuts++; assert.ok(beside(p, x, y, isFilletSkin), `${at}: no fillet beside it`) }
     }
   }
-  assert.ok(cuts > 150 && fillets > 150 && unders > 40, `only ${cuts} cuts, ${fillets} fillets and ${unders} cells under a ramp in the sample`)
+  // (3 of each since the bridges round: a footbridge is one straight span and a road bridge turns only
+  // at square corners, so a piece's deck is hardly ever slanted; hundreds before it. How a slant is cut
+  // is held by the builder-grid tests above; whether slants stay at all is the round's stage 2.)
+  assert.ok(cuts > 0 && fillets > 0 && unders > 0, `only ${cuts} cuts, ${fillets} fillets and ${unders} cells under a ramp in the sample`)
 })
 
 test('one bridge, one planking; a gate corridor is planked across the crossing', () => {

@@ -49,7 +49,10 @@ try {
   // through the title, as a player does: Adventure is the Wilds
   const titles = await page.locator('button').allTextContents()
   check(JSON.stringify(titles.slice(0, 3)) === JSON.stringify(['Adventure', 'Dungeon Rush', 'PvP arena']), 'the title offers Adventure, Dungeon Rush, PvP arena', titles.join(' | '))
-  await page.getByText('Adventure', { exact: true }).first().click()
+  // (the title's scene is a canvas over its menu: Adventure is the menu's first line, taken with Enter)
+  await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
+  await page.waitForTimeout(800)
+  await page.keyboard.press('Enter')
   // the Wilds takes some seconds to start (about 8 here): wait for it, every 250 ms for up to 20 s
   for (const until = Date.now() + 20_000; Date.now() < until; await sleep(250))
     if (await ev(() => !!(window.__dc.state && window.__dc.wilds))) break

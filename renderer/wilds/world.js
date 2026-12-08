@@ -12,10 +12,11 @@ import { makeSampo, loadSampo, exportSampo, SAMPO_PLACES } from './city/sampo.js
 import { loadMap, exportMap, forgetMap } from './map.js'
 import { generatePiece } from './piece.js'
 import { generateCityPiece } from './city/piece.js'
-import { pieceKey, isPermanent, villageAt } from './layout.js'
+import { PIECE, pieceKey, isPermanent, villageAt } from './layout.js'
 import { townOf } from './roads.js'
 import { isCityPiece } from './city/geometry.js'
-import { kindOf } from './tales.js'
+import { kindOf, admit, walkedInto } from './tales.js'
+import { TILE } from '../systems/entities.js'
 import { TALE_IDS } from '../data/tales.js'
 
 // Bump when the generator's output changes: spawn indices and the ground
@@ -155,6 +156,34 @@ export function getPiece(world, wx, wy) {
   if (world.pieces.size > CACHE_MAX) evict(world)
   return piece
 }
+
+// Whether the place of tale `id`, built on piece (wx, wy) as the world would
+// deal it now, can be walked into from village v: from a side the village
+// comes to the piece by (tales.js walkedInto), over the piece's own cells to
+// where its ways meet. The gates cannot know this: what lies inside a piece
+// is the deal's, and now and then a place stands on an island of its own
+// (the bridges round: water too wide to bridge is a barrier, and a tale
+// sends nobody across one). It builds the piece, so tales.js asks it only of
+// a piece a tale is about to take (admitTales).
+export function placeWalkable(world, v, id, wx, wy) {
+  const sides = walkedInto(world.seed, v, wx, wy)
+  if (!sides.length) return false
+  const p = generatePiece(world.seed, wx, wy, world.deals.get(pieceKey(wx, wy)) ?? 0, id, null)
+  const floor = (x, y) => p.cells[y]?.[x]?.tile === TILE.FLOOR
+  if (!floor(p.spawnPoint.x, p.spawnPoint.y)) return false
+  const seen = new Uint8Array(PIECE * PIECE), stack = [p.spawnPoint.y * PIECE + p.spawnPoint.x]
+  seen[stack[0]] = 1
+  while (stack.length) {
+    const i = stack.pop(), x = i % PIECE, y = (i - x) / PIECE
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const j = (y + dy) * PIECE + x + dx
+      if (floor(x + dx, y + dy) && !seen[j]) { seen[j] = 1; stack.push(j) }
+    }
+  }
+  return sides.some(side => seen[p.gates[side].y * PIECE + p.gates[side].x] === 1)
+}
+// tales.js admit, with the world's own answer to whether a place can be walked into
+export const admitTales = (world, pieces) => admit(world, pieces, { walkable: placeWalkable })
 
 // Drop the cached pieces farthest from the window's centre. Their records
 // stay: a dropped piece is regenerated from its seed and deal and the record

@@ -19,7 +19,7 @@
 // it takes as few as its gates allow and never a stair.
 
 export const COST = {
-  TOLL: 40,          // a new span, in cells of walking
+  TOLL: 80,          // a new span, in cells of walking (tuned: 26 footbridges in seed 7's 9x9 at 40, 23 at 80, 22 from 120 up)
   SPAN_CELL: 4,      // each water cell of a new span
   BANK: 2,           // a step within a cell of water (the banks keep their reeds)
   MASS: 3,           // a step cut through mountain rock

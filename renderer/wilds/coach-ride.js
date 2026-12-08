@@ -24,8 +24,7 @@
 // at the far stop, arrived, so quitting never leaves him on the road.
 import { coachPath, cartOf, ridePieces } from './coach-path.js'
 import { arrive, stopTile, wakeOf } from './coach.js'
-import { getPiece, recordFor } from './world.js'
-import { admit } from './tales.js'
+import { getPiece, recordFor, admitTales } from './world.js'
 import { admitSampo } from './city/sampo-places.js'
 import { PIECE } from './layout.js'
 import { WIN_TILES } from './window.js'
@@ -112,7 +111,7 @@ export function startRide(state, world, fromKey, dest) {
 export function admitRide(world, route) {
   const pieces = ridePieces(route)
   const refs = pieces.map(k => { const [wx, wy] = parse(k); return { wx, wy } })
-  admit(world, refs)
+  admitTales(world, refs)
   admitSampo(world, refs)
   for (const k of pieces) recordFor(world, k)
   return pieces

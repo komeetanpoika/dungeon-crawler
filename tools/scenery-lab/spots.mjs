@@ -46,15 +46,17 @@ export const SPOTS = [
   { id: 'ruin', set: 'village', title: 'A ruin', land: 'forest', wx: 0, wy: -2, x: 29, y: 29 },
   // round 6, the water (with the marsh, the wood by the sea, the lake under the mountains and the fisher's hut above)
   { id: 'pond', set: 'water', title: 'A pond in the wood', land: 'forest', wx: -1, wy: 0, x: 33, y: 36 },
-  { id: 'river', set: 'water', title: 'A river and its bridge', land: 'forest', wx: 0, wy: 1, x: 48, y: 46 },
+  // (river, opensea, wadi and harbour stood on plank fields the bridges round took away: river is now a
+  // footbridge of the full eight cells, opensea a road's straight bridge, the other two moved to the shore)
+  { id: 'river', set: 'water', title: 'A footbridge over a sound', land: 'sea', wx: 4, wy: 3, x: 53, y: 53 },
   { id: 'woodlake', set: 'water', title: 'A lake in the wood', land: 'forest', wx: 1, wy: 1, x: 48, y: 30 },
   { id: 'beach', set: 'water', title: 'A sand shore', land: 'sea', wx: 2, wy: 3, x: 24, y: 30 },
-  { id: 'opensea', set: 'water', title: 'A causeway over open sea', land: 'sea', wx: -4, wy: 0, x: 26, y: 43 },
+  { id: 'opensea', set: 'water', title: 'A road bridge over open sea', land: 'sea', wx: 2, wy: 3, x: 21, y: 55 },
   { id: 'boat', set: 'water', title: 'A boat on the shore', land: 'sea', wx: -1, wy: -2, x: 44, y: 50 },
   { id: 'pools', set: 'water', title: 'Marsh pools and lilies', land: 'marsh', wx: -4, wy: -2, x: 42, y: 46 },
   { id: 'alake', set: 'water', title: 'A lake in the autumn land', land: 'autumn', wx: -3, wy: -1, x: 51, y: 42 },
-  { id: 'wadi', set: 'water', title: 'Water in the desert', land: 'desert', wx: 3, wy: -1, x: 52, y: 42 },
-  { id: 'harbour', set: 'water', title: 'The city\'s waterside', land: 'forest', wx: 0, wy: 2, x: 45, y: 42 },
+  { id: 'wadi', set: 'water', title: 'Water in the desert', land: 'desert', wx: 3, wy: -1, x: 54, y: 43 },
+  { id: 'harbour', set: 'water', title: 'The city\'s waterside', land: 'forest', wx: 0, wy: 2, x: 45, y: 41 },
 ]
 
 // The dungeon spots (round 3): a level of the room-and-corridor generator

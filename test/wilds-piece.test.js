@@ -804,8 +804,12 @@ test('the pieces are cell for cell what they were before doors told their looks'
   // And again in the bridges round (GEN 15), when a gate went to dry land where its edge has any
   // (gates.js): the five whose gates moved changed (1,0 E 39->34, 0,-1 E 40->45, 2,3 N 34->45 and
   // S 24->20, -3,1 S 33->36, -5,-5 S 44->49 and W 51->24); 0,0, 4,-2 and 6,1 kept their gates and
-  // hash as before.)
-  const BEFORE = { '0,0': 'f134d70e3f2e22b0', '1,0': '966cadd623ef3b55', '0,-1': '44a22948f9e83b51', '2,3': 'a002c833d107fb36', '-3,1': '55772f567fa478fe', '4,-2': '17d43b0bf7703fa3', '-5,-5': 'f58e500ecc0392bd', '6,1': 'a4fe92c5c238b8e4' }
+  // hash as before. And again in the same round when ways went by land first (ways.js) and the main
+  // thing kept to the mainland: the five with water where their ways ran changed (0,-1, 2,3, -3,1,
+  // -5,-5 and 6,1: 49, 220, 14, 152 and 12 plank cells before, 0, 16, 0, 12 and 12 after; the cave of
+  // 0,-1 and of 2,3 and the farmstead of -5,-5 moved); 0,0, 1,0 and 4,-2, dry where their ways run,
+  // hash as they did when the gates had moved.)
+  const BEFORE = { '0,0': 'f134d70e3f2e22b0', '1,0': '966cadd623ef3b55', '0,-1': '32068551805b59c0', '2,3': 'ea399f6c885bf2d1', '-3,1': '3553047bc3d228b8', '4,-2': '17d43b0bf7703fa3', '-5,-5': 'a0d39da5abde9d1d', '6,1': '3f20dc4abeb42db4' }
   for (const [key, want] of Object.entries(BEFORE)) {
     const [wx, wy] = key.split(',').map(Number)
     const p = generatePiece(12345, wx, wy, 0)
