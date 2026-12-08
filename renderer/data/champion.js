@@ -16,7 +16,7 @@ export const CHAMPION = {
   bar: { tiles: 1.5, rim: '#8a6a1c' },   // its health bar: width in tiles, rim colour
   kinds: {},            // per-kind overrides of hp, damage and scale, by species or type
   eligible: {
-    kinds: ['guard', 'pullopete', 'rappeluu', 'boarhound', 'podeboo', 'manticore', 'ogre', 'keisariskorpioni'],
+    kinds: ['guard', 'pullopete', 'rappeluu', 'boarhound', 'podeboo', 'ogre', 'keisariskorpioni'],
     spiders: ['medium', 'strong'],   // the old spiders worth a mark
     species: ['wolf', 'bear', 'jackal'],   // hostile animals only
   },

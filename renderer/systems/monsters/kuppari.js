@@ -1,5 +1,5 @@
-// Kuppari, the coven's cupping-woman: she mends her sisters and harms
-// nobody. The enemy brain walks her (she stays well back: the def's
+// Kuppari, the coven's cupping-woman: she mends her sisters, and only
+// scratches a hero who corners her (the def's `weapon`). The enemy brain walks her (she stays well back: the def's
 // kiteBand); this hook is the supplement that runs after it, so "pinned"
 // means undoing the frame's movement.
 //

@@ -42,7 +42,7 @@ const NOON = 0.5
 // the cell `south` tiles south of it (the hero's walk), and nothing else
 // hostile within `alone` tiles.
 const foeOf = s => s.kind === 'npc' ? s.species : s.kind
-const HOSTILE = new Set(['skorpioni', 'keisariskorpioni', 'hiekkamato', 'kuoppaleuka', 'jackal', 'wolf', 'bear', 'monster', 'rappeluu', 'manticore', 'podeboo', 'boarhound', 'guard', 'ogre', 'klovni', 'pullopete'])
+const HOSTILE = new Set(['skorpioni', 'keisariskorpioni', 'hiekkamato', 'kuoppaleuka', 'jackal', 'wolf', 'bear', 'monster', 'rappeluu', 'podeboo', 'boarhound', 'guard', 'ogre', 'klovni', 'pullopete'])
 function find(kind, { south = 0, west = 0, east = 0, alone = 10, min = 1 } = {}) {
   for (let r = 3; r <= 14; r++) for (let wy = -r; wy <= r; wy++) for (let wx = 2; wx <= r; wx++) {
     if (Math.max(Math.abs(wx), Math.abs(wy)) !== r || pieceBiome(SEED, wx, wy) !== 'desert') continue

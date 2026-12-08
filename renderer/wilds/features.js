@@ -188,7 +188,8 @@ export const CAMPS = [
   { from: 2, name: 'bears', look: 'den', foes: [wolf, wolf, bear], lead: 1, champ: 2 },
   { from: 3, name: 'hounds', look: 'den', foes: [{ kind: 'boarhound' }, { kind: 'boarhound' }, spider('strong')], champ: 0 },
   { from: 3, name: 'podeboo', look: 'graves', foes: [{ kind: 'podeboo' }, { kind: 'rappeluu' }, { kind: 'rappeluu' }], lead: 1, champ: 0 },
-  { from: 4, name: 'manticores', look: 'nest', foes: [{ kind: 'manticore' }, { kind: 'boarhound' }, { kind: 'boarhound' }], lead: 1, champ: 0 },
+  // (the ogre took the manticore's place, look and all: the camp's ground is unchanged)
+  { from: 4, name: 'ogres', look: 'nest', foes: [{ kind: 'ogre' }, { kind: 'boarhound' }, { kind: 'boarhound' }], lead: 1, champ: 0 },
 ]
 
 // Roaming packs by toughness; row 0 is the ring round home. Every row has an
@@ -206,7 +207,7 @@ const PACKS = [
   [[spider('weak'), spider('weak')], [wolf, wolf], [spider('weak'), spider('medium')], [spider('weak'), spider('weak'), spider('weak')], CLOWN],
   [[spider('medium'), spider('medium')], [bones, bones], [wolf, wolf, wolf], [bear], [spider('weak'), spider('medium'), spider('medium')], CLOWN],
   [[hound, hound], [spider('strong'), spider('medium')], [bones, bones, bones], [bear, wolf, wolf], CLOWN],
-  [[{ kind: 'manticore' }], [hound, hound, hound], [{ kind: 'podeboo' }, bones], [spider('strong'), spider('strong')]],
+  [[{ kind: 'ogre' }], [hound, hound, hound], [{ kind: 'podeboo' }, bones], [spider('strong'), spider('strong')]],
 ]
 const SAND_KINDS = new Set(['skorpioni', 'keisariskorpioni', 'hiekkamato'])
 const SUNROOM_ODDS = 0.25   // a village beyond home with Päivölä in it
@@ -854,9 +855,10 @@ export function placeFeatures(t, piece) {
   } else if (kind === 'boss') {
     sites.lair(mx, my)
     const guards = []
-    if (tier >= 4 && rng() < 0.5) for (let i = 0; i < 3; i++) guards.push(place({ kind: 'manticore' }, mx, my, 1, 3))
+    // (three placed in the manticores' old ring, so every later draw is the one it was)
+    if (tier >= 4 && rng() < 0.5) for (const kind of ['ogre', 'boarhound', 'boarhound']) guards.push(place({ kind }, mx, my, 1, 3))
     else for (let i = 0; i < (tier >= 4 ? 2 : 1); i++) guards.push(place({ kind: 'ogre' }, mx, my, 1, 2))
-    // from toughness 2 the lair's first ogre or manticore is a champion, homed on the lair
+    // from toughness 2 the lair's first eligible guard (its ogre, if it found room) is a champion, homed on the lair
     const lord = tier >= 2 ? guards.find(g => g && eligible(g)) : null
     if (lord) Object.assign(lord, { champion: true, home: { x: mx, y: my } })
     place({ kind: 'chest' }, mx, my, 3, 5)

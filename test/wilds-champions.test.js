@@ -61,7 +61,7 @@ test('no champion in the home country (toughness 1)', () => {
   assert.ok(n >= 12)
 })
 
-test('every lair from toughness 2 holds one champion, an ogre or a manticore, homed on the lair', () => {
+test('every lair from toughness 2 holds one champion, its ogre (a boarhound if the ogre found no room), homed on the lair', () => {
   const { lairs } = sample()
   assert.ok(lairs.length >= 5)
   let checked = 0
@@ -70,7 +70,7 @@ test('every lair from toughness 2 holds one champion, an ogre or a manticore, ho
     checked++
     const champs = crowned(p).filter(s => s.home)
     assert.ok(champs.length === 1, `lair ${p.key}: ${champs.length} champions`)
-    assert.ok(champs[0].kind === 'ogre' || champs[0].kind === 'manticore')
+    assert.ok(champs[0].kind === 'ogre' || champs[0].kind === 'boarhound')
     assert.ok(champs[0].home.x === p.main.x && champs[0].home.y === p.main.y)
   }
   assert.ok(checked >= 5)

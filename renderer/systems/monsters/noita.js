@@ -1,4 +1,5 @@
-// Noita, the witch of the marsh coven: she carries no blade and wounds
+// Noita, the witch of the marsh coven: she carries no blade, only nails
+// for a hero who corners her (the def's `weapon`), and her hex wounds
 // nobody. The enemy brain walks her (she keeps off: the def's kiteBand);
 // this hook is the supplement that runs after it (game.js enemy loop), so
 // "pinned" means undoing the frame's movement, as Podeboo does.
