@@ -246,7 +246,7 @@ test('a chasing foe more than 12 tiles from every conscious member is no fight, 
   assert.equal(inFight(state), true, 'one hunting where it saw them last')
   foe.hp = 0
   assert.equal(inFight(state), false, 'a dead one')
-  state.entities = [place({ type: 'monster', variant: 'weak', hp: 3, maxHp: 3, inCombat: true }, 14, 10)]
+  state.entities = [place({ type: 'monster', variant: 'weak', hp: 3, maxHp: 3, inCombat: true, opened: true }, 14, 10)] // opened: helpers fight only what the party is already fighting
   assert.equal(inFight(state), true, 'one with no brain, in a fight')
   state.entities = [place({ type: 'npc', species: 'villager', hp: 3, ai: { mode: 'chase' } }, 3, 10)]
   assert.equal(inFight(state), false, 'a villager is no foe')

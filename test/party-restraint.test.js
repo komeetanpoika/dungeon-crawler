@@ -55,8 +55,8 @@ const watchman = (x, y, over = {}) => at({ type: 'npc', species: 'watchman', cit
 const witch = (x, y) => at({ ...makeMonsterFromDef('noita', x, y), peaceful: true }, x, y)
 const elk = (x, y) => at(makeMonsterFromDef('hirvi', x, y), x, y)
 const taleBeast = (x, y) => at({ type: 'monster', taleKey: 'tale:1,2', hp: 5, maxHp: 5, inCombat: false }, x, y)
-const wolf = (x, y) => at({ type: 'npc', species: 'wolf', hostile: true, hp: 3, maxHp: 3 }, x, y)
-const monster = (x, y, hp = 10) => at({ ...makeMonster(x, y, 'strong'), hp, maxHp: hp }, x, y)
+const wolf = (x, y) => at({ type: 'npc', species: 'wolf', hostile: true, hp: 3, maxHp: 3, opened: true }, x, y) // opened: helpers fight only what the party is already fighting
+const monster = (x, y, hp = 10) => at({ ...makeMonster(x, y, 'strong'), hp, maxHp: hp, opened: true }, x, y) // opened: helpers fight only what the party is already fighting
 // the one of `list` that is `what` (a type, or an npc's species)
 const one = (list, what) => list.find(e => e.species === what || (e.type === what && !e.species))
 const nameOf = e => e.species ?? e.type
@@ -105,9 +105,9 @@ test('helperSpares: a helper spares all but the party\'s foe; the driven member 
 // party and is in no fight with it is spared by a helper, so no stray shot or
 // blast of a helper's wakes it; once it is after the party, it is fair game.
 // An ordinary foe that has not noticed the party is not spared.
-const lairBoss = (x, y, over = {}) => at({ ...makeMonster(x, y, 'strong'), hp: 30, maxHp: 30, isBoss: true, ...over }, x, y)
-const dragon = (x, y, over = {}) => at({ type: 'dragon_boss', hp: 60, maxHp: 60, inCombat: false, ...over }, x, y)
-const trollKing = (x, y) => at(makeMonsterFromDef('vuorenkuningas', x, y), x, y)
+const lairBoss = (x, y, over = {}) => at({ ...makeMonster(x, y, 'strong'), hp: 30, maxHp: 30, isBoss: true, opened: true, ...over }, x, y) // opened: helpers fight only what the party is already fighting
+const dragon = (x, y, over = {}) => at({ type: 'dragon_boss', hp: 60, maxHp: 60, inCombat: false, opened: true, ...over }, x, y) // opened: helpers fight only what the party is already fighting
+const trollKing = (x, y) => at({ ...makeMonsterFromDef('vuorenkuningas', x, y), opened: true }, x, y) // opened: helpers fight only what the party is already fighting
 
 test('helperSpares: a helper spares a boss that has not noticed the party, and only a boss', () => {
   const { state, warrior, archer } = party('melee')
@@ -490,9 +490,9 @@ test('game.js hands every shared hit path the maker\'s spare, and the thorns and
   assert.match(hooks, /\n\s*as: asMaker,/)
   assert.match(hooks, /\n\s*spares: sparedBy,/)
   // the burst runs under the lens, so its maker is state.player
-  assert.ok(fn('detonateFireball').includes('applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity, spares: e => helperSpares(state, state.player, e) })'))
+  assert.ok(fn('detonateFireball').includes('applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity, spares: e => helperSpares(state, state.player, e), opens: isDriven(state, state.player) })'))
   const update = fn('update')
-  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy })'))
+  assert.ok(update.includes('updateFireZones(state.fireZones, state.entities, z => z.hostile ? partyBodies(state) : memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker, opens: z => !z.hostile && isDriven(state, memberOf(state, z.by)) })'))
   assert.ok(update.includes('tickZones(state, delta, { hurt: (e, dmg) => hurtEntity(e, dmg, { via: \'spell\' }), spares: sparedBy, as: asMaker })'))
   assert.ok(update.includes('tickLightning(state, delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker })'))
 })

@@ -49,7 +49,7 @@ const arm = (warrior, wt = 'sword') => { warrior.weapon = weaponContents(wt) }
 const bow = (archer, wt = 'shortbow') => { archer.ranged = makeRangedContents(wt); archer.ammo = { arrow: 10, bolt: 10, stone: 10 } }
 const buckler = () => { const { type, ...s } = makeShieldContents('buckler'); return { kind: 'shield', ...s } }
 // a wolf that has noticed the party (struck, or in a fight with it)
-const wolf = (x, y, over = {}) => put({ type: 'npc', species: 'wolf', hostile: true, hp: 3, maxHp: 3, inCombat: true, ...over }, x, y)
+const wolf = (x, y, over = {}) => put({ type: 'npc', species: 'wolf', hostile: true, hp: 3, maxHp: 3, inCombat: true, opened: true, ...over }, x, y) // opened: helpers fight only what the party is already fighting
 // what the brain is handed for `member` this frame, as stepFollowers hands it
 function viewOf(state, member, foes) {
   const { nav, field } = partyField(state)
@@ -60,9 +60,9 @@ function viewOf(state, member, foes) {
 const think = (state, member, foes, dt = 1 / 60) => helperInput(member, leadOf(state), viewOf(state, member, foes), dt)
 
 test('engaged: a chasing or hunting foe, or one already struck; never the peaceful, a story creature, the city or a villager', () => {
-  const chasing = { type: 'monster', hp: 5, ai: { mode: 'chase' }, inCombat: false }
-  const hunting = { type: 'monster', hp: 5, ai: { mode: 'hunt', lastSeen: { x: 3, y: 3 } }, inCombat: false }
-  const struck = { type: 'monster', hp: 5, ai: { mode: 'patrol' }, inCombat: true }
+  const chasing = { type: 'monster', hp: 5, ai: { mode: 'chase' }, inCombat: false, opened: true }
+  const hunting = { type: 'monster', hp: 5, ai: { mode: 'hunt', lastSeen: { x: 3, y: 3 } }, inCombat: false, opened: true }
+  const struck = { type: 'monster', hp: 5, ai: { mode: 'patrol' }, inCombat: true, opened: true }
   for (const e of [chasing, hunting, struck, wolf(2, 2)]) assert.equal(engaged(e), true, JSON.stringify(e))
   const quiet = { type: 'monster', hp: 5, ai: { mode: 'patrol' }, inCombat: false }
   const lostTrail = { type: 'monster', hp: 5, ai: { mode: 'hunt', lastSeen: null }, inCombat: false }

@@ -14,9 +14,14 @@ const DIRS = [
 // have each been duplicating locally.
 // With `ward` true a warded city cell (cell.ward) counts as a wall.
 export function canMoveTo(map, px, py, half, ward = false) {
+  // The body covers [px - half, px + half): its far edge touching a wall's
+  // near edge is not overlap, or a tile-wide body (half 16: the ogre) could
+  // never stand at the centre of a tile beside a wall to its east or south,
+  // and was wedged there for good (escapeMove walks it to that same centre).
+  const hi = half - 1e-6
   const corners = [
-    [px - half, py - half], [px + half, py - half],
-    [px - half, py + half], [px + half, py + half],
+    [px - half, py - half], [px + hi, py - half],
+    [px - half, py + hi], [px + hi, py + hi],
   ]
   return corners.every(([cx, cy]) => {
     const t = map[Math.floor(cy / S)]?.[Math.floor(cx / S)]

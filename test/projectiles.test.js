@@ -237,7 +237,43 @@ describe('shield and boss immunity', () => {
     assert.equal(state.entities[0].hp, 5)
   })
 
-  it('dragon_boss is immune to all friendly projectiles', () => {
+  it('a dragonShot hook judges a friendly shot on the dragon: spent on a part it meets, flies on past one it misses', () => {
+    const boss = { id: 'boss', type: 'dragon_boss', px: 5, py: 0, hp: 60 }
+    const asked = []
+    const struck = { ...boss, hp: 58 }
+    const { hooks, hitLog } = makeHooks({ dragonShot: (e, p, pad) => { asked.push([e, pad]); return struck } })
+    const state = baseState([boss], [{ px: 0, py: 0, dx: 100, dy: 0, damage: 5, friendly: true }])
+    stepProjectiles(state, 0.1, hooks)
+    assert.equal(asked.length, 1)
+    assert.equal(asked[0][0], boss)
+    assert.equal(hitLog.length, 0, 'the general hurt is never asked')
+    assert.equal(state.entities[0], struck)
+    assert.equal(state.projectiles.length, 0, 'spent')
+
+    const glanced = { ...boss }
+    const g = makeHooks({ dragonShot: e => e })   // a glance: the same object back
+    const gs = baseState([glanced], [{ px: 0, py: 0, dx: 100, dy: 0, damage: 5, friendly: true }])
+    stepProjectiles(gs, 0.1, g.hooks)
+    assert.equal(gs.entities[0], glanced)
+    assert.equal(gs.projectiles.length, 0, 'a glance spends the shot too')
+
+    const m = makeHooks({ dragonShot: () => null })   // touches no part (or the dragon is in the air)
+    const ms = baseState([{ ...boss }], [{ px: 0, py: 0, dx: 100, dy: 0, damage: 5, friendly: true }])
+    stepProjectiles(ms, 0.1, m.hooks)
+    assert.equal(ms.projectiles.length, 1, 'flies on')
+  })
+
+  it('a helper\'s shot passes a dragon it spares without asking dragonShot', () => {
+    const boss = { id: 'boss', type: 'dragon_boss', px: 5, py: 0, hp: 60 }
+    let asked = 0
+    const { hooks } = makeHooks({ dragonShot: () => { asked++; return boss }, spares: () => true })
+    const state = baseState([boss], [{ px: 0, py: 0, dx: 100, dy: 0, damage: 5, friendly: true }])
+    stepProjectiles(state, 0.1, hooks)
+    assert.equal(asked, 0)
+    assert.equal(state.projectiles.length, 1)
+  })
+
+  it('without a dragonShot hook dragon_boss is immune to all friendly projectiles', () => {
     const entities = [{ id: 'boss', type: 'dragon_boss', px: 5, py: 0, hp: 999 }]
     const p = { px: 0, py: 0, dx: 100, dy: 0, damage: 5, friendly: true }
     const { hooks, hitLog } = makeHooks()

@@ -29,7 +29,7 @@ import { FACING_ANGLE } from './entities.js'
 import { nearestPoint } from './hitbox.js'
 import { isHittable, isSpellTarget } from './factions.js'
 import { swingBonus, afterSwing, thirstWhiff, QUAKE } from './arms.js'
-import { meleeDamageToDragon } from './capsules.js'
+import { strikeDragon, landOnDragon } from './dragonboss.js'
 import { noteBlow } from './tribes.js'
 import { hurtCreature, CREATURE_HIT } from './creatures.js'
 import { getMonsterDef } from './monsters.js'
@@ -42,7 +42,7 @@ import { findHarvestHit, harvest, resolveTool, STONES_PER_ROCK } from './lumber.
 import { addAmmo } from './inventory.js'
 import { TILE_SIZE } from './movement.js'
 import { keyOf, isDriven } from './party.js'
-import { helperSpares } from './party-aim.js'
+import { helperSpares, openFoe } from './party-aim.js'
 
 export function heroSwing(state, hero, mods, offBlade, hooks) {
   const hand = swingHand(hero, offBlade)
@@ -109,7 +109,10 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
   // lands on names them last, for its kill (game.js noteHeroKill) and for the
   // shock or venom the blow leaves on it (game.js's enemy loop)
   const by = keyOf(state, hero)
-  const mark = by !== undefined ? { struckBy: by } : null
+  const mark0 = by !== undefined ? { struckBy: by } : null
+  // only the driven member's blow opens a fight (a helper's never lands on an
+  // unopened foe); the copy that replaces a struck monster carries the flag
+  const mark = isDriven(state, hero) ? { ...mark0, opened: true } : mark0
   const miekka = wt === 'maunonmiekka'
   const hammer = !!wpn.lightning                     // Ukonvasara (systems/hammer.js)
   // An overcharged hammer lands no blow of its own: the wedge only decides
@@ -128,16 +131,20 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
         return e
       }
       if (e.type === 'dragon_boss') {
+        // The blow is judged by the part it lands on and by how the dragon
+        // holds itself (systems/dragonboss.js): scales turn a blade, the head
+        // takes it, a dragon spent or stunned is soft. The weapon's own
+        // damage is not counted (a hit is worth what the part gives, times
+        // the charge); what the wearer's gear adds rides on a hit, never on
+        // a glance.
         const swingHit = (cx, cy) => hitAt(cx - hero.px, cy - hero.py)
-        const raw = meleeDamageToDragon(hero, e, swingHit)
-        if (raw <= 0) return e
+        const judged = strikeDragon(hero, e, swingHit, by)
+        if (!judged) return e
         met = true
-        const bossDmg = Math.max(1, Math.round(raw * mods.dmgMul)) + extra + dealtBonus(hero, e, 0)
-        const bossHit = { ...e, hp: e.hp - bossDmg, inCombat: true, notHero: false, ...mark }
+        const bossDmg = Math.max(1, Math.round(judged.mult * mods.dmgMul)) + extra + dealtBonus(hero, e, 0)
+        const bossHit = landOnDragon(state, e, judged, { dmg: bossDmg, mark })
+        if (bossHit === e) return e
         landed.push(bossHit)
-        addFloat(state.feedback, { px: e.px, py: e.py - 10, text: `-${bossDmg}`, kind: 'dealt' })
-        sfx(state, 'melee-hit', { px: e.px, py: e.py })
-        slash(e)
         if (collect) struck.push(bossHit)
         return bossHit
       }
@@ -150,6 +157,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
         // (knockback: for a creature that takes a blade's shove like any monster, the roused scorpion;
         // via: a blade, as against a shot or a spell: see hurtEntity)
         const dmg = blow(e)
+        if (isDriven(state, hero)) openFoe(e)   // opened whether or not the hide absorbs it
         const r = hurtCreature(state, e, dmg, { source: 'player', via: 'melee', knockback: atk.knockback * mods.kbMul })
         slash(e)
         if (r.cue) sfx(state, r.cue, { px: e.px, py: e.py })
@@ -192,12 +200,13 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
     const exclude = new Set(struck)
     for (const s of struck) {
       const snap = hooks.npcSnapshot()
-      const res = applyShockwave(state.entities, s.px, s.py, exclude, spares)
+      const res = applyShockwave(state.entities, s.px, s.py, exclude, spares, isDriven(state, hero))
       state.entities = res.entities
       hooks.npcsStruckSince(snap)
       state.shockwaves.push({ px: s.px, py: s.py, t: 0, dur: 0.35, maxRadius: SHOCK_RADIUS })
       sfx(state, 'shockwave', { px: s.px, py: s.py })
     }
+    hooks.cullEntities()   // a champion the splash finished is credited and dropped here
   }
   // Ukonvasara: a full swing shocks what it struck (three strokes over
   // three seconds); an overcharge is the thunderclap and the chain. The

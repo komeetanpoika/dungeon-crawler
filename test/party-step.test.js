@@ -73,7 +73,7 @@ test('a follower with a sword beside an engaged wolf strikes it within a second'
   const warrior = state.party.members.melee
   assert.ok(warrior !== lead)
   warrior.weapon = weaponContents('sword')
-  const wolf = { type: 'npc', species: 'wolf', hostile: true, hp: 30, maxHp: 30, inCombat: true,
+  const wolf = { type: 'npc', species: 'wolf', hostile: true, hp: 30, maxHp: 30, inCombat: true, opened: true, // opened: helpers fight only what the party is already fighting
     x: warrior.x + 1, y: warrior.y, px: warrior.px + S, py: warrior.py }
   state.entities.push(wolf)
   const { calls, hooks } = heroHookSpies()

@@ -97,6 +97,7 @@ function makeRun(state, world, vKey, rec, hooks) {
         // the flame-thief keeps to its village: it sees no fire and wanders nowhere beyond it
         if (e.type === 'sammunut') {
           const c = villagePoint()
+          // (an object, not a champion's leash, which is a number of tiles: the brain's champion rule never fires for it)
           if (c) e.leash = { x: c.x, y: c.y, r: 36 }
           e.bane = 'greywood'   // any dead tree's wood is an ordinary fire to it here
         }
