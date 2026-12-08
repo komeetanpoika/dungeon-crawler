@@ -3,11 +3,19 @@
 // buffer and blitted up with nearest-neighbour — so all rotated parts share one
 // pixel grid instead of aliasing independently.
 //
-// dragonPartPlacements() is pure and holds the whole rig; it mirrors the
-// geometry in render/dragonboss.js. Positions are art pixels local to the boss
-// centre, -y forward (head), +y back (tail). Facing is NOT applied here: the
-// finished buffer is rotated as a unit, which is what keeps the grid coherent.
+// Where the parts go is the skeleton of systems/dragon-rig.js, the same one
+// the vector renderer (render/dragonboss.js), the hit shapes and the attacks
+// read; dragonPartPlacements() only turns its joints into sprite placements.
+// Positions are art pixels local to the boss centre, -y forward (head), +y
+// back (tail). Facing is NOT applied here: the finished buffer is rotated as a
+// unit, which is what keeps the grid coherent.
+//
+// The fire, the floor warnings and the soft-spot tells are not sprites: they
+// are drawn by render/dragon-fx.js straight onto the game canvas, as squares on
+// the art-pixel grid (the fire is longer than the buffer could hold).
 import { PARTS, SHEET_SPRITE, ART_PX } from '../data/dragon-parts.js'
+import { rigPose, footPose, FOOT_HOMES, WING_PIVOTS, TILE } from '../systems/dragon-rig.js'
+import { drawGroundFx, drawLocalWarnings, drawBreath, drawOverlays, LIFT_TILES, LIFT_SCALE } from './dragon-fx.js'
 
 // Buffer side in art px. The rig's reach is fixed in SCREEN px (every position
 // below is a multiple of S), and put() divides by A = ART_PX * S / 32 — so an
@@ -15,81 +23,56 @@ import { PARTS, SHEET_SPRITE, ART_PX } from '../data/dragon-parts.js'
 // coordinate, and a buffer sized for one value would silently clip at another.
 // Hence: budget the reach in screen px and convert, so BUF tracks ART_PX.
 //
-// The budget is measured, not guessed — every opaque sprite corner over a sweep
-// of the animated poses, in art px from the centre at ART_PX = 4: flame 54.7 x /
-// 75.8 y, wing 60.9 / 47.0, head 35.4 / 56.4, tail tip 37.2 / 61.2. The flame is
-// the binding one: 75.8 art px = 303 screen px, so 320 with a little headroom
-// (640 across). That headroom is ~4 art px, and exists only because the baked
-// gradient faded out at 32 art px against the vector cone's 41.6 — redraw the
-// flame out to full length and this budget must grow with it.
+// The budget is measured, not guessed: test/dragon-parts.test.js sweeps every
+// pose the fight can strike (the lunging neck of the bite, the tail through
+// its whole lash, the wings from folded to raised) and fails, with the
+// overrun, if any opaque sprite corner passes BUF / 2. The far ends are the
+// tail tip at full lash and the head at full lunge, both inside 320 screen px
+// (640 across).
 //
 // Halved-then-doubled rather than dividing 640 straight through, so BUF comes
 // out a whole EVEN number (BUF / 2 a whole art pixel) for any ART_PX, not just
 // the divisors of 640. At ART_PX = 4 that is exactly 160.
-// test/dragon-parts.test.js re-measures the rig against BUF / 2 and fails, with
-// the overrun, if the art ever outgrows it.
 const HALF_REACH_PX = 320             // screen px the rig may reach from centre
 export const BUF = 2 * Math.ceil(HALF_REACH_PX / ART_PX)
 
-// Joint positions along a chain, mirroring scaledChain() in dragonboss.js.
-function chainPoints(x, y, startAng, segs, segLen, bendFn) {
-  let px = x, py = y, ang = startAng
-  const pts = [{ x: px, y: py, ang }]
-  for (let i = 0; i < segs; i++) {
-    ang += bendFn(i)
-    px += Math.cos(ang) * segLen
-    py += Math.sin(ang) * segLen
-    pts.push({ x: px, y: py, ang })
-  }
-  return pts
-}
-
 export function dragonPartPlacements(e, S) {
   const A = ART_PX * S / 32             // screen px per art px at this tile size
+  const k = S / TILE                    // the skeleton is in px at the 32 px tile
   const t = e.breathTime ?? 0
-  const bw = 3 * S, bh = 4 * S
+  const pose = rigPose(e)
   const out = []
   // Positions arrive in screen px and land on whole art px — the snap is what
   // stops parts jittering off the grid between frames.
   const put = (part, x, y, ang, flipX = false) =>
     out.push({ part, x: Math.round(x / A), y: Math.round(y / A), ang, flipX })
 
-  // Feet — bottom layer, claws fanning outward from the body centre. The sheet's
-  // foot was baked with both its translate and its rotate(wig) cancelled, so the
-  // placement owns the full outward + wig angle.
-  for (const [fx, fy, tOff] of [[-0.40, -0.16, 0], [0.40, -0.16, 0],
-                                [-0.38, 0.22, 1], [0.38, 0.22, 1]]) {
-    const x = bw * fx, y = bh * fy
-    const outward = Math.atan2(y, x)
-    const wig = Math.sin((t + tOff) * 2.0 + x) * 0.05
-    put('foot', x, y, outward + wig)
-  }
+  // Feet — bottom layer, each where it is planted, claws fanning the way they
+  // do at rest (outward from the body centre). The sheet's foot was baked with
+  // both its translate and its rotate(wig) cancelled, so the placement owns the
+  // full outward + wig angle.
+  footPose(e).forEach((f, i) => {
+    const home = FOOT_HOMES[i]
+    const wig = Math.sin((t + (i > 1 ? 1 : 0)) * 2.0 + home.x * k) * 0.05
+    put('foot', f.x * k, f.y * k, Math.atan2(home.y, home.x) + wig)
+  })
 
-  // Tail — 7 joints; plates 0..4 are their own sprites, joints 5 and 6 are
+  // Tail — 7 segments; plates 0..4 are their own sprites, segments 5 and 6 are
   // covered by the single fused tip. Ascending, so plate 0 is the bottom layer
-  // and the tip lies over it — the order scaledChain() draws in.
-  const sweep = e.tailSwing ?? 0
-  const tail = chainPoints(0, bh * 0.46, Math.PI / 2, 7, S * 0.8,
-    i => Math.sin(t * 2.2 - i * 0.7) * 0.18 + sweep * (i + 1) / 7 * 0.45)
+  // and the tip lies over it — the order the vector renderer's plates() draws in.
+  const tail = pose.tail
   for (let i = 0; i < 5; i++) {
     const a = tail[i], b = tail[i + 1]
-    put(`tail${i}`, (a.x + b.x) / 2, (a.y + b.y) / 2, b.ang - Math.PI / 2)
+    put(`tail${i}`, (a.x + b.x) / 2 * k, (a.y + b.y) / 2 * k, b.ang - Math.PI / 2)
   }
-  put('tail_tip', (tail[5].x + tail[7].x) / 2, (tail[5].y + tail[7].y) / 2,
+  put('tail_tip', (tail[5].x + tail[7].x) / 2 * k, (tail[5].y + tail[7].y) / 2 * k,
       tail[7].ang - Math.PI / 2)
 
-  // Neck — 5 joints, drawn below the body so the body overlaps its base.
-  const rear = e.neckRear ?? 0
-  const aim = (e.state === 'sweep') ? (e.headAim ?? 0) : 0
-  const neck = chainPoints(0, -bh * 0.46, -Math.PI / 2, 5, S * 0.7, i => {
-    const idle = Math.sin(t * 0.9 - i * 0.6) * 0.22
-    const rearBend = rear * (i < 2 ? 0.55 : -0.65)
-    const aimBend = (i === 4 ? aim * 0.9 : aim * 0.15)
-    return idle * (1 - rear * 0.6) + rearBend + aimBend
-  })
+  // Neck — 5 segments, drawn below the body so the body overlaps its base.
+  const neck = pose.neck
   for (let i = 0; i < 5; i++) {
     const a = neck[i], b = neck[i + 1]
-    put(`neck${i}`, (a.x + b.x) / 2, (a.y + b.y) / 2, b.ang - Math.PI / 2)
+    put(`neck${i}`, (a.x + b.x) / 2 * k, (a.y + b.y) / 2 * k, b.ang - Math.PI / 2)
   }
 
   // Body — rigid. The vector version breathes by scaling ±2%, which would
@@ -97,19 +80,15 @@ export function dragonPartPlacements(e, S) {
   const bob = Math.sin(t * 1.4) > 0 ? A : 0
   put('body', 0, bob, 0)
 
-  // Breath cone, then the head, on top of the body.
-  const tip = neck[neck.length - 1]
-  if (e.state === 'cone' || e.state === 'sweep') put('flame', tip.x, tip.y, tip.ang)
-  put('head', tip.x, tip.y, tip.ang + Math.PI / 2)
+  // The head, on top of the body.
+  put('head', pose.head.x * k, pose.head.y * k, pose.headAng + Math.PI / 2)
 
   // Wings last — the top layer. The sheet holds the right wing (baked with
   // wing()'s own rotate(-flap) cancelled); the left is the same sprite mirrored.
   // The vector does scale(-1,1) then rotate(-flap); mirroring after the rotation
   // instead needs the sign flipped, since M·R(-f) === R(f)·M for M = scale(-1,1).
-  const flap = Math.sin(t * 1.5) * 0.12 + 0.22
-  const shoulderY = -bh * 0.22
-  put('wing', -bw * 0.12, shoulderY, flap, true)
-  put('wing', bw * 0.12, shoulderY, -flap, false)
+  put('wing', WING_PIVOTS[0].x * k, WING_PIVOTS[0].y * k, pose.flap, true)
+  put('wing', WING_PIVOTS[1].x * k, WING_PIVOTS[1].y * k, -pose.flap, false)
 
   return out
 }
@@ -147,11 +126,27 @@ export function drawDragonBossPixel(ctx, e, camX, camY, S, sprites, buffer) {
 
   const ox = Math.round((e.px ?? (e.x * S + S / 2)) - camX)
   const oy = Math.round((e.py ?? (e.y * S + S / 2)) - camY)
+  const pose = rigPose(e)
+  const lift = e.lift ?? 0
+  const turn = (e.facing ?? 0) + Math.PI / 2
+
+  // on the floor first: the warnings, and the shadow of a dragon in the air
+  ctx.save()
+  ctx.translate(ox, oy)
+  drawGroundFx(ctx, e, S)
+  ctx.rotate(turn)
+  drawLocalWarnings(ctx, e, pose, S)
+  ctx.restore()
+
   ctx.save()
   ctx.imageSmoothingEnabled = false
-  ctx.translate(ox, oy)
-  ctx.rotate((e.facing ?? 0) + Math.PI / 2)
+  ctx.translate(ox, oy - lift * LIFT_TILES * S)
+  ctx.rotate(turn)
+  if (lift > 0) ctx.scale(1 + lift * LIFT_SCALE, 1 + lift * LIFT_SCALE)
   ctx.drawImage(buf, -half * A, -half * A, BUF * A, BUF * A)
+  // the fire and the tells go over the sprite, in blocks of one art pixel
+  drawBreath(ctx, e, pose, S, A)
+  drawOverlays(ctx, e, pose, S, A)
   ctx.restore()
   // No manual smoothing reset here on purpose. imageSmoothingEnabled is part of
   // the canvas drawing state, so the restore() above already puts it back; and

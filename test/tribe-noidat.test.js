@@ -58,7 +58,8 @@ describe('the coven', () => {
       assert.equal(d.spawn, null, name)
       assert.equal(d.behavior.tribe, 'noidat', name)
       assert.deepEqual([d.behavior.role, d.stats.hp, d.stats.speed], want[name], name)
-      assert.equal(d.behavior.weapon, undefined, `${name} swings nothing`)
+      // the brain-walked ones scratch a hero who corners them; the thief and the viper's bite are their hooks'
+      assert.equal(d.behavior.weapon, { noita: 'claw', kuppari: 'claw', syojatar: 'claw' }[name], `${name}'s weapon`)
       for (const p of HOOKS[name].TUNING_SCHEMA) assert.ok(p.key in T(name), `${name}.${p.key}`)
       assert.equal(CREATURE_UPDATE[name], HOOKS[name].update, name)
       assert.equal(typeof HOOKS[name].debugState({ type: name }), 'string')

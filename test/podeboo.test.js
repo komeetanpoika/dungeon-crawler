@@ -205,3 +205,24 @@ describe('hit extents (systems/hitbox.js)', () => {
     })
   })
 })
+
+describe('walking home (a champion past its leash)', () => {
+  it('a returning podeboo starts no charge; the same one chasing does', () => {
+    const e = mkPodeboo(5, 5), state = mkState(e, mkPlayer(9, 5))
+    e.ai = { mode: 'return' }
+    step(e, state)
+    assert.notEqual(e.laser.state, 'charge')
+    e.ai.mode = 'chase'
+    step(e, state)
+    assert.equal(e.laser.state, 'charge')
+  })
+  it('a charge already under way is dropped to idle when it turns for home', () => {
+    const e = mkPodeboo(5, 5), state = mkState(e, mkPlayer(9, 5))
+    e.ai = { mode: 'chase' }
+    step(e, state)
+    assert.equal(e.laser.state, 'charge')
+    e.ai.mode = 'return'
+    step(e, state)
+    assert.equal(e.laser.state, 'idle')
+  })
+})

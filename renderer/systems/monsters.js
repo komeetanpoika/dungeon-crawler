@@ -160,8 +160,8 @@ export function monstersForOpenMap(depth) {
 // rule npc.js applies to a species' `weapon`, so no hook module has to
 // remember to arm what it drives. A def without one cannot melee at all
 // (enemy-attack.js's getEnemyWeapon falls back to ENEMY_MELEE[type], which
-// has no registry rows) — boarhound and rappeluu are in that state today,
-// deliberately unarmed until someone decides they bite.
+// has no registry rows). Since 2026-12-08 every brain-driven foe names one;
+// the unarmed ones left are the hook-driven, the peaceful and the puzzles.
 // A spawn's isBoss (a lair's boss letter, map.js placeTemplate) comes along
 // too: the boss gate and the key drop in game.js read it off the entity —
 // Monsteri guards the depth-4 lair this way.

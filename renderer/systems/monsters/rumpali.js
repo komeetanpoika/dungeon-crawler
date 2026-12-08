@@ -1,6 +1,6 @@
 // Rumpali, the mountain trolls' war drummer (tribe `peikot`): their bard and
 // their healer. The enemy brain keeps him 5 to 8 tiles off the hero (the
-// def's `kiteBand`); he is unarmed. This hook is his drum.
+// def's `kiteBand`); only his fists answer a hero who corners him. This hook is his drum.
 //
 // He drums while the hero lives and is in sight within `hear` tiles, or a
 // troll within `reach` tiles of him is at the hero (has him in sight, or is

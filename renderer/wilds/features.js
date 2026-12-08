@@ -30,6 +30,8 @@ import { ROAD_WIDTH, roadLane0 } from './terrain.js'
 import { inGentleRing, isDesert, SPIRE, CAIRN, PALM, PILLAR, LONE_PILLAR, ARCH, BONES, REEDS } from './desert.js'
 import { desertDress, isHardpanSkin } from './desert-art.js'
 import { desertCast, DESERT_PACKS, DESERT_RARE, DESERT_CAMPS, isGentle, isBound, hasWorm, hasPit, WORM_KEEP, WORM_ROAD, PIT_ROOM } from './desert-cast.js'
+import { CHAMPION } from '../data/champion.js'
+import { eligible } from '../systems/champion.js'
 import { tribeAt, tribeOfKind, TRIBE_KINDS, TRIBE_PACKS, TRIBE_CAMPS, TRIBE_SEATS, COPIES, PACK_ODDS, pickWares, wareSpawn } from './tribes-cast.js'
 
 // How many spires and cairns a desert piece holds, at least how far apart,
@@ -173,18 +175,21 @@ const rocksFor = biome => ROCKS[biome] ?? (biome === 'autumn' || biome === 'mars
 
 // Camp rosters by the lowest toughness they appear at. Each entry is a list
 // of spawn makers; a camp draws its three to five foes from one roster.
+// `champ`: the index in `foes` of its biggest foe that may be crowned
+// (systems/champion.js eligible); a camp with none (small scorpions) has no `champ`.
 const wolf = { npc: 'wolf' }, bear = { npc: 'bear' }
 const spider = v => ({ kind: 'monster', variant: v })
-const CAMPS = [
-  { from: 1, name: 'wolves', look: 'den', foes: [wolf, wolf, wolf] },
-  { from: 1, name: 'spiders', look: 'nest', foes: [spider('weak'), spider('weak'), spider('medium')] },
-  { from: 1, name: 'pete', look: 'bandits', foes: [{ kind: 'pullopete' }, spider('weak'), spider('weak'), spider('medium')], lead: 1 },
-  { from: 2, name: 'bandits', look: 'bandits', foes: [{ kind: 'guard' }] },
-  { from: 2, name: 'bones', look: 'graves', foes: [{ kind: 'rappeluu' }, { kind: 'rappeluu' }, spider('medium')] },
-  { from: 2, name: 'bears', look: 'den', foes: [wolf, wolf, bear], lead: 1 },
-  { from: 3, name: 'hounds', look: 'den', foes: [{ kind: 'boarhound' }, { kind: 'boarhound' }, spider('strong')] },
-  { from: 3, name: 'podeboo', look: 'graves', foes: [{ kind: 'podeboo' }, { kind: 'rappeluu' }, { kind: 'rappeluu' }], lead: 1 },
-  { from: 4, name: 'manticores', look: 'nest', foes: [{ kind: 'manticore' }, { kind: 'boarhound' }, { kind: 'boarhound' }], lead: 1 },
+export const CAMPS = [
+  { from: 1, name: 'wolves', look: 'den', foes: [wolf, wolf, wolf], champ: 0 },
+  { from: 1, name: 'spiders', look: 'nest', foes: [spider('weak'), spider('weak'), spider('medium')], champ: 2 },
+  { from: 1, name: 'pete', look: 'bandits', foes: [{ kind: 'pullopete' }, spider('weak'), spider('weak'), spider('medium')], lead: 1, champ: 0 },
+  { from: 2, name: 'bandits', look: 'bandits', foes: [{ kind: 'guard' }], champ: 0 },
+  { from: 2, name: 'bones', look: 'graves', foes: [{ kind: 'rappeluu' }, { kind: 'rappeluu' }, spider('medium')], champ: 0 },
+  { from: 2, name: 'bears', look: 'den', foes: [wolf, wolf, bear], lead: 1, champ: 2 },
+  { from: 3, name: 'hounds', look: 'den', foes: [{ kind: 'boarhound' }, { kind: 'boarhound' }, spider('strong')], champ: 0 },
+  { from: 3, name: 'podeboo', look: 'graves', foes: [{ kind: 'podeboo' }, { kind: 'rappeluu' }, { kind: 'rappeluu' }], lead: 1, champ: 0 },
+  // (the ogre took the manticore's place, look and all: the camp's ground is unchanged)
+  { from: 4, name: 'ogres', look: 'nest', foes: [{ kind: 'ogre' }, { kind: 'boarhound' }, { kind: 'boarhound' }], lead: 1, champ: 0 },
 ]
 
 // Roaming packs by toughness; row 0 is the ring round home. Every row has an
@@ -202,7 +207,7 @@ const PACKS = [
   [[spider('weak'), spider('weak')], [wolf, wolf], [spider('weak'), spider('medium')], [spider('weak'), spider('weak'), spider('weak')], CLOWN],
   [[spider('medium'), spider('medium')], [bones, bones], [wolf, wolf, wolf], [bear], [spider('weak'), spider('medium'), spider('medium')], CLOWN],
   [[hound, hound], [spider('strong'), spider('medium')], [bones, bones, bones], [bear, wolf, wolf], CLOWN],
-  [[{ kind: 'manticore' }], [hound, hound, hound], [{ kind: 'podeboo' }, bones], [spider('strong'), spider('strong')]],
+  [[{ kind: 'ogre' }], [hound, hound, hound], [{ kind: 'podeboo' }, bones], [spider('strong'), spider('strong')]],
 ]
 const SAND_KINDS = new Set(['skorpioni', 'keisariskorpioni', 'hiekkamato'])
 const SUNROOM_ODDS = 0.25   // a village beyond home with Päivölä in it
@@ -291,6 +296,9 @@ function dealOffTheBoard(table, r, wx, wy) {
 export function placeFeatures(t, piece) {
   const { seed, wx, wy, deal } = t
   const rng = mulberry32(hashInt(seed, wx, wy, 500 + deal))
+  // Every champion roll and the wanderer's spot come from this generator and
+  // no other, so adding champions moves no other roll on the piece.
+  const champRng = mulberry32(hashInt(seed, wx, wy, 900 + deal))
   const ri = (lo, hi) => lo + Math.floor(rng() * (hi - lo + 1))
   const pick = a => a[Math.floor(rng() * a.length)]
   const key = pieceKey(wx, wy)
@@ -691,8 +699,16 @@ export function placeFeatures(t, piece) {
       return
     }
     const n = tier >= 4 ? 5 : ri(3, 5)
-    for (let i = 0; i < lead; i++) place(camp.foes[i], cx, cy, 1, 4)
-    for (let i = lead; i < n; i++) place(camp.foes[lead + ((i - lead) % (camp.foes.length - lead))], cx, cy, 2, 5)
+    // From toughness 2 a camp may hold a champion (CHAMPION.campOdds): the
+    // first of its `champ` foe that is placed wears the mark, homed on the camp.
+    const crowned = camp.champ != null && tier >= 2 && !camp.friendly && champRng() < (CHAMPION.campOdds[Math.min(tier, 4)] ?? 0)
+    let marked = false
+    const post = (index, rMin, rMax) => {
+      const s = place(camp.foes[index], cx, cy, rMin, rMax)
+      if (crowned && !marked && index === camp.champ && s && eligible(s)) { Object.assign(s, { champion: true, home: { x: cx, y: cy } }); marked = true }
+    }
+    for (let i = 0; i < lead; i++) post(i, 1, 4)
+    for (let i = lead; i < n; i++) post(lead + ((i - lead) % (camp.foes.length - lead)), 2, 5)
   }
   // The traveller at a rest names the next town along one of the piece's
   // roads (roads.js townsAlong) and how far it is, and says a word about the
@@ -838,8 +854,13 @@ export function placeFeatures(t, piece) {
     }
   } else if (kind === 'boss') {
     sites.lair(mx, my)
-    if (tier >= 4 && rng() < 0.5) for (let i = 0; i < 3; i++) place({ kind: 'manticore' }, mx, my, 1, 3)
-    else for (let i = 0; i < (tier >= 4 ? 2 : 1); i++) place({ kind: 'ogre' }, mx, my, 1, 2)
+    const guards = []
+    // (three placed in the manticores' old ring, so every later draw is the one it was)
+    if (tier >= 4 && rng() < 0.5) for (const kind of ['ogre', 'boarhound', 'boarhound']) guards.push(place({ kind }, mx, my, 1, 3))
+    else for (let i = 0; i < (tier >= 4 ? 2 : 1); i++) guards.push(place({ kind: 'ogre' }, mx, my, 1, 2))
+    // from toughness 2 the lair's first eligible guard (its ogre, if it found room) is a champion, homed on the lair
+    const lord = tier >= 2 ? guards.find(g => g && eligible(g)) : null
+    if (lord) Object.assign(lord, { champion: true, home: { x: mx, y: my } })
     place({ kind: 'chest' }, mx, my, 3, 5)
     for (let i = 0; i < 5; i++) { const at = freeSpot(mx, my, 5, 7); if (at && !t.onPath(at.x, at.y)) { t.setProp(at.x, at.y, pick(rocksFor(here))); hold(at.x, at.y) } }
   } else if (kind === 'ruin') {
@@ -1267,6 +1288,27 @@ export function placeFeatures(t, piece) {
   // rubble and broken pots, and a landmark's look
   sites.finishDesert(piece.spawnPoint)
   if (landmark) dressDesertLandmark(t, landmark, (x, y) => taken.has(`${x},${y}`), piece.spawnPoint)
+
+  // A rare wanderer: from toughness 2, on a piece that is not a village,
+  // farmland or a tribe's country, the first foe worth a mark of a pack the
+  // land deals, alone on open ground off the paths, well away from the main thing.
+  const crownable = f => eligible(f.npc ? { kind: 'npc', species: f.npc } : f)
+  if (tier >= 2 && !village && !farmland && !tribeOn(mx, my) && champRng() < CHAMPION.wanderOdds) {
+    const packs = rosterAt(mx, my).common.filter(p => !isBound(p) && p.some(crownable))
+    if (packs.length) {
+      const foe = packs[Math.floor(champRng() * packs.length)].find(crownable)
+      const fits = inSand(foe)
+      for (let tries = 0; tries < 200; tries++) {
+        const x = rim + Math.floor(champRng() * (PIECE - 2 * rim)), y = rim + Math.floor(champRng() * (PIECE - 2 * rim))
+        if (Math.hypot(x - mx, y - my) < CHAMPION.wanderApart || tribeOn(x, y) || !t.free(x, y) || taken.has(`${x},${y}`) || t.onPath(x, y) ||
+          !clear(x, y) || (fits && !fits(x, y))) continue
+        const mark = { champion: true, wander: true }
+        if (foe.npc) npc(foe.npc, x, y, mark)
+        else spawn({ ...foe, x, y, ...mark })
+        break
+      }
+    }
+  }
 }
 
 // ---- the desert's landmarks ---------------------------------------------------

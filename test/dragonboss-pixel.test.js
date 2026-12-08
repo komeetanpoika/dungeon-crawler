@@ -5,7 +5,8 @@ import { dragonCapsules } from '../renderer/systems/capsules.js'
 import { buildArena } from '../renderer/systems/map.js'
 import { TEMPLATE_LEGEND } from '../renderer/data/levels.js'
 import { dragonPartPlacements, drawDragonBossPixel } from '../renderer/render/dragonboss-pixel.js'
-import { PARTS, SHEET_SPRITE } from '../renderer/data/dragon-parts.js'
+import { PARTS, SHEET_SPRITE, ART_PX } from '../renderer/data/dragon-parts.js'
+import { rigPose, stepFeet } from '../renderer/systems/dragon-rig.js'
 import { drawBossBySkin } from '../renderer/render/canvas.js'
 
 const T = 32
@@ -99,11 +100,38 @@ describe('dragonPartPlacements', () => {
     }
   })
 
-  it('draws the flame cone only while breathing', () => {
-    const has = st => dragonPartPlacements(pose({ state: st }), T).some(p => p.part === 'flame')
-    assert.equal(has('idle'), false)
-    assert.equal(has('cone'), true)
-    assert.equal(has('sweep'), true)
+  // The fire is drawn by render/dragon-fx.js straight onto the game canvas (it
+  // is longer than the buffer could hold), never as a sprite in the buffer.
+  it('never composites the flame sprite: the fire is drawn outside the buffer', () => {
+    for (const st of ['idle', 'breath', 'strafe']) {
+      assert.equal(dragonPartPlacements(pose({ state: st }), T).some(p => p.part === 'flame'), false, st)
+    }
+  })
+
+  it('puts the head and the tail tip where the skeleton has them', () => {
+    const A = ART_PX            // screen px per art px at the 32 px tile
+    for (const over of [{}, { headAim: 0.8, neckRear: 1 }, { lunge: 1, tailSwing: -2 }]) {
+      const e = pose(over), rig = rigPose(e), parts = dragonPartPlacements(e, T)
+      const head = parts.find(p => p.part === 'head')
+      assert.equal(head.x, Math.round(rig.head.x / A)); assert.equal(head.y, Math.round(rig.head.y / A))
+      assert.equal(head.ang, rig.headAng + Math.PI / 2)
+      const tip = parts.find(p => p.part === 'tail_tip')
+      assert.equal(tip.x, Math.round((rig.tail[5].x + rig.tail[7].x) / 2 / A))
+    }
+  })
+
+  it('draws a walking foot where it is planted, not where it rests', () => {
+    const e = pose(); stepFeet(e, 1 / 60)
+    const rest = dragonPartPlacements(e, T).filter(p => p.part === 'foot')
+    e.py -= 12                                  // the body moves on; the feet stay
+    const walked = dragonPartPlacements(e, T).filter(p => p.part === 'foot')
+    assert.ok(walked.every((f, i) => f.y !== rest[i].y || f.x !== rest[i].x), 'the feet fall behind in the body frame')
+  })
+
+  it('poses the wings from the skeleton: raised wings sit further forward than folded ones', () => {
+    const wingAng = w => dragonPartPlacements(pose({ wing: w }), T).filter(p => p.part === 'wing').map(p => p.ang)
+    const [lUp, rUp] = wingAng(1), [lDown, rDown] = wingAng(-1)
+    assert.ok(lUp > lDown && rUp < rDown)   // the left wing turns by +flap, the right by -flap
   })
 
   it('draws parts back-to-front: feet, tail, neck, body, head, wings', () => {

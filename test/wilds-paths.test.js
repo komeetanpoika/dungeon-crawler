@@ -445,7 +445,7 @@ test('a fold village\'s pen never stands on a road, and every road gate reaches 
 // name the glassmaker's house by it) and seeds what is inside: a village keeps
 // the square and the houses it had before roads. Pinned from main (a39a509):
 // the village houses of each village in villageSample(), as label, story,
-// kind and look. Re-pinned in the bridges round (GEN 14, which wakes old saves at
+// kind and look. Re-pinned in the bridges round (GEN 15, which wakes old saves at
 // their last village, so no save names a house that went): a gate went to dry
 // land where its edge has any (gates.js), and four of the 24 village deals, all
 // seed 1, deal their houses along the ways in as they now run (seed 1's home: its

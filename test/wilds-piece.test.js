@@ -252,7 +252,7 @@ test('spawn kinds are ones the game can build', () => {
 })
 
 test('toughness drives the camp roster and the cave depth', () => {
-  const hard = /^(rappeluu|boarhound|podeboo|manticore|ogre)$/
+  const hard = /^(rappeluu|boarhound|podeboo|ogre)$/
   let camps = 0, caves = 0
   for (const seed of SEEDS) for (let wy = -12; wy <= 12; wy++) for (let wx = -12; wx <= 12; wx += 2) {
     const kind = mainKind(seed, wx, wy, 0)
@@ -268,7 +268,7 @@ test('toughness drives the camp roster and the cave depth', () => {
       else assert.ok(p.spawns.some(s => s.kind === 'chest'))
     }
     if (kind === 'cave') { caves++; assert.ok(p.caves[0].caveDepth === p.tier || p.caves[0].caveDepth === Math.min(5, p.tier + 1)) }
-    if (kind === 'boss') assert.ok(p.spawns.some(s => p.main.tribe ? s.kind === TRIBE_SEATS[p.main.tribe].boss.kind : s.kind === 'ogre' || s.kind === 'manticore'))
+    if (kind === 'boss') assert.ok(p.spawns.some(s => p.main.tribe ? s.kind === TRIBE_SEATS[p.main.tribe].boss.kind : s.kind === 'ogre'))
   }
   assert.ok(camps > 20 && caves > 20)
 })
@@ -801,7 +801,7 @@ test('the pieces are cell for cell what they were before doors told their looks'
   // draws that follow from that (three spiders and a pack of skeletons for a bear); not a cell of it
   // changed, nor a door, and with the tribes off it hashes as before (c6f49faf72d5cb18). The other
   // seven hold no tribe: 2,3 is sea country but its packs stayed the land's.
-  // And again in the bridges round (GEN 14), when a gate went to dry land where its edge has any
+  // And again in the bridges round (GEN 15), when a gate went to dry land where its edge has any
   // (gates.js): the five whose gates moved changed (1,0 E 39->34, 0,-1 E 40->45, 2,3 N 34->45 and
   // S 24->20, -3,1 S 33->36, -5,-5 S 44->49 and W 51->24); 0,0, 4,-2 and 6,1 kept their gates and
   // hash as before.)

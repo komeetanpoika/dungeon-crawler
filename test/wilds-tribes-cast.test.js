@@ -69,7 +69,7 @@ function pieces() {
 }
 const withSite = site => pieces().filter(p => p.main.site === site)
 
-test('GEN is bumped: the spawn lists of mountain, marsh and sea pieces changed', () => assert.ok(GEN >= 13, `GEN ${GEN}`))
+test('GEN is bumped: the spawn lists of mountain, marsh and sea pieces changed (13), then champions were placed (14)', () => assert.ok(GEN >= 14, `GEN ${GEN}`))
 
 test('tribeAt: the trolls hold the mountains, the coven the marsh, the seal folk the sea; nobody with the switch off', () => {
   assert.equal(tribes(), true)
@@ -270,7 +270,7 @@ function calmRound(p, heart) {
   for (const k of p.packs) assert.ok(dist(k, heart) >= 24, `${p.key}: a pack ${dist(k, heart).toFixed(1)} from the haven`)
   for (const s of p.spawns) {
     if (s.kind === 'chest') assert.ok(dist(s, heart) > 8, `${p.key}: a chest in the haven`)
-    if (['ogre', 'manticore', 'guard'].includes(s.kind)) assert.ok(dist(s, heart) >= 20, `${p.key}: ${s.kind} by the haven`)
+    if (['ogre', 'guard'].includes(s.kind)) assert.ok(dist(s, heart) >= 20, `${p.key}: ${s.kind} by the haven`)
   }
 }
 
@@ -329,7 +329,8 @@ test('the walrus\'s court: a ring of stones walked through from outside to its m
     assert.ok(trader.x === c.mat.x && trader.y === c.mat.y, `${p.key}: the trader on his mat`)
     assert.equal(count(p.spawns, 'norppalaulaja'), 1, `${p.key}: a singer`)
     assert.equal(count(p.spawns, 'norppavahti'), 3, `${p.key}: three guards`)
-    assert.ok(!p.spawns.some(s => s.kind === 'ogre'), `${p.key}: no ogre holds a court`)
+    // (an ogre may roam the land far out, as a manticore once did; none holds the court)
+    assert.ok(!p.spawns.some(s => s.kind === 'ogre' && dist(s, c.ring) < 20), `${p.key}: no ogre holds a court`)
     // outside the ring: the seat, the gong, the stall and its wares, the guards
     for (const s of p.spawns) if (s.kind === 'ware' || tribeOfKind(s.kind) === 'norpat') assert.ok(dist(s, c.ring) > c.ring.r + 0.5 && dist(s, c.ring) <= 9, `${p.key}: ${s.kind} ${dist(s, c.ring).toFixed(1)} from the ring's middle`)
     // the ring: stones on its circle, open ground inside, and a way in from the piece's paths
@@ -371,8 +372,8 @@ test('the Mountain King\'s hall and the sabbath: the boss by the fire with its r
     assert.equal(count(court, seat.boss.kind), 1, `${p.key}: the boss`)
     assert.ok(dist(court.find(s => s.kind === seat.boss.kind), p.main) <= 3, `${p.key}: the boss by the fire`)
     for (const f of seat.foes) assert.ok(count(court, f.kind) >= 1, `${p.key}: ${f.kind} in the retinue`)
-    // (a manticore may roam the land far out; none lairs here)
-    assert.ok(!p.spawns.some(s => s.kind === 'ogre' || (s.kind === 'manticore' && dist(s, p.main) < 8)), `${p.key}: no ogre in a tribe's seat`)
+    // (an ogre may roam the land far out; none lairs here)
+    assert.ok(!p.spawns.some(s => s.kind === 'ogre' && dist(s, p.main) < 8), `${p.key}: no ogre in a tribe's seat`)
     assert.ok(p.spawns.some(s => s.kind === 'chest' && dist(s, p.main) <= 6), `${p.key}: the seat's chest`)
     if (tribe === 'peikot') {
       assert.equal(count(court, 'louhija'), p.tier >= 3 ? 1 : 0, `${p.key}: a Quarrier from toughness 3`)
@@ -391,7 +392,7 @@ test('the Mountain King\'s hall and the sabbath: the boss by the fire with its r
   // the ogre keeps some of the lairs on a tribe's country, and all of them elsewhere
   const lairs = pieces().filter(p => p.main.kind === 'boss' && !p.main.tribe)
   assert.ok(lairs.some(p => COUNTRY[p.biome]), 'no ogre\'s lair left on the tribes\' countries')
-  for (const p of lairs) assert.ok(p.spawns.some(s => s.kind === 'ogre' || s.kind === 'manticore'), `${p.key}: a lair with nobody in it`)
+  for (const p of lairs) assert.ok(p.spawns.some(s => s.kind === 'ogre'), `${p.key}: a lair with nobody in it`)
 })
 
 test('a spawn\'s home moves with it into the window, and with the window when it re-centres', () => {
