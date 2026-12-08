@@ -144,7 +144,11 @@ export function bounceOff(p, map, delta, candidates = []) {
 // (game.js: the member of the party whose key the shot carries),
 // spares(p, e) (optional) true when a friendly shot passes through `e`: it is
 // neither struck nor sought by a chain or a banked arrow (game.js: a helper
-// of the party spares all but the party's foe) }.
+// of the party spares all but the party's foe),
+// dragonShot(e, p, pad) (optional) a friendly shot touching the dragon boss:
+// the struck dragon (the same object for a glance) when the shot meets one
+// of its parts, null when it flies on; run as the shot's maker. Without it
+// every friendly shot passes the dragon by, as it always did }.
 export function stepProjectiles(state, delta, hooks) {
   const { player, map } = state
   const cull = hooks.cull ?? (entities => entities)
@@ -196,7 +200,22 @@ export function stepProjectiles(state, delta, hooks) {
         if (!hooks.isHittable(e)) continue
         if (p.owner !== undefined && e.id === p.owner) continue // PvP: a shot never hits its shooter
         if (p.tribe && (!isEnemy(e) || tribeOf(e) === p.tribe)) continue // a tribe's shot: enemies only, never its own
-        if (e.type === 'dragon_boss') continue // immune to all friendly projectiles
+        if (e.type === 'dragon_boss') {
+          // its scales judge the shot as they judge a blade (hooks.dragonShot):
+          // spent on a part it touches, glance or hit; nothing else of a shot's
+          // (pierce, chain, its onHit) reaches the dragon
+          if (!hooks.dragonShot || p.tribe || p.hitIds.has(idOf(e)) || spares(p, e)) continue
+          const struck = as(p, () => hooks.dragonShot(e, p, PROJECTILE_PAD))
+          if (!struck) continue
+          state.entities = state.entities.map(x => x === e ? struck : x)
+          hits++
+          consumed = true
+          as(p, () => {
+            if (p.explodes) hooks.detonate(p.px, p.py, p.blastTiles, { fireOnly: !!p.fireOnly }, { owner: p.owner, struck })
+            state.entities = cull(state.entities)
+          })
+          break
+        }
         if (p.hitIds.has(idOf(e))) continue
         // (and it flies through whoever its maker spares)
         if (pointHits(e, p.px, p.py, PROJECTILE_PAD) && !spares(p, e)) { target = e; break }

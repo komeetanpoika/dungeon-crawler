@@ -85,3 +85,33 @@ describe('wall slam', () => {
     assert.equal(stepKnockback(e, 0.016, () => true), null)
   })
 })
+
+// The slide used to test only where the frame's whole step ends: a hard throw
+// (the dragon boss's wing buffet is 85 px in its first frame at 60 fps, twice
+// that at 30) carried its victim through walls.
+describe('a hard throw does not pass through a wall', () => {
+  // a wall two tiles thick, from x = 160 to x = 224
+  const wall = (px, py) => !(px + 6 > 160 && px - 6 < 224)
+  for (const fps of [60, 30, 20]) {
+    it(`a four-tile throw at ${fps} frames a second stops at the wall`, () => {
+      const e = { px: 120, py: 100, x: 3, y: 3 }
+      startKnockback(e, 1, 0, 128)
+      for (let i = 0; i < 200 && e.knockback; i++) stepKnockback(e, 1 / fps, wall)
+      assert.ok(e.px + 6 <= 160, `ended at ${e.px}`)
+      assert.ok(e.px > 140, 'and came right up to it, not stopped where it began')
+    })
+  }
+  it('still slides its whole length where nothing is in the way', () => {
+    const a = { px: 0, py: 0, x: 0, y: 0 }, b = { px: 0, py: 0, x: 0, y: 0 }
+    startKnockback(a, 1, 1, 128); startKnockback(b, 1, 1, 128)
+    for (let i = 0; i < 200 && a.knockback; i++) stepKnockback(a, 1 / 60, FREE)
+    // the same slide, tested point by point the old way
+    for (let i = 0; i < 200 && b.knockback; i++) {
+      const kb = b.knockback
+      b.px += kb.vx / 60; b.py += kb.vy / 60
+      const d = Math.exp(-40 / 60); kb.vx *= d; kb.vy *= d
+      if (Math.hypot(kb.vx, kb.vy) < 5) b.knockback = null
+    }
+    assert.ok(Math.abs(a.px - b.px) < 1e-6 && Math.abs(a.py - b.py) < 1e-6, `${a.px} vs ${b.px}`)
+  })
+})

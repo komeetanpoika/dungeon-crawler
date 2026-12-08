@@ -21,6 +21,7 @@
 import { CREATURE_HIT, CREATURE_UPDATE } from '../creatures.js'
 import { tuningOf } from '../monsters.js'
 import { hasLineOfSight } from '../entities.js'
+import { homing } from '../brain.js'
 import { damagePlayer } from '../player-damage.js'
 import { poisonPlayer } from '../poison.js'
 import { startKnockback } from '../knockback.js'
@@ -101,6 +102,7 @@ export function update(e, state, delta) {
     if (m.t <= 0) { m.state = 'buried'; e.sink = 1 }
     return
   }
+  if (m.state === 'rearing' && homing(e)) comeOut(e, m)   // a rear in progress is dropped: it pins the body, and it is walking home
   if (m.state === 'rearing' || m.state === 'struck') {
     pin(e, m)
     e.damageCooldown = Math.max(e.damageCooldown ?? 0, 0.3)     // the pincers wait for the tail
@@ -121,7 +123,7 @@ export function update(e, state, delta) {
 
   // out: the brain has moved it this frame
   e.sink = 0; e.brainDriven = true
-  if (heroNear(e, player, T.reach) && m.cd <= 0 && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
+  if (!homing(e) && heroNear(e, player, T.reach) && m.cd <= 0 && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
     m.state = 'rearing'; m.t = 0; m.anchor = null
     pin(e, m)
     return

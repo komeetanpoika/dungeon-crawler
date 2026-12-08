@@ -2,6 +2,16 @@
 // position, rotated by e.facing so the head points at the player. All sub-parts
 // are local to the body centre (0,0); -y is "forward" (head), +y is "back" (tail).
 // Ported from the brainstorming overhaul mockup (overhaul-v13).
+//
+// Where the parts are is not decided here: systems/dragon-rig.js works out the
+// skeleton (neck, head, tail, feet, wings) and this file only draws scales on
+// it. The hit shapes and the attacks read the same skeleton.
+//
+// tools/bake-dragon-parts.mjs imports this file's private part functions
+// (shieldScale, scaleBody, wing, foot, head, flameCone) and calls them with
+// their original arguments: keep those signatures, add only defaulted ones.
+import { rigPose, footPose, neckWidth, tailWidth, FOOT_HOMES, TILE } from '../systems/dragon-rig.js'
+import { drawGroundFx, drawLocalWarnings, drawBreath, drawOverlays, LIFT_TILES, LIFT_SCALE } from './dragon-fx.js'
 
 // Locked scale-layout (from the brainstorming tuner)
 const L = { size:0.9, aspect:1.45, rowSpace:0.34, colSpace:0.48, bow:0.6, bowExp:1.4,
@@ -69,23 +79,10 @@ function scaleBody(ctx, bw, bh, S) {
   }
 }
 
-// Neck / tail rendered as overlapping scale plates; returns the tip {x,y,ang}.
-function scaledChain(ctx, x, y, startAng, segs, segLen, wFn, bendFn, dk) {
-  let px = x, py = y, ang = startAng
-  const pts = [{ x:px, y:py, ang }]
-  for (let i = 0; i < segs; i++) { ang += bendFn(i); px += Math.cos(ang)*segLen; py += Math.sin(ang)*segLen; pts.push({ x:px, y:py, ang }) }
-  for (let i = 0; i < segs; i++) {
-    const a = pts[i], b = pts[i+1], mx = (a.x+b.x)/2, my = (a.y+b.y)/2, w = wFn(i), front = 1 - i/segs
-    const top = `rgb(${(70+front*26)*dk|0},${(22+front*12)*dk|0},${(16+front*7)*dk|0})`
-    const bot = `rgb(${(150+front*50)*dk|0},${(56+front*24)*dk|0},${(44+front*14)*dk|0})`
-    ctx.save(); ctx.translate(mx, my); ctx.rotate(b.ang - Math.PI/2); shieldScale(ctx, w, segLen*1.7, top, bot); ctx.restore()
-  }
-  return pts[pts.length-1]
-}
-
 // Bigger detailed wing with a large aft "sail" anchored at the wing pivot.
-function wing(ctx, sx, sy, s, t, S) {
-  const flap = Math.sin(t*1.5)*0.12 + 0.22
+// `flap` is the wing's turn about its pivot; left out, it is the idle beat
+// (which is how tools/bake-dragon-parts.mjs calls it: keep that default).
+function wing(ctx, sx, sy, s, t, S, flap = Math.sin(t*1.5)*0.12 + 0.22) {
   ctx.save(); ctx.translate(sx, sy); ctx.scale(s, 1); ctx.rotate(-flap)
   const sc = 1.4, elbow = [S*1.5*sc, -S*0.15*sc]
   const fingers = [{a:-0.78,l:S*2.5*sc},{a:-0.40,l:S*3.0*sc},{a:-0.02,l:S*3.2*sc},{a:0.40,l:S*2.9*sc},{a:0.82,l:S*2.2*sc}]
@@ -115,10 +112,14 @@ function wing(ctx, sx, sy, s, t, S) {
 }
 
 // Compact clawed foot (no leg, smooth): pad tucks under the body, claws fan OUTWARD past the edge.
-function foot(ctx, bx, by, s, t, S) {
-  const out = Math.atan2(by, bx)
+// `out` is the way the claws point; left out, it is straight away from the
+// body centre (the bake's call, and right for a foot at rest). A walking foot
+// is drawn where it is planted but keeps the `out` of where it rests. `grow`
+// swells a foot that is off the floor.
+function foot(ctx, bx, by, s, t, S, out = Math.atan2(by, bx), grow = 1) {
   const wig = Math.sin(t*2.0 + bx) * 0.05
   ctx.save(); ctx.translate(bx, by); ctx.rotate(wig)
+  if (grow !== 1) ctx.scale(grow, grow)
   ctx.fillStyle = '#5a1712'
   ctx.beginPath(); ctx.ellipse(Math.cos(out)*S*0.3, Math.sin(out)*S*0.3, S*0.55, S*0.4, out, 0, Math.PI*2); ctx.fill()
   ctx.fillStyle = '#efe0c0'; ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = 1
@@ -134,6 +135,9 @@ function foot(ctx, bx, by, s, t, S) {
   ctx.restore()
 }
 
+// The old static flame. The game now draws the fire in dragon-fx.js (drawBreath,
+// sized by BREATH); this stays for tools/bake-dragon-parts.mjs, which bakes the
+// sheet's `flame` frame from it.
 function flameCone(ctx, x, y, ang, S) {
   const len = S*5.2, half = 0.34
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang)
@@ -177,42 +181,61 @@ function head(ctx, tip, S) {
 export function drawDragonBoss(ctx, e, camX, camY, S) {
   const ox = Math.round((e.px ?? (e.x * S + S / 2)) - camX), oy = Math.round((e.py ?? (e.y * S + S / 2)) - camY)
   const t = e.breathTime ?? 0
+  const k = S / TILE
   const breath = 0.5 + 0.5*Math.sin(t*1.4)
   const bw = 3*S*(1 + breath*0.02), bh = 4*S*(1 + breath*0.02)
+  // Where every part is: the one skeleton the hit shapes and the attacks read too.
+  const pose = rigPose(e)
+  const lift = e.lift ?? 0
+  const turn = (e.facing ?? 0) + Math.PI/2       // local "up" (head, -y) -> facing direction
 
+  // on the floor first: the warnings, and the shadow of a dragon in the air
   ctx.save()
   ctx.translate(ox, oy)
-  ctx.rotate((e.facing ?? 0) + Math.PI/2)        // local "up" (head, -y) -> facing direction
+  drawGroundFx(ctx, e, S)
+  ctx.rotate(turn)
+  drawLocalWarnings(ctx, e, pose, S)
+  ctx.restore()
 
-  const shoulderY = -bh*0.22
-  // feet first — the very bottom layer (claws peek out from under the body)
-  foot(ctx, -bw*0.40, -bh*0.16, -1, t, S); foot(ctx, bw*0.40, -bh*0.16, 1, t, S)
-  foot(ctx, -bw*0.38,  bh*0.22, -1, t+1, S); foot(ctx, bw*0.38,  bh*0.22, 1, t+1, S)
+  ctx.save()
+  ctx.translate(ox, oy - lift * LIFT_TILES * S)
+  ctx.rotate(turn)
+  if (lift > 0) ctx.scale(1 + lift * LIFT_SCALE, 1 + lift * LIFT_SCALE)
 
-  // tail (scaled)
-  const sweep = e.tailSwing ?? 0
-  scaledChain(ctx, 0, bh*0.46, Math.PI/2, 7, S*0.8, i => (7-i)/7*S*1.2 + 4,
-              i => Math.sin(t*2.2 - i*0.7)*0.18 + sweep*(i+1)/7*0.45, 0.95)
+  // feet first — the very bottom layer (claws peek out from under the body).
+  // Each is drawn where it is planted, its claws pointing the way they do at rest.
+  footPose(e).forEach((f, i) => {
+    const home = FOOT_HOMES[i]
+    foot(ctx, f.x * k, f.y * k, i % 2 ? 1 : -1, t + (i > 1 ? 1 : 0), S, Math.atan2(home.y, home.x), 1 + f.lift * 0.16)
+  })
 
-  // neck (scaled) drawn BELOW the body so the body overlaps its base
-  const rear = e.neckRear ?? 0
-  const aim = (e.state === 'sweep') ? (e.headAim ?? 0) : 0
-  const tip = scaledChain(ctx, 0, -bh*0.46, -Math.PI/2, 5, S*0.7, i => S*0.95 - i*S*0.07,
-    i => {
-      const idle = Math.sin(t*0.9 - i*0.6)*0.22
-      const rearBend = rear * (i < 2 ? 0.55 : -0.65)
-      const aimBend = (i === 4 ? aim*0.9 : aim*0.15)
-      return idle*(1 - rear*0.6) + rearBend + aimBend
-    }, 1.0)
+  // tail, then the neck BELOW the body so the body overlaps its base
+  plates(ctx, pose.tail, k, tailWidth, S*0.8*1.7, 0.95)
+  plates(ctx, pose.neck, k, neckWidth, S*0.7*1.7, 1.0)
 
   scaleBody(ctx, bw, bh, S)
 
-  // head + breath on top of the body
-  if (e.state === 'cone' || e.state === 'sweep') flameCone(ctx, tip.x, tip.y, tip.ang, S)
-  head(ctx, tip, S)
+  // breath + head on top of the body
+  drawBreath(ctx, e, pose, S)
+  head(ctx, { x: pose.head.x * k, y: pose.head.y * k, ang: pose.headAng }, S)
+  drawOverlays(ctx, e, pose, S)
 
   // wings last — the top layer, over the body
-  wing(ctx, -bw*0.12, shoulderY, -1, t, S); wing(ctx, bw*0.12, shoulderY, 1, t, S)
+  const shoulderY = -bh*0.22
+  wing(ctx, -bw*0.12, shoulderY, -1, t, S, pose.flap); wing(ctx, bw*0.12, shoulderY, 1, t, S, pose.flap)
 
   ctx.restore()
+}
+
+// A chain's scale plates, one per segment, laid along joints the skeleton
+// worked out (px at the 32 px tile; `k` scales them to this tile size).
+function plates(ctx, pts, k, widthAt, plateLen, dk) {
+  const segs = pts.length - 1
+  for (let i = 0; i < segs; i++) {
+    const a = pts[i], b = pts[i+1], front = 1 - i/segs
+    const top = `rgb(${(70+front*26)*dk|0},${(22+front*12)*dk|0},${(16+front*7)*dk|0})`
+    const bot = `rgb(${(150+front*50)*dk|0},${(56+front*24)*dk|0},${(44+front*14)*dk|0})`
+    ctx.save(); ctx.translate((a.x+b.x)/2*k, (a.y+b.y)/2*k); ctx.rotate(b.ang - Math.PI/2)
+    shieldScale(ctx, widthAt(i)*k, plateLen, top, bot); ctx.restore()
+  }
 }

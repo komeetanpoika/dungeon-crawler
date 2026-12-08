@@ -15,7 +15,9 @@ const SPLASHABLE = new Set(['guard', 'monster', 'dragon', 'cyclops', 'wizard', '
 // over whoever the swinger spares: a helper of the party spares all but the
 // party's foe (systems/party-aim.js helperSpares). Returns the updated entity
 // list (splash kills removed) and how many enemies the wave actually hit.
-export function applyShockwave(entities, cx, cy, exclude = new Set(), spares = null) {
+// `opens` is true when the swinger is the driven member: the copy of a splashed
+// monster carries the opening, as a struck one does.
+export function applyShockwave(entities, cx, cy, exclude = new Set(), spares = null, opens = false) {
   let hitCount = 0
   const updated = entities.map(e => {
     if (!SPLASHABLE.has(e.type) || exclude.has(e) || spares?.(e)) return e
@@ -24,9 +26,10 @@ export function applyShockwave(entities, cx, cy, exclude = new Set(), spares = n
     const n = nearestPoint(e, cx, cy)   // the wave reaches a body by its rim (systems/hitbox.js)
     if (Math.hypot(n.x - cx, n.y - cy) > SHOCK_RADIUS) return e
     hitCount++
-    const hit = { ...e, hp: e.hp - SHOCK_DAMAGE, inCombat: true }
+    const hit = { ...e, hp: e.hp - SHOCK_DAMAGE, inCombat: true, ...(opens && { opened: true }) }
     startKnockback(hit, hit.px - cx, hit.py - cy, SHOCK_KNOCKBACK)
     return hit
   })
-  return { entities: updated.filter(e => !SPLASHABLE.has(e.type) || e.hp > 0), hitCount }
+  // a dead champion stays, marked, for the frame cull that credits its kill and drops its reward
+  return { entities: updated.filter(e => !SPLASHABLE.has(e.type) || e.hp > 0 || e.champion), hitCount }
 }

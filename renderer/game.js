@@ -1,11 +1,12 @@
 import { generateLevel } from './systems/map.js'
+import { crown, stampShots, championDrops, crownOne, parseChampionCheat } from './systems/champion.js'
 import { ROAD_TILES } from './systems/overworld.js'
 import { OPEN_MAPS, OPEN_MAP_SPRITES } from './data/open-maps.js'
 import { maybeComputeFOV, hasLineOfSight, makePlayer, HERO_START, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, GARB_TYPES, makeGarbContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
 import { makeCyclops, updateCyclops } from './systems/cyclops.js'
 import { makeWizard, updateWizard } from './systems/wizard.js'
 import { makeCrab, updateCrab } from './systems/crab.js'
-import { makeDragonBoss, updateDragonBoss, PIXEL_SKIN } from './systems/dragonboss.js'
+import { makeDragonBoss, updateDragonBoss, shotAtDragon, landOnDragon, PIXEL_SKIN } from './systems/dragonboss.js'
 import { getInitialMeta, applyRunResult, getStartingItems, validateMeta, firstTime } from './systems/meta.js'
 import { decorateMap, pruneMissingTiles, rulesetHasOverlays, skinFloors } from './systems/decorate.js'
 import { Renderer, BLINK_DUR } from './render/canvas.js'
@@ -20,7 +21,7 @@ import { damagePlayer } from './systems/player-damage.js'
 import { stepKnockback } from './systems/knockback.js'
 import { tryStartEnemyAttack, stepEnemyAttack } from './systems/enemy-attack.js'
 import { coreBlocks } from './systems/capsules.js'
-import { updateBrain } from './systems/brain.js'
+import { updateBrain, homing } from './systems/brain.js'
 import { act } from './systems/act.js'
 import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents, parseLightCheat } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
@@ -140,7 +141,7 @@ import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput }
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
 import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, switchRefusal, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
 import { joinParty, joinByGarb, riteJoin, startingParty, JOIN_GARB, settleCaptive, tickCaptive, holdsCaptive, joinNewsToast } from './systems/party-join.js'
-import { aimFor, helperSpares, pinHold, markLeadOnlyShots } from './systems/party-aim.js'
+import { aimFor, helperSpares, pinHold, markLeadOnlyShots, openFoe, openOnShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
 import { faintFallen, tickWake, allDown, reviveParty } from './systems/party-faint.js'
 import { releaseHolds } from './systems/player-bind.js'
@@ -433,6 +434,11 @@ window.addEventListener('keydown', e => {
     renderer.lightCostOn = true
     announce(state, `The light pass: ${lightMode}.`)
   }
+  // "crown": an ogre champion steps up a few tiles from whoever is driven
+  if (parseChampionCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    championCheat()
+  }
 })
 
 // The `party` cheat, in any run but the arena, online and a timewarp run (no
@@ -455,6 +461,25 @@ function partyCheat() {
   }
   updateHUD(state)
   announce(state, missing.length ? 'The party falls in beside you. Shift hands control on.' : 'The party is all here.')
+}
+
+// The `crown` cheat, for playtests and live checks: an ogre champion on a
+// free floor tile about four tiles from the one driven, homed where it stands.
+function championCheat() {
+  if (pvp || net || !state?.map) return
+  const { map } = state
+  const lead = leadOf(state)
+  const free = t => isWalkable(map[t.y]?.[t.x]?.tile, map[t.y]?.[t.x]) && !map[t.y][t.x].over
+    && !state.entities.some(e => e.x === t.x && e.y === t.y)
+  const ring = []
+  for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+    ring.push({ x: Math.round(lead.x) + dx, y: Math.round(lead.y) + dy, off: Math.abs(Math.hypot(dx, dy) - 4) })
+  }
+  const at = ring.sort((a, b) => a.off - b.off).find(free)
+  if (!at) { announce(state, 'No room for a champion here.'); return }
+  const built = buildEntities([{ kind: 'ogre', champion: true, home: { x: at.x, y: at.y }, x: at.x, y: at.y }], map, state.level)
+  state.entities.push(...built)
+  announce(state, 'A champion ogre steps out of the dark.')
 }
 
 // A cheat's haul into the bag: only what the hero does not hold already (in
@@ -501,7 +526,9 @@ let lightMode = lightModeOf(new URLSearchParams(location.search).get('light'))
 if (new URLSearchParams(location.search).has('dcdebug')) {
   window.__dc = { get state() { return state }, get save() { return activeSave }, get wilds() { return wildsWorld }, get sprites() { return renderer?.sprites }, get renderer() { return renderer },
     // place one npc the way the Wilds builds them (tile x, y); returns the entity
-    spawn(species, x, y) { const [e] = buildEntities([{ kind: 'npc', species, id: `dbg${Math.random()}`, x, y }], state.map, state.depth); if (e) state.entities.push(e); return e } }
+    spawn(species, x, y) { const [e] = buildEntities([{ kind: 'npc', species, id: `dbg${Math.random()}`, x, y }], state.map, state.depth); if (e) state.entities.push(e); return e },
+    // place one monster from a Wilds-style spawn record (kind, variant...) at tile x, y; returns the entity
+    spawnFoe(spawn, x, y) { const [e] = buildEntities([{ ...spawn, x, y }], state.map, state.depth); if (e) state.entities.push(e); return e } }
 }
 let inventoryOpen = false
 let mapOpen = false
@@ -698,7 +725,7 @@ function noteHeroKill(e) {
 // and drops them), so cullEntities never meets them: count the living plain
 // foes before a blast or a burn and credit what is missing after. A registry
 // monster burns through hurtEntity and dies in cullEntities like any other.
-const plainFoes = () => state.entities.filter(e => e.hp > 0 && e.maxHp !== undefined && !getMonsterDef(e.type) && (e.type !== 'npc' || e.hostile)).length
+const plainFoes = () => state.entities.filter(e => e.hp > 0 && !e.champion && e.maxHp !== undefined && !getMonsterDef(e.type) && (e.type !== 'npc' || e.hostile)).length
 function creditBurned(before) { for (let n = plainFoes(); n < before; n++) noteHeroKill({}) }
 
 // What the dead drop is the driven member's (leadOf): the cull runs inside a
@@ -713,6 +740,7 @@ function cullEntities() {
     const drops = [
       e.dropped ? null : deathDrop(e, def, depth => rollChestLoot(depth, Math.random, leadOf(state))),
       def || e.loot ? carriedDrop(e) : null,
+      ...championDrops(e, { rollLoot: depth => rollChestLoot(depth, Math.random, leadOf(state)), wilds: runMode === 'wilds' }),
     ].filter(Boolean)
     // in a crypt the dead leave their bones, and get up from them (systems/dungeon-mechanics.js)
     const bones = leaveBones(state, e, d => d.type === 'guard' || d.type === 'monster' || !!getMonsterDef(d.type))
@@ -822,7 +850,7 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   const before = state.entities
   const npcSnap = npcSnapshot()
   const foesBefore = plainFoes()
-  const burst = applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity, spares: e => helperSpares(state, state.player, e) })
+  const burst = applyBurst(state.entities, state.player, tiles, { hurt: hurtEntity, spares: e => helperSpares(state, state.player, e), opens: isDriven(state, state.player) })
   // applyBurst hands back a fresh copy for everything it burned and culls the
   // dead, so positional indices shift the moment one entity dies. Diff by
   // identity instead, the way npcsStruckSince does: an entity from the before
@@ -838,6 +866,7 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   }
   state.entities = burst.entities
   creditBurned(foesBefore)
+  cullEntities()   // a champion fire killed is still listed: credit and drop it now, before it can act
   npcsStruckSince(npcSnap)
   if (burst.playerBurned && !wornPower(state.player, 'ember')) damagePlayer(state, BURST_DAMAGE, 'hit')   // (the Ember Boots: fire does not burn the wearer)
   state.fireZones.push(makeFireZone(tiles, by))
@@ -865,9 +894,17 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
 // A party member's own blow names them on what it struck (`struckBy`, their
 // key: systems/party.js keyOf), for the kill and for the shock and venom it
 // leaves (the enemy loop). A shot's hit runs as its maker (projectileHooks.as).
+// The sources whose blow, from the driven member, opens a fight: a swing, shot
+// or spell ('player'), lightning (Call Lightning, the hammer) and fire.
+// (The dragon boss takes nothing here. A blade, a shot or a bolt is judged by
+// its own rule where it lands: strikeDragon and shotAtDragon in
+// systems/dragonboss.js. Lightning, which strikes by tile, and fire used to
+// reach it through this function whatever its scales were doing.)
+const OPENING_SOURCES = new Set(['player', 'lightning', 'fire'])
 function hurtEntity(e, damage, meta) {
   const source = meta?.source ?? 'player'
   if (meta?.friendly && !meta.tribe) noteBlow(state, e)
+  if (e.type === 'dragon_boss') return e
   if (meta?.friendly && !meta.tribe && meta.owner === undefined && (meta.via === 'shot' || meta.via === 'spell'))
     damage += dealtBonus(state.player, e, damage)
   e.notHero = source === 'watch' || !!meta?.tribe
@@ -875,6 +912,9 @@ function hurtEntity(e, damage, meta) {
   if (by !== undefined) e.struckBy = by
   // a blow the party dealt keeps it in a fight a while: its fainted do not wake (systems/party-faint.js)
   if (state.party && source === 'player' && !e.notHero) state.party.blowT = PARTY.blowMemory
+  // the driven member's blow opens the fight (a helper's does not, nor a
+  // creature's lightning: its mark names its owner)
+  if (OPENING_SOURCES.has(source) && (source === 'player' || meta?.owner === undefined) && !e.notHero && isDriven(state, state.player)) openFoe(e)
   if (CREATURE_HIT[e.type] && getMonsterDef(e.type)) {
     const r = hurtCreature(state, e, damage, { source, ...(meta?.via && { via: meta.via }) })
     e.absorbedHit = !!r.absorbed
@@ -929,6 +969,17 @@ const projectileHooks = {
   as: asMaker,
   // and a helper's shot flies through all but the party's foe, its chain and its bank seek only them
   spares: sparedBy,
+  // A shot or bolt on the dragon boss (run as its maker) meets its scales as a
+  // blade does: a glance on guard, in an opening what the part gives (at least
+  // 1; the bow's, the wand's and the draw's own damage are not counted, as a
+  // blade's are not). Fire and lightning still do nothing to it (hurtEntity).
+  dragonShot: (e, p, pad) => {
+    const by = keyOf(state, state.player)
+    const judged = shotAtDragon(e, p.px, p.py, pad, by)
+    if (!judged) return null
+    const mark = { ...(by !== undefined && { struckBy: by }), ...(isDriven(state, state.player) && { opened: true }) }
+    return landOnDragon(state, e, judged, { dmg: Math.max(1, Math.round(judged.mult)), mark, blade: false, cue: 'projectile-hit' })
+  },
   // A corpse sits at 0 hp until it is culled, and would otherwise soak a
   // second projectile arriving the same frame. The frame's own cull, so
   // what a shot kills leaves what a blade's kill leaves (its drop, its purse)
@@ -1081,7 +1132,7 @@ function grantContents(contents) {
 // the default; startNewRun passes its freshly-assembled body explicitly, since
 // `state` there is still the previous run's (or nothing at all).
 function buildEntities(spawns, map, depth, player = state?.player ?? null) {
-  return spawns.flatMap(s => {
+  const build = s => {
     const cx = s.x * TILE_SIZE + TILE_SIZE / 2
     const cy = s.y * TILE_SIZE + TILE_SIZE / 2
     // Arena testing hook: spawn an enemy pre-damaged (e.g. to observe low-HP
@@ -1172,6 +1223,11 @@ function buildEntities(spawns, map, depth, player = state?.player ?? null) {
         return [e]
       }
     }
+  }
+  // A champion spawn marks whatever it built (systems/champion.js), once, here.
+  return spawns.flatMap(s => {
+    const built = build(s)
+    return s.champion ? built.map(e => crown(e, s, depth)) : built
   })
 }
 
@@ -1267,6 +1323,8 @@ function startNewRun(depth = 1, arenaCfg = null) {
     ? { map: [], entitySpawns: [], playerSpawn: { x: 0, y: 0 } }
     : generateLevel(depth, cfg.mapW, cfg.mapH, { skipProps: rulesetHasOverlays(rulesets[theme.ruleset]), structures, arena: arenaCfg,
       npcs: npcRecord, felled: felledRecord })
+  // Dungeon Rush: one monster on the floor, from the third, is a champion.
+  if (runMode === 'rush' && !arenaCfg) crownOne(entitySpawns, depth)
   // Timewarp is fully mode-independent of the rush meta: no unlocked
   // bonuses, no meta starting items — episodes run on their fixed kit only.
   const player = makePlayer(playerSpawn.x, playerSpawn.y, runMode === 'timewarp' ? [] : meta.unlockedBonuses)
@@ -1274,7 +1332,11 @@ function startNewRun(depth = 1, arenaCfg = null) {
   player.py = playerSpawn.y * TILE_SIZE + TILE_SIZE / 2
   Object.assign(player, HERO_START)
   if (runMode !== 'timewarp') player.inventory.push(...getStartingItems(meta))
-  if (runMode === 'rush') {
+  // The test arena with no config of its own (always, on the web: the
+  // desktop's arena-config.json is a dev file) starts as Dungeon Rush does:
+  // its kit on all three, and the party with it (below)
+  const rushStart = runMode === 'rush' || (depth === 0 && !arenaCfg)
+  if (rushStart) {
     player.talents = [...RUSH_START_TALENTS]
     for (const ot of RUSH_START_GARB) { const { type, ...payload } = makeGarbContents(ot); wearGarb(player, payload) }
     applyLoadout(player, { worn: RUSH_START_WORN })
@@ -1405,8 +1467,9 @@ function startNewRun(depth = 1, arenaCfg = null) {
   }
   if (runMode === 'adventure' && OPEN_MAPS[depth]) recordVisit(activeSave.progress, OPEN_MAPS[depth].name)
   // Dungeon Rush starts with all three (the coat and the robe are already on
-  // the shared gear); the test arena's config may name a party
-  if (runMode === 'rush') startingParty(state, ['ranged', 'magic'])
+  // the shared gear), and so does the bare test arena; an arena's config may
+  // name a party of its own
+  if (rushStart) startingParty(state, ['ranged', 'magic'])
   if (depth === 0 && Array.isArray(arenaCfg?.party)) startingParty(state, arenaCfg.party, { kit: false })
   // the party made above, set down on the map the hero stands on (in the
   // Wilds enterWilds has just put him there; nothing below moves him)
@@ -2707,18 +2770,16 @@ function update(delta) {
   // member of the party lit burns that member and nobody else of the party;
   // one nobody's key is on burns the driven member, as ever (memberOf). A
   // zone a helper lit burns none but the party's foes (sparedBy).
-  // Every zone today is the party's (detonateFireball stamps its maker). An
-  // enemy's fire zone, unstamped, would burn only the driven member here and
-  // spare the followers, against "fire burns every member standing in it":
-  // whoever adds the first one must give it a rule that burns every body
-  // (partyBodies), not leave it to memberOf.
+  // A zone a foe left (the dragon's, `hostile`) burns every member standing
+  // in it (partyBodies), and opens nothing.
   if (state.fireZones?.length) {
     const snap = npcSnapshot()
     const foesBefore = plainFoes()
-    const fz = updateFireZones(state.fireZones, state.entities, z => memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy })
+    const fz = updateFireZones(state.fireZones, state.entities, z => z.hostile ? partyBodies(state) : memberOf(state, z.by), delta, { hurt: hurtEntity, spares: sparedBy, as: asMaker, opens: z => !z.hostile && isDriven(state, memberOf(state, z.by)) })
     state.fireZones = fz.zones
     state.entities = fz.entities
     creditBurned(foesBefore)
+    cullEntities()   // as after a burst: a champion burned dead leaves the list before the enemy loop
     npcsStruckSince(snap)
     // (the Ember Boots: fire does not burn the wearer)
     for (const { hero, damage } of fz.burns) if (!wornPower(hero, 'ember')) damagePlayer(state, damage, 'dot', null, hero)
@@ -2779,14 +2840,16 @@ function update(delta) {
     // what a story creature or the city's man shoots in its step flies for
     // the driven member alone (projectileHooks.heroes)
     const shots = state.projectiles.length
-    if (aim === state.player) stepFoe(e, delta)
-    else withHero(state, aim, () => stepFoe(e, delta))
+    // (state.striker names the foe whose step runs, for a blow that names only a position: player-damage.js attackerOf)
+    state.striker = e
+    try {
+      if (aim === state.player) stepFoe(e, delta)
+      else withHero(state, aim, () => stepFoe(e, delta))
+    } finally { state.striker = null }
     markLeadOnlyShots(state, e, shots)
+    openOnShots(state, e, shots)
+    stampShots(state, e, shots)
   }
-
-  // Footfall screenshake — dragon boss stomps
-  const stomper = state.entities.find(e => e.type === 'dragon_boss' && e.footfall)
-  if (stomper) state.shake = 6
 
   // Advance fountain animation timers
   for (const e of state.entities) {
@@ -2884,7 +2947,10 @@ function update(delta) {
   if (state.gameOver) return
   if (countBosses(state.entities) > 0) {
     const boss = state.entities.find(e => e.isBoss)
-    state.lastBossTile = { x: boss.x, y: boss.y }
+    // (only a tile the hero can stand on: the key or the treasure is dropped
+    // here and picked up by stepping on it, and the dragon in the air passes over walls)
+    const under = state.map[boss.y]?.[boss.x]
+    if (!state.lastBossTile || (under && isWalkable(under.tile, under))) state.lastBossTile = { x: boss.x, y: boss.y }
     state.lastBossType = boss.type
   } else if (state.lastBossTile && !state.dropSpawned) {
     // A cave boss always drops the key home — the campaign-ending treasure
@@ -3087,7 +3153,7 @@ function stepFoe(e, delta) {
   const isShooter = e.type === 'monster' && e.variant === 'medium'
   if (isShooter && e.shootCooldown !== undefined) {
     e.shootCooldown = Math.max(0, e.shootCooldown - delta)
-    if (e.shootCooldown <= 0 && dist < SPIDER_SHOOT_RANGE && dist > CONTACT_RANGE && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
+    if (e.shootCooldown <= 0 && !homing(e) && dist < SPIDER_SHOOT_RANGE && dist > CONTACT_RANGE && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {
       e.shootCooldown = SPIDER_SHOOT_COOLDOWN
       const len = dist || 1
       const speed = 150
@@ -3381,6 +3447,7 @@ function descendLevel() {
   const { map, entitySpawns, playerSpawn } =
     generateLevel(next, cfg.mapW, cfg.mapH, { skipProps: rulesetHasOverlays(rulesets[theme.ruleset]), structures })
   decorateMap(map, rulesets[theme.ruleset])
+  if (runMode === 'rush') crownOne(entitySpawns, next)
   theme = dressLevel(map, next, theme, entitySpawns)
   state = {
     ...state,

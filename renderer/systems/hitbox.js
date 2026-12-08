@@ -20,6 +20,7 @@
 // drawn off its centre. Pure: no DOM, no game.js.
 import { pointInCapsule } from './capsules.js'
 import { getMonsterDef } from './monsters.js'
+import { scaleOf, feetBelow } from './champion.js'
 import { snapFacing } from '../render/monster-rigs/pixel.js'
 
 const TILE_SIZE = 32
@@ -61,7 +62,12 @@ function localShape(e) {
 // `local` overrides the lookup — the player passes PLAYER_SHAPE explicitly,
 // since state.player does not always carry a type.
 export function hitShape(e, local = null) {
-  const s = local ?? localShape(e)
+  let s = local ?? localShape(e)
+  // A champion is drawn bigger, so it is as big to hit. The kind's shape is
+  // cached on its def and shared, so the grown one is a copy. It grows about the
+  // feet, as the drawing does, so the capsule rises with the drawn body.
+  const k = e.champion ? scaleOf(e) : 1
+  if (k !== 1) s = { ...s, r: s.r * k, front: (s.front ?? 0) * k, back: (s.back ?? 0) * k, ox: (s.ox ?? 0) * k, oy: (s.oy ?? 0) * k - feetBelow(TILE_SIZE) * (k - 1) }
   const cx = e.px + (s.ox ?? 0), cy = e.py + (s.oy ?? 0)
   const front = s.front ?? 0, back = s.back ?? 0
   if (!front && !back) return { ax: cx, ay: cy, bx: cx, by: cy, r: s.r }

@@ -205,3 +205,31 @@ describe('skorpioni', () => {
     assert.notEqual(e.scorp.state, 'buried')
   })
 })
+
+describe('skorpioni walking home (a champion past its leash)', () => {
+  beforeEach(() => register(['skorpioni', 'keisariskorpioni'], { skorpioni: hooks, keisariskorpioni: emperor }))
+  const nearHero = (name, mode) => {
+    const s = world(), e = scorp(s, 20, 16, name)
+    s.night = true
+    run(s, e, update, 0.1)
+    e.ai = { mode }
+    moveHero(s, 20, 16 + tuningOf(name).reach - 0.3)
+    return [s, e]
+  }
+  it('a returning emperor does not rear; the same one chasing does', () => {
+    const [s, e] = nearHero('keisariskorpioni', 'return')
+    run(s, e, update, 0.1)
+    assert.equal(e.scorp.state, 'out')
+    const [s2, e2] = nearHero('keisariskorpioni', 'chase')
+    run(s2, e2, update, 0.1)
+    assert.equal(e2.scorp.state, 'rearing')
+  })
+  it('a rear in progress is dropped when it turns for home', () => {
+    const [s, e] = nearHero('keisariskorpioni', 'chase')
+    run(s, e, update, 0.05)
+    assert.equal(e.scorp.state, 'rearing')
+    e.ai.mode = 'return'
+    run(s, e, update, 0.05)
+    assert.equal(e.scorp.state, 'out')
+  })
+})

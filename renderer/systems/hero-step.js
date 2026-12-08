@@ -28,6 +28,7 @@ import { tickRam } from './ram.js'
 import { tickFootwork, STOMP } from './footwork.js'
 import { tickShell } from './shell.js'
 import { tickFlurry } from './arms.js'
+import { PARTY } from '../data/party.js'
 import { trySwitch, isDriven, keyOf, stampFrom } from './party.js'
 import { spellFor, tryCast } from './spells.js'
 import { castLightning } from './spells/lightning.js'
@@ -157,12 +158,15 @@ export const PROJECTILE_SPEED = 280
 export function heroFight(state, hero, input, dt, hooks, moved) {
   const { bound, frog } = moved
   // Combat cooldowns
-  hero.meleeCooldown  = Math.max(0, hero.meleeCooldown  - dt)
-  hero.rangedCooldown = Math.max(0, hero.rangedCooldown - dt)
+  // A helper's attack timers run slow (PARTY.helperPace), so the member the
+  // player drives lands more of every fight; the other clocks keep real time.
+  const pace = isDriven(state, hero) ? 1 : PARTY.helperPace
+  hero.meleeCooldown  = Math.max(0, hero.meleeCooldown  - dt * pace)
+  hero.rangedCooldown = Math.max(0, hero.rangedCooldown - dt * pace)
   hero.attackTimer    = Math.max(0, hero.attackTimer    - dt)
   hero.invulnTimer = Math.max(0, (hero.invulnTimer ?? 0) - dt)
-  hero.magicCooldown = Math.max(0, (hero.magicCooldown ?? 0) - dt)
-  hero.offCooldown = Math.max(0, (hero.offCooldown ?? 0) - dt)
+  hero.magicCooldown = Math.max(0, (hero.magicCooldown ?? 0) - dt * pace)
+  hero.offCooldown = Math.max(0, (hero.offCooldown ?? 0) - dt * pace)
   tickStamina(hero, dt)
   tickArmor(hero, dt)
   if (tickMending(hero, dt)) addFloat(state.feedback, { px: hero.px, py: hero.py - 10, text: '+1', kind: 'heal' })   // the Ring of Mending

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { hitShape, pointHits, overlapsTiles, nearestPoint, SPRITE_SHAPES, PLAYER_SHAPE, FALLBACK_SHAPE }
   from '../renderer/systems/hitbox.js'
 import { registerMonsters, clearMonsters } from '../renderer/systems/monsters.js'
+import { readFileSync } from 'node:fs'
 
 const T = 32
 const at = (type, px, py, over = {}) => ({ type, px, py, hp: 5, ...over })
@@ -131,5 +132,31 @@ describe('nearestPoint', () => {
 
   it('returns the probe itself from inside', () => {
     assert.deepEqual(nearestPoint(at('guard', 100, 100), 103, 99), { x: 103, y: 99 })
+  })
+})
+
+describe('hitShape: champions', () => {
+  it('a champion\'s hit shape is its kind\'s grown by its scale, and the def\'s cached shape is untouched', async () => {
+    clearMonsters()
+    const def = JSON.parse(readFileSync('renderer/data/monsters/ogre.json', 'utf8'))
+    await registerMonsters([def], { loadHooks: async () => ({}), warn: () => {} })
+    try {
+      const k = 1.4, near = (a, b) => Math.abs(a - b) < 1e-9
+      const plain = hitShape(at('ogre', 100, 100))
+      const champ = hitShape(at('ogre', 100, 100, { champion: true }))
+      assert.ok(near(champ.r, plain.r * k))
+      assert.ok(near(champ.ax - 100, (plain.ax - 100) * k))
+      assert.ok(near(champ.bx - 100, (plain.bx - 100) * k))
+      // a shape with a centre offset, grown about the feet (16 px below the centre): oy = -8*1.4 - 16*0.4 = -17.6;
+      // the plain ogre's own capsule rises the same 6.4 px
+      assert.ok(near(champ.ay - 100, (plain.ay - 100) * k - 6.4) && near(champ.by - 100, (plain.by - 100) * k - 6.4))
+      // a shape with a centre offset, whichever way the kind keeps it
+      const off = { r: 10, front: 6, back: 4, ox: 5, oy: -8 }
+      const o = hitShape(at('ogre', 0, 0, { champion: true }), off)
+      assert.ok(near(o.r, 14) && near(o.ay, -17.6) && near(o.ax, 7 + 8.4))
+      const again = hitShape(at('ogre', 100, 100))
+      assert.ok(again.r === plain.r && again.ax === plain.ax && again.bx === plain.bx && again.ay === plain.ay)
+      assert.ok(off.r === 10 && off.ox === 5)
+    } finally { clearMonsters() }
   })
 })

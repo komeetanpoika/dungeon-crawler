@@ -6,9 +6,11 @@ import { buildNavGrid, findPath, clearanceFor, passable } from './nav.js'
 import { isWarded } from './ward.js'
 import { getAIConfig } from '../data/enemy-ai.js'
 import { shadowMul } from './worn.js'
+import { CHAMPION } from '../data/champion.js'
 
 const S = 32
 export const HUNT_PAUSE = 1.5        // s spent looking around where the trail ends
+export const RETURN_STALL = 6  // s a champion's walk home may go without gaining half a tile before home is given up
 export const UNREACHABLE_GIVEUP = 3  // s steering at an unpathable target before quitting
 const DWELL = 1.2                    // s paused at each patrol point
 
@@ -31,6 +33,10 @@ export const stormReach = state => state.sightCap == null ? Infinity : (state.si
 // has since lost the player knows better.) The coachman asks it before he
 // drives (wilds/coach.js refusal), and the party before its fainted wake
 // (systems/party-faint.js inFight).
+// A champion walking home to its camp (see walkHome): it pays the party no
+// mind, so nothing it does (a blow, a shot, a laser, a sting) is aimed at it.
+export const homing = e => e.ai?.mode === 'return'
+
 export const noticed = e => (typeof e.ai?.mode === 'string'
   ? e.ai.mode === 'chase' || (e.ai.mode === 'hunt' && !!e.ai.lastSeen)
   : e.inCombat === true)
@@ -44,15 +50,16 @@ const FEATURE_TILES = new Set([TILE.DOOR, TILE.TREASURE, TILE.SHRINE, TILE.STAIR
 // `avoid` ({px, py, r} in pixels) excludes candidates near a known threat —
 // used when a routed enemy re-anchors its patrol at its refuge.
 export function generatePatrol(nav, map, x, y, cfg = {}, avoid = null) {
+  const R = cfg.patrolRadius ?? PATROL_RADIUS
   const clearance = clearanceFor(cfg.half ?? 4)
   const cands = []
-  for (let dy = -PATROL_RADIUS; dy <= PATROL_RADIUS; dy++) {
-    for (let dx = -PATROL_RADIUS; dx <= PATROL_RADIUS; dx++) {
+  for (let dy = -R; dy <= R; dy++) {
+    for (let dx = -R; dx <= R; dx++) {
       const tx = x + dx, ty = y + dy
       const t = map[ty]?.[tx]
       if (!t || !passable(nav, tx, ty, clearance)) continue
       const d = Math.hypot(dx, dy)
-      if (d < 2 || d > PATROL_RADIUS) continue
+      if (d < 2 || d > R) continue
       if (avoid && Math.hypot(tx * S + S / 2 - avoid.px, ty * S + S / 2 - avoid.py) < avoid.r) continue
       cands.push({ x: tx, y: ty, feature: FEATURE_TILES.has(t.tile) ? 1 : 0, d })
     }
@@ -74,16 +81,78 @@ export function ensureAI(e, state, cfg) {
   e.ai = {
     ...(e.ai ?? {}),
     mode: 'patrol', lastSeen: null, huntWait: 0, dwell: 0, giveUp: 0, patrolIdx: 0, fleeing: false,
-    patrolPoints: generatePatrol(buildNavGrid(state.map, { ward: isWarded(e) }), state.map, e.x, e.y, cfg),
+    patrolPoints: generatePatrol(buildNavGrid(state.map, { ward: isWarded(e) }), state.map, e.x, e.y,
+      e.wanderPatrol ? { ...cfg, patrolRadius: e.wanderPatrol } : cfg),
     path: undefined, pathTarget: null, repath: 0,
   }
   return e.ai
+}
+
+// A champion with a camp (e.home, e.leash; systems/champion.js) keeps to it:
+// one that has chased or hunted past its leash walks home without looking at
+// the hero (this runs before perception, or the first sight of him would
+// turn it back into a chase), and heals once it is within leashBack tiles.
+// A home it cannot reach is given up like an unreachable hunt target: home
+// becomes where it stands, so it never stays frozen in its walk home.
+// Healing ends the fight: it forgets the blows it traded, the opening a hero's
+// blow made and any flight, so the party's helpers leave it alone until it
+// notices them again or is struck (party-aim.js awake / opened).
+function healAtHome(e, ai) {
+  e.hp = e.maxHp
+  e.inCombat = false; e.opened = false; ai.fleeing = false
+  ai.mode = 'patrol'; ai.lastSeen = null; ai.giveUp = 0; ai.homeBest = undefined; ai.homeStall = 0
+  ai.path = undefined; ai.pathTarget = null
+}
+
+// A home it cannot reach becomes where it stands, and its patrol is rebuilt
+// round it: points left at the old camp would walk it back there, and any
+// chase from them past the leash would turn it round again.
+function reanchor(e, ai, state) {
+  e.home = { x: e.x, y: e.y }
+  const cfg = getAIConfig(e)
+  ai.patrolPoints = generatePatrol(buildNavGrid(state.map, { ward: isWarded(e) }), state.map, e.x, e.y,
+    e.wanderPatrol ? { ...cfg, patrolRadius: e.wanderPatrol } : cfg)
+  ai.patrolIdx = 0; ai.dwell = 0
+}
+
+function walkHome(e, ai, delta, state) {
+  if (!e.leash || !e.home) return null
+  const h = e.home
+  const tiles = Math.hypot(h.x * S + S / 2 - e.px, h.y * S + S / 2 - e.py) / S
+  if (ai.mode !== 'return') {
+    if ((ai.mode === 'chase' || ai.mode === 'hunt') && tiles > e.leash) {
+      ai.mode = 'return'; ai.lastSeen = null; ai.giveUp = 0
+      ai.path = undefined; ai.pathTarget = null
+      ai.homeBest = tiles; ai.homeStall = 0
+    } else return null
+  }
+  if (tiles <= CHAMPION.leashBack) { healAtHome(e, ai); return null }
+  // A walk that gains no ground (a path the body cannot follow, wedged on a
+  // wall) is given up like an unreachable home, whatever the path says.
+  if (ai.homeBest === undefined || tiles < ai.homeBest - 0.5) { ai.homeBest = tiles; ai.homeStall = 0 }
+  else if (!(e.rootTimer > 0 || e.stunTimer > 0)) ai.homeStall = (ai.homeStall ?? 0) + delta   // held in place is not a stalled walk
+  if (ai.homeStall >= RETURN_STALL) {
+    reanchor(e, ai, state)
+    healAtHome(e, ai)
+    return { mode: 'hold' }
+  }
+  if (ai.path === null && ai.pathTarget && ai.pathTarget.x === h.x && ai.pathTarget.y === h.y) {
+    ai.giveUp += delta
+    if (ai.giveUp >= UNREACHABLE_GIVEUP) {
+      reanchor(e, ai, state)
+      healAtHome(e, ai)
+      return { mode: 'hold' }
+    }
+  }
+  return { mode: 'approach', target: { x: h.x, y: h.y }, speed: getAIConfig(e).speed }
 }
 
 export function updateBrain(e, state, delta) {
   const cfg = getAIConfig(e)
   const ai = ensureAI(e, state, cfg)
   const { player, map } = state
+  const homeOut = walkHome(e, ai, delta, state)
+  if (homeOut) return homeOut
   const dist = Math.hypot(player.px - e.px, player.py - e.py)
   // acquisition needs the base sight range; an already-engaged chaser keeps
   // perception out to the wider drop radius (hysteresis, see CHASE_DROP)
