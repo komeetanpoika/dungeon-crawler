@@ -252,7 +252,7 @@ test('spawn kinds are ones the game can build', () => {
 })
 
 test('toughness drives the camp roster and the cave depth', () => {
-  const hard = /^(rappeluu|boarhound|podeboo|manticore|ogre)$/
+  const hard = /^(rappeluu|boarhound|podeboo|ogre)$/
   let camps = 0, caves = 0
   for (const seed of SEEDS) for (let wy = -12; wy <= 12; wy++) for (let wx = -12; wx <= 12; wx += 2) {
     const kind = mainKind(seed, wx, wy, 0)
@@ -268,7 +268,7 @@ test('toughness drives the camp roster and the cave depth', () => {
       else assert.ok(p.spawns.some(s => s.kind === 'chest'))
     }
     if (kind === 'cave') { caves++; assert.ok(p.caves[0].caveDepth === p.tier || p.caves[0].caveDepth === Math.min(5, p.tier + 1)) }
-    if (kind === 'boss') assert.ok(p.spawns.some(s => p.main.tribe ? s.kind === TRIBE_SEATS[p.main.tribe].boss.kind : s.kind === 'ogre' || s.kind === 'manticore'))
+    if (kind === 'boss') assert.ok(p.spawns.some(s => p.main.tribe ? s.kind === TRIBE_SEATS[p.main.tribe].boss.kind : s.kind === 'ogre'))
   }
   assert.ok(camps > 20 && caves > 20)
 })

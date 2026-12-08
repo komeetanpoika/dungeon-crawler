@@ -1,6 +1,7 @@
 // Louhija, "the Quarrier": the mountain trolls' mage (tribe `peikot`). The
 // enemy brain keeps him 4 to 7 tiles off the hero (the def's `kiteBand`); he
-// has no weapon. This hook is his rockfall.
+// carries only his fists (the def's `weapon`, for a hero who corners
+// him). This hook is his rockfall.
 //
 // Every `every` seconds, with the hero in sight within `range` tiles, he
 // raises his staff for `raise` seconds, pinned, and then three shadows grow

@@ -10,6 +10,6 @@
     "gaitFreq": 9, "bob": 0.1
   },
   "stats": { "hp": 6, "dmg": 1, "speed": 85, "half": 8 },
-  "behavior": { "taxon": "beast", "sightRange": 260, "stopRange": 18 },
+  "behavior": { "taxon": "beast", "sightRange": 260, "stopRange": 18, "weapon": "claw" },
   "spawn": { "depths": [3, 5], "weight": 1 }
 }

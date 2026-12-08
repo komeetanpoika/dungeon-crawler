@@ -32,7 +32,7 @@ export const DESERT_PACKS = [
   [[jackal, jackal], [jackal, jackal, jackal], [scorp, scorp], [scorp, scorp, scorp], CLOWN],
   [[jackal, jackal, jackal], [worm], [worm], [pit], [scorp, scorp, scorp], [bones, bones], CLOWN],
   [[worm], [worm], [emperor, scorp, scorp], [pit], [bones, bones, bones], [jackal, jackal, jackal, jackal], [scorp, scorp, scorp], CLOWN],
-  [[worm, worm], [emperor, emperor], [pit], [{ kind: 'manticore' }], [{ kind: 'podeboo' }, bones], [scorp, scorp, scorp, scorp]],
+  [[worm, worm], [emperor, emperor], [pit], [{ kind: 'ogre' }], [{ kind: 'podeboo' }, bones], [scorp, scorp, scorp, scorp]],
 ]
 export const isGentle = pack => pack.every(f => f.kind === 'skorpioni')
 export const hasWorm = pack => pack.some(f => f.kind === 'hiekkamato')
@@ -50,7 +50,7 @@ export const DESERT_CAMPS = [
   { from: 2, name: 'bones', look: 'graves', foes: [bones, bones, scorp] },
   { from: 2, name: 'emperor', look: 'nest', foes: [emperor, scorp, scorp], lead: 1 },
   { from: 3, name: 'podeboo', look: 'graves', foes: [{ kind: 'podeboo' }, bones, bones], lead: 1 },
-  { from: 4, name: 'manticores', look: 'nest', foes: [{ kind: 'manticore' }, emperor, emperor], lead: 1 },
+  { from: 4, name: 'ogres', look: 'nest', foes: [{ kind: 'ogre' }, emperor, emperor], lead: 1 },
 ]
 
 // A worm's home lies this far from its piece's heart (its leash is 12, so it

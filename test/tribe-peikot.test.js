@@ -71,8 +71,8 @@ describe('the trolls', () => {
     assert.equal(getMonsterDef('mohkale').behavior.weapon, 'maul')
     assert.equal(getMonsterDef('vuorenkuningas').behavior.weaponOverrides.damage, 3)
     assert.equal(getMonsterDef('vuorenkuningas').behavior.drops, 'chest')
-    assert.equal(getMonsterDef('louhija').behavior.weapon, undefined)
-    assert.equal(getMonsterDef('rumpali').behavior.weapon, undefined)
+    assert.equal(getMonsterDef('louhija').behavior.weapon, 'fists')
+    assert.equal(getMonsterDef('rumpali').behavior.weapon, 'fists')
     // nobody of a war band routs
     for (const name of NAMES) assert.equal(getMonsterDef(name).behavior.fleeHp, 0, name)
     // the King is drawn big and walks where the others walk

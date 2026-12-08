@@ -1,6 +1,6 @@
 // Syöjätär, mother of snakes: the marsh coven's boss, at her sabbath fire.
-// The enemy brain walks her (she keeps off: the def's kiteBand) and she has
-// no weapon of the game's; her three moves are this hook's, the supplement
+// The enemy brain walks her (she keeps off: the def's kiteBand), and her
+// claws (the def's `weapon`) are only for a hero who corners her; her three moves are this hook's, the supplement
 // that runs after the brain, so "pinned" means undoing the frame's movement.
 // One move at a time: the brood before the fan, the fan before the spit.
 //
