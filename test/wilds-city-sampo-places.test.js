@@ -24,6 +24,7 @@ import { makeItem, addItem } from '../renderer/systems/inventory.js'
 import { makeNpc } from '../renderer/systems/npc.js'
 import { makeFeedback, tickFeedback, sayDuration } from '../renderer/systems/feedback.js'
 import { isWalkable } from '../renderer/systems/entities.js'
+import { walkedInto } from '../renderer/wilds/tales.js'
 
 const S = 32
 const DT = 0.05
@@ -437,4 +438,79 @@ test('the pieces change hands: one at a time at Seppo\'s side, and the third bri
   // walked off before he had done: asking him brings it again
   const again = told(7); Object.assign(again.sampo.flags, { sea: true, mountain: true, marsh: true })
   assert.equal(tellingFor('named:seppo', again).sets, 'three')
+})
+
+// ---- the bridges round: water too wide to bridge is a barrier, and Seppo sends nobody across one ----
+// Whether a walker from the city can come into the piece and to the point named: over the game's
+// own cells, from a gate on a side the city's land comes to the piece by.
+function walkedToPoint(world, wx, wy, label) {
+  const p = getPiece(world, wx, wy), at = p.points.find(q => q.label === label)
+  const floor = (x, y) => { const c = p.cells[y]?.[x]; return !!c && isWalkable(c.tile, c) }
+  const seen = new Set([at.y * PIECE + at.x]), stack = [[at.x, at.y]]
+  while (stack.length) {
+    const [x, y] = stack.pop()
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const k = (y + dy) * PIECE + x + dx
+      if (!seen.has(k) && floor(x + dx, y + dy)) { seen.add(k); stack.push([x + dx, y + dy]) }
+    }
+  }
+  return walkedInto(world.seed, { wx: 0, wy: 2 }, wx, wy).some(side => seen.has(p.gates[side].y * PIECE + p.gates[side].x))
+}
+// the fitting pieces of a kind, nearest the city first
+const fitting = (seed, kind) => {
+  const out = []
+  for (let wy = -12; wy <= 14; wy++) for (let wx = -12; wx <= 12; wx++) if (fitsPiece(seed, kind, wx, wy)) out.push({ wx, wy })
+  return out.sort((a, b) => Math.hypot(a.wx - 0.5, a.wy - 2.5) - Math.hypot(b.wx - 0.5, b.wy - 2.5))
+}
+
+test('Turso\'s bay is never an island of its own: a sea piece whose place cannot be walked into from the city is passed over', () => {
+  // seed 1, piece 4,9: built there, the bay is a ring of made land in open sea
+  const world = told(1)
+  assert.ok(fitsPiece(1, 'sea', 4, 9))
+  assert.deepEqual(admitSampo(world, [{ wx: 4, wy: 9 }]), [])
+  assert.equal(placeKeyOf(world, 'sea'), null)
+  assert.ok(!world.places.has('4,9'))
+  // and it is not built again to be asked again
+  const before = world.barred.size
+  assert.deepEqual(admitSampo(world, [{ wx: 4, wy: 9 }]), [])
+  assert.equal(world.barred.size, before)
+})
+
+test('in worlds whose nearest sea piece would seal the bay, the place taken can be walked to its pier\'s end', () => {
+  for (const seed of [15, 16, 17, 21, 44, 47]) {
+    const world = told(seed)
+    let passed = 0
+    for (const p of fitting(seed, 'sea')) {
+      if (admitSampo(world, [p]).length) break
+      passed++
+    }
+    const key = placeKeyOf(world, 'sea')
+    assert.ok(key, `seed ${seed}: no sea place within reach of the city`)
+    assert.ok(passed >= 1, `seed ${seed}: the nearest fitting piece was taken (it sealed the bay before)`)
+    const { wx, wy } = parse(key)
+    assert.ok(walkedToPoint(world, wx, wy, 'pier end'), `seed ${seed}: the bay of ${key} cannot be walked into from the city`)
+    assert.ok(Math.hypot(wx - 0.5, wy - 2.5) <= 12, `seed ${seed}: the bay is ${key}, a long way off`)
+  }
+})
+
+test('a place kept from an older world that the new water seals is released; one that is won, or can be walked to, stays', () => {
+  // seed 1's 4,9 as a save of the generator before would hold it
+  const world = told(1)
+  world.places.set('4,9', { id: PIECES.sea.place, village: 'sampo', done: false })
+  const saved = JSON.parse(JSON.stringify(exportWorld(world)))
+  assert.equal(placeKeyOf(makeWorld(saved), 'sea'), '4,9', 'the same generator keeps what it gave')
+  const woken = makeWorld({ ...saved, gen: GEN - 1 })
+  assert.equal(placeKeyOf(woken, 'sea'), null, 'released: Seppo\'s word finds another bay')
+  assert.equal(stageOf(woken), 'pieces')
+  // beaten already: the place stays where the piece lies
+  const won = JSON.parse(JSON.stringify(saved)); won.sampo.flags.won_sea = true
+  assert.equal(placeKeyOf(makeWorld({ ...won, gen: GEN - 1 }), 'sea'), '4,9')
+  // a village tale's place the same: seed 42, the tar pit of village 5,5 on piece 4,2 stands on an island
+  const w42 = makeWorld(null, { seed: 42 })
+  w42.tales.set('5,5', { id: 'tar', flags: {}, place: '4,2', n: 0, nSide: 0, done: false })
+  w42.places.set('4,2', { id: 'tar', village: '5,5', done: false })
+  const old42 = makeWorld({ ...JSON.parse(JSON.stringify(exportWorld(w42))), gen: GEN - 1 })
+  assert.ok(!old42.places.has('4,2'))
+  assert.equal(old42.tales.get('5,5').place, null)
+  assert.ok(old42.tales.has('5,5'), 'the tale keeps its flags')
 })

@@ -9,7 +9,9 @@
 //     first such land the player comes to, so Seppo's word is good. A place
 //     is a tale-style place (world.places, id 'sampo_<kind>', village
 //     'sampo'): sites.js builds it, and it is not forgotten until its piece
-//     is in Seppo's hands.
+//     is in Seppo's hands. Land whose place could not be walked into from
+//     the city (a bay the sea seals: world.js sampoWalkable) is passed over,
+//     and remembered as passed over in world.barred (not saved).
 //   tickSampoPlaces(state, world, delta, hooks)     every surface frame
 //     hooks: { spawn(spawns) -> entities, persist(), refreshInventory?() }
 //     Each place in the window is played from the flags: its guardian is
@@ -27,7 +29,7 @@
 //   marsh     the great pike's pond: it rises for meat held at the pier's
 //             end, and takes one blow a rising; its jawbone is for Väinö
 import { PIECE, pieceKey, pieceBiome, isPermanent } from '../layout.js'
-import { getPiece } from '../world.js'
+import { getPiece, sampoWalkable } from '../world.js'
 import { pieceClass } from '../roads.js'
 import { think } from '../../systems/feedback.js'
 import { sfx } from '../../systems/sfx.js'
@@ -63,6 +65,17 @@ export function fitsPiece(seed, kind, wx, wy) {
   return SIDES[P.side](wx, wy) && !isPermanent(seed, wx, wy) && pieceBiome(seed, wx, wy) === P.land && pieceClass(seed, wx, wy) !== 'farmland'
 }
 
+// Whether the place of a kind can be walked into on a piece as it is dealt
+// now: asked once of a piece (it is built to answer), the refusal remembered
+// as tales.js admit remembers its own.
+function walkable(world, kind, p) {
+  const key = pieceKey(p.wx, p.wy), bar = `${PIECES[kind].place}:${key}:${world.deals?.get(key) ?? 0}`
+  if (world.barred?.has(bar)) return false
+  if (sampoWalkable(world, kind, p.wx, p.wy)) return true
+  ;(world.barred ??= new Set()).add(bar)
+  return false
+}
+
 export function admitSampo(world, pieces) {
   if (!world.sampo || stageOf(world) !== 'pieces') return []
   const f = world.sampo.flags, hits = []
@@ -73,8 +86,9 @@ export function admitSampo(world, pieces) {
       const key = pieceKey(p.wx, p.wy)
       return !world.records.has(key) && !world.places.has(key) && fitsPiece(world.seed, kind, p.wx, p.wy)
     }).sort((a, b) => far(a) - far(b) || (pieceKey(a.wx, a.wy) < pieceKey(b.wx, b.wy) ? -1 : 1))
-    if (!open.length) continue
-    const key = pieceKey(open[0].wx, open[0].wy)
+    const first = open.find(p => walkable(world, kind, p))
+    if (!first) continue
+    const key = pieceKey(first.wx, first.wy)
     world.places.set(key, { id: PIECES[kind].place, village: 'sampo', done: false })
     world.pieces.delete(key)   // generated out of sight as ordinary land: make it anew
     hits.push(key)

@@ -66,6 +66,11 @@ export const PIECES = {
 export const PIECE_KINDS = Object.keys(PIECES)
 export const SAMPO_PLACES = PIECE_KINDS.map(k => PIECES[k].place)
 export const kindOfPlace = id => PIECE_KINDS.find(k => PIECES[k].place === id) ?? null
+// Where a walker to a place sets out from (a piece of the city: Seppo's
+// forge is there), and the points of each place he must be able to come to
+// besides its middle (world.js placeWalkable): a pier is walked to its end.
+export const SAMPO_FROM = { wx: 0, wy: 2 }
+export const PLACE_WALK = { sea: ['pier end'], marsh: ['pier end'], mountain: [] }
 export const JAW = 'pike_jaw'
 
 export const SAMPO_FLAGS = ['heard', 'mark', 'smith', 'gift', ...PIECE_KINDS.map(k => `won_${k}`), ...PIECE_KINDS, 'three', 'jaw',

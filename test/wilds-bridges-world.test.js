@@ -39,6 +39,12 @@ test('every place a tale may send the player to is walked into from its village'
   assert.equal(places.lost.join('; '), '')
 })
 
+test('the Sampo\'s places with land in the block are walked to (the sea\'s lies beyond it: wilds-city-sampo-places.test.js)', () => {
+  const { sampo } = reach()
+  assert.ok(sampo.all >= 1, `${sampo.all} of the Sampo's places in the block`)
+  assert.equal(sampo.lost.join('; '), '')
+})
+
 test('every plank no site laid is a straight footbridge of at most 8, or a road bridge', () => {
   const s = stats()
   assert.equal(s.wrong.join('\n'), '')

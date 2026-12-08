@@ -22,7 +22,9 @@
 // reach: the block stitched together and walked from home's spawn point over
 // the game's own cells: main things, villages and road gates come to, the
 // share of walkable ground, and each tale's place, generated on every piece
-// its village's tale may pick and walked into from a gate the walk reached.
+// its village's tale may pick and walked into from a gate the walk reached;
+// and the Sampo's three places, each on the fitting piece of the block the
+// world takes for it (nearest the city first), walked to its pier's end.
 //
 // It reads only what the generator has had since before the round, so the
 // same file run from a checkout of older code gives the numbers to compare.
@@ -34,6 +36,8 @@ import { placeFeatures } from '../../renderer/wilds/features.js'
 import { generatePiece } from '../../renderer/wilds/piece.js'
 import * as worlds from '../../renderer/wilds/world.js'
 import * as tales from '../../renderer/wilds/tales.js'
+import * as sampoPlaces from '../../renderer/wilds/city/sampo-places.js'
+import * as sampo from '../../renderer/wilds/city/sampo.js'
 import { PIECE, pieceKey, tierAt, pieceBiome, lootDepthFor, villageAt } from '../../renderer/wilds/layout.js'
 import { pieceClass, roadSides } from '../../renderer/wilds/roads.js'
 import { isCityPiece } from '../../renderer/wilds/city/geometry.js'
@@ -180,6 +184,25 @@ export function bridgeReach(seed, n, { withTales = true } = {}) {
     }
   }
   if (!withTales) return out
+  // The Sampo's places (code of before the round has no check of them: it takes the nearest).
+  out.sampo = { all: 0, reached: 0, lost: [], passed: [] }
+  for (const kind of sampo.PIECE_KINDS ?? []) {
+    const w = worlds.makeWorld(null, { seed })
+    Object.assign(w.sampo.flags, { heard: true, mark: true, smith: true, gift: true })
+    const fits = [...pieces.values()].filter(p => sampoPlaces.fitsPiece(seed, kind, p.wx, p.wy))
+      .sort((a, b) => Math.hypot(a.wx - 0.5, a.wy - 2.5) - Math.hypot(b.wx - 0.5, b.wy - 2.5))
+    let at = null
+    for (const f of fits) { if (sampoPlaces.admitSampo(w, [f]).length) { at = f; break } out.sampo.passed.push(`${kind} on ${f.key}`) }
+    if (!at) continue
+    out.sampo.all++
+    const T = generatePiece(seed, at.wx, at.wy, 0, sampo.PIECES[kind].place)
+    const inT = floodPiece(T, T.spawnPoint)
+    const ok = SIDES.some(side => {
+      const nb = pieces.get(pieceKey(at.wx + STEP[side][0], at.wy + STEP[side][1]))
+      return nb && seen[idx(nb, nb.gates[OPPOSITE[side]])] === 1 && inT[T.gates[side].y * PIECE + T.gates[side].x] === 1
+    }) && (sampo.PLACE_WALK?.[kind] ?? []).every(label => { const q = T.points.find(o => o.label === label); return q && inT[q.y * PIECE + q.x] === 1 })
+    if (ok) out.sampo.reached++; else out.sampo.lost.push(`${kind} on ${at.key}`)
+  }
   // Each tale's place: on every piece of the block its village's tale may
   // pick, built for the tale and walked into from a gate the walk came to.
   for (const v of pieces.values()) {
@@ -218,7 +241,7 @@ function floodPiece(p, from) {
   }
   return seen
 }
-function printReach({ seed, n, ground, walked, mains, villages, roads, places }) {
+function printReach({ seed, n, ground, walked, mains, villages, roads, places, sampo: three }) {
   console.log(`seed ${seed}, ${2 * n + 1}x${2 * n + 1} pieces, walked from home's spawn point:`)
   console.log(`main things: ${mains.reached} of ${mains.all}; walkable ground: ${(100 * walked / ground).toFixed(1)} %`)
   console.log(`villages: ${villages.reached} of ${villages.all}; road gates: ${roads.reached} of ${roads.all}`)
@@ -229,6 +252,9 @@ function printReach({ seed, n, ground, walked, mains, villages, roads, places })
   console.log(`tale places (every piece a tale may pick): ${places.reached} of ${places.all}`)
   if (places.lost.length) console.log(`  not reached: ${places.lost.join('; ')}`)
   if (places.passed.length) console.log(`  passed over by its tale (the place cannot be walked into): ${places.passed.join('; ')}`)
+  console.log(`the Sampo's places (those with fitting land in the block): ${three.reached} of ${three.all}`)
+  if (three.lost.length) console.log(`  not reached: ${three.lost.join('; ')}`)
+  if (three.passed.length) console.log(`  passed over (the place cannot be walked into): ${three.passed.join('; ')}`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
