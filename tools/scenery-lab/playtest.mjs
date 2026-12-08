@@ -37,6 +37,15 @@ const { LOOKS, DEFAULT_LOOK } = await import(path.join(out, 'renderer/data/scene
 const { spotById, SEED } = await import(path.join(out, 'tools/scenery-lab/spots.mjs'))
 // where the door can set the hero down: the water of round 6, the villages of round 5, the ground spots of round 4, the deep wood, and the mountain spots of round 2
 const spots = ['woodlake', 'river', 'pond', 'pools', 'alake', 'beach', 'boat', 'opensea', 'wadi', 'harbour', 'village', 'vsea', 'vmountain', 'vautumn', 'farmyard', 'inn', 'mill', 'ruin', 'meadow', 'dirt', 'farm', 'ameadow', 'marsh', 'deep', 'pass', 'range'].map(spotById).filter(Boolean)
+// round 7, stage 1: where the bridges run now (seed 7): the gallery's two bridge spots, and three places
+// the round changed that the gallery has no spot for
+const BRIDGES = [
+  { ...spotById('river'), id: 'footbridge', title: 'On a footbridge (the full eight cells)' },
+  { ...spotById('opensea'), id: 'roadbridge', title: 'On a road\'s bridge over the sea' },
+  { id: 'round', title: 'The lake south of home: the road goes round it now', wx: 0, wy: 1, x: 44, y: 48 },
+  { id: 'seavillage', title: 'The road into the village by the sea', wx: 4, wy: 2, x: 30, y: 52 },
+  { id: 'shut', title: 'A coast where the plank ways are gone', wx: -4, wy: 0, x: 62, y: 40 },
+]
 // round 5's village looks (the user's pick: all of them as varieties, house by house: `hamlet`, the game's look) and round 4's grounds
 const ROUND = ['grounded', 'homely', 'thatched'].filter(n => LOOKS[n])
 const GROUNDS = ['mended', 'meadow', 'rough'].filter(n => LOOKS[n])
@@ -54,6 +63,10 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 </style>
 <h1>Scenery playtest</h1>
 <p><small>Build ${commit}. Its saves are this address's own and touch no other playtest.</small></p>
+<h2>The bridges (round 7, stage 1): where they run</h2>
+<p><small>Ways go by land first; a footbridge is one straight span of eight cells at most; a road crosses on one straight bridge; where the water is too wide the land simply ends. How a bridge is drawn is not changed yet. Stand at one of these, then <b>Play</b> and choose Adventure:</small></p>
+<p>${BRIDGES.map(s => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')}</p>
+<p><a href="index.html">Play</a></p>
 <h2>The water (round 6): your pick, to walk</h2>
 <p><small>The depth and the grown banks together, with the shade and the piles under the bridges: this is the game's look on this build. Stand somewhere by water (step 1 below: <b>A lake in the wood</b>, <b>A river and its bridge</b>, <b>Marsh pools and lilies</b>, <b>A sand shore</b>), then:</small></p>
 <p><a href="index.html">Play</a> ${LOOKS[DEFAULT_LOOK].about ?? ''}</p>
