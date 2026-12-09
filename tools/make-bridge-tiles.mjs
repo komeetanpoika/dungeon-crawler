@@ -123,10 +123,12 @@ put('sc_br_none', new Img())
   block(post, 6, 5, 5, 11, TL, TM, TD)
   post.row(5, INK, 5, 11); post.row(6, TL, 6, 10); post.set(5, 6, INK); post.set(11, 6, INK); post.row(7, INK, 5, 11)
   put('sc_br_t_post', post)
-  // the south rail's two: the picture's bottom row is the deck's own, three pixels below the stringer's top
+  // the south rail's two, hung eight pixels outside the deck's edge: the bar, and under it the outer beam
+  // the posts stand on (it reaches as far down as the feet of someone pressed against the rail: a body
+  // may pass the deck's edge by five pixels, systems/movement.js PLAYER_HALF)
   const railS = new Img()
   railS.rows(5, [INK, TL, TM, INK])
-  railS.row(10, TM); railS.row(11, INK)
+  railS.rows(10, [INK, TL, TM, TD, INK])
   put('sc_br_t_rail_s', railS)
   const postS = new Img()
   block(postS, 6, 2, 5, 13, TL, TM, TD)
