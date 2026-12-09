@@ -1429,7 +1429,7 @@ const LANDMARK_LOOK = 10
 // `from` and `to` of the pond's middle until it has `least` plus up to
 // `more` of them (by a hash); reeds on `reeds` of the open cells beside its
 // water.
-const OASIS = { least: 4, more: 2, from: 2.5, to: 5.5, reeds: 0.6 }
+const OASIS = { least: 6, more: 3, from: 2.5, to: 6.5, reeds: 0.6 }
 
 // Until the end of placeFeatures the landmark stands as the green oasis
 // always stood (a grass disc, a pond, a ring of trees, the chest by the

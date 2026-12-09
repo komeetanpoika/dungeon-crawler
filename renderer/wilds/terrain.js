@@ -24,7 +24,7 @@ import { SITE_SKINS, SAND_MOUTH } from './sites.js'
 import { skinBridges, DECK_SKINS, DECK_CUT_SKINS, DECK_UNDER_SKINS, FILLET_SKINS } from './bridge-art.js'
 import { slopeShores, SLOPE_SKINS } from './shore-art.js'
 import { vergeRoads, VERGE_SKINS } from './road-art.js'
-import { sandSkinAt, edgeHardpan, isHardpanSkin, isRippleSkin, desertDress, DESERT_SKINS, layDunes, dunesOn, DUNE_SKINS, SHADE_SKINS, DUNE_LOOK, duneField, crestField, crestAt, nearCity } from './desert-art.js'
+import { sandSkinAt, edgeHardpan, isHardpanSkin, isRippleSkin, desertDress, DESERT_SKINS, layDunes, dunesOn, DUNE_SKINS, SHADE_SKINS, DUNE_LOOK, duneField, crestField, crestAt, nearCity, washAt, WASH } from './desert-art.js'
 import { CITY_SKINS } from './city/kit.js'
 import { TOWNSFOLK_SKINS } from '../data/townsfolk-looks.js'
 import { DESERT_LANDMARKS, MAIN_LANDMARK_SKINS, REEDS } from './desert.js'
@@ -54,22 +54,30 @@ const BUSHES = ['ow_bush_0', 'ow_bush_1']
 // mostly cacti and scrub, on and by the hardpan dead wood and dry scrub (each
 // list weighted by repeating a name).
 const PALMS = { tall: ['ow_tree_palm_top', 'ow_tree_palm'], small: ['ow_tree_palm_small'] }
-const SAND_FLORA = ['ow_cactus', 'ow_cactus', 'ow_cactus_barrel', 'ow_cactus_pear', 'ow_cactus_column',
-  'ow_shrub_0', 'ow_shrub_1', 'ow_shrub_dry_0', 'ow_shrub_dry_1', 'ow_deadtree_0']
-const HARD_FLORA = ['ow_deadtree_0', 'ow_deadtree_1', 'ow_shrub_dry_0', 'ow_shrub_dry_1', 'ow_shrub_dry_2', 'ow_shrub_dry_2', 'ow_cactus_barrel']
-export const DESERT_FLORA = [...new Set([...SAND_FLORA, ...HARD_FLORA, ...PALMS.tall, ...PALMS.small])]
+// What grows tall stands where there is or was water: BANK_FLORA on a wash's
+// banks and by water (with the palms). In the open sand only what keeps low
+// (LOW_FLORA), on and by the hardpan flats dry scrub and the odd dead tree.
+const BANK_FLORA = ['ow_cactus', 'ow_cactus', 'ow_cactus', 'ow_cactus_column', 'ow_cactus_column', 'ow_cactus_pear',
+  'ow_shrub_0', 'ow_shrub_1', 'ow_shrub_dry_0', 'ow_deadtree_0']
+const LOW_FLORA = ['ow_cactus_barrel', 'ow_cactus_barrel', 'ow_cactus_pear', 'ow_shrub_dry_0', 'ow_shrub_dry_1', 'ow_shrub_dry_2']
+const HARD_FLORA = ['ow_shrub_dry_0', 'ow_shrub_dry_1', 'ow_shrub_dry_2', 'ow_shrub_dry_2', 'ow_shrub_dry_0', 'ow_cactus_barrel', 'ow_cactus_barrel', 'ow_deadtree_1']
+export const DESERT_FLORA = [...new Set([...BANK_FLORA, ...LOW_FLORA, ...HARD_FLORA, ...PALMS.tall, ...PALMS.small])]
 // What lies on the sand, walked over: dry grass, tumbleweed, bones, a ribcage, broken pottery.
 const DEBRIS = ['ow_deco_drygrass_0', 'ow_deco_drygrass_1', 'ow_deco_drygrass_2', 'ow_deco_drygrass_0', 'ow_deco_drygrass_1', 'ow_deco_drygrass_2',
   'ow_deco_tumbleweed', 'ow_deco_tumbleweed', 'ow_deco_bones_0', 'ow_deco_bones_1', 'ow_deco_ribs', 'ow_deco_pottery_0', 'ow_deco_pottery_1']
 export const DESERT_DECO = [...new Set(DEBRIS)]
 const isDecoSkin = n => typeof n === 'string' && n.startsWith('ow_deco_')
-// How thick it grows, by the share of cells: plants in the desert's groves
-// (the tree field high) and in the open, and up to `lush` by hardpan or
-// water; debris; lone rocks where the land is rocky (the tree field low) and
-// elsewhere. Within two cells of a dune's crest there is `dunes` of each:
-// the open dunes are bare. Of the plants, palms are `palms` in a grove or by
-// water and `palmsOpen` elsewhere.
-const DESERT_GROWTH = { grove: 0.07, open: 0.015, lush: 0.05, debris: 0.03, rocky: 0.03, rock: 0.004, dunes: 0.4, palms: 0.3, palmsOpen: 0.05 }
+// How thick it grows, by the share of cells. On a wash's bank from `bank`
+// at the bed's edge down to `bankEnd` at the bank's end (times `grove` in a
+// bank's groves, where the tree field is high, and `gap` between them), and `shore` within
+// SHORE cells of water: there the palms stand, `palms` of the plants, and
+// the tall cacti. Low scrub in the open: `scrub` in its patches (the tree
+// field high), `open` elsewhere, `lush` by the hardpan flats. Debris; lone
+// rocks where the land is rocky (the tree field low) and elsewhere, and
+// `bedRock` on a wash's bed, where nothing else stands. Within two cells of
+// a dune's crest there is `dunes` of each: the open dunes are bare.
+const DESERT_GROWTH = { bank: 0.36, bankEnd: 0.05, grove: 1.4, gap: 0.55, shore: 0.26, palms: 0.4, scrub: 0.05, open: 0.012, lush: 0.05, debris: 0.03, rocky: 0.03, rock: 0.004, bedRock: 0.012, dunes: 0.4 }
+const SHORE = 3
 // Sandstone outcrops: a few cells of rock in the desert (OUTCROP_SHAPES, each
 // row and each column of one unbroken), with nothing standing on the cells
 // round them, so nothing beside one is ever shut in. One may stand in each
@@ -218,6 +226,9 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   const fMud = memo((x, y) => field(MUD_FIELD.salt, x, y, MUD_FIELD))
   const fHard = memo((x, y) => field(14, x, y, { freq: 1 / 16, octaves: 2 }))
   const fTree = memo((x, y) => field(15, x, y, { freq: 0.07, octaves: 3 }))
+  // how far a desert cell lies from a dry wash's middle line (desert-art.js washAt); Infinity off the desert.
+  // (Laid whatever the dress: the dress is art, and where things stand must not turn on it.)
+  const wash = memo((x, y) => biome(x, y) === 'desert' ? washAt(seed, X0 + x, Y0 + y) : Infinity)
   // The dune field over local cells FIELD_LO..FIELD_HI-1, worked out when
   // first asked; and whether local cell (x, y) is on a crest of it. Pure in
   // the world tile.
@@ -366,7 +377,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   const landGround = memo((x, y) => {
     switch (biome(x, y)) {
       case 'marsh': return fMud(x, y) > 0.53 ? dirtSkin(x, y) : grassSkin(x, y)
-      case 'desert': return fHard(x, y) > 0.68 ? HARDPAN : sandSkin(x, y)
+      case 'desert': return fHard(x, y) > 0.68 || wash(x, y) < WASH.bed ? HARDPAN : sandSkin(x, y)
       case 'sea': return nearWater(x, y, REACH) ? SAND[0] : grassSkin(x, y)
       case 'mountain': return !nearSandy(x, y) && fMass(x, y) > 0.46 ? floorSkin(x, y) : grassSkin(x, y)
       default: return grassSkin(x, y)
@@ -413,15 +424,27 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
       // (a share thinned where the dunes are open: asked only of a cell whose draw falls within the share)
       let dunes = null
       const within = (draw, share) => draw < share && draw < share * ((dunes ??= nearCrest(x, y)) ? G.dunes : 1)
-      // a plant: thick in the groves, thin in the open, thicker by hardpan or water
-      let plant = within(r, t > 0.55 ? G.grove : G.open)
-      let wet = false
-      if (!plant && within(r, G.lush)) plant = fHard(x, y) > 0.6 || (wet = nearWater(x, y, 3))
-      if (plant) {
-        // a palm; by Kalevanlinna (whose outskirts pair only the pack's two-tile trees) one cell tall
-        if (rnd(x, y, 27) < (t > 0.6 || wet || nearWater(x, y, 3) ? G.palms : G.palmsOpen))
-          return nearCity(X0 + x, Y0 + y) || nearCity(X0 + x, Y0 + y - 1) ? { skin: PALMS.small[0] } : { kit: PALMS }
-        return { skin: pickBy(fHard(x, y) > 0.6 ? HARD_FLORA : SAND_FLORA, x, y, 22) }
+      // a wash's bed is kept clear: what lies there is walked over, and the odd rock
+      const w = wash(x, y)
+      if (w < WASH.bed) {
+        const d = rnd(x, y, 23)
+        return d < G.debris ? { skin: pickBy(DEBRIS, x, y, 29) } : d < G.debris + G.bedRock ? { skin: pickBy(ROCKS_BROWN, x, y, 22) } : null
+      }
+      // where there is or was water, what grows tall: palms and the tall cacti, thickest at the water's edge
+      // (a bank is sand: where a wash runs through a flat of hardpan the flat stays a flat)
+      const bank = w < WASH.bank && fHard(x, y) <= 0.68 ? 1 - (w - WASH.bed) / (WASH.bank - WASH.bed) : 0
+      // (on a bank in groves, by the tree field: thick stretches and thin ones)
+      const wet = bank > 0 ? (G.bankEnd + (G.bank - G.bankEnd) * bank) * (t > 0.5 ? G.grove : G.gap) : nearWater(x, y, SHORE) ? G.shore : 0
+      if (wet) {
+        if (r < wet) {
+          // a palm; by Kalevanlinna (whose outskirts pair only the pack's two-tile trees) one cell tall
+          if (rnd(x, y, 27) < G.palms) return nearCity(X0 + x, Y0 + y) || nearCity(X0 + x, Y0 + y - 1) ? { skin: PALMS.small[0] } : { kit: PALMS }
+          return { skin: pickBy(BANK_FLORA, x, y, 22) }
+        }
+      } else {
+        // in the open only what keeps low: thin, thicker in its patches and by the hardpan flats
+        const hard = fHard(x, y) > 0.6
+        if (within(r, t > 0.55 ? G.scrub : G.open) || (hard && within(r, G.lush))) return { skin: pickBy(hard ? HARD_FLORA : LOW_FLORA, x, y, 22) }
       }
       // one draw decides between debris, a lone rock and nothing
       const d = rnd(x, y, 23)
@@ -433,9 +456,9 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
     return r < 0.012 ? { skin: pickBy(ROCKS_GRAY, x, y, 22) } : null
   }, () => new Array(ESIZE * ESIZE).fill(undefined))
   // A cell a canopy may sit on: open land with nothing of its own; in the
-  // desert, neither a dune's crest nor beside an outcrop.
+  // desert, neither a dune's crest nor beside an outcrop, nor a wash's bed.
   const canopyFree = (x, y) => rawKind(x, y) === 'land' && !corridor(x, y) && !isFloor(landGround(x, y)) && !occupant(x, y) &&
-    (biome(x, y) !== 'desert' || (!onCrest(x, y) && !outcropAt(x, y)))
+    (biome(x, y) !== 'desert' || (!onCrest(x, y) && !outcropAt(x, y) && !(wash(x, y) < WASH.bed)))
   const wantsTall = (x, y) => { const o = occupant(x, y); return !!o?.kit && rnd(x, y, 24) < 0.6 }
   const propAt = (x, y) => {
     const o = occupant(x, y)

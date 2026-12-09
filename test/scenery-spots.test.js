@@ -53,6 +53,11 @@ test('every spot stands on walkable ground in the land its title says, among tre
       let deck = 0
       for (let y = s.y - 11; y < s.y + 11; y++) for (let x = s.x - 20; x < s.x + 20; x++) if ((piece.cells[y]?.[x]?.overlay ?? '').startsWith('ow_pier_deck_')) deck++
       assert.ok(deck >= 6, `${s.id} holds no bridge (${deck} deck cells)`)
+    } else if (s.set === 'desert') {
+      // a desert spot is mostly sand, hardpan and the desert's ways
+      let dry = 0
+      for (let y = s.y - 11; y < s.y + 11; y++) for (let x = s.x - 20; x < s.x + 20; x++) if (/^ow_(sand|dune|hardpan|path_sand|road_sand|pave_sand)/.test(piece.cells[y]?.[x]?.skin ?? '')) dry++
+      assert.ok(dry / 880 > 0.4, `${s.id} holds little desert (${dry} cells)`)
     } else if (!s.sparse) assert.ok(viewStats(piece.cells, s.x, s.y).trees > 0.15, `${s.id} has few trees`)
   }
   const stats = id => { const s = spotById(id); return viewStats(generatePiece(SEED, s.wx, s.wy).cells, s.x, s.y) }
