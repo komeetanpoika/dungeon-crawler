@@ -57,6 +57,12 @@ export const SPOTS = [
   { id: 'alake', set: 'water', title: 'A lake in the autumn land', land: 'autumn', wx: -3, wy: -1, x: 51, y: 42 },
   { id: 'wadi', set: 'water', title: 'Water in the desert', land: 'desert', wx: 3, wy: -1, x: 54, y: 43 },
   { id: 'harbour', set: 'water', title: 'The city\'s waterside', land: 'forest', wx: 0, wy: 2, x: 45, y: 41 },
+  // round 7, the bridges (with the footbridge over a sound and the road bridge at sea above)
+  { id: 'footew', set: 'bridges', title: 'A footbridge over marsh water, east to west', land: 'marsh', wx: -4, wy: -2, x: 55, y: 39 },
+  { id: 'roadew', set: 'bridges', title: 'A road bridge, east to west', land: 'sea', wx: 0, wy: 4, x: 44, y: 24 },
+  { id: 'roadsea', set: 'bridges', title: 'A sea village\'s road bridge', land: 'sea', wx: 4, wy: 2, x: 37, y: 49 },
+  { id: 'roadns', set: 'bridges', title: 'A marsh village\'s bridge, north to south', land: 'marsh', wx: -3, wy: 4, x: 33, y: 30 },
+  { id: 'tarn', set: 'bridges', title: 'A short bridge in the mountains', land: 'mountain', wx: 3, wy: -3, x: 41, y: 40 },
 ]
 
 // The dungeon spots (round 3): a level of the room-and-corridor generator
@@ -78,10 +84,11 @@ export const DUNGEON_SPOTS = [
 export const spotById = id => SPOTS.find(s => s.id === id) ?? DUNGEON_SPOTS.find(s => s.id === id) ?? null
 // The spots of a round: 'woods' (round 1), 'mountains' (round 2, with the
 // wood at a mountain's foot), 'dungeons' (round 3), 'ground' (round 4), 'village' (round 5), 'water' (round 6), or 'all' (the open land).
-export const SETS = ['woods', 'mountains', 'dungeons', 'ground', 'village', 'water']
-export const spotsOf = set => (set === 'all' ? SPOTS : set === 'dungeons' ? DUNGEON_SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : set === 'ground' ? SPOTS.filter(s => s.set === 'ground' || GROUND_TOO.includes(s.id)) : set === 'village' ? SPOTS.filter(s => s.set === 'village' || s.id === 'village') : set === 'water' ? SPOTS.filter(s => s.set === 'water' || WATER_TOO.includes(s.id)) : [])
+export const SETS = ['woods', 'mountains', 'dungeons', 'ground', 'village', 'water', 'bridges']
+export const spotsOf = set => (set === 'all' ? SPOTS : set === 'dungeons' ? DUNGEON_SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : set === 'ground' ? SPOTS.filter(s => s.set === 'ground' || GROUND_TOO.includes(s.id)) : set === 'village' ? SPOTS.filter(s => s.set === 'village' || s.id === 'village') : set === 'water' ? SPOTS.filter(s => s.set === 'water' || WATER_TOO.includes(s.id)) : set === 'bridges' ? SPOTS.filter(s => s.set === 'bridges' || BRIDGES_TOO.includes(s.id)) : [])
 const GROUND_TOO = ['village', 'edge', 'marsh']
 const WATER_TOO = ['marsh', 'coast', 'lake', 'fisher']
+const BRIDGES_TOO = ['river', 'opensea']
 
 // The gallery's two view sizes, in game pixels (a cell is 32).
 export const SIZES = { desktop: { w: 1280, h: 720 }, phone: { w: 390, h: 700 } }
