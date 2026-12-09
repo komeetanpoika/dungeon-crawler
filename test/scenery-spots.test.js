@@ -48,6 +48,11 @@ test('every spot stands on walkable ground in the land its title says, among tre
         if (/^ow_(pond_|shore_|mud_|bank_)/.test(g)) rim++
       }
       assert.ok(wet / 880 > 0.05 && rim >= 20, `${s.id} holds little water (${wet} cells, ${rim} of bank)`)
+    } else if (s.set === 'bridges') {
+      // a bridge spot has a bridge's deck in view
+      let deck = 0
+      for (let y = s.y - 11; y < s.y + 11; y++) for (let x = s.x - 20; x < s.x + 20; x++) if ((piece.cells[y]?.[x]?.overlay ?? '').startsWith('ow_pier_deck_')) deck++
+      assert.ok(deck >= 6, `${s.id} holds no bridge (${deck} deck cells)`)
     } else if (!s.sparse) assert.ok(viewStats(piece.cells, s.x, s.y).trees > 0.15, `${s.id} has few trees`)
   }
   const stats = id => { const s = spotById(id); return viewStats(generatePiece(SEED, s.wx, s.wy).cells, s.x, s.y) }

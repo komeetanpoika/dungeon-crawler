@@ -131,7 +131,11 @@ const GROUND_SEED = 0x6A09E667
 
 // The scenery rooted at map cell (x, y), which is world tile (X, Y): what
 // stands in for the cell's overlay tile, and (`ground`: unless told not to)
-// what the look lays on the ground the cell is made of.
+// what the look lays on the ground the cell is made of. Told not to, the
+// look's rails are laid still (`look.rails(near, X, Y, seed)`: those of the
+// ground's specs that are `rail: true`, a low thing at the south edge of a
+// cell people walk that stands in front of them, and is drawn over them
+// again by the cover: scenery/draw.js coverItems), as the ground lays them.
 export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0, ground = true) {
   const out = []
   const specs = specsAt(look, nameAt, x, y)
@@ -139,6 +143,9 @@ export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0, ground = true) {
   if (ground && look.ground) {
     const skin = nameAt.ground?.(x, y)
     const on = skin ? look.ground(nearOf(nameAt, x, y), skin, X, Y, seed) : null
+    if (on?.length) lay(out, on, x, y, X, Y, seed ^ GROUND_SEED)
+  } else if (!ground && look.rails) {
+    const on = look.rails(nearOf(nameAt, x, y), X, Y, seed)
     if (on?.length) lay(out, on, x, y, X, Y, seed ^ GROUND_SEED)
   }
   return out
@@ -160,7 +167,9 @@ function lay(out, specs, x, y, X, Y, seed) {
       const dx = between(rnd(X, Y, seed, salt++), s.dx ?? [0, 0])
       const dy = between(rnd(X, Y, seed, salt++), s.dy ?? [0, 0])
       const flip = s.flip ? rnd(X, Y, seed, salt++) < 0.5 : false
-      out.push({ pic, x: x * CELL + 8 + dx, y: y * CELL + 15 + dy, flip, under: s.under || false })
+      const item = { pic, x: x * CELL + 8 + dx, y: y * CELL + 15 + dy, flip, under: s.under || false }
+      if (s.rail) item.rail = true
+      out.push(item)
     }
   }
 }
@@ -173,7 +182,7 @@ export const backToFront = (a, b) => (b.under - a.under) || a.y - b.y || a.x - b
 // (offX, offY) is the world tile of map cell (0, 0). `rooted(x, y)`, when
 // given, says whether a cell's scenery is to be drawn (explored or not).
 // `ground: false` leaves out what lies on the ground (the cover of people
-// asks only for what stands).
+// asks only for what stands, and for the look's rails).
 export function itemsIn(look, nameAt, x0, y0, x1, y1, offX = 0, offY = 0, seed = 0, rooted = null, ground = true) {
   const out = []
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {

@@ -110,7 +110,7 @@ test('reedbank: what grows keeps clear of bridges, piers and boats, and off what
 })
 
 test('the pick, waterside, is the game\'s look: the depth and the grown banks together, the shade laid once', () => {
-  assert.equal(DEFAULT_LOOK, 'waterside')
+  assert.equal(DEFAULT_LOOK, 'crossings')
   assert.equal(LOOKS.waterside.art(nearOf(artOf(lake(9, 9)), 4, 4), 'ow_rock_water_brown_0', 4, 4, SEED), 'sc_wt_rock_brown_0')
   const p = pieces[0], nameAt = artOf(p.cells)
   const key = it => `${it.pic}@${it.x},${it.y}${it.flip ? 'f' : ''}`

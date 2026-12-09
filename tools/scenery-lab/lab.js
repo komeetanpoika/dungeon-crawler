@@ -38,20 +38,29 @@ const CAST = [
   { key: 'near', label: 'loot', tile: 'item_meat', front: true },
   { key: 'shroom', label: 'a mushroom', overlay: 'ow_mushroom' },
 ]
+// (&cast=deck, the bridges: who stands on the planks nearest the spot)
+const DECK_CAST = [
+  { key: 'deckS', label: 'the hero by a bridge\'s south side', tile: 'tile_0097' },
+  { key: 'deckN', label: 'a helper by its north side', tile: 'tile_0112' },
+  { key: 'deck', label: 'a villager on the deck', tile: 'tile_0098' },
+]
+const isDeck = n => typeof n === 'string' && n.startsWith('ow_pier_deck_')
 const isTree = n => typeof n === 'string' && (n.startsWith('ow_tree_') || n.startsWith('ow_deadtree_') || n.startsWith('ow_greytree_'))
 
 // Where the cast stands: the cells nearest the spot that fit each part.
 function placeCast(cells, spot) {
   const tree = (x, y) => isTree(cells[y]?.[x]?.overlay)
   const free = (x, y) => { const c = cells[y]?.[x]; return !!c && isWalkable(c.tile, c) && !c.overlay }
+  const deck = (x, y) => isDeck(cells[y]?.[x]?.overlay)
   const fits = {
+    deck, deckS: (x, y) => deck(x, y) && !deck(x, y + 1) && deck(x - 1, y) && deck(x + 1, y), deckN: (x, y) => deck(x, y) && !deck(x, y - 1) && deck(x - 1, y) && deck(x + 1, y),
     gap: (x, y) => free(x, y) && tree(x - 1, y) && tree(x + 1, y),
     north: (x, y) => free(x, y) && tree(x, y + 1),
     near: (x, y) => free(x, y) && (tree(x, y + 1) || tree(x - 1, y + 1) || tree(x + 1, y + 1) || tree(x, y + 2)),
     shroom: (x, y) => free(x, y) && (tree(x - 1, y + 1) || tree(x + 1, y + 1) || tree(x, y + 1)),
   }
   const taken = new Set(), out = []
-  for (const who of CAST) {
+  for (const who of q.get('cast') === 'deck' ? DECK_CAST : CAST) {
     let best = null
     for (let r = 0; r < 12 && !best; r++) for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
@@ -82,7 +91,7 @@ function pieceOf(spot) {
 }
 
 async function loadFor(cells) {
-  const names = new Set(CAST.map(c => c.tile ?? c.overlay))
+  const names = new Set([...CAST, ...DECK_CAST].map(c => c.tile ?? c.overlay))
   for (const row of cells) for (const c of row) for (const n of [c.skin, c.overlay, c.deco]) if (n) names.add(n)
   // as in the game: the built-in pictures and the editor's, one of the same name taking the place
   const mine = await filePictures()

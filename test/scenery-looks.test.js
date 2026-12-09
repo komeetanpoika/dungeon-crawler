@@ -22,7 +22,7 @@ const pieces = SPOTS.map(s => ({ spot: s, cells: generatePiece(SEED, s.wx, s.wy)
 const placed = (look, p) => itemsIn(LOOKS[look], artOf(p.cells), 0, 0, PIECE, PIECE, p.spot.wx * PIECE, p.spot.wy * PIECE, SEED)
 
 test('three looks besides today; the game draws the deep wood, and today is still there to compare with', () => {
-  assert.equal(DEFAULT_LOOK, 'waterside')
+  assert.equal(DEFAULT_LOOK, 'crossings')
   assert.deepEqual(LOOKS.today.recipes, {})
   assert.ok(NEW.length >= 3, `looks: ${NEW}`)
   for (const name of NEW) assert.ok(['front', 'ghost'].includes(LOOKS[name].cover))
@@ -130,8 +130,10 @@ test('no crown lies half over something that is to stay in sight: a sign, a fenc
           if (cx === x && cy === y) continue
           const on = nameAt(cx, cy)
           // (rock lies on rock: a mountain's pictures overlap on its own cells; and what grows on a
-          // house lies on that house: moss rooted on an eave may reach the roof cell above it)
+          // house lies on that house: moss rooted on an eave may reach the roof cell above it; and a
+          // bridge's own rail, post or parapet stands on that bridge's deck)
           if (isSoft(on) || KEEP_SEEN.has(on) || (isMass(on) && isMass(nameAt(x, y))) || (isBuilding(on) && isBuilding(nameAt(x, y)))) continue
+          if (it.pic.startsWith('br_') && typeof on === 'string' && on.startsWith('ow_pier_deck_')) continue
           hard++
           const w = Math.min(x1, (cx + 1) * CELL) - Math.max(x0, cx * CELL), h = Math.min(y1, (cy + 1) * CELL) - Math.max(y0, cy * CELL)
           if (w * h >= CELL * CELL / 2) assert.fail(`${name} at ${p.spot.id}: ${it.pic} rooted at ${x},${y} lies over ${on} at ${cx},${cy}`)

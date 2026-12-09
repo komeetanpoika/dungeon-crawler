@@ -27,7 +27,7 @@ test('with no look in the address the game draws its default, the deep wood, and
     assert.equal(m.activeLook(), DEFAULT_LOOK)
     assert.equal(m.wantsPictures(), true)
   }
-  assert.equal(DEFAULT_LOOK, 'waterside')
+  assert.equal(DEFAULT_LOOK, 'crossings')
 })
 
 test('?look= chooses a look, and only then are its tiles wanted', async () => {

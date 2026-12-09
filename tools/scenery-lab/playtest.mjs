@@ -46,10 +46,14 @@ const BRIDGES = [
   { id: 'seavillage', title: 'The road into the village by the sea', wx: 4, wy: 2, x: 30, y: 52 },
   { id: 'shut', title: 'A coast where the plank ways are gone', wx: -4, wy: 0, x: 62, y: 40 },
 ]
+// round 7, stage 2: how a bridge is drawn (the pick: stone for a road, timber for a trail, rails on the
+// longer timber ones), at the gallery's bridge spots; `waterside` is the game before it
+const BRIDGE_BEFORE = 'waterside'
+const BRIDGE_SPOTS = ['river', 'railew', 'footew', 'tarn', 'roadew', 'roadsea', 'opensea', 'roadns'].map(spotById).filter(Boolean)
 // round 5's village looks (the user's pick: all of them as varieties, house by house: `hamlet`, the game's look) and round 4's grounds
 const ROUND = ['grounded', 'homely', 'thatched'].filter(n => LOOKS[n])
 const GROUNDS = ['mended', 'meadow', 'rough'].filter(n => LOOKS[n])
-// round 6's water looks as they were shown (the user's pick: deeps and reedbank together: `waterside`, the game's look)
+// round 6's water looks as they were shown (the user's pick: deeps and reedbank together: `waterside`, the game's look until the bridges of round 7)
 const WATERS = ['deeps', 'reedbank', 'swell'].filter(n => LOOKS[n])
 const looks = Object.keys(LOOKS)
 fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
@@ -63,13 +67,17 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 </style>
 <h1>Scenery playtest</h1>
 <p><small>Build ${commit}. Its saves are this address's own and touch no other playtest.</small></p>
-<h2>The bridges (round 7, stage 1): where they run</h2>
+<h2>The bridges (round 7, stage 2): stone for a road, timber for a trail, rails on the longer ones</h2>
+<p><small>How a bridge is drawn: your pick of 2026-12-09, built. Stand on a bridge, then play:</small></p>
+<p>${BRIDGE_SPOTS.map(s => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')}</p>
+<p><a href="index.html">Play</a> with the bridges as picked. <a href="index.html?look=${BRIDGE_BEFORE}">Play as it was</a>, to compare. <a class="plain" id="lab7" href="#">Side by side</a>: seven bridges, before and now.</p>
+<h2>The bridges (round 7, stage 1, shipped): where they run</h2>
 <p><small>Ways go by land first; a footbridge is one straight span of eight cells at most; a road crosses on one straight bridge; where the water is too wide the land simply ends. How a bridge is drawn is not changed yet. Stand at one of these, then <b>Play</b> and choose Adventure:</small></p>
 <p>${BRIDGES.map(s => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')}</p>
 <p><a href="index.html">Play</a></p>
-<h2>The water (round 6): your pick, to walk</h2>
-<p><small>The depth and the grown banks together, with the shade and the piles under the bridges: this is the game's look on this build. Stand somewhere by water (step 1 below: <b>A lake in the wood</b>, <b>A river and its bridge</b>, <b>Marsh pools and lilies</b>, <b>A sand shore</b>), then:</small></p>
-<p><a href="index.html">Play</a> ${LOOKS[DEFAULT_LOOK].about ?? ''}</p>
+<h2>The water (round 6, shipped)</h2>
+<p><small>The depth and the grown banks together: part of the game's look. Stand somewhere by water (step 1 below: <b>A lake in the wood</b>, <b>A river and its bridge</b>, <b>Marsh pools and lilies</b>, <b>A sand shore</b>), then:</small></p>
+<p><a href="index.html">Play</a></p>
 <p><small>The three as they were shown: ${WATERS.map(n => `<a class="plain" href="index.html?look=${n}">${n}</a>`).join(', ')}; <a class="plain" href="index.html?look=hamlet">the water as it is live</a>. <a class="plain" id="lab6" href="#">Side by side</a>: the water before, as picked, and the three; fourteen spots, desktop and phone size. Not shipped yet.</small></p>
 <h2>The villages and the ground (rounds 5 and 4, shipped)</h2>
 <p><small>The looks they were picked from: ${[...ROUND, ...GROUNDS].map(n => `<a class="plain" href="index.html?look=${n}">${n}</a>`).join(', ')}. <a class="plain" id="lab5" href="#">The villages side by side</a>, <a class="plain" id="lab4" href="#">the grounds side by side</a>.</small></p>
@@ -96,6 +104,7 @@ ${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n
   import { isWalkable } from './systems/entities.js'
   document.getElementById('lab').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=all'
   document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
+  document.getElementById('lab7').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=bridges&cast=deck&look=${[BRIDGE_BEFORE, DEFAULT_LOOK].join(',')}'
   document.getElementById('lab6').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=water&look=${['hamlet', DEFAULT_LOOK, ...WATERS].join(',')}'
   document.getElementById('lab5').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=village&look=${['meadow', 'hamlet', ...ROUND].join(',')}'
   document.getElementById('lab4').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=ground&look=${['peaks', ...GROUNDS].join(',')}'
