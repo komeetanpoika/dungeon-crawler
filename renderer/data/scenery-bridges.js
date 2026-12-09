@@ -111,9 +111,10 @@ const put = (name, dx, dy, more) => ({ pics: [name], dx: [dx, dx], dy: [dy, dy],
 // whoever walks the deck (RAIL: drawn over them again, solid). Along a bridge that runs north-south it is seen
 // from above. A post where the rail begins and ends, and every other cell
 // between (never one hard by an end post).
-// (The south rail hangs RAIL_SOUTH pixels outside the deck's edge: its bar is
-// at the feet of whoever stands there, not across their face or body.)
-const RAIL_SOUTH = 8
+// (The south rail hangs outside the deck's edge, RAIL_SOUTH pixels down: its bar is
+// below the feet of whoever stands at the edge, and at the body, never the
+// face, of whoever is pressed against it.)
+const RAIL_SOUTH = 11
 function timberOn(near, L, X, Y, out) {
   if (!railed(near, L)) return
   const goes = (dx, dy, side) => { const o = lieAt(near, dx, dy); return !!o && o.b === L.b && o[side] === 1 && railed(from(near, dx, dy), o) }

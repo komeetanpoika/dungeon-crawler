@@ -119,8 +119,8 @@ test('some bridges have rails: a timber bridge of two lanes and four cells or mo
     assert.ok(pics(long, x, 7).includes('br_t_rail_s'), `south rail at ${x}`)
   }
   assert.ok(pics(long, 4, 6).includes('br_t_post') && pics(long, 9, 6).includes('br_t_post'), 'a post at each end')
-  // the south rail hangs outside the deck's edge, at the feet of whoever stands there
-  assert.equal(sceneryOf(LOOKS.crossings, artOf(long), 6, 7, 6, 7, SEED).find(i => i.pic === 'br_t_rail_s').y, 7 * 16 + 15 + 8)
+  // the south rail hangs outside the deck's edge: its bar starts where the deck ends
+  assert.equal(sceneryOf(LOOKS.crossings, artOf(long), 6, 7, 6, 7, SEED).find(i => i.pic === 'br_t_rail_s').y, 7 * 16 + 15 + 11)
   assert.ok(allPics(sound(4, 2)).includes('br_t_rail'), 'four cells is long enough')
   const none = map => assert.deepEqual(allPics(map).filter(p => /^br_t_(rail|post)/.test(p)), [])
   none(sound(3, 2))   // short
