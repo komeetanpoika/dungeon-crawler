@@ -1730,6 +1730,8 @@ export class Renderer {
   // is 'ghost': the scenery whose foot lies south of theirs and reaches into
   // their box is drawn over them again, see-through, cut to the box. (The
   // baked crown round them is untouched: the same picture over itself.)
+  // So is the rail of the cell they walk (a bridge's south handrail, its
+  // parapet: scenery/draw.js coverItems).
   // (mx, my): the person's middle in map pixels. Returns how many pictures.
   drawCover(ctx, map, mx, my) {
     const sc = this.tileLayer.scenery

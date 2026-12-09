@@ -29,6 +29,15 @@ describe('who stands behind a crown', () => {
     const p = person(5, 5)
     assert.equal(coverItems([pineAt(7, 6), pineAt(3, 6)], PICS, p.box, p.footY).length, 0)
   })
+  it('a rail at the south edge of their own cell stands in front of them, wherever in the cell they are', () => {
+    const rail = { pic: 'pine', x: 5 * 16 + 8, y: 5 * 16 + 15, flip: false, under: false, rail: true }
+    const p = person(5, 5)
+    assert.equal(coverItems([rail], PICS, p.box, p.footY).length, 1, 'at the cell\'s bottom row')
+    assert.equal(coverItems([rail], PICS, p.box, p.footY - 9).length, 1, 'in the middle of the cell')
+    assert.equal(coverItems([{ ...rail, rail: false }], PICS, p.box, p.footY).length, 0, 'what is no rail, on their own row, does not')
+    const north = person(5, 6)
+    assert.equal(coverItems([rail], PICS, north.box, north.footY).length, 0, 'nor a rail north of them')
+  })
   it('what lies on the ground covers no one', () => {
     const p = person(5, 5)
     assert.equal(coverItems([{ ...pineAt(5, 6), under: true }], PICS, p.box, p.footY).length, 0)
@@ -68,6 +77,25 @@ describe('Renderer.drawCover', () => {
     trip.renderer.coverOff = true
     assert.equal(trip.renderer.drawCover(trip.ctx, trip.map, 5 * S + 16, 5 * S + 16), 0)
     for (const s of [open, front, trip]) assert.equal(s.calls.filter(c => c[0] === 'drawImage').length, 0)
+  })
+  it('draws a rail over whoever walks its cell, see-through like a crown (nobody is hidden by a parapet)', () => {
+    const BAR = { bar: { canvas: 'BAR', w: 16, h: 16, fx: 8, fy: 15 } }
+    const look = { cover: 'ghost', recipes, rails: near => (near(0, 0) === 'deck' ? [{ pics: ['bar'], dx: [0, 0], dy: [0, 0], rail: true }] : []) }
+    const { map, ctx, calls, renderer } = scene(look)
+    renderer.tileLayer.setScenery({ look, pictures: { ...PICS, ...BAR } })
+    map[5][5].overlay = null; map[6][5].overlay = null; map[8][8].overlay = 'deck'
+    calls.length = 0
+    assert.equal(renderer.drawCover(ctx, map, 8 * S + S / 2, 8 * S + S / 2), 1)
+    assert.deepEqual(calls.find(c => c[0] === 'drawImage'), ['drawImage', 'BAR', 8 * S, 8 * S, S, S])
+    assert.ok(calls.some(c => c[0] === 'set' && c[1] === 'globalAlpha' && c[2] > 0.3 && c[2] < 0.8))
+    // and nobody is covered by the rail of the next cell
+    calls.length = 0
+    assert.equal(renderer.drawCover(ctx, map, 8 * S + S / 2, 9 * S + S / 2), 0)
+  })
+  it('a look with no rails lays nothing for the cover from the ground', () => {
+    const { map } = scene(GHOST)
+    const look = { cover: 'ghost', recipes: {}, ground: () => [{ pics: ['pine'] }] }
+    assert.equal(itemsIn(look, Object.assign((x, y) => map[y]?.[x]?.overlay ?? null, { ground: () => 'grass' }), 3, 5, 8, 10, 0, 0, 0, null, false).length, 0)
   })
   it('itemsIn round the person finds the tree', () => {
     const { map } = scene(GHOST)

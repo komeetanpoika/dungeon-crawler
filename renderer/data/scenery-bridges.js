@@ -36,12 +36,16 @@ function from(near, ox, oy) {
   return f
 }
 
-// Is the deck this cell belongs to a road's: three cells across or more, here
-// or at any deck cell joined to it within three cells (a road's lanes end one
-// after another where it meets a slanted bank).
+// Is the deck this cell belongs to a road's: three cells of way across or
+// more, here or at any deck cell joined to it within three cells (a road's
+// lanes end one after another where it meets a slanted bank). The road's own
+// ground is way too: of a road along a bank one lane may be deck and two
+// earth, and a short crossing is no longer than it is wide.
+const isRoadGround = is(/^ow_road_/)
 function isRoad(near) {
+  const way = (x, y) => isDeck(near(x, y)) || isRoadGround(near.ground(x, y))
   const wide = (x, y) => {
-    const run = (dx, dy) => { let k = 0; while (k < 2 && isDeck(near(x + dx * (k + 1), y + dy * (k + 1)))) k++; return k }
+    const run = (dx, dy) => { let k = 0; while (k < 2 && way(x + dx * (k + 1), y + dy * (k + 1))) k++; return k }
     return run(-1, 0) + run(1, 0) >= 2 && run(0, -1) + run(0, 1) >= 2
   }
   const seen = new Set(['0,0']), queue = [[0, 0]]
@@ -94,24 +98,26 @@ function railed(near, L) {
 }
 
 // A fixed place for a picture: its foot `dx` from the middle of the cell and
-// `dy` from the cell's bottom row.
+// `dy` from the cell's bottom row. RAIL marks what stands at the south edge
+// of its cell, in front of whoever walks the cell (scenery/place.js).
+const RAIL = { rail: true }
 const put = (name, dx, dy, more) => ({ pics: [name], dx: [dx, dx], dy: [dy, dy], ...more })
 
 // ---- timber --------------------------------------------------------------------
 // The handrail of a bridge that runs east-west is seen from the side: the
 // north one stands over the water behind it, the south one in front of
-// whoever walks the deck. Along a bridge that runs north-south it is seen
+// whoever walks the deck (RAIL: drawn over them again). Along a bridge that runs north-south it is seen
 // from above. A post where the rail begins and ends, and every other cell
 // between (never one hard by an end post).
 function timberOn(near, L, X, Y, out) {
   if (!railed(near, L)) return
   const goes = (dx, dy, side) => { const o = lieAt(near, dx, dy); return !!o && o.b === L.b && o[side] === 1 && railed(from(near, dx, dy), o) }
   if (L.b === 'v') {
-    for (const [side, rail, post, dy, salt] of [['n', 'br_t_rail', 'br_t_post', -13, 100], ['s', 'br_t_rail_s', 'br_t_post_s', 0, 104]]) {
+    for (const [side, rail, post, dy, salt, more] of [['n', 'br_t_rail', 'br_t_post', -13, 100], ['s', 'br_t_rail_s', 'br_t_post_s', 0, 104, RAIL]]) {
       if (L[side] !== 1) continue
-      out.push(put(rail, 0, dy, { salt }))
-      if (!goes(-1, 0, side) || (!(X & 1) && goes(-2, 0, side) && goes(1, 0, side))) out.push(put(post, -8, dy, { salt: salt + 1 }))
-      if (!goes(1, 0, side)) out.push(put(post, 7, dy, { salt: salt + 2 }))
+      out.push(put(rail, 0, dy, { salt, ...more }))
+      if (!goes(-1, 0, side) || (!(X & 1) && goes(-2, 0, side) && goes(1, 0, side))) out.push(put(post, -8, dy, { salt: salt + 1, ...more }))
+      if (!goes(1, 0, side)) out.push(put(post, 7, dy, { salt: salt + 2, ...more }))
     }
     return
   }
@@ -133,11 +139,11 @@ const TIMBER_PICS = ['br_t_rail', 'br_t_rail_s', 'br_t_rail_w', 'br_t_rail_e', '
 function stoneOn(near, L, out) {
   if (L.b !== 'v') return
   const goes = (dx, side) => { const o = lieAt(near, dx, 0); return !!o && o.road && o.b === 'v' && o[side] === 1 }
-  for (const [side, wall, dy, salt] of [['n', 'br_s_wall_n', -16, 120], ['s', 'br_s_wall_s', 0, 124]]) {
+  for (const [side, wall, dy, salt, more] of [['n', 'br_s_wall_n', -16, 120], ['s', 'br_s_wall_s', 0, 124, RAIL]]) {
     if (L[side] !== 1) continue
-    out.push(put(wall, 0, dy, { salt }))
-    if (!goes(-1, side)) out.push(put('br_s_pillar', -6, dy ? -12 : 0, { salt: salt + 1 }))
-    if (!goes(1, side)) out.push(put('br_s_pillar', 6, dy ? -12 : 0, { salt: salt + 2 }))
+    out.push(put(wall, 0, dy, { salt, ...more }))
+    if (!goes(-1, side)) out.push(put('br_s_pillar', -6, dy ? -12 : 0, { salt: salt + 1, ...more }))
+    if (!goes(1, side)) out.push(put('br_s_pillar', 6, dy ? -12 : 0, { salt: salt + 2, ...more }))
   }
 }
 const STONE_PICS = ['br_s_wall_n', 'br_s_wall_s', 'br_s_pillar', 'br_s_arch_a', 'br_s_arch_b', 'br_s_abut']
@@ -153,7 +159,7 @@ function underOn(near, skin, X, out) {
 }
 
 const tileOf = L => `sc_br_${L.road ? 'sr' : 'tf'}_${L.b}_${L.n}${L.e}${L.s}${L.w}`
-const NONE = 'sc_br_none'
+const NONE = 'sc_br_none', NO = []
 
 // every deck tile of the two makes: the two sides beside the way are deck or
 // water (0, 1), its two ends deck, water or land (0, 1, 2)
@@ -172,21 +178,28 @@ function crossings() {
     if (isFillet(name)) return NONE
     return isDeck(name) ? tileOf(lieOf(near)) : undefined
   }
-  const ground = (near, skin, X, Y) => {
-    const out = [], here = near(0, 0)
-    if (isDeck(here)) {
-      const L = lieOf(near)
-      if (L.road) stoneOn(near, L, out)
-      else timberOn(near, L, X, Y, out)
-    } else if ((!here || isFillet(here)) && isWet(skin)) underOn(near, skin, X, out)
+  // what stands on a deck cell: a road's parapets, a trail's handrail
+  const onDeck = (near, X, Y) => {
+    const out = [], L = lieOf(near)
+    if (L.road) stoneOn(near, L, out)
+    else timberOn(near, L, X, Y, out)
     return out
   }
-  return { art, ground, pictures: [...BRIDGE_TILES.map(pic), ...TIMBER_PICS, ...STONE_PICS] }
+  const ground = (near, skin, X, Y) => {
+    const here = near(0, 0)
+    if (isDeck(here)) return onDeck(near, X, Y)
+    const out = []
+    if ((!here || isFillet(here)) && isWet(skin)) underOn(near, skin, X, out)
+    return out
+  }
+  // of those, what is drawn again over whoever walks the cell
+  const rails = (near, X, Y) => (isDeck(near(0, 0)) ? onDeck(near, X, Y).filter(s => s.rail) : NO)
+  return { art, ground, rails, pictures: [...BRIDGE_TILES.map(pic), ...TIMBER_PICS, ...STONE_PICS] }
 }
 
 // The shade the water lays south and east of a deck (data/scenery-water.js
 // deckShade, salts 80 and 81): not for a fillet, which this look does not draw.
 export const keepsShade = (near, spec) => !((spec.salt === 80 && isFillet(near(0, -1))) || (spec.salt === 81 && isFillet(near(-1, 0))))
 
-// What a look may do with the bridges: { art, ground, pictures }.
+// What a look may do with the bridges: { art, ground, rails, pictures }.
 export const BRIDGES = { crossings: crossings() }

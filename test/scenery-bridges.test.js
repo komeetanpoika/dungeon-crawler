@@ -20,11 +20,12 @@ const LOOK = BRIDGES.crossings
 
 // A map of open water with land where `land(x, y)` says so, and deck on the
 // cells of `decks` ([x0, y0, x1, y1] rectangles, both ends included). `on`
-// names other overlays as { 'x,y': name }.
+// names other overlays as { 'x,y': name }. `land` may name the ground it is.
 function sea(w, h, land, decks, on = {}) {
   return Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => {
     const deck = decks.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)
-    return { skin: !deck && land(x, y) ? 'ow_grass_0' : 'ow_water_0', ...(deck && { overlay: 'ow_pier_deck_v_0' }), ...(on[`${x},${y}`] && { overlay: on[`${x},${y}`] }) }
+    const ground = !deck && land(x, y)   // (true: grass; or the ground's own name)
+    return { skin: ground ? (typeof ground === 'string' ? ground : 'ow_grass_0') : 'ow_water_0', ...(deck && { overlay: 'ow_pier_deck_v_0' }), ...(on[`${x},${y}`] && { overlay: on[`${x},${y}`] }) }
   }))
 }
 // a bridge east to west over a sound: land west of x 4 and east of x `4 + long - 1`
@@ -56,6 +57,38 @@ test('three cells across is a road\'s bridge, to the tip of a lane that runs on 
   for (let x = 4; x <= 14; x++) assert.equal(lie(stepped, x, 6).road, true, `the long lane at ${x}`)
   assert.equal(lie(sound(8, 2), 6, 6).road, false)
   assert.equal(lie(sound(8, 1), 6, 6).road, false)
+})
+
+test('a road\'s bridge is a road\'s where some of its lanes lie on the bank: the road\'s own ground counts as its way', () => {
+  const ROAD = 'ow_road_dirt_0'
+  const roads = (map, cells) => { for (const [x, y] of cells) assert.equal(lie(map, x, y).road, true, `${x},${y}`) }
+  const span = (x0, y0, x1, y1) => { const out = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push([x, y]); return out }
+  // three across and two long, north to south between two banks of road
+  roads(sea(16, 16, (x, y) => (y < 6 || y > 7) && ROAD, [[6, 6, 8, 7]]), span(6, 6, 8, 7))
+  // one lane over the water, the road's other two on the bank south of it
+  roads(sea(20, 16, (x, y) => ((x < 4 || x > 9 || y > 6) && y >= 6 && y <= 8 ? ROAD : y > 8), [[4, 6, 9, 6]]), span(4, 6, 9, 6))
+  // the north lane five cells longer than the others, along the bank they end on
+  roads(sea(24, 16, (x, y) => (y >= 6 && y <= 8 && (x > 16 || (x > 11 && y > 6)) ? ROAD : x < 4), [[4, 6, 16, 6], [4, 7, 11, 8]]), span(4, 6, 16, 6))
+  // a trail's two lanes are a footbridge still, though the banks they land on are a road's
+  const trail = sea(20, 16, x => (x < 4 || x > 9) && ROAD, [[4, 6, 9, 7]])
+  for (const [x, y] of span(4, 6, 9, 7)) assert.equal(lie(trail, x, y).road, false, `${x},${y}`)
+})
+
+test('the south rail and the south parapet stand in front of whoever walks the bridge', () => {
+  const look = LOOKS.crossings
+  const front = (map, x, y) => sceneryOf(look, artOf(map), x, y, x, y, SEED, false)
+  const baked = (map, x, y) => sceneryOf(look, artOf(map), x, y, x, y, SEED)
+  const timber = sound(6, 2), stone = sound(8, 3)
+  assert.deepEqual(front(timber, 4, 7).map(i => i.pic).sort(), ['br_t_post_s', 'br_t_rail_s'])
+  assert.deepEqual(front(stone, 4, 8).map(i => i.pic).sort(), ['br_s_pillar', 'br_s_wall_s'])
+  assert.deepEqual(front(stone, 6, 8).map(i => i.pic), ['br_s_wall_s'])
+  // not the north ones (whoever walks there is in front of them), nor what is under the bridge
+  assert.deepEqual(front(timber, 6, 6), []); assert.deepEqual(front(stone, 6, 6), []); assert.deepEqual(front(stone, 6, 9), [])
+  // each where the bake drew it
+  for (const [map, x, y] of [[timber, 4, 7], [stone, 4, 8]]) for (const it of front(map, x, y)) {
+    assert.equal(it.rail, true)
+    assert.ok(baked(map, x, y).some(b => b.pic === it.pic && b.x === it.x && b.y === it.y), `${it.pic} at ${it.x},${it.y}`)
+  }
 })
 
 test('a road crosses on stone, a trail on timber', () => {

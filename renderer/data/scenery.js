@@ -234,6 +234,7 @@ const withBridges = b => ({
   },
   pictures: [...WATERSIDE.pictures, ...b.pictures],
   art: (...at) => WATERSIDE.art(...at) ?? b.art(...at),
+  rails: b.rails,
 })
 
 export const LOOKS = {
