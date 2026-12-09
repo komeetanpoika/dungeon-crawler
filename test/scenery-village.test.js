@@ -112,8 +112,9 @@ test('thatched: every red roof tile is drawn as thatch, each on disk and a pictu
 })
 
 test('hamlet: what a house has, every cell of it agrees on, and the houses differ', () => {
-  // (the game's look since round 6 is the hamlet with the water dressed)
-  assert.deepEqual(LOOKS[DEFAULT_LOOK].recipes, LOOKS.hamlet.recipes)
+  // (the game's look since round 6 is the hamlet with the water dressed; since round 8 the desert's
+  // plants have recipes of their own beside the hamlet's)
+  for (const [tile, recipe] of Object.entries(LOOKS.hamlet.recipes)) assert.ok(LOOKS[DEFAULT_LOOK].recipes[tile] === recipe, tile)
   const tally = { thatch: 0, tile: 0, green: 0, beds: 0 }
   for (let n = 0; n < 80; n++) {
     const map = yard(7, 6, HOUSE), nameAt = artOf(map), X0 = n * 9, Y0 = n * 5

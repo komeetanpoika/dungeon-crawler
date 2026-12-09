@@ -364,6 +364,34 @@ const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)
 
 // (a margin on a squared length far wider than any rounding of Math.hypot)
 const BELOW = 1 - 1e-9, ABOVE = 1 + 1e-9
+
+// ---- the dry washes -------------------------------------------------------------
+// A wash is a riverbed that ran once: a winding strip of baked clay through
+// the sand (terrain.js lays hardpan on it, so it frays into the sand and the
+// dunes lie level round it as round any hardpan), and what grows tall in the
+// desert grows on its banks. Its middle line is where a slow field crosses
+// its middle value; a second, slower field decides where a wash runs at all,
+// and it narrows to nothing where that one falls away, as a river that sinks
+// into the sand. Pure in the world tile, whatever the deal, so the frame and
+// the scenery ask the same of it.
+//   bed    the clay, this many tiles to each side of the middle line
+//   bank   where the banks end, from the middle line
+export const WASH = { salt: 7300, freq: 1 / 64, octaves: 2, maskSalt: 7301, maskFreq: 1 / 110, from: 0.44, full: 0.5, bed: 2.3, bank: 6.8, reach: 0.14, flat: 0.004 }
+const WASH_FIELD = { freq: WASH.freq, octaves: WASH.octaves }, WASH_MASK = { freq: WASH.maskFreq, octaves: 1 }
+// How many tiles world tile (X, Y) lies from a wash's middle line, as the
+// wash's own width there counts them (a wash half as wide counts each tile
+// twice): under WASH.bed it is the bed, under WASH.bank a bank. Infinity
+// where no wash is near; none by Kalevanlinna.
+export function washAt(seed, X, Y) {
+  const f = noise2(seed + WASH.salt, X, Y, WASH_FIELD) - 0.5
+  if (f > WASH.reach || f < -WASH.reach) return Infinity
+  const m = smooth((noise2(seed + WASH.maskSalt, X, Y, WASH_MASK) - WASH.from) / (WASH.full - WASH.from))
+  if (m === 0 || nearCity(X, Y)) return Infinity
+  const gx = (noise2(seed + WASH.salt, X + 1, Y, WASH_FIELD) - noise2(seed + WASH.salt, X - 1, Y, WASH_FIELD)) / 2
+  const gy = (noise2(seed + WASH.salt, X, Y + 1, WASH_FIELD) - noise2(seed + WASH.salt, X, Y - 1, WASH_FIELD)) / 2
+  const d = Math.abs(f) / Math.max(Math.hypot(gx, gy), WASH.flat) / m
+  return d < WASH.bank ? d : Infinity
+}
 // The waves at every tile of the w x h rectangle at (x0, y0): the phase in
 // [0, 1), and the height a dune stands to there (its brink's), 0..1.
 function duneWaves(seed, x0, y0, w, h) {

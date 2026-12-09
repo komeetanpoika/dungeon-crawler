@@ -808,8 +808,13 @@ test('the pieces are cell for cell what they were before doors told their looks'
   // thing kept to the mainland: the five with water where their ways ran changed (0,-1, 2,3, -3,1,
   // -5,-5 and 6,1: 49, 220, 14, 152 and 12 plank cells before, 0, 16, 0, 12 and 12 after; the cave of
   // 0,-1 and of 2,3 and the farmstead of -5,-5 moved); 0,0, 1,0 and 4,-2, dry where their ways run,
-  // hash as they did when the gates had moved.)
-  const BEFORE = { '0,0': 'f134d70e3f2e22b0', '1,0': '966cadd623ef3b55', '0,-1': '32068551805b59c0', '2,3': 'ea399f6c885bf2d1', '-3,1': '3553047bc3d228b8', '4,-2': '17d43b0bf7703fa3', '-5,-5': 'a0d39da5abde9d1d', '6,1': '3f20dc4abeb42db4' }
+  // hash as they did when the gates had moved.
+  // And again at GEN 16, when the desert got its dry washes and what grows tall there was gathered on
+  // their banks and by water (terrain.js, desert-art.js washAt; test/wilds-wash.test.js): the three that
+  // hold desert moved by what grows on it (2,3 77 cells, 4,-2 7, 6,1 12) and by the ground a plant no
+  // longer shades or a crest's slope follows (9, 0 and 8 cells); their main things, spawns and doors
+  // stayed. The other five hold no desert and hash as before.)
+  const BEFORE = { '0,0': 'f134d70e3f2e22b0', '1,0': '966cadd623ef3b55', '0,-1': '32068551805b59c0', '2,3': '24b47e1861ea898e', '-3,1': '3553047bc3d228b8', '4,-2': '284bccaf70df4a1b', '-5,-5': 'a0d39da5abde9d1d', '6,1': '65051eea3454326b' }
   for (const [key, want] of Object.entries(BEFORE)) {
     const [wx, wy] = key.split(',').map(Number)
     const p = generatePiece(12345, wx, wy, 0)

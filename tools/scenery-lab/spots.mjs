@@ -64,6 +64,24 @@ export const SPOTS = [
   { id: 'roadsea', set: 'bridges', title: 'A sea village\'s road bridge', land: 'sea', wx: 4, wy: 2, x: 37, y: 49 },
   { id: 'roadns', set: 'bridges', title: 'A marsh village\'s bridge, north to south', land: 'marsh', wx: -3, wy: 4, x: 33, y: 30 },
   { id: 'tarn', set: 'bridges', title: 'A short bridge in the mountains', land: 'mountain', wx: 3, wy: -3, x: 41, y: 40 },
+  // round 8, the desert (with the palms in the desert, the mountains at the desert's edge and the water in the desert above)
+  { id: 'wash', set: 'desert', title: 'A dry wash: palms and tall cactus on its banks', land: 'desert', wx: 6, wy: -2, x: 23, y: 24 },
+  { id: 'wash2', set: 'desert', title: 'Where two washes meet, south of a village', land: 'desert', wx: 8, wy: -2, x: 56, y: 58 },
+  { id: 'dclay', set: 'desert', title: 'A trail over clay', land: 'desert', wx: 9, wy: -3, x: 48, y: 48 },
+  { id: 'dearth', set: 'desert', title: 'Where a trail leaves the sand', land: 'desert', wx: 8, wy: 0, x: 30, y: 52 },
+  { id: 'dgrass', set: 'desert', title: 'A trail into an oasis', land: 'desert', wx: 8, wy: -3, x: 40, y: 40 },
+  { id: 'dunes', set: 'desert', title: 'Dunes, deep in the desert', land: 'desert', wx: 11, wy: -6, x: 59, y: 59 },
+  { id: 'scrub', set: 'desert', title: 'Open desert: cactus, dry scrub, bones', land: 'desert', wx: 6, wy: -3, x: 41, y: 27 },
+  { id: 'hardpan', set: 'desert', title: 'A road over cracked hardpan', land: 'desert', wx: 5, wy: 0, x: 49, y: 57 },
+  { id: 'dedge', set: 'desert', title: 'Where the sand meets the grass', land: 'desert', wx: 4, wy: 0, x: 21, y: 59 },
+  { id: 'dvillage', set: 'desert', title: 'A mud-brick village', land: 'desert', wx: 8, wy: -2, x: 51, y: 23 },
+  { id: 'stones', set: 'desert', title: 'Standing stones', land: 'desert', wx: 5, wy: 0, x: 24, y: 29 },
+  { id: 'arch', set: 'desert', title: 'A rock arch', land: 'desert', wx: 6, wy: -2, x: 32, y: 22 },
+  { id: 'bones', set: 'desert', title: 'Great bones', land: 'desert', wx: 4, wy: 0, x: 31, y: 31 },
+  { id: 'druin', set: 'desert', title: 'A sandstone ruin', land: 'desert', wx: 10, wy: -1, x: 43, y: 47 },
+  { id: 'dcamp', set: 'desert', title: 'A camp of striped tents', land: 'desert', wx: 5, wy: -1, x: 30, y: 44 },
+  { id: 'dcave', set: 'desert', title: 'A cave mouth in a sandstone outcrop', land: 'desert', wx: 8, wy: -1, x: 29, y: 43 },
+  { id: 'dwell', set: 'desert', title: 'A walled well and its fields', land: 'desert', wx: 9, wy: 0, x: 28, y: 37 },
 ]
 
 // The dungeon spots (round 3): a level of the room-and-corridor generator
@@ -84,12 +102,13 @@ export const DUNGEON_SPOTS = [
 
 export const spotById = id => SPOTS.find(s => s.id === id) ?? DUNGEON_SPOTS.find(s => s.id === id) ?? null
 // The spots of a round: 'woods' (round 1), 'mountains' (round 2, with the
-// wood at a mountain's foot), 'dungeons' (round 3), 'ground' (round 4), 'village' (round 5), 'water' (round 6), or 'all' (the open land).
-export const SETS = ['woods', 'mountains', 'dungeons', 'ground', 'village', 'water', 'bridges']
-export const spotsOf = set => (set === 'all' ? SPOTS : set === 'dungeons' ? DUNGEON_SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : set === 'ground' ? SPOTS.filter(s => s.set === 'ground' || GROUND_TOO.includes(s.id)) : set === 'village' ? SPOTS.filter(s => s.set === 'village' || s.id === 'village') : set === 'water' ? SPOTS.filter(s => s.set === 'water' || WATER_TOO.includes(s.id)) : set === 'bridges' ? SPOTS.filter(s => s.set === 'bridges' || BRIDGES_TOO.includes(s.id)) : [])
+// wood at a mountain's foot), 'dungeons' (round 3), 'ground' (round 4), 'village' (round 5), 'water' (round 6), 'bridges' (round 7), 'desert' (round 8), or 'all' (the open land).
+export const SETS = ['woods', 'mountains', 'dungeons', 'ground', 'village', 'water', 'bridges', 'desert']
+export const spotsOf = set => (set === 'all' ? SPOTS : set === 'dungeons' ? DUNGEON_SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : set === 'ground' ? SPOTS.filter(s => s.set === 'ground' || GROUND_TOO.includes(s.id)) : set === 'village' ? SPOTS.filter(s => s.set === 'village' || s.id === 'village') : set === 'water' ? SPOTS.filter(s => s.set === 'water' || WATER_TOO.includes(s.id)) : set === 'bridges' ? SPOTS.filter(s => s.set === 'bridges' || BRIDGES_TOO.includes(s.id)) : set === 'desert' ? SPOTS.filter(s => s.set === 'desert' || DESERT_TOO.includes(s.id)) : [])
 const GROUND_TOO = ['village', 'edge', 'marsh']
 const WATER_TOO = ['marsh', 'coast', 'lake', 'fisher']
 const BRIDGES_TOO = ['river', 'opensea']
+const DESERT_TOO = ['oasis', 'mdesert', 'wadi']
 
 // The gallery's two view sizes, in game pixels (a cell is 32).
 export const SIZES = { desktop: { w: 1280, h: 720 }, phone: { w: 390, h: 700 } }

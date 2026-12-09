@@ -515,6 +515,11 @@ const pieceHash = p => {
   return h.digest('hex')
 }
 
+// whether a piece or the frame's reach round it holds desert country
+const holdsDesert = (seed, wx, wy) => {
+  for (let y = -8; y < PIECE + 8; y += 2) for (let x = -8; x < PIECE + 8; x += 2) if (biomeAt(seed, wx * PIECE + x, wy * PIECE + y) === 'desert') return true
+  return false
+}
 test('a dry piece is laid exactly as before', () => {
   // (the fixture: main before the bridges round. A piece with no plank on it and its hashed gates on dry land)
   let n = 0
@@ -525,11 +530,14 @@ test('a dry piece is laid exactly as before', () => {
     for (const [key, was] of Object.entries(FIXTURE)) {
       if (was.deck !== 0 || !was.dryGates) continue
       const [seed, at, deal] = key.split(':'), [wx, wy] = at.split(',').map(Number)
+      // (a piece that holds desert is laid anew since GEN 16: its dry washes, and what grows tall
+      // gathered on their banks: test/wilds-wash.test.js. The rule holds for every other.)
+      if (holdsDesert(Number(seed), wx, wy)) continue
       n++
       if (pieceHash(generatePiece(Number(seed), wx, wy, Number(deal))) !== was.hash) moved.push(key)
     }
   } finally { console.warn = warn }
-  assert.ok(n >= 25, `only ${n} dry pieces in the fixture`)
+  assert.ok(n >= 15, `only ${n} dry pieces with no desert in the fixture`)
   assert.equal(moved.join(' '), '', 'dry pieces laid differently')
 })
 

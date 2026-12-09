@@ -3,7 +3,11 @@
 // the copy, the gallery beside it, and a door page that sets the hero down
 // in the deep wood and opens the game, as it is or under another look.
 //
-//   node tools/scenery-lab/playtest.mjs <dir> [--port 5194] [--lab-port 5199]
+//   node tools/scenery-lab/playtest.mjs <dir> [--port 5194] [--lab-port 5199] [--worktree]
+//
+// --worktree copies the checkout as it stands (every file git tracks or
+// would track, changed or new) in place of the committed tree: a walkable
+// build of work not committed yet.
 //
 // <dir> is made new (it must not exist, or be empty). The two servers run
 // until this process is stopped: it prints its process id; stop it with
@@ -17,7 +21,8 @@ import { fileURLToPath } from 'node:url'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const args = process.argv.slice(2)
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback }
-const dir = args.find((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'))
+const asIs = args.includes('--worktree')
+const dir = args.find((a, i) => !a.startsWith('--') && (!args[i - 1]?.startsWith('--') || args[i - 1] === '--worktree'))
 const port = Number(opt('--port', 5194)), labPort = Number(opt('--lab-port', 5199))
 if (!dir) { console.error('usage: playtest.mjs <dir> [--port 5194] [--lab-port 5199]'); process.exit(1) }
 const out = path.resolve(dir)
@@ -26,11 +31,17 @@ fs.mkdirSync(out, { recursive: true })
 
 // the committed tree, and the checkout's node_modules by a link
 const tar = path.join(out, '.tree.tar')
-execFileSync('git', ['archive', '-o', tar, 'HEAD'], { cwd: REPO })
+if (asIs) {
+  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], { cwd: REPO, maxBuffer: 1 << 28 }).toString().split('\0').filter(f => f && fs.existsSync(path.join(REPO, f)))
+  const list = path.join(out, '.files')
+  fs.writeFileSync(list, files.join('\0'))
+  execFileSync('tar', ['-cf', tar, '--null', '-T', list], { cwd: REPO })
+  fs.rmSync(list)
+} else execFileSync('git', ['archive', '-o', tar, 'HEAD'], { cwd: REPO })
 execFileSync('tar', ['-xf', tar, '-C', out])
 fs.rmSync(tar)
 fs.symlinkSync(fs.realpathSync(path.join(REPO, 'node_modules')), path.join(out, 'node_modules'))
-const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO }).toString().trim()
+const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO }).toString().trim() + (asIs ? ' with the checkout\'s uncommitted work' : '')
 
 // The door page. It lives only in the copy: the game's own tree has no such page.
 const { LOOKS, DEFAULT_LOOK } = await import(path.join(out, 'renderer/data/scenery.js'))
@@ -50,6 +61,10 @@ const BRIDGES = [
 // longer timber ones), at the gallery's bridge spots; `waterside` is the game before it
 const BRIDGE_BEFORE = 'waterside'
 const BRIDGE_SPOTS = ['river', 'railew', 'footew', 'tarn', 'roadew', 'roadsea', 'opensea', 'roadns'].map(spotById).filter(Boolean)
+// round 8, the desert: the pick ("Giants on Windworn's ground", the tall things gathered on the banks of dry
+// washes and by water) at the gallery's desert spots; `crossings` draws the same land as the desert was drawn
+const DESERT_BEFORE = 'crossings'
+const DESERT_SPOTS = ['wash', 'wash2', 'oasis', 'scrub', 'dunes', 'hardpan', 'dvillage', 'dedge', 'stones', 'arch', 'bones', 'druin', 'dcamp', 'dcave', 'dwell'].map(spotById).filter(Boolean)
 // round 5's village looks (the user's pick: all of them as varieties, house by house: `hamlet`, the game's look) and round 4's grounds
 const ROUND = ['grounded', 'homely', 'thatched'].filter(n => LOOKS[n])
 const GROUNDS = ['mended', 'meadow', 'rough'].filter(n => LOOKS[n])
@@ -67,7 +82,11 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 </style>
 <h1>Scenery playtest</h1>
 <p><small>Build ${commit}. Its saves are this address's own and touch no other playtest.</small></p>
-<h2>The bridges (round 7, stage 2): stone for a road, timber for a trail, rails on the longer ones</h2>
+<h2>The desert (round 8): tall cactus and palms by the dry washes and the water, a pale trodden ground</h2>
+<p><small>Your pick of 2026-12-09 (Giants on Windworn's ground), built, with the trees gathered where there is or was water: on the banks of the dry washes (new: winding beds of pale cracked clay) and round an oasis. The open sand keeps only low scrub. Stand somewhere, then play:</small></p>
+<p>${DESERT_SPOTS.map(s => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')}</p>
+<p><a href="index.html">Play</a> the desert as picked. <a href="index.html?look=${DESERT_BEFORE}">Play it as it was drawn</a>, to compare (the same land in the old drawing). <a class="plain" id="lab8" href="#">Side by side</a>.</p>
+<h2>The bridges (round 7, stage 2, shipped): stone for a road, timber for a trail, rails on the longer ones</h2>
 <p><small>How a bridge is drawn: your pick of 2026-12-09, built. Stand on a bridge, then play:</small></p>
 <p>${BRIDGE_SPOTS.map(s => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')}</p>
 <p><a href="index.html">Play</a> with the bridges as picked. <a href="index.html?look=${BRIDGE_BEFORE}">Play as it was</a>, to compare. <a class="plain" id="lab7" href="#">Side by side</a>: seven bridges, before and now.</p>
@@ -104,6 +123,7 @@ ${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n
   import { isWalkable } from './systems/entities.js'
   document.getElementById('lab').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=all'
   document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
+  document.getElementById('lab8').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=desert&look=${[DESERT_BEFORE, DEFAULT_LOOK].join(',')}'
   document.getElementById('lab7').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=bridges&cast=deck&look=${[BRIDGE_BEFORE, DEFAULT_LOOK].join(',')}'
   document.getElementById('lab6').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=water&look=${['hamlet', DEFAULT_LOOK, ...WATERS].join(',')}'
   document.getElementById('lab5').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=village&look=${['meadow', 'hamlet', ...ROUND].join(',')}'

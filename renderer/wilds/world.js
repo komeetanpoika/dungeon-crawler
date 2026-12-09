@@ -23,7 +23,7 @@ import { TALE_IDS } from '../data/tales.js'
 // itself in an older save no longer match, so its records are dropped.
 // 14: lairs, some camps and a rare wanderer hold champions (features.js).
 // 15: bridges are rare and straight; gates sit on dry land or are shut (gates.js, ways.js).
-export const GEN = 15
+export const GEN = 16
 export const FORGET_PIECES = 5      // Chebyshev pieces from the player
 export const FORGET_SECONDS = 1200  // of play since the piece was last in the window
 export const CACHE_MAX = 49

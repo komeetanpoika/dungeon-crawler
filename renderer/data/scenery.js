@@ -33,6 +33,7 @@ import { GROUND_PICTURES, GROUNDS } from './scenery-ground.js'
 import { VILLAGE_PICTURES, VILLAGES } from './scenery-village.js'
 import { WATER_PICTURES, WATERS } from './scenery-water.js'
 import { BRIDGE_PICTURES, BRIDGES, keepsShade } from './scenery-bridges.js'
+import { DESERT_PICTURES, DESERTS } from './scenery-desert.js'
 
 const one = name => ({ tiles: [[name]], foot: [8, 15] })
 const pair = (top, trunk) => ({ tiles: [[top], [trunk]], foot: [8, 31] })
@@ -76,6 +77,8 @@ export const PICTURES = {
   // the water (data/scenery-water.js; tools/make-water-tiles.mjs)
   ...WATER_PICTURES,
   ...BRIDGE_PICTURES,
+  // the desert (data/scenery-desert.js; tools/make-desert-pictures.mjs)
+  ...DESERT_PICTURES,
 }
 
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
@@ -86,7 +89,8 @@ const isGrass = g => typeof g === 'string' && g.startsWith('ow_grass')
 // What a crown may lie on, and the floor of a wood reach under: nothing,
 // another tree, or the low things of a wood. Anything else (a sign, a
 // fence, a house, a pier, a rock face) stays in sight.
-export const isSoft = n => n == null || isTree(n) || /^ow_(bush|shrub|deco|rock|mushroom|stump|mtn_rock|outcrop)/.test(n)
+// (an oasis's palm is a tree by another name: ow_landmark_palm, seen from afar)
+export const isSoft = n => n == null || isTree(n) || /^ow_(bush|shrub|deco|rock|mushroom|stump|mtn_rock|outcrop|landmark_palm)/.test(n)
 
 // One kind of wood (the pines, or the autumn trees): its tile names and the
 // pictures that stand for them.
@@ -152,7 +156,9 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
   return { recipes, pictures: [...pictures] }
 }
 
-// The look the game draws is DEFAULT_LOOK, below: since round 7 the crossings
+// The look the game draws is DEFAULT_LOOK, below: since round 8 the drylands
+// (the crossings with the desert dressed: tall cactus and palms, a pale trodden
+// ground). Before it, since round 7, the crossings
 // (the waterside with its bridges in stone and timber). Before it, since round 6, the waterside
 // (the hamlet with the water's depth and its grown banks). Before it, since round 5, the hamlet
 // (the deep wood and the peaks on the living meadow's ground, round 4, with
@@ -237,6 +243,15 @@ const withBridges = b => ({
   rails: b.rails,
 })
 
+// the game's look (the crossings, the pick of round 7) with the desert dressed by data/scenery-desert.js
+const CROSSINGS = withBridges(BRIDGES.crossings)
+const withDesert = d => ({
+  ...CROSSINGS,
+  recipes: { ...CROSSINGS.recipes, ...d.recipes },
+  ground: (...at) => { const out = CROSSINGS.ground(...at), more = d.ground(...at); return more.length ? out.concat(more) : out },
+  pictures: [...CROSSINGS.pictures, ...d.pictures],
+})
+
 export const LOOKS = {
   // the game as it was before the scenery: no recipe, every cell its own tile
   // (`dungeon: 'none'`: the dungeons too as they were, before the kits of data/dungeon-kits.js)
@@ -272,7 +287,12 @@ export const LOOKS = {
   waterside: { about: 'The game before the bridges: water with depth, shallows by the bank and deep blue far out, and banks grown with reeds, cattails and lily pads; bridges shade the water and stand on piles.', cover: 'ghost', ...withWater(WATERS.waterside) },
   // Round 7, the bridges (stage 2: how a bridge is drawn). The pick (2026-12-09): stone for a road, timber for a trail, rails on some.
   // (The makes not picked, lashed logs on cribs and a footbridge of great slabs, are in the branch's history: d1242fd9.)
-  crossings: { about: 'The game\'s look: a road crosses water on a stone bridge, between parapets and on arches; a trail on tarred timber, with a handrail where the bridge is long.', cover: 'ghost', ...withBridges(BRIDGES.crossings) },
+  crossings: { about: 'The game\'s look: a road crosses water on a stone bridge, between parapets and on arches; a trail on tarred timber, with a handrail where the bridge is long.', cover: 'ghost', ...CROSSINGS },
+  // Round 8, the desert: the two halves of the pick, as they were shown.
+  giants: { about: 'What stands grows up: saguaros two and three cells tall, organ pipes, palms with a whole crown, boulders, thorn bushes in knots, every one on its shade. The ground as it is.', cover: 'ghost', ...withDesert(DESERTS.giants) },
+  windworn: { about: 'The ground: trails trodden pale with a mended, slanted edge, hardpan baked to pale clay, drifts of lighter and warmer sand, gravel, ripples, dry tufts. What stands as it is, on its shade.', cover: 'ghost', ...withDesert(DESERTS.windworn) },
+  // The pick (2026-12-09): "Giants on Windworn's ground", with the tall things gathered by the generator on the banks of dry washes and by water (GEN 16).
+  drylands: { about: 'The game\'s look: a desert of tall saguaros, organ pipes and whole-crowned palms on the banks of its dry washes and by its water, low scrub in the open; trails trodden pale, hardpan and the washes\' beds in pale baked clay.', cover: 'ghost', ...withDesert(DESERTS.drylands) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and
@@ -287,4 +307,4 @@ export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 // every tile the pictures are made of (the game loads them with the Wilds' own)
 export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
-export const DEFAULT_LOOK = 'crossings'
+export const DEFAULT_LOOK = 'drylands'
