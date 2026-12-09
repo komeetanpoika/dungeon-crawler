@@ -38,15 +38,15 @@ export function itemBox(it, pictures) {
 // The items that stand in front of someone: their foot lies south of the
 // person's (`footY`, art pixels) and their picture reaches into the person's
 // box ({ x0, y0, x1, y1 } in art pixels). What lies on the ground covers no one.
-// A rail (`rail`: a bridge's south handrail, its parapet) stands at the
-// south edge of its own cell: it is in front of whoever's foot is in that
-// cell's rows, and of no one else. (Drawn over them see-through like any
-// cover: a parapet is half as tall as a person.)
+// A rail (`rail`: a bridge's south handrail, its parapet, the bridge's side
+// below them) stands at the south edge of a cell people walk: it is in front
+// of whoever's middle is north of its foot, though their foot be on its row
+// or some pixels past it (a body is wider than what stops it).
+const RAIL_GRACE = CELL_PX / 2
 export function coverItems(items, pictures, box, footY) {
   const out = []
   for (const it of items) {
-    if (it.under) continue
-    if (it.rail ? footY > it.y || it.y - footY >= CELL_PX : it.y <= footY) continue
+    if (it.under || it.y <= (it.rail ? footY - RAIL_GRACE : footY)) continue
     const b = itemBox(it, pictures)
     if (b && b.x0 < box.x1 && b.x1 > box.x0 && b.y0 < box.y1 && b.y1 > box.y0) out.push(it)
   }

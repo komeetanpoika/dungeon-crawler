@@ -83,7 +83,10 @@ test('the south rail and the south parapet stand in front of whoever walks the b
   assert.deepEqual(front(stone, 4, 8).map(i => i.pic).sort(), ['br_s_pillar', 'br_s_wall_s'])
   assert.deepEqual(front(stone, 6, 8).map(i => i.pic), ['br_s_wall_s'])
   // not the north ones (whoever walks there is in front of them), nor what is under the bridge
-  assert.deepEqual(front(timber, 6, 6), []); assert.deepEqual(front(stone, 6, 6), []); assert.deepEqual(front(stone, 6, 9), [])
+  assert.deepEqual(front(timber, 6, 6), []); assert.deepEqual(front(stone, 6, 6), []); assert.deepEqual(front(timber, 6, 8), [])
+  // the bridge's side under the parapet too: a foot can pass the deck's edge by a few pixels
+  assert.match(front(stone, 6, 9).map(i => i.pic).join(), /^br_s_arch_[ab]$/)
+  assert.equal(front(stone, 6, 9)[0].rail, true)
   // each where the bake drew it
   for (const [map, x, y] of [[timber, 4, 7], [stone, 4, 8]]) for (const it of front(map, x, y)) {
     assert.equal(it.rail, true)
@@ -116,6 +119,8 @@ test('some bridges have rails: a timber bridge of two lanes and four cells or mo
     assert.ok(pics(long, x, 7).includes('br_t_rail_s'), `south rail at ${x}`)
   }
   assert.ok(pics(long, 4, 6).includes('br_t_post') && pics(long, 9, 6).includes('br_t_post'), 'a post at each end')
+  // the south rail hangs outside the deck's edge, at the feet of whoever stands there
+  assert.equal(sceneryOf(LOOKS.crossings, artOf(long), 6, 7, 6, 7, SEED).find(i => i.pic === 'br_t_rail_s').y, 7 * 16 + 15 + 8)
   assert.ok(allPics(sound(4, 2)).includes('br_t_rail'), 'four cells is long enough')
   const none = map => assert.deepEqual(allPics(map).filter(p => /^br_t_(rail|post)/.test(p)), [])
   none(sound(3, 2))   // short
@@ -148,6 +153,16 @@ test('a road\'s bridge has its parapets from bank to bank, arches under it, and 
     assert.ok(pics(road, x, 8).includes('br_s_wall_s'), `south parapet at ${x}`)
     assert.ok(/^br_s_arch_[ab]$/.test(pics(road, x, 9).find(p => p.startsWith('br_s_')) ?? ''), `an arch under ${x}`)
   }
+  // The south parapet stands out over the water, as the north one does: whoever walks the south lane to
+  // its edge stands against it, not in it. (The user, walking the bridges: the hero could step past it.)
+  const at = (map, x, y, pic) => sceneryOf(LOOKS.crossings, artOf(map), x, y, x, y, SEED).find(i => i.pic === pic)
+  assert.equal(at(road, 6, 8, 'br_s_wall_s').y, 8 * 16 + 15 + 8, 'the parapet: the upper half of the water cell')
+  assert.equal(at(road, 4, 8, 'br_s_pillar').y, 8 * 16 + 15 + 8)
+  assert.equal((at(road, 6, 9, 'br_s_arch_a') ?? at(road, 6, 9, 'br_s_arch_b')).y, 9 * 16 + 15 + 8, 'the arches below it')
+  // where the water is one cell wide the side is solid masonry, within that cell
+  const narrow = sea(20, 16, (x, y) => x < 4 || x > 11 || y > 9, [[4, 6, 11, 8]])
+  assert.equal(at(narrow, 6, 9, 'br_s_abut').y, 9 * 16 + 15 + 8)
+  assert.ok(!pics(narrow, 6, 9).some(p => p.startsWith('br_s_arch')))
   const pillars = (map, x, y) => pics(map, x, y).filter(p => p === 'br_s_pillar').length
   assert.equal(pillars(road, 4, 6), 1); assert.equal(pillars(road, 11, 8), 1)
   for (let x = 5; x <= 10; x++) assert.equal(pillars(road, x, 6) + pillars(road, x, 8), 0, `none in mid-bridge at ${x}`)

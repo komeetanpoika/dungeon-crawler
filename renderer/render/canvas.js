@@ -1730,8 +1730,11 @@ export class Renderer {
   // is 'ghost': the scenery whose foot lies south of theirs and reaches into
   // their box is drawn over them again, see-through, cut to the box. (The
   // baked crown round them is untouched: the same picture over itself.)
-  // So is the rail of the cell they walk (a bridge's south handrail, its
-  // parapet: scenery/draw.js coverItems).
+  // The rail of the cell they walk (a bridge's south handrail, its parapet:
+  // scenery/draw.js coverItems) is drawn over them too, but as it is, not
+  // see-through: it is low, and they are behind it. (The user, walking the
+  // stone bridges: "I'd also get rid of the translucency on the bridge when
+  // you walk behind the railing".)
   // (mx, my): the person's middle in map pixels. Returns how many pictures.
   drawCover(ctx, map, mx, my) {
     const sc = this.tileLayer.scenery
@@ -1742,12 +1745,23 @@ export class Renderer {
       col - 1 - BOX.side, row, col + 2 + BOX.side, row + 2 + BOX.up, sc.offX, sc.offY, sc.seed, (x, y) => !!map[y]?.[x]?.explored, false)
     if (!items.length) return 0
     const box = { x0: (mx - S / 2) / k - 1, y0: (my - S * 0.75) / k, x1: (mx + S / 2) / k + 1, y1: (my + S / 2) / k + 1 }
-    const over = coverItems(items, sc.pictures, box, (my + S / 2) / k - 1)
-    if (!over.length) return 0
+    const all = coverItems(items, sc.pictures, box, (my + S / 2) / k - 1)
+    if (!all.length) return 0
     // (the bakes sit on whole pixels: a chunk is blitted at round(-cam))
     const ox = -Math.round(-this.camX), oy = -Math.round(-this.camY)
     const bx = Math.round(box.x0 * k) - ox, by = Math.round(box.y0 * k) - oy
     const bw = Math.round((box.x1 - box.x0) * k), bh = Math.round((box.y1 - box.y0) * k)
+    let over = all
+    if (all.some(it => it.rail)) {
+      over = all.filter(it => !it.rail)
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(bx, by, bw, bh)
+      ctx.clip()
+      drawItems(ctx, all.filter(it => it.rail), sc.pictures, k, ox, oy)
+      ctx.restore()
+      if (!over.length) return all.length
+    }
     const scratch = this.coverScratch ??= typeof document !== 'undefined' ? document.createElement('canvas') : null
     if (scratch) {
       // the crowns drawn solid on a scrap, the scrap laid on once: two
@@ -1761,7 +1775,7 @@ export class Renderer {
       ctx.globalAlpha = COVER_ALPHA
       ctx.drawImage(scratch, 0, 0, bw, bh, bx, by, bw, bh)
       ctx.globalAlpha = was
-      return over.length
+      return all.length
     }
     // (no document: the node tests) straight on, cut to the box
     ctx.save()
@@ -1771,7 +1785,7 @@ export class Renderer {
     ctx.globalAlpha = COVER_ALPHA
     drawItems(ctx, over, sc.pictures, k, ox, oy)
     ctx.restore()
-    return over.length
+    return all.length
   }
 
   // The Wilds window re-centred by (dxTiles, dyTiles): move the tile cache

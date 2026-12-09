@@ -133,9 +133,9 @@ const GROUND_SEED = 0x6A09E667
 // stands in for the cell's overlay tile, and (`ground`: unless told not to)
 // what the look lays on the ground the cell is made of. Told not to, the
 // look's rails are laid still (`look.rails(near, X, Y, seed)`: those of the
-// ground's specs that are `rail: true`, a low thing at the south edge of its
-// own cell that stands in front of whoever walks the cell, and is drawn
-// over them again by the cover), as the ground lays them.
+// ground's specs that are `rail: true`, a low thing at the south edge of a
+// cell people walk that stands in front of them, and is drawn over them
+// again by the cover: scenery/draw.js coverItems), as the ground lays them.
 export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0, ground = true) {
   const out = []
   const specs = specsAt(look, nameAt, x, y)

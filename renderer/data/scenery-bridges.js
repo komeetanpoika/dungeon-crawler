@@ -98,22 +98,27 @@ function railed(near, L) {
 }
 
 // A fixed place for a picture: its foot `dx` from the middle of the cell and
-// `dy` from the cell's bottom row. RAIL marks what stands at the south edge
-// of its cell, in front of whoever walks the cell (scenery/place.js).
+// `dy` from the cell's bottom row. RAIL marks what stands in front of
+// whoever walks the bridge's south side (scenery/place.js): its south rail
+// or parapet, and the stone bridge's side below (a foot can pass the deck's
+// edge by a few pixels).
 const RAIL = { rail: true }
 const put = (name, dx, dy, more) => ({ pics: [name], dx: [dx, dx], dy: [dy, dy], ...more })
 
 // ---- timber --------------------------------------------------------------------
 // The handrail of a bridge that runs east-west is seen from the side: the
 // north one stands over the water behind it, the south one in front of
-// whoever walks the deck (RAIL: drawn over them again). Along a bridge that runs north-south it is seen
+// whoever walks the deck (RAIL: drawn over them again, solid). Along a bridge that runs north-south it is seen
 // from above. A post where the rail begins and ends, and every other cell
 // between (never one hard by an end post).
+// (The south rail hangs RAIL_SOUTH pixels outside the deck's edge: its bar is
+// at the feet of whoever stands there, not across their face or body.)
+const RAIL_SOUTH = 8
 function timberOn(near, L, X, Y, out) {
   if (!railed(near, L)) return
   const goes = (dx, dy, side) => { const o = lieAt(near, dx, dy); return !!o && o.b === L.b && o[side] === 1 && railed(from(near, dx, dy), o) }
   if (L.b === 'v') {
-    for (const [side, rail, post, dy, salt, more] of [['n', 'br_t_rail', 'br_t_post', -13, 100], ['s', 'br_t_rail_s', 'br_t_post_s', 0, 104, RAIL]]) {
+    for (const [side, rail, post, dy, salt, more] of [['n', 'br_t_rail', 'br_t_post', -13, 100], ['s', 'br_t_rail_s', 'br_t_post_s', RAIL_SOUTH, 104, RAIL]]) {
       if (L[side] !== 1) continue
       out.push(put(rail, 0, dy, { salt, ...more }))
       if (!goes(-1, 0, side) || (!(X & 1) && goes(-2, 0, side) && goes(1, 0, side))) out.push(put(post, -8, dy, { salt: salt + 1, ...more }))
@@ -131,31 +136,36 @@ function timberOn(near, L, X, Y, out) {
 const TIMBER_PICS = ['br_t_rail', 'br_t_rail_s', 'br_t_rail_w', 'br_t_rail_e', 'br_t_post', 'br_t_post_s', 'br_t_post_v', 'br_t_pile']
 
 // ---- stone ---------------------------------------------------------------------
-// The parapets of a road's bridge that runs east-west: the north one's top
-// stands over the water behind it, the south one in front of whoever walks
-// the bridge, and a capped pillar wherever one of them ends: ashore, at a
-// step of the bank, and where the bridge turns. (Along a bridge that runs
+// The parapets of a road's bridge that runs east-west stand out over the
+// water on either side of the paved way: the north one's top behind it, the
+// south one (SOUTH pixels below the deck: whoever walks to the deck's edge
+// stands against it, and it is in front of a foot that passes the edge),
+// and a capped pillar wherever one of them ends: ashore, at a step of the
+// bank, and where the bridge turns. (Along a bridge that runs
 // north-south they are seen from above and drawn in the deck's own tile.)
 function stoneOn(near, L, out) {
   if (L.b !== 'v') return
   const goes = (dx, side) => { const o = lieAt(near, dx, 0); return !!o && o.road && o.b === 'v' && o[side] === 1 }
-  for (const [side, wall, dy, salt, more] of [['n', 'br_s_wall_n', -16, 120], ['s', 'br_s_wall_s', 0, 124, RAIL]]) {
+  for (const [side, wall, dy, post, salt, more] of [['n', 'br_s_wall_n', -16, -12, 120], ['s', 'br_s_wall_s', SOUTH, SOUTH, 124, RAIL]]) {
     if (L[side] !== 1) continue
     out.push(put(wall, 0, dy, { salt, ...more }))
-    if (!goes(-1, side)) out.push(put('br_s_pillar', -6, dy ? -12 : 0, { salt: salt + 1, ...more }))
-    if (!goes(1, side)) out.push(put('br_s_pillar', 6, dy ? -12 : 0, { salt: salt + 2, ...more }))
+    if (!goes(-1, side)) out.push(put('br_s_pillar', -6, post, { salt: salt + 1, ...more }))
+    if (!goes(1, side)) out.push(put('br_s_pillar', 6, post, { salt: salt + 2, ...more }))
   }
 }
+const SOUTH = 8
 const STONE_PICS = ['br_s_wall_n', 'br_s_wall_s', 'br_s_pillar', 'br_s_arch_a', 'br_s_arch_b', 'br_s_abut']
 
 // What is seen under a bridge's south side, on the water cell there: a
-// timber bridge's pile every other cell; a road's arches over open water,
-// solid masonry by the bank and under a quay's end.
+// timber bridge's pile every other cell; below a road's south parapet its
+// arches, where the water is open for two cells, or else solid masonry; and
+// masonry under a quay's end.
 function underOn(near, skin, X, out) {
   const L = lieAt(near, 0, -1)
   if (!L || L.s !== 1) return
   if (!L.road) { if (L.b === 'v' && !(X & 1)) out.push(put('br_t_pile', -8, 0, { under: true, salt: 130 })) }
-  else out.push(put(L.b === 'v' && isPlain(skin) ? (X & 1 ? 'br_s_arch_b' : 'br_s_arch_a') : 'br_s_abut', 0, 0, { salt: 131 }))
+  else if (L.b !== 'v') out.push(put('br_s_abut', 0, 0, { salt: 131, ...RAIL }))
+  else out.push(put(isPlain(skin) && isPlain(near.ground(0, 1)) ? (X & 1 ? 'br_s_arch_b' : 'br_s_arch_a') : 'br_s_abut', 0, SOUTH, { salt: 131, ...RAIL }))
 }
 
 const tileOf = L => `sc_br_${L.road ? 'sr' : 'tf'}_${L.b}_${L.n}${L.e}${L.s}${L.w}`
@@ -193,7 +203,7 @@ function crossings() {
     return out
   }
   // of those, what is drawn again over whoever walks the cell
-  const rails = (near, X, Y) => (isDeck(near(0, 0)) ? onDeck(near, X, Y).filter(s => s.rail) : NO)
+  const rails = (near, X, Y) => (isDeck(near(0, 0)) || isDeck(near(0, -1)) ? ground(near, near.ground(0, 0), X, Y).filter(s => s.rail) : NO)
   return { art, ground, rails, pictures: [...BRIDGE_TILES.map(pic), ...TIMBER_PICS, ...STONE_PICS] }
 }
 

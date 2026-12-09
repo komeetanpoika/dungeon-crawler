@@ -35,6 +35,9 @@ describe('who stands behind a crown', () => {
     assert.equal(coverItems([rail], PICS, p.box, p.footY).length, 1, 'at the cell\'s bottom row')
     assert.equal(coverItems([rail], PICS, p.box, p.footY - 9).length, 1, 'in the middle of the cell')
     assert.equal(coverItems([{ ...rail, rail: false }], PICS, p.box, p.footY).length, 0, 'what is no rail, on their own row, does not')
+    // a body is wider than what it may not walk into: their foot can pass the cell's edge by some pixels
+    for (const past of [1, 3, 7]) assert.equal(coverItems([rail], PICS, p.box, p.footY + past).length, 1, `their foot ${past} px past the rail`)
+    assert.equal(coverItems([rail], PICS, p.box, p.footY + 8).length, 0, 'someone whose middle is south of it is in front of it')
     const north = person(5, 6)
     assert.equal(coverItems([rail], PICS, north.box, north.footY).length, 0, 'nor a rail north of them')
   })
@@ -78,7 +81,7 @@ describe('Renderer.drawCover', () => {
     assert.equal(trip.renderer.drawCover(trip.ctx, trip.map, 5 * S + 16, 5 * S + 16), 0)
     for (const s of [open, front, trip]) assert.equal(s.calls.filter(c => c[0] === 'drawImage').length, 0)
   })
-  it('draws a rail over whoever walks its cell, see-through like a crown (nobody is hidden by a parapet)', () => {
+  it('draws a rail over whoever walks its cell, solid (the user: no translucency behind a bridge\'s railing)', () => {
     const BAR = { bar: { canvas: 'BAR', w: 16, h: 16, fx: 8, fy: 15 } }
     const look = { cover: 'ghost', recipes, rails: near => (near(0, 0) === 'deck' ? [{ pics: ['bar'], dx: [0, 0], dy: [0, 0], rail: true }] : []) }
     const { map, ctx, calls, renderer } = scene(look)
@@ -87,7 +90,8 @@ describe('Renderer.drawCover', () => {
     calls.length = 0
     assert.equal(renderer.drawCover(ctx, map, 8 * S + S / 2, 8 * S + S / 2), 1)
     assert.deepEqual(calls.find(c => c[0] === 'drawImage'), ['drawImage', 'BAR', 8 * S, 8 * S, S, S])
-    assert.ok(calls.some(c => c[0] === 'set' && c[1] === 'globalAlpha' && c[2] > 0.3 && c[2] < 0.8))
+    assert.equal(calls.filter(c => c[0] === 'set' && c[1] === 'globalAlpha').length, 0, 'not see-through')
+    assert.deepEqual(calls.find(c => c[0] === 'rect'), ['rect', 8 * S - 2, 8 * S - 8, S + 4, S + 10], 'cut to their box')
     // and nobody is covered by the rail of the next cell
     calls.length = 0
     assert.equal(renderer.drawCover(ctx, map, 8 * S + S / 2, 9 * S + S / 2), 0)

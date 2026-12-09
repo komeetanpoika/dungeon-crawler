@@ -49,7 +49,7 @@ const BRIDGES = [
 // round 7, stage 2: how a bridge is drawn (the pick: stone for a road, timber for a trail, rails on the
 // longer timber ones), at the gallery's bridge spots; `waterside` is the game before it
 const BRIDGE_BEFORE = 'waterside'
-const BRIDGE_SPOTS = ['river', 'footew', 'tarn', 'roadew', 'roadsea', 'opensea', 'roadns'].map(spotById).filter(Boolean)
+const BRIDGE_SPOTS = ['river', 'railew', 'footew', 'tarn', 'roadew', 'roadsea', 'opensea', 'roadns'].map(spotById).filter(Boolean)
 // round 5's village looks (the user's pick: all of them as varieties, house by house: `hamlet`, the game's look) and round 4's grounds
 const ROUND = ['grounded', 'homely', 'thatched'].filter(n => LOOKS[n])
 const GROUNDS = ['mended', 'meadow', 'rough'].filter(n => LOOKS[n])

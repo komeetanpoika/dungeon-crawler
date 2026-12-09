@@ -59,6 +59,7 @@ export const SPOTS = [
   { id: 'harbour', set: 'water', title: 'The city\'s waterside', land: 'forest', wx: 0, wy: 2, x: 45, y: 41 },
   // round 7, the bridges (with the footbridge over a sound and the road bridge at sea above)
   { id: 'footew', set: 'bridges', title: 'A footbridge over marsh water, east to west', land: 'marsh', wx: -4, wy: -2, x: 55, y: 39 },
+  { id: 'railew', set: 'bridges', title: 'A footbridge with handrails, east to west', land: 'sea', wx: 4, wy: 1, x: 58, y: 52 },
   { id: 'roadew', set: 'bridges', title: 'A road bridge, east to west', land: 'sea', wx: 0, wy: 4, x: 44, y: 24 },
   { id: 'roadsea', set: 'bridges', title: 'A sea village\'s road bridge', land: 'sea', wx: 4, wy: 2, x: 37, y: 49 },
   { id: 'roadns', set: 'bridges', title: 'A marsh village\'s bridge, north to south', land: 'marsh', wx: -3, wy: 4, x: 33, y: 30 },

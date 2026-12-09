@@ -169,7 +169,7 @@ function stoneRoad(b, n, e, s, w) {
   if (b === 'v') {
     // the north parapet's inner face, in its own shade; its top is a picture
     if (n) { g.rows(0, [S3, S3, S3, S4]); for (const x of [3, 11]) g.col(x, S4, 0, 2) }
-    // (the south parapet is a picture: one walks behind it)
+    // (the south parapet is a picture, laid over the water south of the deck)
     if (w === 1) { g.cols(0, [INK, S1, S1, INK]); g.col(4, S4) }
     if (e === 1) g.cols(12, [INK, S1, S1, INK])
   } else {
@@ -191,7 +191,7 @@ decks('sr', stoneRoad)
   const top = new Img()
   top.rows(11, [INK, S1, S1, S2, INK]); for (const x of [5, 13]) top.col(x, S3, 12, 14)
   put('sc_br_s_wall_n', top)
-  // the south parapet: its top, and the start of its outer face
+  // the south parapet: its top, and the start of its outer face (laid eight pixels down: over the water)
   const south = new Img()
   south.rows(8, [INK, S1, S1, S2, INK, S3, S3, S3]); for (const x of [2, 10]) south.col(x, S3, 9, 11); for (const x of [6, 14]) south.col(x, S4, 13, 15)
   put('sc_br_s_wall_s', south)
