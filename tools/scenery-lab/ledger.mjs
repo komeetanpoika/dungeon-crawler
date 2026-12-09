@@ -30,7 +30,10 @@ export const FAMILIES = [
   // note to go through the bridges separately". A round of their own: how bridges are built (where they
   // run and how wide: wilds/features.js, terrain.js) and how they are drawn (wilds/bridge-art.js). The
   // shade and the piles of round 6 (sc_wt_shade_*, sc_wt_pile) are theirs to keep or redo.
-  { id: 'bridges', title: 'Bridges and piers: decks, beams, posts, their shade and piles (the user: to be gone through separately)', redone: null, match: /^(ow_(pier|prop_fillet)|sc_wt_(shade|pile))/ },
+  // Stage 2 (2026-12-09), the user's pick of three makes: "I like the stone bridge and the timber one. I feel
+  // that some bridges should have rails". The deck tiles of bridge-art.js (ow_pier_*) are still what a cell
+  // is named, and are drawn as sc_br_* by the look (data/scenery-bridges.js).
+  { id: 'bridges', title: 'Bridges and piers: a road\'s in stone, a trail\'s in timber, rails on the longer ones; their shade', redone: '2026-12-09', match: /^(ow_(pier|prop_fillet)|sc_wt_(shade|pile)|sc_br_)/ },
   { id: 'city', title: 'The city', redone: null, match: /^(ow_city|ow_fountain|fx_city|ow_deco_city|ow_roof_slate2)/ },
   { id: 'interiors', title: 'House interiors', redone: null, match: /^(in_|int_|hi_)/ },
   { id: 'people', title: 'People and animals (not scenery)', redone: null, match: /^(tf_|npc_|ow_lalli)/ },

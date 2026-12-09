@@ -46,8 +46,9 @@ const BRIDGES = [
   { id: 'seavillage', title: 'The road into the village by the sea', wx: 4, wy: 2, x: 30, y: 52 },
   { id: 'shut', title: 'A coast where the plank ways are gone', wx: -4, wy: 0, x: 62, y: 40 },
 ]
-// round 7, stage 2: how a bridge is drawn: the three makes and the mix, at the gallery's bridge spots
-const BRIDGE_LOOKS = ['timber', 'stone', 'logs', 'mixed'].filter(n => LOOKS[n])
+// round 7, stage 2: how a bridge is drawn (the pick: stone for a road, timber for a trail, rails on the
+// longer timber ones), at the gallery's bridge spots; `waterside` is the game before it
+const BRIDGE_BEFORE = 'waterside'
 const BRIDGE_SPOTS = ['river', 'footew', 'tarn', 'roadew', 'roadsea', 'opensea', 'roadns'].map(spotById).filter(Boolean)
 // round 5's village looks (the user's pick: all of them as varieties, house by house: `hamlet`, the game's look) and round 4's grounds
 const ROUND = ['grounded', 'homely', 'thatched'].filter(n => LOOKS[n])
@@ -66,11 +67,10 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 </style>
 <h1>Scenery playtest</h1>
 <p><small>Build ${commit}. Its saves are this address's own and touch no other playtest.</small></p>
-<h2>The bridges (round 7, stage 2): three makes, to walk</h2>
-<p><small>How a bridge is drawn, for your pick. None of these is the game's look yet. Stand on a bridge, then open the game under a make (F6 steps to the next look while you play):</small></p>
+<h2>The bridges (round 7, stage 2): stone for a road, timber for a trail, rails on the longer ones</h2>
+<p><small>How a bridge is drawn: your pick of 2026-12-09, built. Stand on a bridge, then play:</small></p>
 <p>${BRIDGE_SPOTS.map(s => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')}</p>
-${BRIDGE_LOOKS.map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
-<p><a href="index.html">Play</a> as the game draws them today. <a class="plain" id="lab7" href="#">Side by side</a>: seven bridges under today's look and the four.</p>
+<p><a href="index.html">Play</a> with the bridges as picked. <a href="index.html?look=${BRIDGE_BEFORE}">Play as it was</a>, to compare. <a class="plain" id="lab7" href="#">Side by side</a>: seven bridges, before and now.</p>
 <h2>The bridges (round 7, stage 1, shipped): where they run</h2>
 <p><small>Ways go by land first; a footbridge is one straight span of eight cells at most; a road crosses on one straight bridge; where the water is too wide the land simply ends. How a bridge is drawn is not changed yet. Stand at one of these, then <b>Play</b> and choose Adventure:</small></p>
 <p>${BRIDGES.map(s => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')}</p>
@@ -104,7 +104,7 @@ ${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n
   import { isWalkable } from './systems/entities.js'
   document.getElementById('lab').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=all'
   document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
-  document.getElementById('lab7').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=bridges&cast=deck&look=${[DEFAULT_LOOK, ...BRIDGE_LOOKS].join(',')}'
+  document.getElementById('lab7').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=bridges&cast=deck&look=${[BRIDGE_BEFORE, DEFAULT_LOOK].join(',')}'
   document.getElementById('lab6').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=water&look=${['hamlet', DEFAULT_LOOK, ...WATERS].join(',')}'
   document.getElementById('lab5').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=village&look=${['meadow', 'hamlet', ...ROUND].join(',')}'
   document.getElementById('lab4').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=ground&look=${['peaks', ...GROUNDS].join(',')}'

@@ -32,7 +32,7 @@ import { MTN } from '../terrain/mountain.js'
 import { GROUND_PICTURES, GROUNDS } from './scenery-ground.js'
 import { VILLAGE_PICTURES, VILLAGES } from './scenery-village.js'
 import { WATER_PICTURES, WATERS } from './scenery-water.js'
-import { BRIDGE_PICTURES, BRIDGES } from './scenery-bridges.js'
+import { BRIDGE_PICTURES, BRIDGES, keepsShade } from './scenery-bridges.js'
 
 const one = name => ({ tiles: [[name]], foot: [8, 15] })
 const pair = (top, trunk) => ({ tiles: [[top], [trunk]], foot: [8, 31] })
@@ -152,7 +152,8 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
   return { recipes, pictures: [...pictures] }
 }
 
-// The look the game draws is DEFAULT_LOOK, below: since round 6 the waterside
+// The look the game draws is DEFAULT_LOOK, below: since round 7 the crossings
+// (the waterside with its bridges in stone and timber). Before it, since round 6, the waterside
 // (the hamlet with the water's depth and its grown banks). Before it, since round 5, the hamlet
 // (the deep wood and the peaks on the living meadow's ground, round 4, with
 // the village kit dressed house by house). Before it: the deep wood (the user's
@@ -223,11 +224,14 @@ const withWater = w => ({
 })
 
 // the game's look (the waterside, the pick of round 6) with its bridges drawn by data/scenery-bridges.js:
-// the look's own piles go (each make stands on its own)
+// the water's own piles go (each make stands on its own), and the shade of what is no longer drawn
 const WATERSIDE = withWater(WATERS.waterside)
 const withBridges = b => ({
   ...WATERSIDE,
-  ground: (...at) => { const out = WATERSIDE.ground(...at).filter(s => s.pics[0] !== 'wt_pile'), more = b.ground(...at); return more.length ? out.concat(more) : out },
+  ground: (near, ...at) => {
+    const out = WATERSIDE.ground(near, ...at).filter(s => s.pics[0] !== 'wt_pile' && keepsShade(near, s)), more = b.ground(near, ...at)
+    return more.length ? out.concat(more) : out
+  },
   pictures: [...WATERSIDE.pictures, ...b.pictures],
   art: (...at) => WATERSIDE.art(...at) ?? b.art(...at),
 })
@@ -264,12 +268,10 @@ export const LOOKS = {
   deeps: { about: 'Water with depth: the shallows by the bank as they are, deeper blue a cell out and deep blue beyond, stones on the bed, the sun glinting far out. Bridges shade the water.', cover: 'ghost', ...withWater(WATERS.deeps) },
   reedbank: { about: 'Grown banks: reeds, rushes and cattails in beds along grass and mud, lily pads in drifts, duckweed on the marsh, sedge on the bank, shells on the sand. Bridges stand on piles.', cover: 'ghost', ...withWater(WATERS.reedbank) },
   swell: { about: 'Water that moves: wave marks in rows, white caps at sea, surf breaking along every sand shore and its swash a cell out.', cover: 'ghost', ...withWater(WATERS.swell) },  // The pick of round 6 (2026-12-07): the depth and the grown banks together.
-  waterside: { about: 'The game\'s look: water with depth, shallows by the bank and deep blue far out, and banks grown with reeds, cattails and lily pads; bridges shade the water and stand on piles.', cover: 'ghost', ...withWater(WATERS.waterside) },
-  // Round 7, the bridges (stage 2: how a bridge is drawn): the game's look with its bridges three ways, and a fourth that gives a trail and a road each its own.
-  timber: { about: 'Tarred timber: weathered planks on dark stringers, a handrail on posts along each side, piles under a footbridge and braced trestles under a road\'s, running boards for carts.', cover: 'ghost', ...withBridges(BRIDGES.timber) },
-  stone: { about: 'Stone: a road crosses on a paved bridge between two parapets, on arches; a footbridge is a row of great slabs on piers of stacked stone.', cover: 'ghost', ...withBridges(BRIDGES.stone) },
-  logs: { about: 'Logs: round logs laid side by side and lashed with rope, their ends ragged, on cribs of crossed logs filled with stones; a road\'s has a kerb log along each edge.', cover: 'ghost', ...withBridges(BRIDGES.logs) },
-  mixed: { about: 'Each its own: a trail crosses on lashed logs, a road on the stone bridge.', cover: 'ghost', ...withBridges(BRIDGES.mixed) },
+  waterside: { about: 'The game before the bridges: water with depth, shallows by the bank and deep blue far out, and banks grown with reeds, cattails and lily pads; bridges shade the water and stand on piles.', cover: 'ghost', ...withWater(WATERS.waterside) },
+  // Round 7, the bridges (stage 2: how a bridge is drawn). The pick (2026-12-09): stone for a road, timber for a trail, rails on some.
+  // (The makes not picked, lashed logs on cribs and a footbridge of great slabs, are in the branch's history: d1242fd9.)
+  crossings: { about: 'The game\'s look: a road crosses water on a stone bridge, between parapets and on arches; a trail on tarred timber, with a handrail where the bridge is long.', cover: 'ghost', ...withBridges(BRIDGES.crossings) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and
@@ -284,4 +286,4 @@ export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 // every tile the pictures are made of (the game loads them with the Wilds' own)
 export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
-export const DEFAULT_LOOK = 'waterside'
+export const DEFAULT_LOOK = 'crossings'
