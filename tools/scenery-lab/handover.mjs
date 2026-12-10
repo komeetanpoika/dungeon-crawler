@@ -14,7 +14,7 @@
 // A case of that name already there is left alone (it may hold work): the
 // new one gets the next free name.
 import { SPOTS, SEED, spotById } from './spots.mjs'
-import { generatePiece } from '../../renderer/wilds/piece.js'
+import { pieceOfSpot } from './piece.mjs'
 import { PIECE } from '../../renderer/wilds/layout.js'
 import { LOOKS } from '../../renderer/data/scenery.js'
 import { caseFromPiece } from '../tile-editor/painter-maps.js'
@@ -37,7 +37,7 @@ export function parseSize(text) {
 // the cut lies in the world, so the Build tab's preview scatters the very
 // trees the gallery shows there.
 export function makeCase(spot, { w = DEFAULT_SIZE.w, h = DEFAULT_SIZE.h, note = '', look = '' } = {}) {
-  const piece = generatePiece(SEED, spot.wx, spot.wy)
+  const piece = pieceOfSpot(SEED, spot)
   const within = (v, size) => Math.max(0, Math.min(PIECE - size, v))
   const x = within(spot.x - (w >> 1), w), y = within(spot.y - (h >> 1), h)
   return {

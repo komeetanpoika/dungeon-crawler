@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SPOTS, SEED, SPOT_MARGIN, SIZES, spotById, spotsOf, viewStats } from '../tools/scenery-lab/spots.mjs'
 import { generatePiece } from '../renderer/wilds/piece.js'
+import { pieceOfSpot } from '../tools/scenery-lab/piece.mjs'
 import { PIECE, pieceBiome } from '../renderer/wilds/layout.js'
 import { isWalkable } from '../renderer/systems/entities.js'
 
@@ -21,7 +22,7 @@ test('a desktop view never leaves the spot\'s piece', () => {
 
 test('every spot stands on walkable ground in the land its title says, among trees', () => {
   for (const s of SPOTS) {
-    const piece = generatePiece(SEED, s.wx, s.wy)
+    const piece = pieceOfSpot(SEED, s)
     const c = piece.cells[s.y][s.x]
     assert.ok(isWalkable(c.tile, c), `${s.id} is not walkable`)
     assert.equal(pieceBiome(SEED, s.wx, s.wy), s.land, s.id)
@@ -58,6 +59,12 @@ test('every spot stands on walkable ground in the land its title says, among tre
       let dry = 0
       for (let y = s.y - 11; y < s.y + 11; y++) for (let x = s.x - 20; x < s.x + 20; x++) if (/^ow_(sand|dune|hardpan|path_sand|road_sand|pave_sand)/.test(piece.cells[y]?.[x]?.skin ?? '')) dry++
       assert.ok(dry / 880 > 0.4, `${s.id} holds little desert (${dry} cells)`)
+    } else if (s.set === 'roads') {
+      // a roads spot stands on a road or a village's street, with a good stretch of it (or of the city's streets) in view
+      assert.match(c.skin ?? '', /^ow_(road_|cobble|pave)/, `${s.id} is not on a road`)
+      let way = 0
+      for (let y = s.y - 11; y < s.y + 11; y++) for (let x = s.x - 20; x < s.x + 20; x++) if (/^ow_(road_|cobble|pave|city_pave)/.test(piece.cells[y]?.[x]?.skin ?? '')) way++
+      assert.ok(way >= 60, `${s.id} holds little road (${way} cells)`)
     } else if (!s.sparse) assert.ok(viewStats(piece.cells, s.x, s.y).trees > 0.15, `${s.id} has few trees`)
   }
   const stats = id => { const s = spotById(id); return viewStats(generatePiece(SEED, s.wx, s.wy).cells, s.x, s.y) }

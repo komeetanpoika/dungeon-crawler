@@ -8,7 +8,7 @@
 import { SPOTS, DUNGEON_SPOTS, SEED, SIZES, SETS, spotById, spotsOf } from './spots.mjs'
 import { loadDungeon, drawDungeon, dungeonLegend } from './dungeon-view.js'
 import { kitFor } from '../../renderer/data/dungeon-kits.js'
-import { generatePiece } from '../../renderer/wilds/piece.js'
+import { pieceOfSpot } from './piece.mjs'
 import { PIECE } from '../../renderer/wilds/layout.js'
 import { Renderer } from '../../renderer/render/canvas.js'
 import { makeTileLayer } from '../../renderer/render/tile-layer.js'
@@ -79,7 +79,7 @@ function placeCast(cells, spot) {
 function pieceOf(spot) {
   const key = `${spot.wx},${spot.wy}`
   if (pieces.has(key)) return pieces.get(key)
-  const piece = generatePiece(SEED, spot.wx, spot.wy)
+  const piece = pieceOfSpot(SEED, spot)
   for (const row of piece.cells) for (const c of row) { c.explored = true; c.visible = true }
   const cast = placeCast(piece.cells, spot)
   // with the cast (a mushroom is a cell's overlay) and without

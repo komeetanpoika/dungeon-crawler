@@ -34,6 +34,7 @@ import { VILLAGE_PICTURES, VILLAGES } from './scenery-village.js'
 import { WATER_PICTURES, WATERS } from './scenery-water.js'
 import { BRIDGE_PICTURES, BRIDGES, keepsShade } from './scenery-bridges.js'
 import { DESERT_PICTURES, DESERTS } from './scenery-desert.js'
+import { ROAD_PICTURES, ROADS } from './scenery-roads.js'
 
 const one = name => ({ tiles: [[name]], foot: [8, 15] })
 const pair = (top, trunk) => ({ tiles: [[top], [trunk]], foot: [8, 31] })
@@ -79,6 +80,7 @@ export const PICTURES = {
   ...BRIDGE_PICTURES,
   // the desert (data/scenery-desert.js; tools/make-desert-pictures.mjs)
   ...DESERT_PICTURES,
+  ...ROAD_PICTURES,
 }
 
 const isTree = n => typeof n === 'string' && /^ow_(tree|deadtree|greytree)_/.test(n)
@@ -156,7 +158,9 @@ function wood({ tones, gaps, count, fir = 0, floor = false, jitter = 6 }) {
   return { recipes, pictures: [...pictures] }
 }
 
-// The look the game draws is DEFAULT_LOOK, below: since round 8 the drylands
+// The look the game draws is DEFAULT_LOOK, below: since round 9 the townstone
+// (the drylands with a paved road by a town, its stones thinning out quickly
+// into the gravel road). Before it, since round 8, the drylands
 // (the crossings with the desert dressed: tall cactus and palms, a pale trodden
 // ground). Before it, since round 7, the crossings
 // (the waterside with its bridges in stone and timber). Before it, since round 6, the waterside
@@ -252,6 +256,14 @@ const withDesert = d => ({
   pictures: [...CROSSINGS.pictures, ...d.pictures],
 })
 
+// the game's look (the drylands, the pick of round 8) with the roads dressed by data/scenery-roads.js
+const DRYLANDS = withDesert(DESERTS.drylands)
+const withRoads = r => ({
+  ...DRYLANDS,
+  ground: (...at) => { const out = DRYLANDS.ground(...at), more = r.ground(...at); return more.length ? out.concat(more) : out },
+  pictures: [...DRYLANDS.pictures, ...r.pictures],
+})
+
 export const LOOKS = {
   // the game as it was before the scenery: no recipe, every cell its own tile
   // (`dungeon: 'none'`: the dungeons too as they were, before the kits of data/dungeon-kits.js)
@@ -293,6 +305,8 @@ export const LOOKS = {
   windworn: { about: 'The ground: trails trodden pale with a mended, slanted edge, hardpan baked to pale clay, drifts of lighter and warmer sand, gravel, ripples, dry tufts. What stands as it is, on its shade.', cover: 'ghost', ...withDesert(DESERTS.windworn) },
   // The pick (2026-12-09): "Giants on Windworn's ground", with the tall things gathered by the generator on the banks of dry washes and by water (GEN 16).
   drylands: { about: 'The game\'s look: a desert of tall saguaros, organ pipes and whole-crowned palms on the banks of its dry washes and by its water, low scrub in the open; trails trodden pale, hardpan and the washes\' beds in pale baked clay.', cover: 'ghost', ...withDesert(DESERTS.drylands) },
+  // Round 9, the roads and ways: the game's look with the roads dressed three ways (nothing wired in before the pick).
+  townstone: { about: 'The drylands, and a paved road by a town: a village\'s cobbles are setts between kerbs, the road is paved for its first cells out of a town (a village, the city\'s gates), and its stones then thin out quickly into the gravel it was. The road\'s ground thins out over a trail that meets it.', cover: 'ghost', ...withRoads(ROADS.townstone) },
 }
 
 // Trees no look touches, each for a reason: the hermit's grey trees and
@@ -307,4 +321,4 @@ export const KEEP_SEEN = new Set(['ow_mushroom', 'ow_bush_berry'])
 // every tile the pictures are made of (the game loads them with the Wilds' own)
 export const pictureTiles = (defs = PICTURES) => [...new Set(Object.values(defs).flatMap(p => p.tiles.flat()).filter(Boolean))]
 
-export const DEFAULT_LOOK = 'drylands'
+export const DEFAULT_LOOK = 'townstone'

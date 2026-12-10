@@ -82,6 +82,20 @@ export const SPOTS = [
   { id: 'dcamp', set: 'desert', title: 'A camp of striped tents', land: 'desert', wx: 5, wy: -1, x: 30, y: 44 },
   { id: 'dcave', set: 'desert', title: 'A cave mouth in a sandstone outcrop', land: 'desert', wx: 8, wy: -1, x: 29, y: 43 },
   { id: 'dwell', set: 'desert', title: 'A walled well and its fields', land: 'desert', wx: 9, wy: 0, x: 28, y: 37 },
+  // round 9, the roads and ways (with the road through the mountains, the road over hardpan and the crossroads inn)
+  { id: 'rwood', set: 'roads', title: 'A road through the wood', land: 'forest', wx: 2, wy: 0, x: 41, y: 40 },
+  { id: 'rfarm', set: 'roads', title: 'Three roads meet among farmland', land: 'forest', wx: 0, wy: 1, x: 35, y: 46 },
+  { id: 'rautumn', set: 'roads', title: 'A road in the autumn land', land: 'autumn', wx: 8, wy: 1, x: 47, y: 44 },
+  { id: 'rmarsh', set: 'roads', title: 'A road over the marsh', land: 'marsh', wx: -4, wy: -3, x: 33, y: 46 },
+  { id: 'rmtn', set: 'roads', title: 'A road in the mountains', land: 'mountain', wx: -1, wy: -4, x: 38, y: 32 },
+  { id: 'rsea', set: 'roads', title: 'A road by the sea', land: 'sea', wx: 3, wy: 2, x: 40, y: 26 },
+  { id: 'rdesert', set: 'roads', title: 'A road through the desert', land: 'desert', wx: 7, wy: -4, x: 43, y: 37 },
+  { id: 'rcobble', set: 'roads', title: 'A village\'s cobbled street', land: 'forest', wx: 0, wy: 0, x: 37, y: 40 },
+  { id: 'rdvillage', set: 'roads', title: 'Four roads meet in a desert village', land: 'desert', wx: 5, wy: -4, x: 39, y: 39 },
+  { id: 'rcross', set: 'roads', title: 'A crossroads in the desert', land: 'desert', wx: 5, wy: 0, x: 29, y: 43 },
+  { id: 'rmvillage', set: 'roads', title: 'A marsh village\'s street', land: 'marsh', wx: -3, wy: 4, x: 45, y: 32 },
+  { id: 'rout', set: 'roads', title: 'The road out of a village', land: 'forest', wx: 0, wy: 0, x: 54, y: 47 },
+  { id: 'rgate', set: 'roads', title: 'The road at the city\'s harbour wall', land: 'sea', wx: 0, wy: 3, x: 50, y: 44, city: true },
 ]
 
 // The dungeon spots (round 3): a level of the room-and-corridor generator
@@ -103,8 +117,9 @@ export const DUNGEON_SPOTS = [
 export const spotById = id => SPOTS.find(s => s.id === id) ?? DUNGEON_SPOTS.find(s => s.id === id) ?? null
 // The spots of a round: 'woods' (round 1), 'mountains' (round 2, with the
 // wood at a mountain's foot), 'dungeons' (round 3), 'ground' (round 4), 'village' (round 5), 'water' (round 6), 'bridges' (round 7), 'desert' (round 8), or 'all' (the open land).
-export const SETS = ['woods', 'mountains', 'dungeons', 'ground', 'village', 'water', 'bridges', 'desert']
-export const spotsOf = set => (set === 'all' ? SPOTS : set === 'dungeons' ? DUNGEON_SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : set === 'ground' ? SPOTS.filter(s => s.set === 'ground' || GROUND_TOO.includes(s.id)) : set === 'village' ? SPOTS.filter(s => s.set === 'village' || s.id === 'village') : set === 'water' ? SPOTS.filter(s => s.set === 'water' || WATER_TOO.includes(s.id)) : set === 'bridges' ? SPOTS.filter(s => s.set === 'bridges' || BRIDGES_TOO.includes(s.id)) : set === 'desert' ? SPOTS.filter(s => s.set === 'desert' || DESERT_TOO.includes(s.id)) : [])
+export const SETS = ['woods', 'mountains', 'dungeons', 'ground', 'village', 'water', 'bridges', 'desert', 'roads']
+export const spotsOf = set => (set === 'all' ? SPOTS : set === 'dungeons' ? DUNGEON_SPOTS : set === 'mountains' ? SPOTS.filter(s => s.set === 'mountains' || s.id === 'foothill') : set === 'woods' ? SPOTS.filter(s => !s.set) : set === 'ground' ? SPOTS.filter(s => s.set === 'ground' || GROUND_TOO.includes(s.id)) : set === 'village' ? SPOTS.filter(s => s.set === 'village' || s.id === 'village') : set === 'water' ? SPOTS.filter(s => s.set === 'water' || WATER_TOO.includes(s.id)) : set === 'bridges' ? SPOTS.filter(s => s.set === 'bridges' || BRIDGES_TOO.includes(s.id)) : set === 'desert' ? SPOTS.filter(s => s.set === 'desert' || DESERT_TOO.includes(s.id)) : set === 'roads' ? SPOTS.filter(s => s.set === 'roads' || ROADS_TOO.includes(s.id)) : [])
+const ROADS_TOO = ['pass', 'hardpan', 'inn']
 const GROUND_TOO = ['village', 'edge', 'marsh']
 const WATER_TOO = ['marsh', 'coast', 'lake', 'fisher']
 const BRIDGES_TOO = ['river', 'opensea']
