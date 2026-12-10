@@ -32,7 +32,7 @@ test('the desert has its spots and its looks, and the pick is the game\'s', () =
     assert.ok(DESERTS[name].pictures.every(p => PICTURES[p]), name)
     assert.equal(typeof LOOKS[name].about, 'string')
   }
-  assert.equal(DEFAULT_LOOK, 'drylands')
+  assert.equal(DEFAULT_LOOK, 'townstone')
   for (const [name, def] of Object.entries(DESERT_PICTURES)) for (const t of def.tiles.flat()) assert.ok(fs.existsSync(path.join(TILES, `${t}.png`)), `${name}: ${t}.png`)
 })
 

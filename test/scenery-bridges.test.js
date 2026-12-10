@@ -193,7 +193,7 @@ test('placed the same twice', () => {
 })
 
 test('the game draws the crossings; the makes not picked are gone', () => {
-  assert.equal(DEFAULT_LOOK, 'drylands')
+  assert.equal(DEFAULT_LOOK, 'townstone')
   for (const name of ['timber', 'stone', 'logs', 'mixed']) assert.equal(LOOKS[name], undefined, name)
   assert.ok(LOOKS.waterside, 'the game before the bridges stays, to compare with')
 })

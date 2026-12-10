@@ -3,7 +3,8 @@
 // Scenery is what a look draws in place of a cell's own overlay tile:
 // pictures larger than a cell, standing off the grid, overlapping
 // (data/scenery.js holds the looks and their recipes). What stands at a
-// cell is a pure function of the art names of the cells within REACH of it,
+// cell is a pure function of the art names of the cells within REACH of it
+// (and of two things read from farther off, near.corner and near.steps),
 // its world tile (X, Y) and the world's seed, so cells, saves and the
 // generators stay as they are, two chunks or two Wilds pieces agree on what
 // stands at their border without asking each other, and felling a tree
@@ -74,6 +75,32 @@ export function nearOf(nameAt, x, y) {
     while (i > -far && is(nameAt(x0 + i - 1, y0) ?? null)) i--
     while (j > -far && is(nameAt(x0 + i, y0 + j - 1) ?? null)) j--
     return [dx + i, dy + j]
+  }
+  // And how near something lies along a way: the number of steps, from cell
+  // to neighbouring cell (corners too) over ground passing `over` only, from
+  // this cell to the nearest one whose ground passes `is`; 0 when none lies
+  // within `far` steps. (How far along its road a cell lies from a town's
+  // paving. Read from ground that play never changes: the tile layer rebakes
+  // only what lies within REACH of a changed cell.)
+  near.steps = (is, over, far) => {
+    const ground = nameAt.ground
+    if (!ground) return 0
+    const w = 2 * far + 1, seen = new Uint8Array(w * w)
+    seen[far * w + far] = 1
+    let edge = [0, 0]
+    for (let n = 1; n <= far && edge.length; n++) {
+      const next = []
+      for (let i = 0; i < edge.length; i += 2) for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        const dx = edge[i] + ox, dy = edge[i + 1] + oy, k = (dy + far) * w + dx + far
+        if (seen[k]) continue
+        seen[k] = 1
+        const name = ground(x + dx, y + dy) ?? null
+        if (is(name)) return n
+        if (over(name)) next.push(dx, dy)
+      }
+      edge = next
+    }
+    return 0
   }
   return near
 }

@@ -61,6 +61,10 @@ const BRIDGES = [
 // longer timber ones), at the gallery's bridge spots; `waterside` is the game before it
 const BRIDGE_BEFORE = 'waterside'
 const BRIDGE_SPOTS = ['river', 'railew', 'footew', 'tarn', 'roadew', 'roadsea', 'opensea', 'roadns'].map(spotById).filter(Boolean)
+// round 9, the roads: the pick (the paved road, but little of it: only by a town, giving out quickly) at the
+// gallery's road spots; `drylands` is the game before it
+const ROAD_BEFORE = 'drylands'
+const ROAD_SPOTS = ['rcobble', 'rout', 'rmvillage', 'rdvillage', 'rgate', 'inn', 'rfarm', 'rcross'].map(spotById).filter(Boolean)
 // round 8, the desert: the pick ("Giants on Windworn's ground", the tall things gathered on the banks of dry
 // washes and by water) at the gallery's desert spots; `crossings` draws the same land as the desert was drawn
 const DESERT_BEFORE = 'crossings'
@@ -82,7 +86,11 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 </style>
 <h1>Scenery playtest</h1>
 <p><small>Build ${commit}. Its saves are this address's own and touch no other playtest.</small></p>
-<h2>The desert (round 8): tall cactus and palms by the dry washes and the water, a pale trodden ground</h2>
+<h2>The roads (round 9): a paved road by a town, its stones soon giving out</h2>
+<p><small>Your pick of 2026-12-09 (the highway, used sparingly), built: a village's cobbles are setts between kerbs, a road is paved for its first two cells out of a town's stone (a village, the city's walls and gates), then the stones thin out to none ten cells out; everywhere else a road is the gravel it was. A trail now thins into a road where they meet. Stand somewhere, then play:</small></p>
+<p>${ROAD_SPOTS.map(s => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y, city: !!s.city })}'>${s.title}</button>`).join(' ')}</p>
+<p><a href="index.html">Play</a> the roads as picked. <a href="index.html?look=${ROAD_BEFORE}">Play them as they were drawn</a>, to compare. <a class="plain" id="lab9" href="#">Side by side</a>.</p>
+<h2>The desert (round 8, shipped): tall cactus and palms by the dry washes and the water, a pale trodden ground</h2>
 <p><small>Your pick of 2026-12-09 (Giants on Windworn's ground), built, with the trees gathered where there is or was water: on the banks of the dry washes (new: winding beds of pale cracked clay) and round an oasis. The open sand keeps only low scrub. Stand somewhere, then play:</small></p>
 <p>${DESERT_SPOTS.map(s => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')}</p>
 <p><a href="index.html">Play</a> the desert as picked. <a href="index.html?look=${DESERT_BEFORE}">Play it as it was drawn</a>, to compare (the same land in the old drawing). <a class="plain" id="lab8" href="#">Side by side</a>.</p>
@@ -118,6 +126,8 @@ ${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n
 <script type="module">
   import { makeWorld, exportWorld } from './wilds/world.js'
   import { generatePiece } from './wilds/piece.js'
+  import { generateCityPiece } from './wilds/city/piece.js'
+  import { isCityPiece } from './wilds/city/geometry.js'
   import { PIECE } from './wilds/layout.js'
   import { normalizeAdventureSave } from './systems/adventure.js'
   import { isWalkable } from './systems/entities.js'
@@ -125,13 +135,14 @@ ${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n
   document.getElementById('lab2').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=mountains'
   document.getElementById('lab8').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=desert&look=${[DESERT_BEFORE, DEFAULT_LOOK].join(',')}'
   document.getElementById('lab7').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=bridges&cast=deck&look=${[BRIDGE_BEFORE, DEFAULT_LOOK].join(',')}'
+  document.getElementById('lab9').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=roads&look=${[ROAD_BEFORE, DEFAULT_LOOK].join(',')}'
   document.getElementById('lab6').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=water&look=${['hamlet', DEFAULT_LOOK, ...WATERS].join(',')}'
   document.getElementById('lab5').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=village&look=${['meadow', 'hamlet', ...ROUND].join(',')}'
   document.getElementById('lab4').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=ground&look=${['peaks', ...GROUNDS].join(',')}'
   document.getElementById('lab3').href = location.protocol + '//' + location.hostname + ':${labPort}/tools/scenery-lab/?spot=dungeons'
   for (const button of document.querySelectorAll('button.put')) button.addEventListener('click', () => {
     const spot = JSON.parse(button.dataset.spot), seed = ${SEED}
-    const cells = generatePiece(seed, spot.wx, spot.wy).cells
+    const cells = (spot.city && isCityPiece(spot.wx, spot.wy) ? generateCityPiece(seed, spot.wx, spot.wy) : generatePiece(seed, spot.wx, spot.wy)).cells
     // the free cell nearest the spot (a bridge's deck is one: a spot may lie out on a causeway)
     let at = null
     for (let r = 0; r < 12 && !at; r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r; dx++) {

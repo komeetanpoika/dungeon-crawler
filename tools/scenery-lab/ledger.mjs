@@ -25,7 +25,7 @@ export const FAMILIES = [
   { id: 'village', title: 'Village kit: houses, roofs, fences, wells, tents, ruins, props', redone: '2026-12-07', match: /^(ow_(house|roof|fence|well|tent|ruin|stall|prop_(?!fillet)|sign|beehive|brick|castle|cave_arch|statue|kiln|boat|deco_(firepit|skull|peat))|sc_vl_)/ },
   { id: 'water', title: 'Water: ponds, lakes, the sea, shores, mud, banks', redone: '2026-12-07', match: /^(ow_(water|pond|shore|mud|bank|lily|deco_reeds)|sc_wt_(?!shade|pile))/ },
   { id: 'desert', title: 'Desert: sand, dunes, hardpan and dry washes, tall cactus and palms by the washes and the water, trodden trails', redone: '2026-12-09', match: /^(ow_(sand|dune|hardpan|cactus|shrub|tree_palm|landmark_|deco_(drygrass|tumbleweed|bones|ribs|pottery)|pave_sand|path_sand|well_sand|brick_sand)|sc_ds_)/ },
-  { id: 'roads', title: 'Roads and ways', redone: null, match: /^ow_(road|deco_road|cobble|stone_ground)/ },
+  { id: 'roads', title: 'Roads and ways: gravel roads, paved only by a town (a village\'s setts, the stones thinning out along the road)', redone: '2026-12-09', match: /^(ow_(road|deco_road|cobble|stone_ground)|sc_rd_)/ },
   // The user, picking the water's look (2026-12-07): "the bridges building needs a revamp anyway ... make a
   // note to go through the bridges separately". A round of their own: how bridges are built (where they
   // run and how wide: wilds/features.js, terrain.js) and how they are drawn (wilds/bridge-art.js). The
