@@ -55,53 +55,50 @@ function run(pacer, intervalMs, n, workMs = 0) {
 }
 
 describe('makePacer', () => {
-  it('draws every frame on a 60 Hz screen', () => {
-    assert.equal(run(makePacer(), 1000 / 60, 300), 300)
+  // drawn frames a second over five seconds of a screen at hz
+  const fpsAt = (hz, workMs = 0) => run(makePacer(), 1000 / hz, Math.round(hz * 5), workMs) / 5
+
+  it('draws about 60 frames a second, whatever the screen', () => {
+    for (const hz of [60, 75, 90, 100, 120, 144, 165, 240]) {
+      const fps = fpsAt(hz)
+      assert.ok(fps <= 62 && fps >= 59, `${hz} Hz drew ${fps} a second`)
+    }
   })
 
-  it('draws every frame on 75, 90 and 100 Hz screens', () => {
-    for (const hz of [75, 90, 100]) assert.equal(run(makePacer(), 1000 / hz, 300), 300, `${hz} Hz`)
+  it('draws every frame of a 60 Hz screen, one a touch fast or slow too', () => {
+    for (const hz of [59.9, 60, 60.02, 60.5]) {
+      // (a minute of it: a slow drift shows late)
+      const n = Math.round(hz * 60)
+      assert.equal(run(makePacer(), 1000 / hz, n), n, `${hz} Hz`)
+    }
   })
 
-  it('draws every second frame on a 120 Hz screen, once it has measured it', () => {
+  it('draws every second frame of a 120 Hz screen, evenly', () => {
     const p = makePacer()
-    run(p, 1000 / 120, 60)   // measuring
-    assert.equal(run(p, 1000 / 120, 240), 120)
+    let t = 0, pattern = ''
+    for (let i = 0; i < 40; i++) { pattern += p.due(t) ? 'D' : '.'; t += 1000 / 120 }
+    assert.match(pattern.slice(2), /^(D\.)+$|^(\.D)+$/)
   })
 
-  it('draws every second frame at 144 Hz and every fourth at 240 Hz', () => {
-    const p144 = makePacer(); run(p144, 1000 / 144, 60)
-    assert.equal(run(p144, 1000 / 144, 240), 120)
-    const p240 = makePacer(); run(p240, 1000 / 240, 60)
-    assert.equal(run(p240, 1000 / 240, 240), 60)
+  it('draws every frame of a device slower than 60', () => {
+    // a 120 Hz screen whose frames take three vsyncs to draw: 40 a second
+    assert.equal(run(makePacer(), 1000 / 120, 200, 20), 200)
   })
 
   // a drawn frame of 12 ms on a 120 Hz screen takes two vsyncs: the device
   // already runs at 60, and skipping the frame after it would make that 40
   it('draws every frame when a drawn frame takes two vsyncs of a 120 Hz screen', () => {
     const p = makePacer()
-    run(p, 1000 / 120, 60)   // measured at 120 first
-    // (but for the one frame where the work changed)
+    run(p, 1000 / 120, 60)
     assert.ok(run(p, 1000 / 120, 240, 12) >= 239)
   })
 
-  it('goes back to every second frame when the work is light again', () => {
-    const p = makePacer()
-    run(p, 1000 / 120, 60, 12)
-    run(p, 1000 / 120, 60)
-    assert.equal(run(p, 1000 / 120, 240), 120)
-  })
-
-  it('draws every frame when the device cannot keep up with a fast screen', () => {
-    const p = makePacer()
-    // a 120 Hz screen whose every frame takes three vsyncs to draw: 40 frames a second
-    assert.equal(run(p, 1000 / 120, 200, 20), 200)
-  })
-
-  it('draws the first frame after a long pause at once', () => {
+  it('draws the first frame after a pause at once, and does not hurry to make up for it', () => {
     const p = makePacer()
     run(p, 1000 / 120, 60)
-    let t = 10_000
-    assert.equal(p.due(t), true)
+    assert.equal(p.due(10_000), true)
+    let t = 10_000, drawn = 0
+    for (let i = 0; i < 120; i++) { t += 1000 / 120; if (p.due(t)) drawn++ }
+    assert.ok(drawn <= 61, `drawn ${drawn} in the second after`)
   })
 })

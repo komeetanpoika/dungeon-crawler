@@ -20,40 +20,32 @@ export function ratioCapOf(search) {
   return v >= 0.5 && v <= 4 ? v : MAX_BACKING_RATIO
 }
 
-// A 90, 120 or 144 Hz phone runs requestAnimationFrame at its refresh, and
-// the game updated and drew every one: twice the work of 60 Hz on a 120 Hz
-// screen, for motion the art (stepped walk cycles) does not show. The pacer
-// measures the vsync from the gaps between frames (a low percentile of the
-// last 30: the drawn frames that ran long do not count as the vsync) and
-// draws once in `stride` vsyncs, stride being the screen's rate over 60
-// rounded down (from x.75 up): 60-100 Hz every frame, 120 and 144 every
-// second, 240 every fourth. It goes by the time since the last frame drawn,
-// not a count, so a frame drawn late (one that took two vsyncs) is not
-// followed by a skipped one: a device already at 60 stays at 60.
-const TARGET_HZ = 60
-const GAPS = 30
-const MEASURED = 10
+// At most about 60 frames a second. A 90, 120 or 144 Hz phone runs
+// requestAnimationFrame at its refresh, and the game updated and drew every
+// one: twice the work of 60 Hz on a 120 Hz screen, for motion this game does
+// not need (the user's call, 2026-12-14: "just 60fps" is fine).
+//
+// A frame is drawn when the clock reaches the time the next one is due, less
+// SLACK for the jitter of a 60 Hz screen; the next is then due a 60th of a
+// second later. Due times step by a 60th from each other, not from the frame
+// drawn, so a 75, 90 or 144 Hz screen still gets 60 (some frames shown for
+// one refresh, some for two). A frame drawn early pulls the next due time
+// in by up to DRIFT, so a screen a touch faster than 60 Hz (60.02, 60.5)
+// never drifts into skipping a frame; that lets a fast screen run up to
+// 1000 / (PERIOD - DRIFT), about 61 a second. After a pause or a slow frame
+// the due time starts again from now, with no catching up.
+const PERIOD = 1000 / 60
+const SLACK = 3
+const DRIFT = 0.3
 
 export function makePacer() {
-  const gaps = []
-  let last = null, lastDraw = -Infinity, vsync = 1000 / TARGET_HZ, stride = 1
+  let next = -Infinity
   return {
     due(t) {
-      if (last !== null) {
-        const g = t - last
-        // (a gap under 2 ms is a catch-up frame, over 50 a pause or a hitch: neither is the vsync)
-        if (g > 2 && g < 50) { gaps.push(g); if (gaps.length > GAPS) gaps.shift() }
-      }
-      last = t
-      if (gaps.length >= MEASURED) {
-        const sorted = [...gaps].sort((a, b) => a - b)
-        vsync = sorted[Math.floor(sorted.length * 0.2)]
-        stride = Math.max(1, Math.floor(1000 / vsync / TARGET_HZ + 0.25))
-      }
-      if (stride > 1 && t - lastDraw < (stride - 0.5) * vsync) return false
-      lastDraw = t
+      if (t < next - SLACK) return false
+      next += PERIOD - Math.min(DRIFT, Math.max(0, next - t))
+      if (next < t) next = t + PERIOD
       return true
     },
-    get stride() { return stride },
   }
 }

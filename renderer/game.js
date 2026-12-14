@@ -2190,7 +2190,7 @@ function gameLoop(timestamp) {
   // Only the PLAYING phase animates. While paused / on the title / game-over
   // screens the near-opaque menu overlay covers a frozen frame, so re-rendering
   // it 60×/sec is pure wasted CPU (worse here: rendering is software, GPU off).
-  // On a screen faster than 60 Hz the pacer lets a frame pass now and then
+  // At most about 60 frames a second: on a faster screen the pacer lets frames pass
   // (render/frame-budget.js); the delta then spans the frames let pass.
   const playing = phase === PHASE.PLAYING
   if (playing && !pacer.due(timestamp)) {
