@@ -49,3 +49,20 @@ export function makePacer() {
     },
   }
 }
+
+// The camera's grid. Every layer places what is on the cell grid (the ground's
+// chunks, the walked-under tops, the fog's runs, the scenery's covers) at
+// Math.round(x - camX) CSS px. At 1.5 device px a CSS px an odd CSS px is
+// half-way into a device pixel, and a GPU canvas (every phone) blends the
+// edge of a chunk drawn there with the black under it: a darker line every
+// 16 cells, flickering as the camera crosses odd and even pixels (seen on the
+// user's phone 2026-12-14; the software canvas here does not show it). With
+// the camera on a grid of 2 CSS px (one art pixel) all of it lands on whole
+// device pixels together. Whole ratios need no grid; at one like 1.25 the
+// grid would be 4 CSS px, steps coarse enough to show, so none is used.
+export function cameraGrid(ratio) {
+  if (Number.isInteger(ratio)) return 0
+  return Number.isInteger(ratio * 2) ? 2 : 0
+}
+
+export const snapCamera = (v, grid) => grid ? Math.round(v / grid) * grid : v

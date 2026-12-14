@@ -48,7 +48,7 @@ import { buildPictures, ready, pictureDefsFromFile, wholeDefs } from '../scenery
 import { itemsIn, artOf, BOX, CELL } from '../scenery/place.js'
 import { drawItems, coverItems } from '../scenery/draw.js'
 import { THING_TYPES, drawDungeonThing, mimicLift } from './dungeon-things.js'
-import { backingRatio, MAX_BACKING_RATIO } from './frame-budget.js'
+import { backingRatio, MAX_BACKING_RATIO, cameraGrid, snapCamera } from './frame-budget.js'
 
 // how solid a crown is drawn over whoever stands behind it (a look with cover 'ghost')
 const COVER_ALPHA = 0.5
@@ -1809,6 +1809,10 @@ export class Renderer {
     this.camX = (frame && frame.w <= this.viewW ? (frame.w - this.viewW) / 2 : px - this.viewW / 2) + o.x
     this.camY = (frame && frame.h <= this.viewH ? (frame.h - this.viewH) / 2 : py - this.viewH / 2) + o.y
     if (fx) { this.camX += fx.wobbleX; this.camY += fx.wobbleY }
+    // on whole device pixels (frame-budget.js cameraGrid: no seams between chunks)
+    const grid = cameraGrid(this.viewDpr ?? 1)
+    this.camX = snapCamera(this.camX, grid)
+    this.camY = snapCamera(this.camY, grid)
   }
 
   // Once the trip's colours arrive, every sprite looked up here comes back

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { backingRatio, MAX_BACKING_RATIO, ratioCapOf, makePacer } from '../renderer/render/frame-budget.js'
+import { backingRatio, MAX_BACKING_RATIO, ratioCapOf, makePacer, cameraGrid, snapCamera } from '../renderer/render/frame-budget.js'
 
 describe('backingRatio', () => {
   it('keeps a ratio at or under the cap', () => {
@@ -100,5 +100,42 @@ describe('makePacer', () => {
     let t = 10_000, drawn = 0
     for (let i = 0; i < 120; i++) { t += 1000 / 120; if (p.due(t)) drawn++ }
     assert.ok(drawn <= 61, `drawn ${drawn} in the second after`)
+  })
+})
+
+// The camera steps on a grid of CSS px that lands on whole device pixels:
+// with 1.5 device px a CSS px a chunk drawn at an odd CSS px starts half-way
+// into a device pixel, and a GPU canvas blends its edge with what is under it
+// (a dark seam every 16 cells, flickering as the camera moves).
+describe('cameraGrid and snapCamera', () => {
+  it('steps by 2 CSS px at a ratio of 1.5 (and 0.5, 2.5)', () => {
+    assert.equal(cameraGrid(1.5), 2)
+    assert.equal(cameraGrid(0.5), 2)
+    assert.equal(cameraGrid(2.5), 2)
+  })
+
+  it('leaves the camera free at a whole ratio, and at one no small grid fits', () => {
+    assert.equal(cameraGrid(1), 0)
+    assert.equal(cameraGrid(2), 0)
+    assert.equal(cameraGrid(1.25), 0)
+    assert.equal(cameraGrid(1.1), 0)
+  })
+
+  it('snaps a camera position to the grid, and passes it through with none', () => {
+    assert.equal(snapCamera(3430.5, 2), 3430)
+    assert.equal(snapCamera(3431.5, 2), 3432)
+    assert.equal(snapCamera(-7.2, 2), -8)
+    assert.equal(snapCamera(3430.5, 0), 3430.5)
+  })
+
+  it('puts every cell-aligned position the layers round on a whole device pixel', () => {
+    const k = 1.5, S = 32
+    for (let cam = 3400; cam < 3440; cam += 0.25) {
+      const camX = snapCamera(cam, cameraGrid(k))
+      for (const cell of [100, 101, 107, 112]) {
+        const css = Math.round(cell * S - camX)
+        assert.ok(Number.isInteger(css * k), `cell ${cell} at camera ${cam}: ${css * k} device px`)
+      }
+    }
   })
 })
