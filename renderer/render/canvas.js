@@ -48,6 +48,7 @@ import { buildPictures, ready, pictureDefsFromFile, wholeDefs } from '../scenery
 import { itemsIn, artOf, BOX, CELL } from '../scenery/place.js'
 import { drawItems, coverItems } from '../scenery/draw.js'
 import { THING_TYPES, drawDungeonThing, mimicLift } from './dungeon-things.js'
+import { backingRatio, MAX_BACKING_RATIO } from './frame-budget.js'
 
 // how solid a crown is drawn over whoever stands behind it (a look with cover 'ghost')
 const COVER_ALPHA = 0.5
@@ -1601,6 +1602,8 @@ export class Renderer {
     this.canvas = canvas
     this.ctx = canvas.getContext('2d')
     this.ctx.imageSmoothingEnabled = false
+    // the most device pixels a CSS px the canvas is drawn at (frame-budget.js; game.js sets ?dpr=)
+    this.ratioCap = MAX_BACKING_RATIO
     this.S = TILE_SIZE
     this.viewW = canvas.width
     this.viewH = canvas.height
@@ -1662,9 +1665,11 @@ export class Renderer {
   }
 
   resize() {
-    // Backing store at devicePixelRatio for crisp rendering; all camera/view
-    // math stays in logical CSS pixels via viewW/viewH.
-    const dpr = globalThis.devicePixelRatio ?? 1
+    // Backing store at devicePixelRatio, up to ratioCap (a phone's 2.6 to 3.5
+    // cost a frame its pixels: render/frame-budget.js), the page scaling it to
+    // the screen pixelated; all camera/view math stays in logical CSS pixels
+    // via viewW/viewH.
+    const dpr = backingRatio(globalThis.devicePixelRatio, this.ratioCap)
     this.viewDpr = dpr
     this.viewW = this.canvas.offsetWidth
     this.viewH = this.canvas.offsetHeight
@@ -1682,7 +1687,7 @@ export class Renderer {
   // turned on its side: 2.2 times too wide), and resizing one that still fits
   // would blank the frame for nothing.
   fit() {
-    const dpr = globalThis.devicePixelRatio ?? 1
+    const dpr = backingRatio(globalThis.devicePixelRatio, this.ratioCap)
     if (this.viewDpr === dpr && this.viewW === this.canvas.offsetWidth && this.viewH === this.canvas.offsetHeight) return false
     this.resize()
     return true

@@ -11,6 +11,7 @@ import { getInitialMeta, applyRunResult, getStartingItems, validateMeta, firstTi
 import { decorateMap, pruneMissingTiles, rulesetHasOverlays, skinFloors } from './systems/decorate.js'
 import { Renderer, BLINK_DUR } from './render/canvas.js'
 import { updateHUD } from './render/hud.js'
+import { makePacer, ratioCapOf } from './render/frame-budget.js'
 import { shadeSprites } from './render/interior-shade.js'
 import { tickWalk } from './systems/walk.js'
 import { FINAL_DEPTH, DEPTH_THEMES, LEVEL_CONFIG, OVERWORLD_DEPTH, ADVENTURE_DEPTH, WILDS_DEPTH } from './data/levels.js'
@@ -535,6 +536,7 @@ let mapOpen = false
 let meta = null
 let renderer = null
 let lastTime = 0
+const pacer = makePacer()
 let rafId = null
 let rulesets = {}
 let structures = {}
@@ -2185,14 +2187,22 @@ function buildCampfire(fuel = 'lumber') {
 }
 
 function gameLoop(timestamp) {
+  // Only the PLAYING phase animates. While paused / on the title / game-over
+  // screens the near-opaque menu overlay covers a frozen frame, so re-rendering
+  // it 60×/sec is pure wasted CPU (worse here: rendering is software, GPU off).
+  // On a screen faster than 60 Hz the pacer lets a frame pass now and then
+  // (render/frame-budget.js); the delta then spans the frames let pass.
+  const playing = phase === PHASE.PLAYING
+  if (playing && !pacer.due(timestamp)) {
+    if (state?.sfx) playCues(audio, drainSfx(state), state.player, state.sfx.muted)
+    rafId = requestAnimationFrame(gameLoop)
+    return
+  }
   // (never negative: the first frame's stamp can lie before the clock read that started the loop,
   // which only shows when a run is already under way on that frame, as ?depth=N makes it)
   const delta = Math.max(0, Math.min(timestamp - lastTime, 100)) / 1000
   lastTime = timestamp
-  // Only the PLAYING phase animates. While paused / on the title / game-over
-  // screens the near-opaque menu overlay covers a frozen frame, so re-rendering
-  // it 60×/sec is pure wasted CPU (worse here: rendering is software, GPU off).
-  if (phase === PHASE.PLAYING) {
+  if (playing) {
     if (pvp) pvpFrame(delta)
     else if (net) netFrame()
     else {
@@ -3503,6 +3513,8 @@ async function init() {
   // the light pass's cost in the corner whenever `?light=` is given at all
   // (`?light=full` shows it with the full pass, which is how a phone sees it)
   renderer.lightCostOn = new URLSearchParams(location.search).has('light')
+  // ?dpr=<n>: the canvas drawn at up to n device pixels a CSS px, to compare on a phone
+  renderer.ratioCap = ratioCapOf(location.search)
   renderer.resize()
   // Watched from here on, before anything is loaded: a phone shows "Rotate
   // your device" while the sprites come in, and a turn (or the first tap's
