@@ -50,19 +50,20 @@ export function makePacer() {
   }
 }
 
-// The camera's grid. Every layer places what is on the cell grid (the ground's
-// chunks, the walked-under tops, the fog's runs, the scenery's covers) at
-// Math.round(x - camX) CSS px. At 1.5 device px a CSS px an odd CSS px is
-// half-way into a device pixel, and a GPU canvas (every phone) blends the
-// edge of a chunk drawn there with the black under it: a darker line every
-// 16 cells, flickering as the camera crosses odd and even pixels (seen on the
-// user's phone 2026-12-14; the software canvas here does not show it). With
-// the camera on a grid of 2 CSS px (one art pixel) all of it lands on whole
-// device pixels together. Whole ratios need no grid; at one like 1.25 the
-// grid would be 4 CSS px, steps coarse enough to show, so none is used.
-export function cameraGrid(ratio) {
-  if (Number.isInteger(ratio)) return 0
-  return Number.isInteger(ratio * 2) ? 2 : 0
+// Where the ground is drawn from: the camera, on a whole device pixel. The
+// camera itself moves freely; what lies on the cell grid (the ground's chunks,
+// the walked-under tops and their tint, the fog's runs, the tree covers laid
+// over people) is placed at cell * S - groundCam(ctx, camX). At 1.5 device px
+// a CSS px, the old Math.round(cell * S - camX) put a chunk on an odd CSS px
+// half the time, half-way into a device pixel, and a GPU canvas (every phone)
+// blends a chunk's edge drawn there with the black under it: a darker line
+// every 16 cells, flickering as the camera moved (the user's phone,
+// 2026-12-14; the software canvas here does not show it). Rev 00119 stepped
+// the camera by 2 CSS px to avoid it, and the user saw that as jitter. At one
+// device px a CSS px this is exactly the old rounding (round half up, as
+// Math.round(x - cam) does for a whole x). A context with no transform (a
+// test's stand-in) counts as 1.
+export function groundCam(ctx, cam) {
+  const k = ctx.getTransform?.()?.a || 1
+  return -Math.round(-cam * k) / k
 }
-
-export const snapCamera = (v, grid) => grid ? Math.round(v / grid) * grid : v
