@@ -256,6 +256,7 @@ describe('Renderer DPR-aware resize', () => {
     globalThis.devicePixelRatio = 2
     const c = fakeCanvas(400, 300)
     const r = new Renderer(c)
+    r.ratioCap = 2
     r.resize()
     assert.equal(c.width, 800)
     assert.equal(c.height, 600)
@@ -263,6 +264,24 @@ describe('Renderer DPR-aware resize', () => {
     assert.equal(r.viewH, 300)
     assert.deepEqual(c.ctx.transforms.at(-1), [2, 0, 0, 2, 0, 0])
     assert.equal(c.ctx.imageSmoothingEnabled, false)
+    globalThis.devicePixelRatio = prev
+  })
+
+  // a phone's 2.625 is drawn at 1.5 and scaled up by the page (render/frame-budget.js)
+  it('caps the backing store ratio, and takes a cap of its own', () => {
+    const prev = globalThis.devicePixelRatio
+    globalThis.devicePixelRatio = 2.625
+    const c = fakeCanvas(915, 412)
+    const r = new Renderer(c)
+    r.resize()
+    assert.deepEqual([c.width, c.height], [Math.round(915 * 1.5), Math.round(412 * 1.5)])
+    assert.deepEqual([r.viewW, r.viewH], [915, 412])
+    assert.equal(r.viewDpr, 1.5)
+    assert.deepEqual(c.ctx.transforms.at(-1), [1.5, 0, 0, 1.5, 0, 0])
+    assert.equal(r.fit(), false)   // the cap is what fit() compares, not the screen's ratio
+    r.ratioCap = 2.625
+    assert.equal(r.fit(), true)
+    assert.deepEqual([c.width, c.height], [Math.round(915 * 2.625), Math.round(412 * 2.625)])
     globalThis.devicePixelRatio = prev
   })
 
@@ -329,6 +348,7 @@ describe('Renderer DPR-aware resize', () => {
       globalThis.devicePixelRatio = 1
       const c = fakeCanvas(400, 300)
       const r = new Renderer(c)
+      r.ratioCap = 2
       r.resize()
       globalThis.devicePixelRatio = 2
       assert.equal(r.fit(), true)
