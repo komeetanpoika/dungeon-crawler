@@ -2,7 +2,7 @@ import { generateLevel } from './systems/map.js'
 import { crown, stampShots, championDrops, crownOne, parseChampionCheat } from './systems/champion.js'
 import { ROAD_TILES } from './systems/overworld.js'
 import { OPEN_MAPS, OPEN_MAP_SPRITES } from './data/open-maps.js'
-import { maybeComputeFOV, hasLineOfSight, makePlayer, HERO_START, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, GARB_TYPES, makeGarbContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
+import { maybeComputeFOV, maybeComputeOpenSight, hasLineOfSight, makePlayer, HERO_START, makeGuard, makeMonster, makeTrap, makeDragon, makePuzzle, makeChest, makeDoor, makeExitDoor, WEAPON_TYPES, RANGED_WEAPON_TYPES, WAND_TYPES, makeRangedContents, makeWandContents, emptyAmmo, weaponContents, isWalkable, FACING_ANGLE, GARB_TYPES, makeGarbContents, defaultGear, SHIELD_TYPES, makeShieldContents, WORN_SLOTS, WORN_TYPES, makeWornContents } from './systems/entities.js'
 import { makeCyclops, updateCyclops } from './systems/cyclops.js'
 import { makeWizard, updateWizard } from './systems/wizard.js'
 import { makeCrab, updateCrab } from './systems/crab.js'
@@ -3196,6 +3196,13 @@ function heroLand() {
 }
 // How far the hero sees out of doors in the Wilds now (wilds/storm.js).
 const wildsSight = () => sightHere(state, heroLand())
+// The fog of war in the Wilds out of doors: off on a phone (a coarse pointer),
+// the user's call 2026-12-14; dungeons, caves and houses keep theirs.
+// `?fog=on|off` decides it on any device. Set in init().
+let wildsFog = true
+// cells past the screen's edge counted in sight with no fog (the camera lags
+// the hero a little, and a tall creature stands below its top)
+const OPEN_SIGHT_MARGIN = 4
 
 function render() {
   // Open country sees almost twice as far as a dungeon or cave — 14 tiles
@@ -3215,9 +3222,15 @@ function render() {
     // lies behind a dune crest, further in desert country, and the landmarks
     // out to BEACON_RANGE (wilds/desert.js); a sandstorm closes both in
     // (wilds/storm.js).
-    const { radius, far } = wildsSight()
-    // (the Owl-feather Hood sees further in the dark: systems/worn.js)
-    maybeComputeFOV(state.map, state.player, radius + sightBonus(state.player, darkNow()), { los: 'dunes', far })
+    // On a phone there is no fog of war out of doors (wildsFog): the whole
+    // window is explored and the screen with a margin in sight.
+    if (!wildsFog) maybeComputeOpenSight(state.map, state.player, Math.ceil(renderer.viewW / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN,
+      Math.ceil(renderer.viewH / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN)
+    else {
+      const { radius, far } = wildsSight()
+      // (the Owl-feather Hood sees further in the dark: systems/worn.js)
+      maybeComputeFOV(state.map, state.player, radius + sightBonus(state.player, darkNow()), { los: 'dunes', far })
+    }
   } else {
     // The bench lights its whole arena: the monster spawns 11 tiles out and
     // its wind-ups must read from across the room.
@@ -3515,6 +3528,8 @@ async function init() {
   renderer.lightCostOn = new URLSearchParams(location.search).has('light')
   // ?dpr=<n>: the canvas drawn at up to n device pixels a CSS px, to compare on a phone
   renderer.ratioCap = ratioCapOf(location.search)
+  const fog = new URLSearchParams(location.search).get('fog')
+  wildsFog = fog === 'on' ? true : fog === 'off' ? false : !coarsePointer()
   renderer.resize()
   // Watched from here on, before anything is loaded: a phone shows "Rotate
   // your device" while the sprites come in, and a turn (or the first tap's
