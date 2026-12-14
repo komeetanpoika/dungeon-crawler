@@ -555,12 +555,60 @@ export function maybeComputeFOV(map, player, radius = 8, opts = {}) {
     return false
   }
   computePlayerFOV(map, player, radius, { los, far })
+  player._openMap = null   // (maybeComputeOpenSight's cache: its rect is gone now)
   player._fovMap = map
   player._fovX = player.x
   player._fovY = player.y
   player._fovLos = los
   player._fovRadius = radius
   player._fovFar = far
+  return true
+}
+
+// Sight with no fog of war: the Wilds out of doors on a phone (the user's
+// call, 2026-12-14: the fog "doesn't add that much"; game.js). Every cell of
+// the map is explored the first time it is seen here (a re-centred window is
+// a new map), so the tile layer bakes each chunk whole once and never again
+// for sight; and the cells in a rect round the player, hw columns and hh rows
+// either side (the screen and a margin), are visible, so whoever stands on
+// screen is drawn. No ray is cast and nothing is hidden by a wall or a dune.
+// Like computePlayerFOV it lists what it lit on the player, so the next pass
+// of either kind clears only that.
+const allSeen = new WeakSet()
+export function computeOpenSight(map, player, hw, hh) {
+  if (player._fovLitMap === map && player._fovLit) {
+    for (const t of player._fovLit) t.visible = false
+  } else {
+    for (const row of map) for (const tile of row) tile.visible = false
+  }
+  if (!allSeen.has(map)) {
+    for (const row of map) for (const tile of row) tile.explored = true
+    allSeen.add(map)
+  }
+  const lit = []
+  for (let y = Math.max(0, player.y - hh); y <= player.y + hh && y < map.length; y++) {
+    const row = map[y]
+    for (let x = Math.max(0, player.x - hw); x <= player.x + hw && x < row.length; x++) {
+      row[x].visible = true
+      lit.push(row[x])
+    }
+  }
+  player._fovLitMap = map
+  player._fovLit = lit
+}
+
+// computeOpenSight, skipped while the player's tile, the map and the rect are
+// as they were (and no line-of-sight pass ran since).
+export function maybeComputeOpenSight(map, player, hw, hh) {
+  if (player._openMap === map && player._openX === player.x && player._openY === player.y
+    && player._openHW === hw && player._openHH === hh) return false
+  computeOpenSight(map, player, hw, hh)
+  player._fovMap = null   // (maybeComputeFOV's cache: its cells are gone now)
+  player._openMap = map
+  player._openX = player.x
+  player._openY = player.y
+  player._openHW = hw
+  player._openHH = hh
   return true
 }
 
