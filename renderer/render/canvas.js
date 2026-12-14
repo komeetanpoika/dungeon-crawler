@@ -48,7 +48,7 @@ import { buildPictures, ready, pictureDefsFromFile, wholeDefs } from '../scenery
 import { itemsIn, artOf, BOX, CELL } from '../scenery/place.js'
 import { drawItems, coverItems } from '../scenery/draw.js'
 import { THING_TYPES, drawDungeonThing, mimicLift } from './dungeon-things.js'
-import { backingRatio, MAX_BACKING_RATIO, cameraGrid, snapCamera } from './frame-budget.js'
+import { backingRatio, MAX_BACKING_RATIO, groundCam } from './frame-budget.js'
 
 // how solid a crown is drawn over whoever stands behind it (a look with cover 'ghost')
 const COVER_ALPHA = 0.5
@@ -1577,6 +1577,8 @@ export function tintOver(ctx, map, tint, S, camX, camY, W, H, see = null) {
   const c0 = Math.max(0, Math.floor(camX / S)), c1 = Math.min(map[0].length - 1, Math.floor((camX + W) / S))
   const r0 = Math.max(0, Math.floor(camY / S)), r1 = Math.min(map.length - 1, Math.floor((camY + H) / S))
   ctx.fillStyle = tint
+  // (on the ground's whole device pixels, as the tops are: frame-budget.js groundCam)
+  const gx = groundCam(ctx, camX), gy = groundCam(ctx, camY)
   for (let y = r0; y <= r1; y++) {
     const row = map[y]
     for (let x = c0; x <= c1; x++) {
@@ -1586,7 +1588,7 @@ export function tintOver(ctx, map, tint, S, camX, camY, W, H, see = null) {
       let end = x
       while (end < c1 && row[end + 1].over && row[end + 1].explored && (see?.get(seeKey(end + 1, y)) ?? 1) === a) end++
       if (a < 1) ctx.globalAlpha = a
-      ctx.fillRect(Math.round(x * S - camX), Math.round(y * S - camY), (end - x + 1) * S, S)
+      ctx.fillRect(x * S - gx, y * S - gy, (end - x + 1) * S, S)
       if (a < 1) ctx.globalAlpha = 1
       x = end
     }
@@ -1752,8 +1754,8 @@ export class Renderer {
     const box = { x0: (mx - S / 2) / k - 1, y0: (my - S * 0.75) / k, x1: (mx + S / 2) / k + 1, y1: (my + S / 2) / k + 1 }
     const all = coverItems(items, sc.pictures, box, (my + S / 2) / k - 1)
     if (!all.length) return 0
-    // (the bakes sit on whole pixels: a chunk is blitted at round(-cam))
-    const ox = -Math.round(-this.camX), oy = -Math.round(-this.camY)
+    // (on the ground's whole device pixels, as the chunks are: frame-budget.js groundCam)
+    const ox = groundCam(ctx, this.camX), oy = groundCam(ctx, this.camY)
     const bx = Math.round(box.x0 * k) - ox, by = Math.round(box.y0 * k) - oy
     const bw = Math.round((box.x1 - box.x0) * k), bh = Math.round((box.y1 - box.y0) * k)
     let over = all
@@ -1809,10 +1811,6 @@ export class Renderer {
     this.camX = (frame && frame.w <= this.viewW ? (frame.w - this.viewW) / 2 : px - this.viewW / 2) + o.x
     this.camY = (frame && frame.h <= this.viewH ? (frame.h - this.viewH) / 2 : py - this.viewH / 2) + o.y
     if (fx) { this.camX += fx.wobbleX; this.camY += fx.wobbleY }
-    // on whole device pixels (frame-budget.js cameraGrid: no seams between chunks)
-    const grid = cameraGrid(this.viewDpr ?? 1)
-    this.camX = snapCamera(this.camX, grid)
-    this.camY = snapCamera(this.camY, grid)
   }
 
   // Once the trip's colours arrive, every sprite looked up here comes back

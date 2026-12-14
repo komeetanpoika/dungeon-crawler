@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { backingRatio, MAX_BACKING_RATIO, ratioCapOf, makePacer, cameraGrid, snapCamera } from '../renderer/render/frame-budget.js'
+import { backingRatio, MAX_BACKING_RATIO, ratioCapOf, makePacer, groundCam } from '../renderer/render/frame-budget.js'
 
 describe('backingRatio', () => {
   it('keeps a ratio at or under the cap', () => {
@@ -103,39 +103,37 @@ describe('makePacer', () => {
   })
 })
 
-// The camera steps on a grid of CSS px that lands on whole device pixels:
-// with 1.5 device px a CSS px a chunk drawn at an odd CSS px starts half-way
-// into a device pixel, and a GPU canvas blends its edge with what is under it
-// (a dark seam every 16 cells, flickering as the camera moves).
-describe('cameraGrid and snapCamera', () => {
-  it('steps by 2 CSS px at a ratio of 1.5 (and 0.5, 2.5)', () => {
-    assert.equal(cameraGrid(1.5), 2)
-    assert.equal(cameraGrid(0.5), 2)
-    assert.equal(cameraGrid(2.5), 2)
-  })
+// The ground's offset: the camera moves freely, and what lies on the cell
+// grid (the chunks, the walked-under tops, the fog's runs, the tree covers) is
+// placed at cell * S - groundCam, on a whole device pixel. At 1.5 device px a
+// CSS px a chunk at an odd CSS px started half-way into a device pixel, and a
+// GPU canvas (every phone) blended its edge with the black under it: a dark
+// seam every 16 cells. (Rev 00119 stepped the camera by 2 CSS px instead,
+// which the user saw as camera jitter.)
+describe('groundCam', () => {
+  const ctxAt = k => ({ getTransform: () => ({ a: k }) })
 
-  it('leaves the camera free at a whole ratio, and at one no small grid fits', () => {
-    assert.equal(cameraGrid(1), 0)
-    assert.equal(cameraGrid(2), 0)
-    assert.equal(cameraGrid(1.25), 0)
-    assert.equal(cameraGrid(1.1), 0)
-  })
-
-  it('snaps a camera position to the grid, and passes it through with none', () => {
-    assert.equal(snapCamera(3430.5, 2), 3430)
-    assert.equal(snapCamera(3431.5, 2), 3432)
-    assert.equal(snapCamera(-7.2, 2), -8)
-    assert.equal(snapCamera(3430.5, 0), 3430.5)
-  })
-
-  it('puts every cell-aligned position the layers round on a whole device pixel', () => {
-    const k = 1.5, S = 32
-    for (let cam = 3400; cam < 3440; cam += 0.25) {
-      const camX = snapCamera(cam, cameraGrid(k))
-      for (const cell of [100, 101, 107, 112]) {
-        const css = Math.round(cell * S - camX)
-        assert.ok(Number.isInteger(css * k), `cell ${cell} at camera ${cam}: ${css * k} device px`)
+  it('puts every cell-aligned position on a whole device pixel at any camera', () => {
+    for (const k of [1, 1.5, 2, 2.625]) {
+      for (let cam = 3400; cam < 3440; cam += 0.1) {
+        const g = groundCam(ctxAt(k), cam)
+        for (const cell of [100, 101, 107, 112]) {
+          const dev = (cell * 32 - g) * k
+          assert.ok(Math.abs(dev - Math.round(dev)) < 1e-6, `k ${k}, cell ${cell}, camera ${cam}: ${dev}`)
+        }
       }
     }
+  })
+
+  it('follows the camera to within half a device pixel', () => {
+    for (let cam = 0; cam < 20; cam += 0.07) assert.ok(Math.abs(groundCam(ctxAt(1.5), cam) - cam) <= 1 / 3 + 1e-9)
+  })
+
+  it('at one device px a CSS px is the rounding the layers always used', () => {
+    for (const cam of [3430.5, 3430.4, -12.5, 0, 7.5]) {
+      for (const x of [0, 32, 512, 4096]) assert.equal(x - groundCam(ctxAt(1), cam), Math.round(x - cam))
+    }
+    // (a test's stand-in context with no transform counts as 1)
+    assert.equal(groundCam({}, 3430.5), -Math.round(-3430.5))
   })
 })

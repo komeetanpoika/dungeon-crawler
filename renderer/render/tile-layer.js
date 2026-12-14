@@ -39,6 +39,7 @@
 // bakes, cut by each canvas, and the marks and the dirty cells that force a
 // rebake reach that margin too. With no scenery set, or the look `today`,
 // nothing here differs from before.
+import { groundCam } from './frame-budget.js'
 import { seeKey } from './see-behind.js'
 import { TILE } from '../systems/entities.js'
 import { takeDirtyTiles } from '../systems/tile-dirty.js'
@@ -159,6 +160,8 @@ function viewCells(map, S, camX, camY, W, H) {
 // canvas.js); the land only guessed at is fogged all the same.
 function drawFogRuns(ctx, map, S, camX, camY, { c0, c1, r0, r1 }, fogAlpha, over = false, sightFog = true) {
   ctx.fillStyle = `rgba(0,0,0,${fogAlpha})`
+  // (on the ground's whole device pixels: frame-budget.js groundCam)
+  const gx = groundCam(ctx, camX), gy = groundCam(ctx, camY)
   for (let row = r0; row < r1; row++) {
     const cells = map[row]
     let run = -1
@@ -166,9 +169,9 @@ function drawFogRuns(ctx, map, S, camX, camY, { c0, c1, r0, r1 }, fogAlpha, over
       const t = cells[col]
       const fogged = (t.explored ? sightFog && !t.visible && !t.over === !over : !over && !!t.guessed) && !isStair(t.tile)
       if (fogged) { if (run < 0) run = col; continue }
-      if (run >= 0) { ctx.fillRect(Math.round(run * S - camX), Math.round(row * S - camY), (col - run) * S, S); run = -1 }
+      if (run >= 0) { ctx.fillRect(run * S - gx, row * S - gy, (col - run) * S, S); run = -1 }
     }
-    if (run >= 0) ctx.fillRect(Math.round(run * S - camX), Math.round(row * S - camY), (c1 - run) * S, S)
+    if (run >= 0) ctx.fillRect(run * S - gx, row * S - gy, (c1 - run) * S, S)
   }
 }
 
@@ -366,6 +369,8 @@ export function makeTileLayer(createCanvas) {
       const cy0 = Math.max(0, Math.floor(camY / CS))
       const cy1 = Math.min(Math.ceil(map.length / CHUNK), Math.ceil((camY + H) / CS))
       let baked = 0   // chunks with scenery baked again this frame for showing more
+      // where the chunks are laid: on whole device pixels (frame-budget.js groundCam)
+      const gx = groundCam(ctx, camX), gy = groundCam(ctx, camY)
       for (let cy = cy0; cy < cy1; cy++) {
         for (let cx = cx0; cx < cx1; cx++) {
           const key = `${cx},${cy}`
@@ -394,7 +399,7 @@ export function makeTileLayer(createCanvas) {
           const img = hue > 0
             ? tripColour(chunk, hue, sat, CS, createCanvas, budget)
             : dropColour(chunk)
-          ctx.drawImage(img, Math.round(cx * CS - camX), Math.round(cy * CS - camY))
+          ctx.drawImage(img, cx * CS - gx, cy * CS - gy)
         }
       }
       let held = layer.canvases()
@@ -436,6 +441,7 @@ export function makeTileLayer(createCanvas) {
       const cy0 = Math.max(0, Math.floor(camY / CS))
       const cy1 = Math.min(Math.ceil(map.length / CHUNK), Math.ceil((camY + H) / CS))
       let any = false
+      const gx = groundCam(ctx, camX), gy = groundCam(ctx, camY)
       for (let cy = cy0; cy < cy1; cy++) {
         for (let cx = cx0; cx < cx1; cx++) {
           const chunk = layer.chunks.get(`${cx},${cy}`), top = chunk?.top
@@ -444,7 +450,7 @@ export function makeTileLayer(createCanvas) {
           const img = hue > 0
             ? tripColour(top, hue, sat, CS, createCanvas, { left: chunk.hued && chunk.hueStep === step && chunk.huedAt === chunk.marks ? 1 : 0 })
             : dropColour(top)
-          const ox = Math.round(cx * CS - camX), oy = Math.round(cy * CS - camY)
+          const ox = cx * CS - gx, oy = cy * CS - gy
           if (!see?.size) { for (const r of top.rects) ctx.drawImage(img, r.x, r.y, r.w, r.h, ox + r.x, oy + r.y, r.w, r.h); continue }
           // a strip with a top that is seen through goes in pieces, each at its own opacity
           for (const r of top.rects) {
