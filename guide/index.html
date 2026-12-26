@@ -133,6 +133,7 @@ td.wrap code { white-space: normal; }
     <li><a href="#layout">Code layout</a></li>
     <li><a href="#dungeon">Dungeon generator</a></li>
     <li><a href="#wilds">The Wilds</a></li>
+    <li><a href="#endless">The endless wood</a></li>
     <li><a href="#tiles">Tile cache</a></li>
     <li><a href="#ai">Enemy AI</a></li>
     <li><a href="#combat">Hits and blocks</a></li>
@@ -172,6 +173,7 @@ td.wrap code { white-space: normal; }
       <tr><td><code>renderer/render/</code></td><td>Canvas drawing: tile art, the chunk cache, sprites, monster rigs, weather, HUD, synthesised audio.</td></tr>
       <tr><td><code>renderer/data/</code></td><td>Tables: level configs, enemy AI rows, monsters (one JSON each), tales, PvP and netcode numbers.</td></tr>
       <tr><td><code>renderer/wilds/</code>, <code>renderer/terrain/</code></td><td>The endless outdoor world and the tile-laying library it shares with the hand-made maps.</td></tr>
+      <tr><td><code>renderer/endless/</code></td><td>Lands without end that are always four phone screens from home: the wood behind the thicket west of Koivula.</td></tr>
       <tr><td><code>renderer/pvp/</code>, <code>renderer/net/</code>, <code>server/</code></td><td>The arena simulation, client netcode, and the WebSocket server that runs the same simulation in Node.</td></tr>
       <tr><td><code>tools/</code></td><td>Editors, generators, extractors, benches and probes. Never shipped; game code may not import from here.</td></tr>
       <tr><td><code>test/</code></td><td>About 220 <code>node:test</code> files, one per system, with <code>playwright-core</code> for canvas checks.</td></tr>
@@ -285,6 +287,60 @@ td.wrap code { white-space: normal; }
   <p class="where">Lives in <code>renderer/wilds/</code>: <code>layout.js</code> <code>roads.js</code> <code>terrain.js</code> <code>road-art.js</code> <code>features.js</code> <code>inn.js</code> <code>sites.js</code> <code>piece.js</code> <code>window.js</code> <code>shift.js</code> <code>session.js</code> <code>world.js</code> <code>piece-source.js</code> <code>piece-worker.js</code></p>
 </section>
 
+<!-- ───────────────────────────── endless ───────────────────────────── -->
+<section id="endless">
+  <h2>The endless wood</h2>
+  <p>The thicket west of Koivula is eleven tiles across, and inside it is a wood without end. Every cell is a tree an axe can fell, all but small clearings, so the hero goes only where he cuts. He can go on for as long as he likes. The way home is about four phone screens, whichever way he went.</p>
+  <figure class="plain">
+    <div class="scroll">
+    <svg viewBox="0 100 700 212" role="img" aria-label="A trail of 305 steps. Its last 51 lie in two square patches round the last two marks and are kept. The rest is forgotten. From where the trail leaves the patches a new way runs 45 steps to a new door.">
+      <g fill="none" stroke-linejoin="round">
+        <polyline style="stroke: var(--muted)" stroke-width="2" stroke-dasharray="2 5" points="14,200.4 181.4,200.4 181.4,141 311,141 311,232.8 419,232.8 419,195 510.8,195"/>
+        <rect x="514.9" y="128.9" width="132.3" height="132.3" style="fill: var(--accent); fill-opacity: .08; stroke: var(--accent); stroke-opacity: .55" stroke-dasharray="4 3"/>
+        <rect x="582.4" y="128.9" width="115" height="132.3" style="fill: var(--accent); fill-opacity: .08; stroke: var(--accent); stroke-opacity: .55" stroke-dasharray="4 3"/>
+        <polyline style="stroke: var(--accent)" stroke-width="4" points="648.5,195 510.8,195"/>
+        <polyline style="stroke: var(--blue)" stroke-width="4" points="510.8,195 491.9,195 491.9,197.7 486.5,197.7 486.5,203.1 478.4,203.1 478.4,205.8 475.7,205.8 475.7,208.5 470.3,208.5 470.3,211.2 464.9,211.2 464.9,213.9 462.2,213.9 462.2,216.6 448.7,216.6 448.7,219.3 421.7,219.3 421.7,227.4"/>
+        <rect x="612.9" y="178.5" width="71.3" height="32.9" style="stroke: var(--ink)" stroke-width="1.5"/>
+      </g>
+      <circle cx="14" cy="203" r="6" style="fill: var(--bg); stroke: var(--muted)" stroke-width="2"/>
+      <circle cx="421.7" cy="229" r="7" style="fill: var(--blue)"/>
+      <circle cx="581" cy="195" r="4.5" style="fill: var(--accent)"/>
+      <circle cx="648.5" cy="195" r="6" style="fill: var(--ink)"/>
+      <g>
+        <text x="8" y="232">the door he came in by</text><text x="8" y="248">305 steps back, forgotten</text>
+        <text x="330" y="262">a new door</text><text x="330" y="278">96 steps from him</text>
+        <text x="424" y="184" style="fill: var(--blue)">laid for him</text>
+        <text x="518" y="122" style="fill: var(--accent)">the last two patches</text>
+        <text x="500" y="284">the hero, on a mark, and</text><text x="500" y="300">what a phone shows of it</text>
+      </g>
+      <line x1="640" y1="272" x2="648" y2="215" stroke="currentColor" stroke-opacity=".6"/>
+    </svg>
+    </div>
+    <figcaption>A real run (seed 17), just after its tenth mark. The game keeps what he changed in the two patches and the way home, 176 cells in all. After 4,000 steps it is 176 again, and was never over 300.</figcaption>
+  </figure>
+
+  <div class="sub">
+    <h3>What happens at a mark</h3>
+    <p>A mark is made where the hero stands each time he is more than 24 cells from the last one, about a phone's screen. The square round a mark is its patch. Patches hang on his trail and not on a grid, so whatever shape he cuts, his trail between two marks lies inside the first one's patch.</p>
+    <ol class="steps">
+      <li><strong>Measure</strong>The way home is the shortest walk to a door over open ground.</li>
+      <li><strong>Forget</strong>Whatever he changed outside the last two patches grows back, all but the way home. What grows is a pure function of the seed and the cell, so the trees beside a lost trail never move.</li>
+      <li><strong>Fold</strong>If the way home is over 96 steps, all of it past the patches goes too. A new way is laid from where his own trail leaves them, with a new door at its end, 96 steps in all.</li>
+      <li><strong>Disguise</strong>The new way winds, and is cut as ragged as his own trail is. Clearings beside it grow over, so nothing waits on the way home.</li>
+      <li><strong>Move the map</strong>The game still runs on an ordinary map, 224 × 224 here, laid out again round the hero. <code>shiftState</code> and the tile cache's re-key do the rest, as in the Wilds.</li>
+    </ol>
+    <p>Everything that changes lies more than 24 cells from him: past the edge of a phone's or a tablet's screen, and under the fog of war on a larger one. The wood is never seen to move. Near the door nothing folds: under 96 steps, the way home is the trail he cut. A step out counts as one step, and a step home as many as it must, which is how the wood knows how far out he is when it decides what lives in a clearing.</p>
+    <p>His own trail inside the two patches is his to walk, however he wound it, so a hero who cuts in circles has further to go. A door still near him when a new one is laid stays where it is, and works.</p>
+  </div>
+
+  <div class="sub">
+    <h3>Another land</h3>
+    <p><code>land.js</code> knows nothing of trees. What grows is a ground, an object of the shape <code>woods.js</code> exports: <code>grow</code>, <code>cut</code>, <code>trodden</code>, <code>grass</code>, <code>settle</code>, <code>natural</code>, <code>clearings</code>, <code>things</code> and its <code>door</code>. Add one to <code>GROUNDS</code> in <code>session.js</code>, and any entry of a piece's <code>caves</code> that names it with <code>endless</code> leads into it. Typing <code>grove</code> in the Wilds goes straight into the wood, and so does <code>?grove</code> in the address, for a phone.</p>
+    <p>The thicket is set into its piece by <code>mouth.js</code> as the world takes the piece in, not by the Wilds' generator, so <code>GEN</code> need not change and old saves keep their records. Inside, the hero is in a cave as far as the save, a defeat and the clock are concerned. The wood itself is never saved: every visit finds another.</p>
+  </div>
+  <p class="where">Lives in <code>renderer/endless/</code>: <code>land.js</code> <code>way.js</code> <code>woods.js</code> <code>session.js</code> <code>mouth.js</code></p>
+</section>
+
 <!-- ───────────────────────────── tiles ───────────────────────────── -->
 <section id="tiles">
   <h2>Tile cache</h2>
@@ -295,6 +351,7 @@ td.wrap code { white-space: normal; }
     <p class="readout" id="ch-read" aria-live="off"></p>
     <figcaption>The outlined rectangle is the camera. A chunk flashes when it is baked. Dim chunks sit in the cache but are not drawn this frame. Click a tree to fell it: that is <code>markTileDirty</code>, and only its chunk is baked again. Fog over cells that are explored but out of sight is one rectangle per horizontal run; in a dark dungeon there is none, since the light pass's dark already says what is out of sight.</figcaption>
   </figure>
+  <p>What stands in a chunk, its trees and flowers off the grid, is worked out once and kept with it. When a cell changes, only the cells that read it (three to each side) are worked out again: some fifty for a felled tree, not the four hundred of a chunk. A chunk where a building changes is worked out whole, since a house is dressed by where its corner lies.</p>
   <p>A frame that bakes nothing spends up to two milliseconds on the chunks one past the screen's edge, a few rows or pictures at a time, so most are ready before the player reaches them.</p>
   <p>The Wilds window holds 225 chunks at a megabyte each, so the cache keeps at most 64 and drops the farthest from the view. During a mushroom trip each chunk keeps a hue-rotated copy, and only two copies are rebuilt per frame.</p>
   <p>The view is from above and to the south, so the top row of a roof or a wall is height, not ground. <code>wilds/over.js</code> opens that row when a piece is generated and marks its cells <code>over</code>, as it does a gate's arch. The tile layer bakes the ground of such a cell with the rest and its art into a second image of the chunk, which is drawn after the people: whoever stands there is behind it. A chunk without such a cell has no second image, and the cache counts canvases, so its ceiling is the same.</p>
@@ -484,6 +541,7 @@ td.wrap code { white-space: normal; }
       <tr><td class="wrap"><code>node tools/wilds/roads.mjs &lt;seed&gt;</code></td><td>The road network as a picture: countries, road sides, piece classes, town names, and the share of each class.</td></tr>
       <tr><td class="wrap"><code>node tools/wilds/coach-check.mjs</code></td><td>A live check of the coach line in Electron: signposts, the map, boarding and the ride on top of the coach.</td></tr>
       <tr><td class="wrap"><code>node tools/wilds/walk.mjs</code></td><td>A one-minute live walk of the Wilds in Electron on a throwaway profile.</td></tr>
+      <tr><td class="wrap"><code>node tools/endless/walk.mjs [shots-dir]</code></td><td>A live check of the endless wood on a phone's screen, in the web build: in by the thicket, out with the party behind, home, a defeat and a reload.</td></tr>
       <tr><td class="wrap"><code>node tools/perf/trace.mjs &lt;depth&gt;</code></td><td>Frame cost on a depth. <code>pvp-step.mjs</code> times the arena step and <code>tools/pvp-soak.mjs</code> soaks the server.</td></tr>
       <tr><td class="wrap"><code>node tools/map-shots/shoot.mjs</code></td><td>Photograph whole maps for review.</td></tr>
       <tr><td class="wrap"><code>node tools/trance-lab/serve.mjs</code></td><td>Tune the mushroom trip's visuals.</td></tr>
@@ -501,7 +559,7 @@ td.wrap code { white-space: normal; }
     <li><strong>Wilds cells are pure in their world tile.</strong> Never use a sequential random stream for anything a neighbouring piece can see. <code>test/wilds-terrain.test.js</code> holds the frame to it.</li>
     <li><strong>Bump <code>GEN</code> in <code>wilds/world.js</code></strong> whenever the generator's output changes. Old saves then drop their records and wake at the last village.</li>
     <li><strong>Call <code>markTileDirty</code></strong> after changing a cell's tile, overlay or skin, or the baked chunk keeps showing the old art.</li>
-    <li><strong>Convert world tiles to window tiles at the moment of use.</strong> A window tile held across frames is wrong after the next re-centre.</li>
+    <li><strong>Convert world tiles to window tiles at the moment of use.</strong> A window tile held across frames is wrong after the next re-centre, or the next mark in an endless land.</li>
     <li><strong>Heal connectivity last.</strong> Any step that stamps floor or wall after the heal can strand a region, and five failed levels become one empty room.</li>
     <li><strong>An unknown spawn kind is dropped silently</strong> by <code>buildEntities</code>. Add new kinds to its switch and to the arena's allow-list.</li>
     <li><strong>Every weapon key needs a <code>SPRITES['weapon_&lt;key&gt;']</code> entry</strong> or the canvas draws nothing. <code>test/sprites.test.js</code> guards it.</li>

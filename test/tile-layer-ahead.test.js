@@ -162,3 +162,32 @@ test('cells that change: only what reads them is worked out again, and every pic
   // (a tree in a chunk's corner is read by four chunks)
   assert.ok(most <= whole / 25, `felling one tree looked over ${most} cells, a whole chunk is ${Math.round(whole / 25)}`)
 })
+
+// Every chunk of `map` as `l` holds it after the cells of `change(map)` ([x, y]
+// each) went, against the same drawn by a layer that never saw it before.
+function changedAsAnew(look, map, change) {
+  const lay = () => { const l = makeTileLayer(canvas); l.clock = still; l.setScenery({ look, pictures, offX: 0, offY: 0, seed: 7 }); return l }
+  const w = map[0].length / CHUNK, h = map.length / CHUNK, l = lay()
+  draw(l, map, 0, 0, w, h)
+  for (const [x, y] of change(map)) { delete map[y][x].overlay; markTileDirty(map, x, y); draw(l, map, 0, 0, w, h) }
+  const anew = lay()
+  draw(anew, map, 0, 0, w, h)
+  for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) if (image(l, cx, cy) !== image(anew, cx, cy)) return `chunk ${cx},${cy}`
+  return null
+}
+const field = (w, h, overlay) => Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => ({ tile: TILE.FLOOR, skin: 'ow_grass_0', explored: true, visible: true, ...(overlay(x, y) && { overlay: overlay(x, y) }) })))
+
+test('a house is dressed alike when its corner goes, however far from the corner a cell of it lies', () => {
+  // houses nine wide, three to a row: a wall's look is read from its house's north-west corner
+  const house = (x, y) => (x % 12 < 9 && y % 6 < 3 ? (y % 6 < 2 ? 'ow_roof_red_m' : 'ow_house_wall_stone_m') : null)
+  const map = field(48, 48, house), corners = []
+  for (let y = 0; y < 48; y += 6) for (let x = 0; x < 48; x += 12) corners.push([x, y])
+  assert.equal(changedAsAnew(LOOK, map, () => corners), null)
+})
+
+test('two trees that stand on one spot keep their order when a cell by them changes', () => {
+  // each cell puts one picture on its own foot and one on the next cell's, turned either way
+  const look = { cover: 'front', recipes: { ow_tree_small: { items: [{ pics: ['pine_b'], flip: true }, { pics: ['pine_b'], dx: [16, 16], flip: true }] } } }
+  const map = field(32, 32, () => 'ow_tree_small')
+  assert.equal(changedAsAnew(look, map, () => [[5, 5], [20, 9], [15, 16], [30, 30]]), null)
+})

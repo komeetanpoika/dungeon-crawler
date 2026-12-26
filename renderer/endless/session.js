@@ -7,7 +7,7 @@
 //
 //   state.cave.land    the land, whose map is the state's
 //   state.cave.stairs  the cell of the door his way home leads to, now
-import { makeLand, step, startOf, doorOf, stockDue, tierOf, FORGET_THINGS } from './land.js'
+import { makeLand, step, startOf, doorOf, stockDue, tierOf, FORGET_THINGS, REACH } from './land.js'
 import { woods } from './woods.js'
 import { buildCaveState } from '../systems/cave.js'
 import { isWalkable, weaponContents } from '../systems/entities.js'
@@ -19,8 +19,15 @@ import { lootDepthFor } from '../wilds/layout.js'
 // (`endless`). Another land is another ground of the same shape: see woods.js.
 export const GROUNDS = { woods }
 
-// Out of doors one sees this far, as in the Wilds (never past land.js REACH).
-export const LAND_SIGHT = 14
+// Out of doors one sees this far, as in the Wilds, and a hood that sees in the
+// dark further, but never past where the land changes (land.js REACH).
+const SIGHT = 14
+export const landSight = bonus => Math.min(REACH, SIGHT + bonus)
+// Whether all that a view of w by h CSS px shows holds still. A phone or a
+// tablet has no fog of war out of doors (game.js wildsFog); a touch screen
+// larger than this has one here, or the wood would be seen to move.
+const CELL = 32
+export const holdsStill = (w, h) => Math.max(w, h) <= 2 * REACH * CELL
 
 const canFell = player => !!(player.weapon?.chop || player.belt?.chop || player.inventory?.some(i => i.payload?.chop))
 

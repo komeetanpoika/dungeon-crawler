@@ -70,6 +70,19 @@ test('nothing the piece held is lost, moved or cut off, and its frame is as its 
   }
 })
 
+test('it never stands where it would shut a way: not in the one neck of land that leads on, though that is nearest', () => {
+  // two meadows, one north of the other, joined by a neck as wide as the thicket right by the gate from home
+  const wall = () => ({ tile: TILE.WALL, skin: 'ow_water_0' }), grass = () => ({ tile: TILE.FLOOR, skin: 'ow_grass_0' })
+  const inside = (x, y) => (y >= 8 && y <= 22 && x >= 40 && x <= 71) || (y > 22 && y < 50 && x >= 56 && x <= 66) || (y >= 50 && y <= 71 && x >= 8 && x <= 71)
+  const cells = Array.from({ length: PIECE }, (_, y) => Array.from({ length: PIECE }, (_, x) => inside(x, y) ? grass() : wall()))
+  const piece = { key: '-1,0', cells, spawns: [{ kind: 'chest', x: 45, y: 12 }], doors: [], caves: [], signs: [], points: [], coach: null, spawnPoint: { x: 20, y: 60 }, gates: { E: { x: 71, y: 36 } } }
+  const mouth = openMouth(piece, 1)
+  assert.ok(mouth, 'the meadow has room for it')
+  const can = reach(piece.cells, piece.spawnPoint)
+  assert.ok(can(45, 12), `the chest is cut off by a thicket at ${mouth.x},${mouth.y}`)
+  assert.ok(can(mouth.x, mouth.y))
+})
+
 test('the world has the one, by the home village, and keeps it as it is', () => {
   const world = makeWorld(null, { seed: 77 })
   const mouths = piece => piece.caves.filter(c => c.endless)

@@ -89,8 +89,7 @@ import { tickCoach, refusal, REFUSAL_LINES, destinations, coachLabel } from './w
 import { startRide, tickCoachRide } from './wilds/coach-ride.js'
 import { WILDS_SKINS } from './wilds/terrain.js'
 import { PIECE } from './wilds/layout.js'
-import { enterLand, tickLand, leaveLine, noteUnsaved, saveDue, LAND_SIGHT } from './endless/session.js'
-import { REACH as LAND_REACH } from './endless/land.js'
+import { enterLand, tickLand, leaveLine, noteUnsaved, saveDue, landSight, holdsStill } from './endless/session.js'
 import { randomSeed } from './pvp/rng.js'
 import { normalizeTimewarpSave, enterEpisode, episodeEntries } from './systems/timewarp.js'
 import { makeNpc, updateNpc, onNpcHit, interactNpc, nearestPeacefulNpc, rollNpcDrop } from './systems/npc.js'
@@ -3065,7 +3064,7 @@ function update(delta) {
   // the Wilds re-centre. After everything that reads the map, and in the frame
   // a tree falls: its ground is trodden before it is drawn, so it is drawn once.
   if (state.cave?.land) {
-    const moved = tickLand(state, { buildEntities, fog: wildsFog })
+    const moved = tickLand(state, { buildEntities, fog: landFog() })
     if (moved) renderer.rekeyTiles(moved.was, state.map, moved.dx, moved.dy)
     if (saveDue(state, delta)) persistRun()
   }
@@ -3230,6 +3229,7 @@ const wildsSight = () => sightHere(state, heroLand())
 // the user's call 2026-12-14; dungeons, caves and houses keep theirs.
 // `?fog=on|off` decides it on any device. Set in init().
 let wildsFog = true
+const landFog = () => wildsFog || !holdsStill(renderer.viewW, renderer.viewH)   // (in an endless land: endless/session.js)
 // cells past the screen's edge counted in sight with no fog (the camera lags
 // the hero a little, and a tall creature stands below its top)
 const OPEN_SIGHT_MARGIN = 4
@@ -3265,13 +3265,12 @@ function render() {
       // (the Owl-feather Hood sees further in the dark: systems/worn.js)
       maybeComputeFOV(state.map, state.player, radius + sightBonus(state.player, darkNow()), { los: 'dunes', far })
     }
-  } else if (state.cave?.land && !wildsFog) {
+  } else if (state.cave?.land && !landFog()) {
     maybeComputeOpenSight(state.map, state.player, Math.ceil(renderer.viewW / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN,
       Math.ceil(renderer.viewH / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN)
   } else if (state.cave?.land) {
-    // An endless land is out of doors: one sees over the trees, but never so
-    // far as where it changes (endless/land.js REACH).
-    maybeComputeFOV(state.map, state.player, Math.min(LAND_REACH, LAND_SIGHT + sightBonus(state.player, darkNow())), { los: 'dunes' })
+    // (an endless land is out of doors: one sees over the trees)
+    maybeComputeFOV(state.map, state.player, landSight(sightBonus(state.player, darkNow())), { los: 'dunes' })
   } else {
     // The bench lights its whole arena: the monster spawns 11 tiles out and
     // its wind-ups must read from across the room.

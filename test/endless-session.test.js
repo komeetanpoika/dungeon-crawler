@@ -2,7 +2,7 @@
 // everything moving with the hero when the land is laid anew, and coming out.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { enterLand, tickLand, leaveLine, noteUnsaved, saveDue } from '../renderer/endless/session.js'
+import { enterLand, tickLand, leaveLine, noteUnsaved, saveDue, holdsStill } from '../renderer/endless/session.js'
 import { restoreSurface } from '../renderer/systems/cave.js'
 import { makePlayer, weaponContents, TILE } from '../renderer/systems/entities.js'
 import { makeFeedback } from '../renderer/systems/feedback.js'
@@ -145,4 +145,12 @@ test('what he gathers is saved within five seconds, however fast the logs come, 
   noteUnsaved(state)
   assert.equal(saveDue(state, 0.1), true)
   assert.equal(saveDue(state, 0.1), false)
+})
+
+test('a screen needs no fog of war where all it shows of the wood holds still', () => {
+  for (const [name, w, h] of [['a phone', 844, 390], ['a large phone', 932, 430], ['the largest tablet', 1366, 1024]]) assert.equal(holdsStill(w, h), true, name)
+  // (24 cells of 32 px each way from him is all that never changes)
+  assert.equal(holdsStill(1536, 800), true)
+  assert.equal(holdsStill(1920, 1080), false, 'a large touch screen')
+  assert.equal(holdsStill(800, 1600), false, 'or a tall one')
 })

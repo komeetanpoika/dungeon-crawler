@@ -20,8 +20,9 @@
 // So a step out is a step, and a step home is worth as many as it must be.
 // Three things always hold (test/endless-land.test.js): there is a way home
 // on open ground from wherever he has walked to; nothing within REACH of him
-// ever changes, and he is never shown more; and what is kept does not grow
-// with how far he has gone.
+// ever changes, and what lies farther is off a phone's screen, or dark
+// (session.js holdsStill); and what is kept does not grow with how far he
+// has gone.
 //
 // Near the door none of this happens: while the way home is no longer than
 // the tether it is the very trail he cut.
@@ -77,7 +78,7 @@ export function makeLand(ground, seed) {
   }
   layDoor(land, { X: 0, Y: 0 })
   shutBeside(land, [], () => false)
-  layMap(land, null, new Set(), null)
+  layMap(land, null, [])
   return land
 }
 
