@@ -42,7 +42,7 @@
 import { groundCam } from './frame-budget.js'
 import { seeKey } from './see-behind.js'
 import { TILE } from '../systems/entities.js'
-import { takeDirtyTiles } from '../systems/tile-dirty.js'
+import { takeDirtyTiles, markTileDirty } from '../systems/tile-dirty.js'
 import { drawTile } from './tiles.js'
 import { itemsIn, sceneryOf, backToFront, rootOf, artOf, nearOf, BOX, REACH, CELL } from '../scenery/place.js'
 import { drawItems, itemBox } from '../scenery/draw.js'
@@ -489,6 +489,12 @@ export function makeTileLayer(createCanvas) {
     // oldMap's to move and the cache simply starts over.
     rekey(oldMap, map, dxChunks, dyChunks) {
       const whole = Number.isInteger(dxChunks) && Number.isInteger(dyChunks)
+      // (what changed on the old map since it was last drawn, a tree felled in this very frame, is news on the new one)
+      const news = whole && layer.map === oldMap ? takeDirtyTiles(oldMap) ?? [] : []
+      for (let i = 0; i < news.length; i += 2) {
+        const x = news[i] + dxChunks * CHUNK, y = news[i + 1] + dyChunks * CHUNK
+        if (map[y]?.[x]) markTileDirty(map, x, y)
+      }
       const next = new Map()
       layer.job = null
       layer.cover.clear()

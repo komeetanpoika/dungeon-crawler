@@ -56,6 +56,20 @@ test('he steps in beside the door, and the world outside is kept as he left it',
   assert.equal(restoreSurface(state).map, surface.map)
 })
 
+test('the world outside is where it was after a long trip: its doors, its signs and all else', () => {
+  const surface = outside()
+  Object.assign(surface, { signs: [{ x: 9, y: 9, title: 'Koivula', lines: ['Home.'] }], houseDoors: [{ x: 4, y: 12, label: 'house:wilds:4,12' }], caveEntrances: [{ x: 7, y: 5, label: 'wood:-1,0', endless: 'woods' }],
+    coachStops: [{ x: 15, y: 3 }], arcs: [{ x0: 10, y0: 10, x1: 20, y1: 20, t: 0 }], gates: {}, lastBossTile: { x: 2, y: 2 } })
+  const was = JSON.stringify({ ...surface, player: null, feedback: null })
+  const state = enterLand(surface, entrance, hooks)
+  walk(state, 1, 0, 60); walk(state, 0, 1, 70)
+  const back = restoreSurface(state)
+  assert.equal(JSON.stringify({ ...surface, player: null, feedback: null }), was)
+  assert.deepEqual([back.signs, back.houseDoors], [surface.signs, surface.houseDoors])
+  // and nothing of it is met with inside
+  assert.deepEqual([state.signs ?? [], state.houseDoors ?? [], state.caveEntrances], [[], [], []])
+})
+
 test('whoever brings no axe finds one by the door, and nobody else does', () => {
   const axes = state => state.entities.filter(e => e.type === 'floating_pickup' && e.contents?.chop)
   const [axe, ...more] = axes(enterLand(outside({ belt: null }), entrance, hooks))
@@ -64,7 +78,9 @@ test('whoever brings no axe finds one by the door, and nobody else does', () => 
   assert.equal(axes(enterLand(outside(), entrance, hooks)).length, 0)
   const packed = outside({ belt: null })
   packed.player.inventory = [{ kind: 'weapon', payload: weaponContents('axe') }]
-  assert.equal(axes(enterLand(packed, entrance, hooks)).length, 0, 'an axe in the bag is an axe')
+  assert.equal(axes(enterLand(packed, entrance, hooks)).length, 1, 'an axe too heavy for him fells nothing')
+  packed.player.talents = ['heavy_steel']
+  assert.equal(axes(enterLand(packed, entrance, hooks)).length, 0, 'one he can lift, in the bag or not, is an axe')
 })
 
 test('standing still, nothing is done', () => {

@@ -11,6 +11,7 @@ import { makeLand, step, startOf, doorOf, stockDue, tierOf, FORGET_THINGS, REACH
 import { woods } from './woods.js'
 import { buildCaveState } from '../systems/cave.js'
 import { isWalkable, weaponContents } from '../systems/entities.js'
+import { canEquipBelt } from '../systems/inventory.js'
 import { tileVersion } from '../systems/tile-dirty.js'
 import { shiftState } from '../wilds/shift.js'
 import { lootDepthFor } from '../wilds/layout.js'
@@ -29,7 +30,8 @@ export const landSight = bonus => Math.min(REACH, SIGHT + bonus)
 const CELL = 32
 export const holdsStill = (w, h) => Math.max(w, h) <= 2 * REACH * CELL
 
-const canFell = player => !!(player.weapon?.chop || player.belt?.chop || player.inventory?.some(i => i.payload?.chop))
+// (one in the bag counts if he could take it up: an Axe needs Heavy steel)
+const canFell = player => !!(player.weapon?.chop || player.belt?.chop || player.inventory?.some(i => i.payload?.chop && canEquipBelt(player, i).ok))
 
 const people = (land, state, buildEntities) => buildEntities(stockDue(land), land.map, lootDepthFor(tierOf(land)))
 

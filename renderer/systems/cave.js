@@ -46,7 +46,12 @@ export function buildCaveState(surface, entrance, dungeon) {
     dropSpawned: dungeon.dropSpawned ?? false,
     lastBossTile: dungeon.lastBossTile ?? null,
     entranceHold: false,
+    // (the surface keeps its own lists: nothing of them is met with in here,
+    // and what moves the things in here must not move them: endless/session.js)
     caveEntrances: [],
+    houseDoors: [],
+    signs: [],
+    arcs: [],
     cave: {
       surface,
       mouth: { x: entrance.x, y: entrance.y },

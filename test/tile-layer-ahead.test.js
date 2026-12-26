@@ -116,6 +116,23 @@ test('the window moved: a chunk that lay at its edge is worked out again', () =>
   assert.ok(image(l, 4, 1) === image(anew, 4, 1))
 })
 
+test('a tree felled in the very frame the map is moved is gone from its picture', () => {
+  // (at a corner of four chunks, all of them well inside the map before and after)
+  const a = field(96, 80, (x, y) => (x + 2 * y) % 5 ? 'ow_tree_small' : null), l = layerFor(still)
+  draw(l, a, 1, 1, 3, 3)
+  assert.ok(a[33][50].overlay)
+  delete a[33][50].overlay
+  markTileDirty(a, 50, 33)
+  // the same cells a chunk further west on a new map, before anybody drew the old one again
+  const b = a.map(row => row.slice(CHUNK)), world = { look: LOOK, pictures, offX: CHUNK, offY: 0, seed: 7 }
+  l.rekey(a, b, -1, 0)
+  l.setScenery(world)
+  draw(l, b, 1, 1, 2, 2)
+  const anew = makeTileLayer(canvas); anew.clock = still; anew.setScenery(world)
+  draw(anew, b, 1, 1, 2, 2)
+  for (const [cx, cy] of [[1, 1], [2, 1], [1, 2], [2, 2]]) assert.ok(image(l, cx, cy) === image(anew, cx, cy), `chunk ${cx},${cy}`)
+})
+
 test('a large screen: the bakes ahead stop, and never push one another out', () => {
   const one = land(), map = Array.from({ length: 240 }, (_, y) => Array.from({ length: 240 }, (_, x) => one[y % 80][x % 80]))
   for (const row of one) for (const c of row) if (c.overlay) c.over = true   // (every chunk with a top: two canvases)
