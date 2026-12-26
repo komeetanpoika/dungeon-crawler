@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { backingRatio, MAX_BACKING_RATIO, ratioCapOf, makePacer, groundCam } from '../renderer/render/frame-budget.js'
+import { backingRatio, MAX_BACKING_RATIO, PHONE_BACKING_RATIO, ratioCapOf, makePacer, groundCam } from '../renderer/render/frame-budget.js'
 
 describe('backingRatio', () => {
   it('keeps a ratio at or under the cap', () => {
@@ -38,6 +38,15 @@ describe('ratioCapOf', () => {
     assert.equal(ratioCapOf('?dpr=abc'), MAX_BACKING_RATIO)
     assert.equal(ratioCapOf('?dpr=0'), MAX_BACKING_RATIO)
     assert.equal(ratioCapOf('?dpr=9'), MAX_BACKING_RATIO)
+  })
+
+  it('draws a phone at one device pixel a CSS px unless ?dpr= says otherwise', () => {
+    assert.equal(PHONE_BACKING_RATIO, 1)
+    assert.equal(ratioCapOf('', true), 1)
+    assert.equal(ratioCapOf('?dpr=abc', true), 1)
+    assert.equal(ratioCapOf('?dpr=1.5', true), 1.5)
+    assert.equal(ratioCapOf('', false), MAX_BACKING_RATIO)
+    assert.equal(backingRatio(2.625, ratioCapOf('', true)), 1)
   })
 })
 

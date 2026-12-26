@@ -17,7 +17,7 @@
 // after each case.
 import * as path from 'node:path'
 import { chromium } from 'playwright-core'
-import { MAX_BACKING_RATIO } from '../../renderer/render/frame-budget.js'
+import { PHONE_BACKING_RATIO } from '../../renderer/render/frame-budget.js'
 
 const args = process.argv.slice(2)
 const shotsAt = args.indexOf('--shots')
@@ -28,7 +28,7 @@ const DPR = 2.625
 const PORTRAIT = { width: 412, height: 915 }
 const LANDSCAPE = { width: 915, height: 412 }
 
-// (the buffer is at the screen's ratio up to the game's cap: render/frame-budget.js)
+// (the buffer is at the screen's ratio up to the game's cap for a phone: render/frame-budget.js)
 const view = cap => {
   const ratio = Math.min(devicePixelRatio, cap)
   const c = document.getElementById('game-canvas')
@@ -59,7 +59,7 @@ async function run(name, steps) {
     }
     await steps(t)
     await page.waitForTimeout(300)
-    const v = await page.evaluate(view, MAX_BACKING_RATIO)
+    const v = await page.evaluate(view, PHONE_BACKING_RATIO)
     console.log(`${fits(v) ? 'ok  ' : 'FAIL'} ${name}: box ${v.box.join('x')}, buffer ${v.buffer.join('x')}, wanted ${v.want.join('x')}${v.fullscreen ? ', fullscreen' : ''}`)
     if (shots) {
       // Into a game, so the canvas has a world on it. Page.captureScreenshot,
