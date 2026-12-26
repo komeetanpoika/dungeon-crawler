@@ -3530,8 +3530,8 @@ async function init() {
   // the light pass's cost in the corner whenever `?light=` is given at all
   // (`?light=full` shows it with the full pass, which is how a phone sees it)
   renderer.lightCostOn = new URLSearchParams(location.search).has('light')
-  // ?dpr=<n>: the canvas drawn at up to n device pixels a CSS px, to compare on a phone
-  renderer.ratioCap = ratioCapOf(location.search)
+  // how sharp the canvas is drawn: less on a phone; ?dpr=<n> for up to n device pixels a CSS px
+  renderer.ratioCap = ratioCapOf(location.search, coarsePointer())
   const fog = new URLSearchParams(location.search).get('fog')
   wildsFog = fog === 'on' ? true : fog === 'off' ? false : !coarsePointer()
   renderer.resize()

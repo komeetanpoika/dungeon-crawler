@@ -1605,7 +1605,7 @@ export class Renderer {
     // (opaque, as every frame is: the browser need not blend it with the page behind)
     this.ctx = canvas.getContext('2d', { alpha: false })
     this.ctx.imageSmoothingEnabled = false
-    // the most device pixels a CSS px the canvas is drawn at (frame-budget.js; game.js sets ?dpr=)
+    // the most device pixels a CSS px the canvas is drawn at (frame-budget.js; game.js sets a phone's, and ?dpr=)
     this.ratioCap = MAX_BACKING_RATIO
     this.S = TILE_SIZE
     this.viewW = canvas.width

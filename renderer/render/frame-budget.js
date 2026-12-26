@@ -7,17 +7,21 @@
 // slowed four times). The art is 16 px tiles on 32 CSS px, two CSS px to an
 // art pixel, so 1.5 device pixels a CSS px still shows every art pixel; the
 // canvas is upscaled to the screen with `image-rendering: pixelated`.
-// `?dpr=<n>` sets another cap, to compare on a device.
+// A phone (a coarse pointer) is held to 1, under half the pixels of 1.5: the
+// user looked at both on theirs, which stuttered and grew hot, and 1 is fine
+// (2026-12-26). `?dpr=<n>` sets another cap, to compare on a device.
 export const MAX_BACKING_RATIO = 1.5
+export const PHONE_BACKING_RATIO = 1
 
 export function backingRatio(dpr, cap = MAX_BACKING_RATIO) {
   const d = dpr > 0 ? dpr : 1
   return Math.min(d, cap)
 }
 
-export function ratioCapOf(search) {
+export function ratioCapOf(search, phone = false) {
   const v = Number(new URLSearchParams(search).get('dpr'))
-  return v >= 0.5 && v <= 4 ? v : MAX_BACKING_RATIO
+  if (v >= 0.5 && v <= 4) return v
+  return phone ? PHONE_BACKING_RATIO : MAX_BACKING_RATIO
 }
 
 // At most about 60 frames a second. A 90, 120 or 144 Hz phone runs
