@@ -18,6 +18,7 @@ import { isCityPiece } from './city/geometry.js'
 import { kindOf, admit, walkedInto } from './tales.js'
 import { TILE } from '../systems/entities.js'
 import { TALE_IDS } from '../data/tales.js'
+import { hasMouth, openMouth } from '../endless/mouth.js'
 
 // Bump when the generator's output changes: spawn indices and the ground
 // itself in an older save no longer match, so its records are dropped.
@@ -149,6 +150,8 @@ export function pieceArgs(world, wx, wy) {
 }
 
 function keep(world, piece) {
+  // the way into the endless wood is set into its piece here: it is none of the generator's
+  if (hasMouth(piece.wx, piece.wy)) openMouth(piece, world.seed)
   world.pieces.set(piece.key, piece)
   if (world.pieces.size > CACHE_MAX) evict(world)
   return piece

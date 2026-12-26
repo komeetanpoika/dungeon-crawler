@@ -201,8 +201,8 @@ const bones = { kind: 'rappeluu' }, hound = { kind: 'boarhound' }
 // of its row. The clown: about one wild piece in eight to twelve has one.
 const RARE_ODDS = 0.2
 const CLOWN = [{ kind: 'klovni' }]
-const RARE = new Set([CLOWN])
-const PACKS = [
+export const RARE = new Set([CLOWN])
+export const PACKS = [
   [[spider('weak'), spider('weak')], [wolf], [spider('weak'), spider('weak'), spider('weak')]],
   [[spider('weak'), spider('weak')], [wolf, wolf], [spider('weak'), spider('medium')], [spider('weak'), spider('weak'), spider('weak')], CLOWN],
   [[spider('medium'), spider('medium')], [bones, bones], [wolf, wolf, wolf], [bear], [spider('weak'), spider('medium'), spider('medium')], CLOWN],
@@ -213,7 +213,7 @@ const SAND_KINDS = new Set(['skorpioni', 'keisariskorpioni', 'hiekkamato'])
 const SUNROOM_ODDS = 0.25   // a village beyond home with Päivölä in it
 const VILLAGE_CALM = 24   // tiles round a village centre no pack is dealt into
 
-const ANIMALS = {
+export const ANIMALS = {
   forest: ['deer', 'deer', 'boar', 'mouse'], autumn: ['deer', 'deer', 'boar', 'mouse'],
   marsh: ['boar', 'mouse', 'mouse'], mountain: ['deer', 'mouse'], sea: ['chicken', 'mouse'],
 }

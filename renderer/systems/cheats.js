@@ -26,6 +26,12 @@ export function parseLightCheat(buffer) {
   return /lux$/.test(String(buffer).toLowerCase())
 }
 
+// In-game cheat: typing "grove" steps into the endless wood (renderer/endless/)
+// from wherever one stands in the Wilds; `?grove` in the address does it on a phone.
+export function parseGroveCheat(buffer) {
+  return /grove$/.test(String(buffer).toLowerCase())
+}
+
 // In-game wardrobe cheat: typing "gear" opens all three characters and puts
 // one of every worn piece in the bag (game.js), for trying them on.
 export function parseGearCheat(buffer) {

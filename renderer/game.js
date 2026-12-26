@@ -24,7 +24,7 @@ import { tryStartEnemyAttack, stepEnemyAttack } from './systems/enemy-attack.js'
 import { coreBlocks } from './systems/capsules.js'
 import { updateBrain, homing } from './systems/brain.js'
 import { act } from './systems/act.js'
-import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents, parseLightCheat } from './systems/cheats.js'
+import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents, parseLightCheat, parseGroveCheat } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
 import { wantsPictures, lookAsked, nextLook } from './scenery/look.js'
 import { pictureTiles } from './data/scenery.js'
@@ -89,6 +89,8 @@ import { tickCoach, refusal, REFUSAL_LINES, destinations, coachLabel } from './w
 import { startRide, tickCoachRide } from './wilds/coach-ride.js'
 import { WILDS_SKINS } from './wilds/terrain.js'
 import { PIECE } from './wilds/layout.js'
+import { enterLand, tickLand, leaveLine, noteUnsaved, saveDue, LAND_SIGHT } from './endless/session.js'
+import { REACH as LAND_REACH } from './endless/land.js'
 import { randomSeed } from './pvp/rng.js'
 import { normalizeTimewarpSave, enterEpisode, episodeEntries } from './systems/timewarp.js'
 import { makeNpc, updateNpc, onNpcHit, interactNpc, nearestPeacefulNpc, rollNpcDrop } from './systems/npc.js'
@@ -437,6 +439,11 @@ window.addEventListener('keydown', e => {
     renderer.lightCostOn = true
     announce(state, `The light pass: ${lightMode}.`)
   }
+  // "grove": into the endless wood from here (renderer/endless/)
+  if (parseGroveCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    groveCheat()
+  }
   // "crown": an ogre champion steps up a few tiles from whoever is driven
   if (parseChampionCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
@@ -483,6 +490,13 @@ function championCheat() {
   const built = buildEntities([{ kind: 'ogre', champion: true, home: { x: at.x, y: at.y }, x: at.x, y: at.y }], map, state.level)
   state.entities.push(...built)
   announce(state, 'A champion ogre steps out of the dark.')
+}
+
+// The `grove` cheat: into the endless wood from where one stands in the Wilds,
+// and out of it again to the same spot.
+function groveCheat() {
+  if (runMode !== 'wilds' || !state || state.cave || state.coachRide) return
+  enterEndless({ x: state.player.x, y: state.player.y, endless: 'woods', label: 'wood:cheat' })
 }
 
 // A cheat's haul into the bag: only what the hero does not hold already (in
@@ -635,7 +649,8 @@ function persistRun() {
     Object.entries(surface.gates ?? {}).filter(([, g]) => g.open).map(([id]) => id)
   if (mapName && !wilds) recordNpcState(activeSave, mapName, surface.npcSpawnIds ?? [], surface.entities, surface.npcWrath)
   if (mapName && !wilds) activeSave.felled[mapName] = felledCells(surface.map)
-  if (mapName && wilds && wildsWorld) activeSave.wilds = snapshotWilds(state, wildsWorld)
+  // (the Wilds stand still while one is in an endless land: the record made on the way in still holds)
+  if (mapName && wilds && wildsWorld && !(state.cave?.land && activeSave.wilds)) activeSave.wilds = snapshotWilds(state, wildsWorld)
   if (mapName && state.player) {
     activeSave.party = state.party ? partyRecord(state.party) : null
     activeSave.talents = [...(state.player.talents ?? [])]
@@ -661,6 +676,7 @@ function persistRun() {
 // Progress only persists on the open maps (Adventure/Timewarp) — a
 // Dungeon Rush level, or a cave under one, saves nothing mid-run.
 function persistIfSurface() {
+  if (state.cave?.land) { noteUnsaved(state); return }   // (saved every few seconds there: update)
   if (mapDataFor(state.cave ? state.cave.surface.level : state.level)) persistRun()
 }
 
@@ -2834,7 +2850,7 @@ function update(delta) {
     tickStatus(e, delta)
     // The Wilds: whatever is far from the player sleeps — nine pieces of
     // monsters and villagers thinking at once is more than the frame affords.
-    if (wildsWorld && !state.cave && e.maxHp !== undefined && asleep(e, player)) continue
+    if (wildsWorld && (!state.cave || state.cave.land) && e.maxHp !== undefined && asleep(e, player)) continue
     // Ukonvasara's shock: a stroke a second, drawn as a short bolt onto the
     // enemy. Kills are culled with the rest of the frame's dead below. It and
     // the afflictions tick as the member who struck the foe last (`struckBy`).
@@ -3044,6 +3060,16 @@ function update(delta) {
     }
   }
 
+  // In an endless land (renderer/endless/session.js) the land is laid anew
+  // round the hero as he goes, and the tile cache moves along as it does when
+  // the Wilds re-centre. After everything that reads the map, and in the frame
+  // a tree falls: its ground is trodden before it is drawn, so it is drawn once.
+  if (state.cave?.land) {
+    const moved = tickLand(state, { buildEntities, fog: wildsFog })
+    if (moved) renderer.rekeyTiles(moved.was, state.map, moved.dx, moved.dy)
+    if (saveDue(state, delta)) persistRun()
+  }
+
   // Hit flashes fade out over their HIT_LIFE (they used to be wiped here,
   // before the render ever drew them)
   ageHitEffects(state, delta)
@@ -3220,6 +3246,10 @@ function render() {
   if (surface && state.wilds && wildsWorld?.origin) {
     const w = renderer.sceneryWorld ??= { offX: 0, offY: 0, seed: 0 }
     w.offX = wildsWorld.origin.wx * PIECE; w.offY = wildsWorld.origin.wy * PIECE; w.seed = wildsWorld.seed
+  } else if (state.cave?.land) {
+    // (and in an endless land by that land's own)
+    const { ox, oy, seed } = state.cave.land
+    renderer.sceneryWorld = { offX: ox, offY: oy, seed }
   } else renderer.sceneryWorld = null
   if (surface && !bench && state.wilds && wildsWorld?.origin) {
     // The Wilds out of doors see by the dune rule: the whole radius but what
@@ -3235,6 +3265,13 @@ function render() {
       // (the Owl-feather Hood sees further in the dark: systems/worn.js)
       maybeComputeFOV(state.map, state.player, radius + sightBonus(state.player, darkNow()), { los: 'dunes', far })
     }
+  } else if (state.cave?.land && !wildsFog) {
+    maybeComputeOpenSight(state.map, state.player, Math.ceil(renderer.viewW / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN,
+      Math.ceil(renderer.viewH / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN)
+  } else if (state.cave?.land) {
+    // An endless land is out of doors: one sees over the trees, but never so
+    // far as where it changes (endless/land.js REACH).
+    maybeComputeFOV(state.map, state.player, Math.min(LAND_REACH, LAND_SIGHT + sightBonus(state.player, darkNow())), { los: 'dunes' })
   } else {
     // The bench lights its whole arena: the monster spawns 11 tiles out and
     // its wind-ups must read from across the room.
@@ -3267,6 +3304,7 @@ function render() {
 }
 
 function enterCave(entrance) {
+  if (entrance.endless) { enterEndless(entrance); return }
   // A stored instance means the cave is exactly as it was left — killed
   // enemies dead, loot looted; cleared instances vanish on their reset timer
   // (tickCaveInstances), so missing here means generate fresh.
@@ -3295,6 +3333,15 @@ function enterCave(entrance) {
   })
   announce(state, 'You descend into the dark…')
   sfx(state, 'descend')
+}
+
+// An endless land (renderer/endless/) behind an entrance that names one: entered
+// like a cave, but another land at every visit, and never kept (exitCave).
+function enterEndless(entrance) {
+  persistRun()   // the Wilds as they are left: no save made in there looks at them again
+  state = enterLand(state, entrance, { seed: randomSeed(), buildEntities })
+  announce(state, 'The trees close behind you.')
+  sfx(state, 'leap')
 }
 
 // House doors reuse the cave transition wholesale — a stored instance means
@@ -3394,6 +3441,7 @@ function exitCave() {
   const mapJustCompleted = runMode === 'adventure' && !isHouse && state.cave.mapJustCompleted
   const next = nextMapDepth(state.cave.surface.level)
   const city = state.cave.city ? state.cave.label : null
+  const { label } = state.cave, land = state.cave.land ? leaveLine(state) : null
   // a Kalevanlinna house: whoever was struck down in it is out until tomorrow,
   // and nothing of it is kept (it is built afresh at the next visit)
   if (city) leaveCityHouse(state)
@@ -3402,9 +3450,10 @@ function exitCave() {
   // must still be able to write
   for (const k of followerKeys(state)) releaseHolds(state.party.members[k])
   state = restoreSurface(state)
-  if (city) delete state.caveInstances[city]
+  if (city || land) delete state.caveInstances[label]
   persistRun()
-  if (isHouse) {
+  if (land) announce(state, land)
+  else if (isHouse) {
     announce(state, 'You step back out.')
   } else if (mapJustCompleted) {
     announce(state, next ? 'The waystone stirs — the way onward is open.'
@@ -3565,6 +3614,8 @@ async function init() {
   // typed on the title does: for a phone, which has no keys to type it on.
   const startDepth = Number(new URLSearchParams(location.search).get('depth'))
   if (!bench && Number.isInteger(startDepth) && startDepth >= 1 && startDepth <= FINAL_DEPTH) beginRun(startDepth)
+  // ?grove: Adventure, and at once into the endless wood, as the cheat does.
+  if (!bench && new URLSearchParams(location.search).has('grove')) beginRun(WILDS_DEPTH, 'wilds').then(groveCheat)
   // A tab reloaded mid-match goes straight back to its hero (4b spec §2).
   const seat = window.saveAPI?.isWeb ? loadSeat() : null
   if (seat) startNet({ kind: 'quick', resume: seat })
