@@ -48,6 +48,7 @@ import { itemsIn, sceneryOf, backToFront, rootOf, artOf, nearOf, BOX, REACH, CEL
 import { drawItems, itemBox } from '../scenery/draw.js'
 import { readyOnce } from '../scenery/pictures.js'
 import { KEEP_SEEN } from '../data/scenery.js'
+import { isBuilding } from '../data/scenery-village.js'
 
 // What the layer is given (setScenery) made ready for use: null when there
 // is nothing to draw (no look, the look `today`, or pictures not built yet).
@@ -188,27 +189,55 @@ function drawFogRuns(ctx, map, S, camX, camY, { c0, c1, r0, r1 }, fogAlpha, over
 //          stands for it, 2 scenery rooted in the cell below
 //   dress  a cell each: the tile the look draws its overlay as (dressed)
 function* sceneSteps(chunk, map, cx, cy, sc) {
-  const x0 = cx * CHUNK, y0 = cy * CHUNK, nameAt = artOf(map)
-  const items = [], root = new Uint8Array(CHUNK * CHUNK), dress = new Array(CHUNK * CHUNK).fill(null)
+  const nameAt = artOf(map)
+  const scene = { items: [], root: new Uint8Array(CHUNK * CHUNK), dress: new Array(CHUNK * CHUNK).fill(null) }
   for (let r = -BOX.down; r < CHUNK + BOX.up; r++) {
-    for (let c = -BOX.side; c < CHUNK + BOX.side; c++) {
-      const x = x0 + c, y = y0 + r
-      for (const it of sceneryOf(sc.look, nameAt, x, y, x + sc.offX, y + sc.offY, sc.seed)) {
-        it.x -= x0 * CELL; it.y -= y0 * CELL
-        it.col = c; it.row = r
-        items.push(it)
-      }
-      if (r < 0 || c < 0 || r >= CHUNK || c >= CHUNK) continue
-      const t = map[y]?.[x]
-      if (!t?.overlay) continue
-      const at = rootOf(sc.look, nameAt, x, y)
-      if (at) root[r * CHUNK + c] = at.y === y ? 1 : 2
-      if (sc.look.art) dress[r * CHUNK + c] = sc.look.art(nearOf(nameAt, x, y), t.overlay, sc.offX + x, sc.offY + y, sc.seed)
-    }
+    for (let c = -BOX.side; c < CHUNK + BOX.side; c++) sceneCell(scene, map, nameAt, cx * CHUNK, cy * CHUNK, c, r, sc)
     yield
   }
-  items.sort(backToFront)
-  chunk.scene = { items, root, dress }
+  scene.items.sort(backToFront)
+  chunk.scene = scene
+  chunk.stale = null
+}
+// What cell (c, r) of the chunk at map cell (x0, y0), or of its margin, puts in the scene.
+function sceneCell({ items, root, dress }, map, nameAt, x0, y0, c, r, sc) {
+  const x = x0 + c, y = y0 + r
+  for (const it of sceneryOf(sc.look, nameAt, x, y, x + sc.offX, y + sc.offY, sc.seed)) {
+    it.x -= x0 * CELL; it.y -= y0 * CELL
+    it.col = c; it.row = r
+    items.push(it)
+  }
+  if (r < 0 || c < 0 || r >= CHUNK || c >= CHUNK) return
+  const i = r * CHUNK + c, t = map[y]?.[x]
+  root[i] = 0; dress[i] = null
+  if (!t?.overlay) return
+  const at = rootOf(sc.look, nameAt, x, y)
+  if (at) root[i] = at.y === y ? 1 : 2
+  if (sc.look.art) dress[i] = sc.look.art(nearOf(nameAt, x, y), t.overlay, sc.offX + x, sc.offY + y, sc.seed)
+}
+// The scene of a chunk in which a few cells changed (`stale`, counted from its
+// corner: [c, r, ...]), set right: only the cells that read those (REACH) are
+// worked out again, some fifty for a felled tree in place of four hundred.
+function mendScene(chunk, map, cx, cy, sc) {
+  const { scene, stale } = chunk, nameAt = artOf(map), again = new Set()
+  const keyOf = (c, r) => (r + BOX.down) * 64 + c + BOX.side
+  for (let i = 0; i < stale.length; i += 2)
+    for (let r = Math.max(-BOX.down, stale[i + 1] - REACH); r <= Math.min(CHUNK + BOX.up - 1, stale[i + 1] + REACH); r++)
+      for (let c = Math.max(-BOX.side, stale[i] - REACH); c <= Math.min(CHUNK + BOX.side - 1, stale[i] + REACH); c++) again.add(keyOf(c, r))
+  scene.items = scene.items.filter(it => !again.has(keyOf(it.col, it.row)))
+  for (const key of again) sceneCell(scene, map, nameAt, cx * CHUNK, cy * CHUNK, key % 64 - BOX.side, Math.floor(key / 64) - BOX.down, sc)
+  // (two that stand on one spot keep the order of their cells, as when it is worked out whole)
+  scene.items.sort((a, b) => backToFront(a, b) || a.row - b.row || a.col - b.col)
+  chunk.stale = null
+}
+// More changed cells than this in a chunk, and its scene is worked out whole.
+const MEND_MOST = 24
+// A cell of a building, or beside one: a house is dressed alike by where its
+// corner lies (scenery/place.js near.corner), which is read from farther than
+// REACH, so a chunk where one changes is worked out whole.
+function byBuilding(map, x, y) {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (isBuilding(map[y + dy]?.[x + dx]?.overlay)) return true
+  return false
 }
 const dressedAs = (t, name, sprites) => (name && name !== t.overlay && sprites[name] ? { __proto__: t, overlay: name } : t)
 
@@ -225,6 +254,7 @@ function* bakeSteps(chunk, map, cx, cy, S, sprites, createCanvas, sc = null) {
   chunk.marks = -1
   // (nothing seen in or beside it: nothing of it will be drawn, so it can wait)
   if (sc && !chunk.scene && shows(map, cx, cy)) yield* sceneSteps(chunk, map, cx, cy, sc)
+  else if (sc && chunk.scene && chunk.stale) mendScene(chunk, map, cx, cy, sc)
   const ctx = chunk.ctx, scene = sc ? chunk.scene : null
   ctx.imageSmoothingEnabled = false
   ctx.clearRect(0, 0, CHUNK * S, CHUNK * S)
@@ -371,7 +401,7 @@ export function makeTileLayer(createCanvas) {
     const canvas = createCanvas()
     canvas.width = CS
     canvas.height = CS
-    const chunk = { canvas, ctx: canvas.getContext('2d'), marks: -1, scene: null }
+    const chunk = { canvas, ctx: canvas.getContext('2d'), marks: -1, scene: null, stale: null }
     layer.chunks.set(key, chunk)
     return chunk
   }
@@ -469,7 +499,7 @@ export function makeTileLayer(createCanvas) {
           const [cx, cy] = key.split(',').map(Number)
           const nx = cx + dxChunks, ny = cy + dyChunks
           // (worked out with no land beyond the edge: now there may be)
-          if (cx === 0 || cy === 0 || cx === lx || cy === ly) chunk.scene = null
+          if (cx === 0 || cy === 0 || cx === lx || cy === ly) chunk.scene = chunk.stale = null
           if (nx >= 0 && ny >= 0 && nx < cw && ny < ch) next.set(`${nx},${ny}`, chunk)
         }
       }
@@ -482,20 +512,26 @@ export function makeTileLayer(createCanvas) {
       const sc = layer.scenery
       const dirty = takeDirtyTiles(map)
       if (dirty) {
-        const mark = (x, y) => {
-          const chunk = layer.chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`)
-          if (chunk) { chunk.marks = -1; chunk.scene = null }   // keep the canvas, force a rebake
+        // keep the canvas, force a rebake of the chunk at (x, y): its scene is
+        // mended where the changed cell (atX, atY) is read, or worked out anew
+        const mark = (x, y, atX, atY, whole) => {
+          const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), chunk = layer.chunks.get(`${cx},${cy}`)
+          if (!chunk) return
+          chunk.marks = -1
+          if (!chunk.scene) return
+          if (whole || chunk.stale?.length >= 2 * MEND_MOST) { chunk.scene = null; chunk.stale = null } else (chunk.stale ??= []).push(atX - cx * CHUNK, atY - cy * CHUNK)
         }
         layer.job = null
         layer.cover.clear()
         for (let i = 0; i < dirty.length; i += 2) {
-          const x = dirty[i], y = dirty[i + 1]
-          mark(x, y)
+          const x = dirty[i], y = dirty[i + 1], whole = !!sc && byBuilding(map, x, y)
+          mark(x, y, x, y, whole)
           if (sc) {
             // a changed cell changes the scenery of the cells that read it
             // (REACH), whose pictures stand out of their own cells (BOX)
             const l = x - REACH - BOX.side, r = x + REACH + BOX.side, u = y - REACH - BOX.up, d = y + REACH + BOX.down
-            mark(l, u); mark(r, u); mark(l, d); mark(r, d)
+            const own = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`
+            for (const [mx, my] of [[l, u], [r, u], [l, d], [r, d]]) if (`${Math.floor(mx / CHUNK)},${Math.floor(my / CHUNK)}` !== own) mark(mx, my, x, y, whole)
           }
         }
       }

@@ -9,6 +9,7 @@ import { markTileDirty } from '../renderer/systems/tile-dirty.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { LOOKS } from '../renderer/data/scenery.js'
 import { generatePiece } from '../renderer/wilds/piece.js'
+import { mulberry32 } from '../renderer/wilds/rand.js'
 
 const S = 32, CS = CHUNK * S
 function recordingCtx() {
@@ -124,4 +125,40 @@ test('a large screen: the bakes ahead stop, and never push one another out', () 
   const before = made
   for (let i = 0; i < 20; i++) draw(l, map, 3, 3, 6, 4)
   assert.equal(made, before, 'nothing more is made while the view stands still')
+})
+
+test('cells that change: only what reads them is worked out again, and every picture is the one made anew', () => {
+  const map = land()   // (home: houses, roads and woods)
+  let asked = 0
+  const look = { ...LOOK, ground: (...a) => { asked++; return LOOK.ground(...a) } }
+  const l = makeTileLayer(canvas); l.clock = still
+  l.setScenery({ look, pictures, offX: 0, offY: 0, seed: 7 })
+  draw(l, map, 0, 0, 5, 5)
+  const whole = asked
+  const rnd = mulberry32(3), at = n => Math.floor(rnd() * n)
+  const change = (x, y, to) => { const c = map[y][x]; for (const [k, v] of Object.entries(to)) if (v === null) delete c[k]; else c[k] = v; markTileDirty(map, x, y) }
+  // (a cell of the kind asked for, or any, should none be left)
+  const picked = is => { let x, y; for (let n = 0; n < 5000; n++) { x = 1 + at(78); y = 1 + at(78); if (is(map[y][x])) break } return [x, y] }
+  const kinds = {
+    fell: () => { const [x, y] = picked(c => /tree_pine_trunk/.test(c.overlay ?? '')); change(x, y, { overlay: 'ow_stump' }); change(x, y - 1, { overlay: null }) },
+    clear: () => { const [x, y] = picked(c => c.overlay); change(x, y, { overlay: null }) },
+    pull: () => { const [x, y] = picked(c => /^ow_(house|roof)_/.test(c.overlay ?? '')); change(x, y, { overlay: null }) },
+    tread: () => { const [x, y] = picked(c => /^ow_grass/.test(c.skin)); change(x, y, { skin: 'ow_dirt_1' }) },
+    plant: () => { const [x, y] = picked(c => !c.overlay); change(x, y, { overlay: 'ow_tree_small' }) },
+  }
+  const names = Object.keys(kinds)
+  let most = 0
+  for (let i = 0; i < 24; i++) {
+    const kind = names[i % names.length]
+    // (now and then many at once, as when a land is laid anew)
+    for (let n = i % 9 === 8 ? 40 : 1; n > 0; n--) kinds[kind]()
+    asked = 0
+    draw(l, map, 0, 0, 5, 5)
+    if (kind === 'fell' && i % 9 !== 8) most = Math.max(most, asked)
+    const anew = layerFor(still)
+    draw(anew, map, 0, 0, 5, 5)
+    for (let cy = 0; cy < 5; cy++) for (let cx = 0; cx < 5; cx++) assert.ok(image(l, cx, cy) === image(anew, cx, cy), `chunk ${cx},${cy} after change ${i} (${kind})`)
+  }
+  // (a tree in a chunk's corner is read by four chunks)
+  assert.ok(most <= whole / 25, `felling one tree looked over ${most} cells, a whole chunk is ${Math.round(whole / 25)}`)
 })
