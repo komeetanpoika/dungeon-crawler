@@ -18,15 +18,16 @@ export function canMoveTo(map, px, py, half, ward = false) {
   // near edge is not overlap, or a tile-wide body (half 16: the ogre) could
   // never stand at the centre of a tile beside a wall to its east or south,
   // and was wedged there for good (escapeMove walks it to that same centre).
+  // (asked hundreds of times a frame: no arrays made)
   const hi = half - 1e-6
-  const corners = [
-    [px - half, py - half], [px + hi, py - half],
-    [px - half, py + hi], [px + hi, py + hi],
-  ]
-  return corners.every(([cx, cy]) => {
-    const t = map[Math.floor(cy / S)]?.[Math.floor(cx / S)]
-    return t && isWalkable(t.tile, t) && !(ward && t.ward)
-  })
+  const x0 = Math.floor((px - half) / S), x1 = Math.floor((px + hi) / S)
+  const y0 = Math.floor((py - half) / S), y1 = Math.floor((py + hi) / S)
+  return open(map, x0, y0, ward) && (x1 === x0 || open(map, x1, y0, ward))
+    && (y1 === y0 || (open(map, x0, y1, ward) && (x1 === x0 || open(map, x1, y1, ward))))
+}
+function open(map, x, y, ward) {
+  const t = map[y]?.[x]
+  return !!t && !!isWalkable(t.tile, t) && !(ward && t.ward)
 }
 
 // Clearance class an entity of pixel half-size `half` needs on a tile:
@@ -41,64 +42,65 @@ export function clearanceFor(half) {
 // cell.ward are blocked like walls. Cached on map._navWard; a map with no
 // warded cells shares the plain grid.
 export function buildNavGrid(map, { ward = false } = {}) {
-  if (ward) return map._navWard ?? (map._navWard = buildWardGrid(map))
-  if (map._nav) return map._nav
-  const h = map.length, w = map[0].length
-  const walk = new Uint8Array(w * h)
-  const clear = new Int16Array(w * h).fill(-1)
-  const qx = [], qy = []
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x
-    walk[i] = isWalkable(map[y][x].tile, map[y][x]) ? 1 : 0
-    if (!walk[i]) { clear[i] = 0; qx.push(x); qy.push(y) }
-  }
-  // out-of-bounds counts as blocked: walkable border tiles start at distance 1
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
-      const i = y * w + x
-      if (walk[i] && clear[i] === -1) { clear[i] = 1; qx.push(x); qy.push(y) }
-    }
-  }
-  for (let head = 0; head < qx.length; head++) {
-    const x = qx[head], y = qy[head], d = clear[y * w + x]
-    for (const [dx, dy] of DIRS) {
-      const nx = x + dx, ny = y + dy
-      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
-      const ni = ny * w + nx
-      if (clear[ni] === -1) { clear[ni] = d + 1; qx.push(nx); qy.push(ny) }
-    }
-  }
-  map._nav = { w, h, walk, clear }
-  return map._nav
+  if (ward) return map._navWard ?? (map._navWard = map.some(row => row.some(c => c.ward)) ? gridOf(map, true) : buildNavGrid(map))
+  return map._nav ?? (map._nav = gridOf(map, false))
 }
 
-function buildWardGrid(map) {
-  if (!map.some(row => row.some(c => c.ward))) return buildNavGrid(map)
-  const h = map.length, w = map[0].length
-  const walk = new Uint8Array(w * h)
-  const clear = new Int16Array(w * h).fill(-1)
-  const qx = [], qy = []
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x, c = map[y][x]
-    walk[i] = isWalkable(c.tile, c) && !c.ward ? 1 : 0
-    if (!walk[i]) { clear[i] = 0; qx.push(x); qy.push(y) }
-  }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
-      const i = y * w + x
-      if (walk[i] && clear[i] === -1) { clear[i] = 1; qx.push(x); qy.push(y) }
+// The distances in two sweeps, down and up: what a flood from every blocked
+// tile (and from beyond the edge) would give, in a tenth of the time. A
+// Wilds window is 57600 tiles and its grid is built in the frame the window
+// re-centres.
+function gridOf(map, ward) {
+  const h = map.length, w = map[0].length, n = w * h
+  const walk = new Uint8Array(n), clear = new Int16Array(n)
+  for (let y = 0, i = 0; y < h; y++) {
+    const row = map[y]
+    for (let x = 0; x < w; x++, i++) {
+      const c = row[x]
+      if (!isWalkable(c.tile, c) || (ward && c.ward)) continue
+      walk[i] = 1
+      // (out of bounds counts as blocked: a border tile is 1 away from it)
+      if (y === 0 || x === 0 || x === w - 1) { clear[i] = 1; continue }
+      const a = clear[i - w - 1], b = clear[i - w], c2 = clear[i - w + 1], d = clear[i - 1]
+      const ab = a < b ? a : b, cd = c2 < d ? c2 : d
+      clear[i] = (ab < cd ? ab : cd) + 1
     }
   }
-  for (let head = 0; head < qx.length; head++) {
-    const x = qx[head], y = qy[head], d = clear[y * w + x]
-    for (const [dx, dy] of DIRS) {
-      const nx = x + dx, ny = y + dy
-      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
-      const ni = ny * w + nx
-      if (clear[ni] === -1) { clear[ni] = d + 1; qx.push(nx); qy.push(ny) }
-    }
+  for (let y = h - 1, i = n - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--, i--) {
+    if (clear[i] <= 1) continue
+    if (y === h - 1) { clear[i] = 1; continue }
+    const a = clear[i + w + 1], b = clear[i + w], c = clear[i + w - 1], d = clear[i + 1]
+    const ab = a < b ? a : b, cd = c < d ? c : d, m = (ab < cd ? ab : cd) + 1
+    if (m < clear[i]) clear[i] = m
   }
   return { w, h, walk, clear }
+}
+
+// Which stretch of joined tiles each tile passable at `clearance` lies in
+// (0: not passable), kept on the grid. A step at a corner needs both of its
+// sides free (diagOk), so tiles are joined when they are side by side. Two
+// tiles of different stretches have no path, which a search only finds out
+// by going over everything it can reach.
+function stretches(nav, clearance) {
+  const kept = nav.stretches ??= []
+  if (kept[clearance]) return kept[clearance]
+  const { w, h, clear } = nav, n = w * h
+  const id = new Int32Array(n), stack = new Int32Array(n)
+  let next = 0
+  for (let s = 0; s < n; s++) {
+    if (id[s] || clear[s] < clearance) continue
+    let top = 0
+    id[s] = ++next
+    stack[top++] = s
+    while (top) {
+      const i = stack[--top], x = i % w
+      if (x > 0 && !id[i - 1] && clear[i - 1] >= clearance) { id[i - 1] = next; stack[top++] = i - 1 }
+      if (x < w - 1 && !id[i + 1] && clear[i + 1] >= clearance) { id[i + 1] = next; stack[top++] = i + 1 }
+      if (i >= w && !id[i - w] && clear[i - w] >= clearance) { id[i - w] = next; stack[top++] = i - w }
+      if (i < n - w && !id[i + w] && clear[i + w] >= clearance) { id[i + w] = next; stack[top++] = i + w }
+    }
+  }
+  return kept[clearance] = id
 }
 
 export function passable(nav, x, y, clearance = 1) {
@@ -129,23 +131,25 @@ class MinHeap {
     let i = k.length; k.push(key); v.push(val)
     while (i > 0) {
       const p = (i - 1) >> 1
-      if (k[p] <= k[i]) break
-      ;[k[p], k[i]] = [k[i], k[p]]; ;[v[p], v[i]] = [v[i], v[p]]; i = p
+      if (k[p] <= key) break
+      k[i] = k[p]; v[i] = v[p]; i = p
     }
+    k[i] = key; v[i] = val
   }
   pop() {
     const k = this.k, v = this.v
-    const top = v[0], last = k.length - 1
-    k[0] = k[last]; v[0] = v[last]; k.pop(); v.pop()
+    const top = v[0], key = k.pop(), val = v.pop(), n = k.length
+    if (!n) return top
     let i = 0
     for (;;) {
       const l = 2 * i + 1, r = l + 1
-      let m = i
-      if (l < k.length && k[l] < k[m]) m = l
-      if (r < k.length && k[r] < k[m]) m = r
-      if (m === i) break
-      ;[k[m], k[i]] = [k[i], k[m]]; ;[v[m], v[i]] = [v[i], v[m]]; i = m
+      if (l >= n) break
+      // (the left one on a tie, and neither when none is less)
+      const m = r < n && k[r] < k[l] ? r : l
+      if (!(k[m] < key)) break
+      k[i] = k[m]; v[i] = v[m]; i = m
     }
+    k[i] = key; v[i] = val
     return top
   }
 }
@@ -182,6 +186,8 @@ export function findPath(nav, sx, sy, tx, ty, clearance = 1) {
     tx = alt.x; ty = alt.y
   }
   if (sx === tx && sy === ty) return []
+  const id = stretches(nav, clearance)
+  if (id[sy * w + sx] !== id[ty * w + tx]) return null
   scratch(w * h)
   const g = scratchG, came = scratchCame
   const hcost = (x, y) => {

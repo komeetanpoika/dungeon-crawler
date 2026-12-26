@@ -168,6 +168,28 @@ describe('bakedData: the data the web build carries inside the bundle', () => {
 })
 
 describe('bundleWeb on the game', () => {
+  it('carries the piece worker as a file of its own, whole, which the bundle asks for by name', async () => {
+    const { files } = await bundleWeb(path.resolve('renderer'))
+    const worker = Object.keys(files).find(n => /^worker-\w+\.js$/.test(n))
+    assert.ok(worker, `a hashed worker among ${Object.keys(files)}`)
+    assert.ok(gunzipSync(files[`${worker}.gz`]).equals(files[worker]))
+    assert.ok(String(files[bundleName(files)]).includes(worker), 'the bundle names it')
+    assert.ok(Object.hasOwn(checkedBundle(files).files, worker) && Object.hasOwn(checkedBundle(files).files, `${worker}.gz`), 'the server serves it')
+    // run as the browser runs it: a piece asked for comes back packed
+    const dir = fixture({ 'worker.mjs': files[worker] })
+    const sent = []
+    globalThis.self = { postMessage: m => sent.push(m) }
+    try {
+      await import(pathToFileURL(path.join(dir, 'worker.mjs')).href)
+      globalThis.self.onmessage({ data: { id: 4, args: [7, 3, -2, 0, null, null] } })
+      assert.equal(sent.length, 1)
+      assert.equal(sent[0].error, undefined)
+      const { unpackPiece } = await import('../renderer/wilds/piece-pack.js')
+      const { generatePiece } = await import('../renderer/wilds/piece.js')
+      assert.ok(JSON.stringify(unpackPiece(sent[0].packed)) === JSON.stringify(generatePiece(7, 3, -2, 0, null, null)))
+    } finally { delete globalThis.self; fs.rmSync(dir, { recursive: true, force: true }) }
+  })
+
   it('carries every monster the index lists, and the rulesets and structures as they are on disk', () => {
     const R = path.resolve('renderer')
     const { data: baked, warnings } = bakedData(R)

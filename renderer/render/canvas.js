@@ -3,7 +3,7 @@ import { visibleFollowers } from '../systems/party.js'
 import { drawSunbeam } from './sunbeam.js'
 import { FACING_ANGLE, isWalkable, makeGarbContents } from '../systems/entities.js'
 import { heroPicture, lookParts, playerSpriteKey, SPRITE_BASE, SPRITE_TINT } from './hero-look.js'
-import { loadSprites, loadMoreSprites } from './sprites.js'
+import { loadSprites, loadMoreSprites, cpuCanvas } from './sprites.js'
 import { walkTilt } from '../systems/walk.js'
 import { drawDragonBoss } from './dragonboss.js'
 import { drawDragonBossPixel } from './dragonboss-pixel.js'
@@ -44,8 +44,8 @@ import { arrestFade } from '../wilds/city/crime.js'
 import { drawCityGround, drawCityOver, drawCityAir, drawCityGlow, drawCartAt } from './city-fx.js'
 import { LOOKS, PICTURES, pictureTiles } from '../data/scenery.js'
 import { activeLook } from '../scenery/look.js'
-import { buildPictures, ready, pictureDefsFromFile, wholeDefs } from '../scenery/pictures.js'
-import { itemsIn, artOf, BOX, CELL } from '../scenery/place.js'
+import { buildPictures, readyOnce, pictureDefsFromFile, wholeDefs } from '../scenery/pictures.js'
+import { BOX, CELL } from '../scenery/place.js'
 import { drawItems, coverItems } from '../scenery/draw.js'
 import { THING_TYPES, drawDungeonThing, mimicLift } from './dungeon-things.js'
 import { backingRatio, MAX_BACKING_RATIO, groundCam } from './frame-budget.js'
@@ -1602,7 +1602,8 @@ export class Renderer {
   // path where there is no document to make offscreen canvases from.
   constructor(canvas, { weatherLayer, tileLayer, tranceLayer, hueWheel, lightLayer } = {}) {
     this.canvas = canvas
-    this.ctx = canvas.getContext('2d')
+    // (opaque, as every frame is: the browser need not blend it with the page behind)
+    this.ctx = canvas.getContext('2d', { alpha: false })
     this.ctx.imageSmoothingEnabled = false
     // the most device pixels a CSS px the canvas is drawn at (frame-budget.js; game.js sets ?dpr=)
     this.ratioCap = MAX_BACKING_RATIO
@@ -1622,19 +1623,34 @@ export class Renderer {
     // show (render()); false draws it all, for a side-by-side check.
     this.clipToHaze = true
     this.sprites = {}
-    this.weatherLayer = weatherLayer
-      ?? (typeof document !== 'undefined' ? makeWeatherLayer(() => document.createElement('canvas')) : null)
+    this._given = { weatherLayer, tileLayer, tranceLayer, hueWheel, lightLayer }
+    this.makeLayers()
+    // A browser that loses its graphics process (a phone short of memory, a
+    // tab come back to) gives the canvas back blank, and every image kept
+    // with it: they are all made again.
+    canvas.addEventListener?.('contextrestored', () => this.madeAnew())
+  }
+
+  // The offscreen canvases a frame is painted through and from.
+  makeLayers() {
+    const { weatherLayer, tileLayer, tranceLayer, hueWheel, lightLayer } = this._given
+    const dom = typeof document !== 'undefined', createCanvas = () => document.createElement('canvas')
+    this.weatherLayer = weatherLayer ?? (dom ? makeWeatherLayer(createCanvas) : null)
     // The light pass (render/light.js), injectable likewise. It sizes its own
     // buffers from the view it is handed each frame, so resize() leaves it be.
-    this.lightLayer = lightLayer
-      ?? (typeof document !== 'undefined' ? makeLightLayer(() => document.createElement('canvas')) : null)
-    this.tileLayer = tileLayer
-      ?? (typeof document !== 'undefined' ? makeTileLayer(() => document.createElement('canvas')) : makeDirectTileLayer())
+    this.lightLayer = lightLayer ?? (dom ? makeLightLayer(createCanvas) : null)
+    this.tileLayer = tileLayer ?? (dom ? makeTileLayer(createCanvas) : makeDirectTileLayer())
     // The mushroom trip's two pieces, injectable like the layers above.
-    this.tranceLayer = tranceLayer
-      ?? (typeof document !== 'undefined' ? makeTranceLayer(() => document.createElement('canvas')) : null)
-    this.hueWheel = hueWheel
-      ?? (typeof document !== 'undefined' ? makeHueWheel(() => document.createElement('canvas')) : null)
+    this.tranceLayer = tranceLayer ?? (dom ? makeTranceLayer(createCanvas) : null)
+    this.hueWheel = hueWheel ?? (dom ? makeHueWheel(createCanvas) : null)
+  }
+
+  // Everything drawn once and kept, thrown away: the next frame draws it anew.
+  madeAnew() {
+    this.makeLayers()
+    this._whiteWizard = undefined
+    this.coverScratch = null
+    this.resize()
   }
 
   async loadSprites(extraNames = []) {
@@ -1708,8 +1724,8 @@ export class Renderer {
     for (const _ in look.recipes) { any = true; break }
     if (!any) return null
     this._filePictures ??= this.loadFilePictures()
-    if (this._picturesOf !== this.sprites || (!ready(look, this._pictures) && --this._picturesWait <= 0)) {
-      this._pictures = buildPictures(this.sprites, () => document.createElement('canvas'), this.pictureDefs ?? PICTURES, TILE_SIZE / CELL)
+    if (this._picturesOf !== this.sprites || (!readyOnce(look, this._pictures) && --this._picturesWait <= 0)) {
+      this._pictures = buildPictures(this.sprites, () => cpuCanvas(1, 1), this.pictureDefs ?? PICTURES, TILE_SIZE / CELL)
       this._picturesOf = this.sprites
       this._picturesWait = 60
     }
@@ -1748,8 +1764,7 @@ export class Renderer {
     if (!sc || sc.look.cover !== 'ghost' || this.coverOff) return 0
     const { S } = this, k = S / CELL
     const col = Math.floor(mx / S), row = Math.floor(my / S)
-    const items = itemsIn(sc.look, artOf(map),
-      col - 1 - BOX.side, row, col + 2 + BOX.side, row + 2 + BOX.up, sc.offX, sc.offY, sc.seed, (x, y) => !!map[y]?.[x]?.explored, false)
+    const items = this.tileLayer.standing(map, col - 1 - BOX.side, row, col + 2 + BOX.side, row + 2 + BOX.up)
     if (!items.length) return 0
     const box = { x0: (mx - S / 2) / k - 1, y0: (my - S * 0.75) / k, x1: (mx + S / 2) / k + 1, y1: (my + S / 2) / k + 1 }
     const all = coverItems(items, sc.pictures, box, (my + S / 2) / k - 1)

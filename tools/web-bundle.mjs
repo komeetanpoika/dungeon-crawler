@@ -7,8 +7,9 @@
 //   node tools/web-bundle.mjs <rendererDir> <outDir>
 //
 // writes index.html (its module tags replaced by one for the bundle, and the
-// tile sheet's index preloaded), bundle-<hash>.js (minified) and
-// bundle-<hash>.js.gz; tools/web-server.mjs serves them (BUNDLE_DIR). Fails on
+// tile sheet's index preloaded), bundle-<hash>.js (minified), worker-<hash>.js
+// (the Wilds' piece worker, a graph of its own since it runs on another thread)
+// and the .gz of both; tools/web-server.mjs serves them (BUNDLE_DIR). Fails on
 // any esbuild warning, so a deploy never ships a bundle that may behave unlike
 // the files.
 import * as esbuild from 'esbuild'
@@ -79,13 +80,30 @@ const webDataModule = data => ({
   },
 })
 
+const hashOf = js => createHash('sha256').update(js).digest('hex').slice(0, 10)
+
+// The Wilds' piece worker (renderer/wilds/piece-worker.js) and all it imports,
+// in one file: { name, js, warnings }, or null for a page that has none. The
+// bundle is told its name (__webData.pieceWorker: wilds/piece-source.js).
+const PIECE_WORKER = 'wilds/piece-worker.js'
+async function bundleWorker(root) {
+  if (!fs.existsSync(path.join(root, PIECE_WORKER))) return null
+  const result = await esbuild.build({
+    entryPoints: [path.join(root, PIECE_WORKER)], absWorkingDir: root, bundle: true, format: 'esm', minify: true,
+    write: false, outfile: path.join(root, 'worker.js'), plugins: [assetUrlsFromRoot(root)], logLevel: 'silent',
+  })
+  const js = Buffer.from(result.outputFiles[0].contents)
+  return { name: `worker-${hashOf(js)}.js`, js, warnings: result.warnings }
+}
+
 // { files: { name: Buffer }, warnings: [string], inputs: [string] }
 export async function bundleWeb(rendererDir) {
   const root = path.resolve(rendererDir)
   const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
   const entries = [...page.matchAll(MODULE_TAG)].map(m => m[1])
   if (!entries.length) throw new Error(`${root}/index.html has no module scripts`)
-  const baked = bakedData(root)
+  const baked = bakedData(root), worker = await bundleWorker(root)
+  if (worker) baked.data.pieceWorker = worker.name
   // One entry importing the page's scripts in order: one module graph, run in
   // the order the browser runs the tags, so a module two scripts share is one module.
   const imports = [WEB_DATA, ...entries.map(e => `./${e}`)]
@@ -103,7 +121,7 @@ export async function bundleWeb(rendererDir) {
     logLevel: 'silent',
   })
   const js = Buffer.from(result.outputFiles[0].contents)
-  const name = `bundle-${createHash('sha256').update(js).digest('hex').slice(0, 10)}.js`
+  const name = `bundle-${hashOf(js)}.js`
   // Should the bundle not load (the page came from one deploy and the bundle
   // was asked of the next), the page's own scripts, which every image still
   // carries, are imported in their order instead.
@@ -114,10 +132,12 @@ export async function bundleWeb(rendererDir) {
     first = false
     return tag.replace(/src="[^"]+"/, `src="${name}" onerror="${fallback}"`)
   }).replace('</head>', `${PRELOAD}\n</head>`)
-  const warnings = [...baked.warnings, ...result.warnings.map(w => `${w.text}${w.location ? ` (${w.location.file}:${w.location.line})` : ''}`)]
+  const warnings = [...baked.warnings, ...[...result.warnings, ...(worker?.warnings ?? [])].map(w => `${w.text}${w.location ? ` (${w.location.file}:${w.location.line})` : ''}`)]
   // The files inside, relative to the renderer folder: minified, the bundle has no path comments to tell.
   const inputs = Object.keys(result.metafile.inputs).filter(f => !f.startsWith('<') && !f.startsWith(`${WEB_DATA}:`))
-  return { files: { 'index.html': Buffer.from(index), [name]: js, [`${name}.gz`]: gzipSync(js, { level: 9 }) }, warnings, inputs }
+  const files = { 'index.html': Buffer.from(index), [name]: js, [`${name}.gz`]: gzipSync(js, { level: 9 }) }
+  if (worker) Object.assign(files, { [worker.name]: worker.js, [`${worker.name}.gz`]: gzipSync(worker.js, { level: 9 }) })
+  return { files, warnings, inputs }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -204,8 +204,18 @@ async function fetchTileSheet() {
   const { version, size, columns, names } = await r.json()
   const image = new Image()
   await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = `./assets/tile-sheet.png?v=${version}` })
-  const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height })
-  return { image, size, columns, at: new Map(names.map((name, i) => [name, i])), makeCanvas }
+  return { image, size, columns, at: new Map(names.map((name, i) => [name, i])), makeCanvas: cpuCanvas }
+}
+
+// A canvas kept in the page's own memory, not on the graphics card
+// (willReadFrequently). For small pictures made once and drawn many times: a
+// tile each on the card is thousands of textures, seconds of its time when
+// the Wilds are entered, and all of them blank for good when a phone's
+// browser loses its graphics process.
+export function cpuCanvas(width, height) {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height })
+  canvas.getContext('2d', { willReadFrequently: true })   // (whoever asks for its context later gets this one)
+  return canvas
 }
 
 // Give `key` its own canvas cut from the tile's cell of the sheet; false when the sheet lacks it.

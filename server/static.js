@@ -17,9 +17,9 @@ const MIME = {
   '.ico': 'image/x-icon',
 }
 
-// The web bundle's name carries a hash of its content (tools/web-bundle.mjs),
+// The web bundle's name (and its worker's) carries a hash of its content (tools/web-bundle.mjs),
 // so a browser may keep it: a new build is a new name.
-const KEEPABLE = /^bundle-[0-9A-Za-z]{8,}\.js$/
+const KEEPABLE = /^(bundle|worker)-[0-9A-Za-z]{8,}\.js$/
 
 // `files` maps a path under the root (no leading slash) to a function giving
 // the Buffer to serve from memory in place of the disk: the tile sheet, the

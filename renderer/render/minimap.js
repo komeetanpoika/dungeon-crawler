@@ -11,6 +11,7 @@ export const MINIMAP_PX = 160
 export const MINIMAP_SCALE = 2   // pixels to a tile: 80 tiles across
 
 let last = ''
+let watched = null   // the canvas whose loss is listened for
 
 // The haze: the sand's colour with a few soft wisps of blown sand across it,
 // a little lighter or darker than the haze, as on the frame (render/
@@ -53,6 +54,8 @@ export function updateMinimap(world, hero, show, { haze = false } = {}) {
     last = ''
   }
   if (!on) return
+  // (a browser that lost its graphics process gives the canvas back blank)
+  if (watched !== el) { watched = el; el.addEventListener?.('contextrestored', () => { last = '' }) }
   const stamp = haze ? 'haze' : `${hero.X},${hero.Y},${mapStamp(world)}`
   if (stamp === last) return
   last = stamp

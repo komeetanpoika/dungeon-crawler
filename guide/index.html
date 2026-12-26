@@ -274,7 +274,7 @@ td.wrap code { white-space: normal; }
 
   <div class="sub">
     <h3>The game still runs on an ordinary map</h3>
-    <p>No system knows the world is endless. The game sees a 240 × 240 map: a 3 × 3 <em>window</em> of pieces whose rows share the pieces' own cell objects. When the player is eight tiles into a neighbouring piece the window steps over (24 in Kalevanlinna, so the square, where its four pieces meet, holds still). <code>shiftState</code> then moves every tile and pixel position it can find in the state by 80 tiles, and the baked tile chunks are re-keyed instead of redrawn. Click or tap to walk.</p>
+    <p>No system knows the world is endless. The game sees a 240 × 240 map: a 3 × 3 <em>window</em> of pieces whose rows share the pieces' own cell objects. When the player is eight tiles into a neighbouring piece the window steps over (24 in Kalevanlinna, so the square, where its four pieces meet, holds still). <code>shiftState</code> then moves every tile and pixel position it can find in the state by 80 tiles, and the baked tile chunks are re-keyed instead of redrawn. The pieces the next steps will need are made ahead on a Web Worker (<code>piece-worker.js</code>) and taken in when ready; without a worker, or when one is late, a piece is made on the spot and comes out the same. Click or tap to walk.</p>
     <figure class="demo">
       <div class="demo-head"><span class="tag">Live</span><strong>The window re-centring</strong><button type="button" id="win-play" style="margin-left: auto"></button></div>
       <canvas id="cv-window" style="aspect-ratio: 1 / 1" role="img" aria-label="A three by three window of pieces following the player across the world"></canvas>
@@ -282,7 +282,7 @@ td.wrap code { white-space: normal; }
       <figcaption>Solid outline: the window. Dashed: the zone the player can roam without a re-centre; its eight-tile margin (24 in the city's four pieces) stops the window flipping back and forth on a boundary. Dots mark pieces with a record. A record is dropped, and the deal goes up by one, once a piece has been more than five pieces away for twenty minutes of play; villages, the ring round home and the city are never forgotten.</figcaption>
     </figure>
   </div>
-  <p class="where">Lives in <code>renderer/wilds/</code>: <code>layout.js</code> <code>roads.js</code> <code>terrain.js</code> <code>road-art.js</code> <code>features.js</code> <code>inn.js</code> <code>sites.js</code> <code>piece.js</code> <code>window.js</code> <code>shift.js</code> <code>session.js</code> <code>world.js</code></p>
+  <p class="where">Lives in <code>renderer/wilds/</code>: <code>layout.js</code> <code>roads.js</code> <code>terrain.js</code> <code>road-art.js</code> <code>features.js</code> <code>inn.js</code> <code>sites.js</code> <code>piece.js</code> <code>window.js</code> <code>shift.js</code> <code>session.js</code> <code>world.js</code> <code>piece-source.js</code> <code>piece-worker.js</code></p>
 </section>
 
 <!-- ───────────────────────────── tiles ───────────────────────────── -->
@@ -295,6 +295,7 @@ td.wrap code { white-space: normal; }
     <p class="readout" id="ch-read" aria-live="off"></p>
     <figcaption>The outlined rectangle is the camera. A chunk flashes when it is baked. Dim chunks sit in the cache but are not drawn this frame. Click a tree to fell it: that is <code>markTileDirty</code>, and only its chunk is baked again. Fog over cells that are explored but out of sight is one rectangle per horizontal run; in a dark dungeon there is none, since the light pass's dark already says what is out of sight.</figcaption>
   </figure>
+  <p>A frame that bakes nothing spends up to two milliseconds on the chunks one past the screen's edge, a few rows or pictures at a time, so most are ready before the player reaches them.</p>
   <p>The Wilds window holds 225 chunks at a megabyte each, so the cache keeps at most 64 and drops the farthest from the view. During a mushroom trip each chunk keeps a hue-rotated copy, and only two copies are rebuilt per frame.</p>
   <p>The view is from above and to the south, so the top row of a roof or a wall is height, not ground. <code>wilds/over.js</code> opens that row when a piece is generated and marks its cells <code>over</code>, as it does a gate's arch. The tile layer bakes the ground of such a cell with the rest and its art into a second image of the chunk, which is drawn after the people: whoever stands there is behind it. A chunk without such a cell has no second image, and the cache counts canvases, so its ceiling is the same.</p>
   <p>A <em>scenery look</em> (<code>data/scenery.js</code>; the game's is the deep wood, and <code>?look=today</code> draws one tile to a cell, as described above) lets a cell's tile stand for pictures larger than a cell: a tree cell becomes two or three trees standing off the grid and overlapping. People behind a crown show through it; a crown never lies on a way, on water, or on something that is to stay in sight. Where they stand is worked out from the names of the cells nearby and the world tile (<code>scenery/place.js</code>), never stored, so the same wood looks the same on every visit. A chunk bakes the pictures rooted in it and in a margin of cells round it, since a crown reaches over the border; a change to a cell marks the chunks within that reach.</p>
@@ -308,7 +309,7 @@ td.wrap code { white-space: normal; }
 
   <div class="sub">
     <h3>One field for every chaser</h3>
-    <p>Chasers do not each plan a path. One Dijkstra field holds the walking distance from every tile to the player, and it is rebuilt only when the player's tile changes. A chaser steps to the neighbour with the lowest number, and a fleeing enemy steps to the highest. Body width is handled by a clearance grid: the distance from each tile to the nearest wall. A two-tile body may use only tiles with clearance 2, so narrow doors close for it.</p>
+    <p>Chasers do not each plan a path. One Dijkstra field holds the walking distance from every tile to the player, and it is rebuilt only when the player's tile changes. A chaser steps to the neighbour with the lowest number, and a fleeing enemy steps to the highest. Body width is handled by a clearance grid: the distance from each tile to the nearest wall, worked out in two sweeps over the map, one down and one up. A two-tile body may use only tiles with clearance 2, so narrow doors close for it.</p>
     <figure class="demo">
       <div class="demo-head"><span class="tag">Live</span><strong>buildFlowField and fieldStep</strong><button type="button" id="ff-play" style="margin-left: auto"></button></div>
       <canvas id="cv-flow" class="draw" style="aspect-ratio: 640 / 400" role="img" aria-label="A grid with walls; arrows show the way to the player from every tile"></canvas>
@@ -319,7 +320,7 @@ td.wrap code { white-space: normal; }
       </div>
       <figcaption>Drag the hero. Draw or erase walls anywhere else. Brighter tiles are closer to the hero by foot. A diagonal step is legal only when both orthogonal neighbours are open, so no body cuts a corner. Tiles with a cross are walkable but too narrow for the chosen body.</figcaption>
     </figure>
-    <p>A* is still there for fixed targets: patrol points and the last place the player was seen. It reuses its scratch arrays, repaths at most every half second, and skips a waypoint when the body can slide straight to the next one. In the Wilds the field stops 48 tiles out and anything more than 34 tiles from the player sleeps.</p>
+    <p>A* is still there for fixed targets: patrol points and the last place the player was seen. It reuses its scratch arrays, answers at once when the two tiles lie in stretches of ground that do not join, repaths at most every half second, and skips a waypoint when the body can slide straight to the next one. In the Wilds the field stops 48 tiles out and anything more than 34 tiles from the player sleeps.</p>
   </div>
 
   <div class="sub">
@@ -1251,14 +1252,15 @@ safe(() => {
   const passable = (x, y) => x >= 0 && y >= 0 && x < GW && y < GH && clear[y * GW + x] >= clearance
   const diagOk = (x, y, dx, dy) => !(dx && dy) || (passable(x + dx, y) && passable(x, y + dy))
   function rebuild() {
-    // nav.js buildNavGrid: chebyshev distance to the nearest blocked tile or map edge
-    clear = new Int16Array(GW * GH).fill(-1)
-    const q = []
-    for (let i = 0; i < GW * GH; i++) if (wall[i]) { clear[i] = 0; q.push(i) }
-    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (x === 0 || y === 0 || x === GW - 1 || y === GH - 1) { const i = y * GW + x; if (clear[i] === -1) { clear[i] = 1; q.push(i) } }
-    for (let h = 0; h < q.length; h++) {
-      const i = q[h], x = i % GW, y = i / GW | 0
-      for (const [dx, dy] of DIRS) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue; const ni = ny * GW + nx; if (clear[ni] === -1) { clear[ni] = clear[i] + 1; q.push(ni) } }
+    // nav.js buildNavGrid: chebyshev distance to the nearest blocked tile or map edge, in two sweeps
+    clear = new Int16Array(GW * GH)
+    const at = (x, y) => (x < 0 || y < 0 || x >= GW || y >= GH ? 0 : clear[y * GW + x])
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+      if (!wall[y * GW + x]) clear[y * GW + x] = 1 + Math.min(at(x - 1, y - 1), at(x, y - 1), at(x + 1, y - 1), at(x - 1, y))
+    }
+    for (let y = GH - 1; y >= 0; y--) for (let x = GW - 1; x >= 0; x--) {
+      const i = y * GW + x
+      if (clear[i]) clear[i] = Math.min(clear[i], 1 + Math.min(at(x + 1, y + 1), at(x, y + 1), at(x - 1, y + 1), at(x + 1, y)))
     }
     // nav.js buildFlowField: Dijkstra from the player's tile (the nearest passable one if it is too tight)
     dist = new Float64Array(GW * GH).fill(Infinity)
