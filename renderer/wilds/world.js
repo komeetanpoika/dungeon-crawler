@@ -65,6 +65,9 @@ export function makeWorld(saved = null, { seed = 1 } = {}) {
     // never saved: piece keys kept in the cache whatever its size, and never
     // forgotten, while a coach ride that runs through them is up (coach-ride.js)
     held: null,
+    // never saved: where pieces are made ahead of need on another thread
+    // (piece-source.js), set by game.js; null makes every piece on the spot
+    source: null,
   }
   if (!ok) return world
   if (Number.isFinite(saved.playtime) && saved.playtime >= 0) world.playtime = saved.playtime
@@ -136,25 +139,48 @@ export function hear(world, keys) {
 const inWindow = (world, wx, wy) => !!world.origin &&
   wx >= world.origin.wx && wx <= world.origin.wx + 2 && wy >= world.origin.wy && wy <= world.origin.wy + 2
 
-// The piece at (wx, wy): from the cache, else generated at its current deal.
-export function getPiece(world, wx, wy) {
+// What generatePiece is given for (wx, wy) as the world would deal it now:
+// a village is built for the tale it carries, a tale's place for its tale.
+export function pieceArgs(world, wx, wy) {
   const key = pieceKey(wx, wy)
-  let piece = world.pieces.get(key)
-  if (piece) return piece
-  // Kalevanlinna's four pieces are cut from the city, built once per world
-  if (isCityPiece(wx, wy)) {
-    piece = generateCityPiece(world.seed, wx, wy)
-    world.pieces.set(key, piece)
-    if (world.pieces.size > CACHE_MAX) evict(world)
-    return piece
-  }
-  // a village is built for the tale it carries, a tale's place for its tale
   const village = (wx === 0 && wy === 0) || villageAt(world.seed, wx, wy)
-  piece = generatePiece(world.seed, wx, wy, world.deals.get(key) ?? 0, world.places.get(key)?.id ?? null,
-    village ? kindOf(world, { wx, wy }) : null)
-  world.pieces.set(key, piece)
+  return [world.seed, wx, wy, world.deals.get(key) ?? 0, world.places.get(key)?.id ?? null,
+    village ? kindOf(world, { wx, wy }) : null]
+}
+
+function keep(world, piece) {
+  world.pieces.set(piece.key, piece)
   if (world.pieces.size > CACHE_MAX) evict(world)
   return piece
+}
+
+// The piece at (wx, wy): from the cache, else as the worker made it
+// (world.source, wilds/piece-source.js), else generated at its current deal.
+export function getPiece(world, wx, wy) {
+  const piece = world.pieces.get(pieceKey(wx, wy))
+  if (piece) return piece
+  // Kalevanlinna's four pieces are cut from the city, built once per world
+  if (isCityPiece(wx, wy)) return keep(world, generateCityPiece(world.seed, wx, wy))
+  const args = pieceArgs(world, wx, wy)
+  return keep(world, world.source?.take(args) ?? tried(world, args) ?? generatePiece(...args))
+}
+// The piece placeWalkable built last, when it is the one now wanted: a tale
+// that takes the land it asked after would have it made twice.
+function tried(world, args) {
+  const last = world._tried
+  world._tried = null
+  return last && last.key === JSON.stringify(args) ? last.piece : null
+}
+
+// Have the piece at (wx, wy) made ahead of need by the worker: true once it is
+// in the cache. Taken in here when it has come, so call it again until it is.
+export function bringPiece(world, wx, wy) {
+  if (world.pieces.has(pieceKey(wx, wy))) return true
+  if (isCityPiece(wx, wy)) { getPiece(world, wx, wy); return true }
+  const args = pieceArgs(world, wx, wy), piece = world.source.take(args)
+  if (piece) { keep(world, piece); return true }
+  world.source.ask(args)
+  return false
 }
 
 // Whether the place of tale `id`, built on piece (wx, wy) as the world would
@@ -166,10 +192,28 @@ export function getPiece(world, wx, wy) {
 // sends nobody across one). It builds the piece, so tales.js asks it only of
 // a piece a tale is about to take (admitTales). `also`: labels of the piece's
 // points that must be walked to as well (a pier's end: city/sampo.js PLACE_WALK).
+// Building a piece is a good part of a tenth of a second, in the frame the
+// window moves: the answer is a pure function of what `key` names, so the
+// worker, which has gone through the next moves ahead of the hero (scout.js),
+// may have it already.
 export function placeWalkable(world, v, id, wx, wy, also = []) {
+  const deal = world.deals.get(pieceKey(wx, wy)) ?? 0
+  const key = JSON.stringify([world.seed, v.wx, v.wy, id, wx, wy, deal, also])
+  const known = world.source?.walk?.(key)
+  if (known !== undefined) return known
+  const args = [world.seed, wx, wy, deal, id, null]
+  const ok = walkIn(world, v, wx, wy, also, () => {
+    const piece = generatePiece(...args)
+    world._tried = { key: JSON.stringify(args), piece }
+    return piece
+  })
+  world.source?.noteWalk?.(key, ok)
+  return ok
+}
+function walkIn(world, v, wx, wy, also, build) {
   const sides = walkedInto(world.seed, v, wx, wy)
   if (!sides.length) return false
-  const p = generatePiece(world.seed, wx, wy, world.deals.get(pieceKey(wx, wy)) ?? 0, id, null)
+  const p = build()
   const floor = (x, y) => p.cells[y]?.[x]?.tile === TILE.FLOOR
   if (!floor(p.spawnPoint.x, p.spawnPoint.y)) return false
   const seen = new Uint8Array(PIECE * PIECE), stack = [p.spawnPoint.y * PIECE + p.spawnPoint.x]

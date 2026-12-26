@@ -186,6 +186,9 @@ export function startTitleScene(host, { labels, onHover, onPick }) {
   canvas.className = 'title-scene'
   host.appendChild(canvas)
 
+  // (a browser that lost its graphics process gives every canvas back blank)
+  canvas.addEventListener?.('contextrestored', () => { if (!stopped) size() })
+
   const still = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const art = {
     t1: textCanvas1x('DUNGEON', { face: 'heavy', rows: TITLE_ROWS, outline: '#1f1309' }),

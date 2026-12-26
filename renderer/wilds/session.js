@@ -9,7 +9,7 @@
 import { PIECE, pieceKey, pieceOf } from './layout.js'
 import { assemble, toWindow, toWorld, recentreStep, WIN, WIN_TILES } from './window.js'
 import { shiftState } from './shift.js'
-import { getPiece, recordFor, sweep, exportWorld, admitTales } from './world.js'
+import { getPiece, bringPiece, recordFor, sweep, exportWorld, admitTales } from './world.js'
 import { noteSeen } from './map.js'
 import { admitSampo } from './city/sampo-places.js'
 import { arrivedRecord } from './coach-ride.js'
@@ -256,6 +256,27 @@ export function landOf(world, X, Y) {
   }
 }
 
+// The pieces of the ring round the window that are not in memory, row by row.
+function ringMissing(world) {
+  const cx = world.origin.wx + 1, cy = world.origin.wy + 1, r = 2, out = []
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++)
+    if (!world.pieces.has(pieceKey(cx + dx, cy + dy))) out.push({ wx: cx + dx, wy: cy + dy })
+  return out
+}
+
+// Keep the worker on the ring: the land nearest the hero first, a couple on
+// their way at once (so a turn of his way is followed soon), and at most one
+// taken in a frame. The ring whole, it goes through the window's next moves.
+const ON_THE_WAY = 2
+function bringRing(world, player) {
+  const missing = ringMissing(world)
+  if (!missing.length) { world.source.scout?.(world); return }
+  const px = player.x / PIECE + world.origin.wx, py = player.y / PIECE + world.origin.wy
+  const far = p => Math.hypot(p.wx + 0.5 - px, p.wy + 0.5 - py)
+  missing.sort((a, b) => far(a) - far(b))
+  for (const p of missing.slice(0, ON_THE_WAY)) if (bringPiece(world, p.wx, p.wy)) return
+}
+
 // Once per surface frame. Returns { recentred: {dx, dy} | null } so the
 // caller can move its tile cache along. `sight` (optional) says how far the
 // hero sees now ({ radius, far }, wilds/storm.js sightHere): the map takes in
@@ -299,15 +320,16 @@ export function tickWilds(state, world, delta, { buildEntities, onVillage, sight
     for (const key of sweep(world, here.wx, here.wy)) dropInstances(state, key)
   }
 
-  // generate the ring beyond the window ahead of need, a piece at a time
-  world._pregenT = (world._pregenT ?? PREGEN_EVERY) + delta
-  if (!recentred && !state.coachRide && world._pregenT >= PREGEN_EVERY) {
-    const cx = world.origin.wx + 1, cy = world.origin.wy + 1
-    ring: for (let r = 2; r <= 2; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-      if (world.pieces.has(pieceKey(cx + dx, cy + dy))) continue
-      getPiece(world, cx + dx, cy + dy)
-      world._pregenT = 0
-      break ring
+  // the ring beyond the window ahead of need: from the worker when there is
+  // one (piece-source.js), else made here, a piece at a time
+  if (!recentred && !state.coachRide) {
+    if (world.source && !world.source.dead) bringRing(world, state.player)
+    else {
+      world._pregenT = (world._pregenT ?? PREGEN_EVERY) + delta
+      if (world._pregenT >= PREGEN_EVERY) {
+        const next = ringMissing(world)[0]
+        if (next) { getPiece(world, next.wx, next.wy); world._pregenT = 0 }
+      }
     }
   }
   return { recentred }

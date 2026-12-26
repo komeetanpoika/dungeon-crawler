@@ -88,3 +88,14 @@ export function buildPictures(sprites, createCanvas, defs = PICTURES, scale = 1)
 
 // Is every picture the look draws built?
 export const ready = (look, pictures) => !!pictures && picturesOf(look).every(p => pictures[p])
+
+// The same for whoever asks every frame: a set of pictures that has all the
+// look draws has them for good (buildPictures makes a new set, never adds).
+const readySets = new WeakMap()   // pictures -> the look they were ready for
+export function readyOnce(look, pictures) {
+  if (!pictures) return false
+  if (readySets.get(pictures) === look) return true
+  if (!ready(look, pictures)) return false
+  readySets.set(pictures, look)
+  return true
+}

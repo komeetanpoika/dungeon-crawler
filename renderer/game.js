@@ -68,6 +68,8 @@ import { tickSunroom, storedSunroom } from './systems/sunroom-run.js'
 import { dungeonLabels, markCleared, isMapComplete, nextMapDepth, normalizeAdventureSave, npcRecordFor, recordNpcState, resetNpcs, recordVisit, waystoneDestinations } from './systems/adventure.js'
 import { modeForDepth } from './systems/mode.js'
 import { cityFor } from './wilds/city/build.js'
+import { cpuCanvas } from './render/sprites.js'
+import { pieceSource } from './wilds/piece-source.js'
 import { enterWilds, tickWilds, snapshotWilds, wildsRespawn, innWake, asleep, capInstances, landOf } from './wilds/session.js'
 import { arriveTales, tickTales, storyEpisode } from './wilds/tale-run.js'
 import { arriveCity, tickCity, noteCitySwing } from './wilds/city/runtime.js'
@@ -1460,6 +1462,7 @@ function startNewRun(depth = 1, arenaCfg = null) {
   if (wilds) {
     const fresh = !activeSave.wilds
     wildsWorld = makeWorld(activeSave.wilds, { seed: randomSeed() })
+    wildsWorld.source = pieceSource()   // land ahead of the hero is made on another thread
     cityFor(wildsWorld.seed)   // the city's one-time build is paid here, not mid-walk
     enterWilds(state, wildsWorld, wildsWorld.pos ?? wildsWorld.lastVillage, wildsHooks)
     arriveTales(state, wildsWorld, taleHooks, { fresh: true })
@@ -1600,7 +1603,8 @@ const loadSeat = () => { try { return sessionStorage.getItem(SEAT_KEY) } catch {
 const saveSeat = t => { try { if (t) sessionStorage.setItem(SEAT_KEY, t) } catch {} }
 const clearSeat = () => { try { sessionStorage.removeItem(SEAT_KEY) } catch {} }
 
-const coarsePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+const coarseQuery = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null   // (kept: asked every frame)
+const coarsePointer = () => !!coarseQuery?.matches
 
 // Checked before ever opening a socket, so a mistyped name/code shows the
 // same one-line refusal the server would give, without a round trip.
@@ -1768,7 +1772,7 @@ function netFrame() {
 // other modes that have houses.
 let wildsSprites = null
 // Furniture gets its lit and shaded edges and shadows once its tiles are in.
-const shadeInterior = () => { try { shadeSprites(renderer.sprites, { makeCanvas: (width, height) => Object.assign(document.createElement('canvas'), { width, height }) }) } catch (e) { console.warn('Furniture shading failed', e) } }
+const shadeInterior = () => { try { shadeSprites(renderer.sprites, { makeCanvas: cpuCanvas }) } catch (e) { console.warn('Furniture shading failed', e) } }
 // (the scenery's own tiles are loaded at the start, with the open maps'; named here too for a look switched to later)
 const loadWildsSprites = () => wildsSprites ??= renderer.addSprites([...WILDS_SKINS, ...INTERIOR_SKINS, ...(wantsPictures() ? pictureTiles() : [])]).then(shadeInterior)
 let interiorSprites = null

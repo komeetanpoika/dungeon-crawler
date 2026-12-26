@@ -172,6 +172,13 @@ function buildNightMask(N, createCanvas, lights, ambient, camX, camY, W, H, S) {
   N.builds = (N.builds ?? 0) + 1
 }
 
+// So faint a wash that no colour of the frame moves by two steps of its 255:
+// the middle of the day. It would still paint every pixel of the screen again
+// each frame (a quarter of a frame's drawing, measured in software on a phone's
+// screen size), so it is left off.
+const UNSEEN = 2
+export const washSeen = ({ dark, ambient }) => dark * (255 - Math.min(...ambient)) >= UNSEEN
+
 export function drawNight(ctx, layer, look, { camX, camY }, { W, H }, S) {
   if (!(look.dark > 0)) return
   const k = layer.k
@@ -181,6 +188,8 @@ export function drawNight(ctx, layer, look, { camX, camY }, { W, H }, S) {
   for (const l of look.lights) {
     if (onLayer((l.px - camX) * k, (l.py - camY) * k, l.r * S * k, layer)) visible.push(l)
   }
+  // (a fire's own glow is drawn by day too)
+  if (!washSeen(look)) { if (visible.length) drawGlows(ctx, look, visible, camX, camY, S); return }
   // No light in view (the usual case): the layer would hold one flat
   // colour, so the scaled blit is exactly a multiply fill of the frame —
   // and the fill skips the layer clear, fill and smoothed upscale, which

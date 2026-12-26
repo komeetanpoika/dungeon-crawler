@@ -3,6 +3,7 @@
 // and the hero. Shared by the corner minimap and the full-screen map.
 import { MAP_N, MAP_COLOURS, landmarks } from '../wilds/map.js'
 import { PIECE } from '../wilds/layout.js'
+import { cpuCanvas } from './sprites.js'
 
 export const MIST = '#12141a'
 const RGB = MAP_COLOURS.map(c => (c ? [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)] : null))
@@ -12,7 +13,7 @@ function pieceCanvas(world, key) {
   const ver = world.mapVer.get(key) ?? 0
   let t = tiles.get(key)
   if (t && t.ver === ver) return t.canvas
-  if (!t) { t = { ver: -1, canvas: document.createElement('canvas') }; t.canvas.width = t.canvas.height = MAP_N; tiles.set(key, t) }
+  if (!t) { t = { ver: -1, canvas: cpuCanvas(MAP_N, MAP_N) }; tiles.set(key, t) }
   const pic = world.map.get(key), g = t.canvas.getContext('2d'), img = g.createImageData(MAP_N, MAP_N)
   for (let i = 0; i < pic.length; i++) {
     const c = RGB[pic[i]]

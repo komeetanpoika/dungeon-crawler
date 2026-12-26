@@ -11,6 +11,7 @@
 //
 // An arena hero (one with a class, `cls`) is not dressed: it is the old whole
 // figure of its class, as is any hero until the overlays have loaded.
+import { cpuCanvas } from './sprites.js'
 import { GARB_HEAD, GARB_BODY, PIECE_HEAD, PIECE_BODY, PIECE_FEET, LONG_BODY, TOE_COLOUR, RING_AT } from '../data/hero-parts.js'
 import { garbOf } from '../systems/inventory.js'
 
@@ -49,7 +50,7 @@ export function lookParts(player, stance = active(player)) {
 const keyOf = l => [l.head, l.body, l.feet ?? '-', l.toes?.colour ?? '-', l.ring ? `${l.ring.colour}@${l.ring.at}` : '-'].join('|')
 export const lookKey = (player, stance = active(player)) => keyOf(lookParts(player, stance))
 
-const defaultCanvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h })
+const defaultCanvas = cpuCanvas   // (composed once and kept: sprites.js)
 const made = new WeakMap()   // the plain sprites -> Map(lookKey -> picture)
 
 // A sprite set that recolours what it hands out (the mushroom trip's:

@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeWeatherLayer, fogBlobs, drawNight, drawFog, drawHaze, drawHeat, nightBands, hazeClearRect, HAZE, SHIMMER } from '../renderer/render/weather.js'
-import { makeWeather, weatherLook } from '../renderer/systems/weather.js'
+import { makeWeatherLayer, fogBlobs, washSeen, drawNight, drawFog, drawHaze, drawHeat, nightBands, hazeClearRect, HAZE, SHIMMER } from '../renderer/render/weather.js'
+import { makeWeather, weatherLook, dayPhase } from '../renderer/systems/weather.js'
+import { DAY_LENGTH } from '../renderer/data/weather.js'
 import { tickStorm, stormOfDay, STORM } from '../renderer/wilds/storm.js'
 import { windAt } from '../renderer/wilds/desert-art.js'
 import { makeSfx } from '../renderer/systems/sfx.js'
@@ -70,6 +71,22 @@ describe('drawNight', () => {
     drawNight(ctx, layer, look({ dark: 0 }), cam, view, S)
     assert.deepEqual(ctx.ops, [])
     assert.deepEqual(layer.ctx.ops, [])
+  })
+
+  it('a wash nobody could see is left off, a fire in it still glows', () => {
+    const day = { dark: 0.05, ambient: [255, 240, 220] }, layer = layerWith()
+    const bare = recordingCtx(), lit = recordingCtx()
+    drawNight(bare, layer, look(day), cam, view, S)
+    assert.deepEqual(bare.ops, [])
+    drawNight(lit, layer, look({ ...day, lights: [{ px: 100, py: 100, r: 4.5, strength: 1, grey: false }] }), cam, view, S)
+    assert.deepEqual(lit.ops.map(o => [o.name, o.gco]), [['fillRect', 'lighter']])
+    assert.deepEqual(layer.ctx.ops, [])
+  })
+
+  it('leaves it off by day only: from the evening to the morning it is there', () => {
+    const dayAt = at => washSeen(dayPhase(at * DAY_LENGTH))
+    for (const at of [0.35, 0.4, 0.5, 0.52]) assert.ok(!dayAt(at), `${at}`)
+    for (const at of [0, 0.1, 0.2, 0.28, 0.6, 0.7, 0.8, 0.95]) assert.ok(dayAt(at), `${at}`)
   })
 
   it('with no light in view, washes the frame with one multiply fill and leaves the layer untouched', () => {

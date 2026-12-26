@@ -14,6 +14,8 @@ export function checkedBundle(built) {
   if (!built[name]) throw new Error(`index.html names ${name}, which is missing`)
   const files = { 'index.html': built['index.html'], [name]: built[name] }
   if (built[`${name}.gz`]) files[`${name}.gz`] = built[`${name}.gz`]
+  // the Wilds' piece worker, a file of its own that the bundle asks for by name
+  for (const f of Object.keys(built)) if (/^worker-[0-9A-Za-z]+\.js(\.gz)?$/.test(f)) files[f] = built[f]
   return { files, name }
 }
 
