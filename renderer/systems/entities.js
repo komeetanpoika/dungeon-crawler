@@ -599,6 +599,22 @@ export function computeOpenSight(map, player, hw, hh) {
 
 // computeOpenSight, skipped while the player's tile, the map and the rect are
 // as they were (and no line-of-sight pass ran since).
+// The Wilds window moved (wilds/session.js): `to` holds the cells of `from`
+// but for the pieces that came in. What was seen and is lit goes on as it was,
+// so the next pass need not go over every cell; the caller has the rows of
+// the pieces that came in seen (seeAll). `litMap` is the player's
+// _fovLitMap from before the move let go of it (shift.js). False, and nothing
+// done, when `from` was not a map seen whole.
+export function moveOpenSight(from, to, player, litMap) {
+  if (!allSeen.has(from)) return false
+  allSeen.add(to)
+  if (litMap === from) player._fovLitMap = to
+  return true
+}
+export function seeAll(rows) {
+  for (const row of rows) for (const tile of row) { tile.explored = true; tile.visible = false }
+}
+
 export function maybeComputeOpenSight(map, player, hw, hh) {
   if (player._openMap === map && player._openX === player.x && player._openY === player.y
     && player._openHW === hw && player._openHH === hh) return false

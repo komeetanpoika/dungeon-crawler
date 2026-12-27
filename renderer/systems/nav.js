@@ -1,7 +1,7 @@
 // Grid navigation for enemy AI: walkability + clearance, and (in later
 // sections of this file) Dijkstra flow fields and clearance-aware A*.
-// Pure — no DOM, no game state. The nav grid caches on map._nav; tiles do
-// not change at runtime today (set map._nav = null if that ever changes).
+// Pure — no DOM, no game state. The nav grid caches on map._nav; whatever
+// changes the ways of a map at runtime calls dropNav.
 import { isWalkable } from './entities.js'
 
 const S = 32
@@ -42,22 +42,31 @@ export function clearanceFor(half) {
 // cell.ward are blocked like walls. Cached on map._navWard; a map with no
 // warded cells shares the plain grid.
 export function buildNavGrid(map, { ward = false } = {}) {
-  if (ward) return map._navWard ?? (map._navWard = map.some(row => row.some(c => c.ward)) ? gridOf(map, true) : buildNavGrid(map))
+  if (ward) return map._navWard ?? (map._navWard = buildNavGrid(map).warded ? gridOf(map, true) : buildNavGrid(map))
   return map._nav ?? (map._nav = gridOf(map, false))
 }
 
 // The distances in two sweeps, down and up: what a flood from every blocked
 // tile (and from beyond the edge) would give, in a tenth of the time. A
-// Wilds window is 57600 tiles and its grid is built in the frame the window
-// re-centres.
-function gridOf(map, ward) {
+// Wilds window is 57600 tiles. Some rows at a time (tickNav).
+const ROWS = 16
+function* gridSteps(map, ward) {
   const h = map.length, w = map[0].length, n = w * h
   const walk = new Uint8Array(n), clear = new Int16Array(n)
-  for (let y = 0, i = 0; y < h; y++) {
+  let warded = false   // is any cell warded?
+  for (let y = 0; y < h; y += ROWS) { if (sweepDown(map, ward, walk, clear, y, Math.min(h, y + ROWS))) warded = true; yield }
+  for (let y = h; y > 0; y -= 4 * ROWS) { sweepUp(clear, w, h, y - 1, Math.max(0, y - 4 * ROWS)); yield }
+  return { w, h, walk, clear, warded }
+}
+function sweepDown(map, ward, walk, clear, y0, y1) {
+  const w = map[0].length
+  let warded = false
+  for (let y = y0, i = y0 * w; y < y1; y++) {
     const row = map[y]
     for (let x = 0; x < w; x++, i++) {
       const c = row[x]
-      if (!isWalkable(c.tile, c) || (ward && c.ward)) continue
+      if (c.ward) { warded = true; if (ward) continue }
+      if (!isWalkable(c.tile, c)) continue
       walk[i] = 1
       // (out of bounds counts as blocked: a border tile is 1 away from it)
       if (y === 0 || x === 0 || x === w - 1) { clear[i] = 1; continue }
@@ -66,33 +75,38 @@ function gridOf(map, ward) {
       clear[i] = (ab < cd ? ab : cd) + 1
     }
   }
-  for (let y = h - 1, i = n - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--, i--) {
+  return warded
+}
+function sweepUp(clear, w, h, yFrom, yTo) {
+  for (let y = yFrom, i = (yFrom + 1) * w - 1; y >= yTo; y--) for (let x = w - 1; x >= 0; x--, i--) {
     if (clear[i] <= 1) continue
     if (y === h - 1) { clear[i] = 1; continue }
     const a = clear[i + w + 1], b = clear[i + w], c = clear[i + w - 1], d = clear[i + 1]
     const ab = a < b ? a : b, cd = c < d ? c : d, m = (ab < cd ? ab : cd) + 1
     if (m < clear[i]) clear[i] = m
   }
-  return { w, h, walk, clear }
 }
+const whole = steps => { for (;;) { const s = steps.next(); if (s.done) return s.value } }
+const gridOf = (map, ward) => whole(gridSteps(map, ward))
 
 // Which stretch of joined tiles each tile passable at `clearance` lies in
 // (0: not passable), kept on the grid. A step at a corner needs both of its
 // sides free (diagOk), so tiles are joined when they are side by side. Two
 // tiles of different stretches have no path, which a search only finds out
 // by going over everything it can reach.
-function stretches(nav, clearance) {
-  const kept = nav.stretches ??= []
-  if (kept[clearance]) return kept[clearance]
+const stretches = (nav, clearance) => nav.stretches?.[clearance] ?? whole(stretchSteps(nav, clearance))
+const JOINED = 6000   // tiles a step
+function* stretchSteps(nav, clearance) {
   const { w, h, clear } = nav, n = w * h
   const id = new Int32Array(n), stack = new Int32Array(n)
-  let next = 0
+  let next = 0, left = JOINED
   for (let s = 0; s < n; s++) {
     if (id[s] || clear[s] < clearance) continue
     let top = 0
     id[s] = ++next
     stack[top++] = s
     while (top) {
+      if (--left <= 0) { left = JOINED; yield }
       const i = stack[--top], x = i % w
       if (x > 0 && !id[i - 1] && clear[i - 1] >= clearance) { id[i - 1] = next; stack[top++] = i - 1 }
       if (x < w - 1 && !id[i + 1] && clear[i + 1] >= clearance) { id[i + 1] = next; stack[top++] = i + 1 }
@@ -100,7 +114,59 @@ function stretches(nav, clearance) {
       if (i < n - w && !id[i + w] && clear[i + w] >= clearance) { id[i + w] = next; stack[top++] = i + w }
     }
   }
-  return kept[clearance] = id
+  return (nav.stretches ??= [])[clearance] = id
+}
+
+// The Wilds window moved (wilds/session.js): `to` shows the land `from` did,
+// moved by (dx, dy) tiles, and new land at its edge. It gets the grids of
+// `from`, moved, in place of having its own made in that same frame. The new
+// land, most of a piece away from the hero, is blocked in them until the
+// map's own are done: tickNav goes on with those a little every frame, so
+// only a game that calls it may call this. Whoever is to find their way in
+// the new land waits for `to._navJob` to be null (wilds/session.js settle).
+export function moveNav(from, to, dx, dy) {
+  if (!from._nav) return
+  to._nav = movedGrid(from._nav, dx, dy)
+  if (from._navWard) to._navWard = from._navWard === from._nav ? to._nav : movedGrid(from._navWard, dx, dy)
+  to._navJob = ownGrids(to)
+}
+function movedGrid({ w, h, walk, clear, warded, stretches }, dx, dy) {
+  const x0 = Math.max(0, dx), x1 = Math.min(w, w + dx), y0 = Math.max(0, dy), y1 = Math.min(h, h + dy)
+  const moved = a => {
+    const out = new a.constructor(w * h)
+    if (x0 < x1) for (let y = y0; y < y1; y++) { const at = (y - dy) * w - dx; out.set(a.subarray(at + x0, at + x1), y * w + x0) }
+    return out
+  }
+  return { w, h, walk: moved(walk), clear: moved(clear), warded, stretches: stretches?.map(moved) }
+}
+// The map's own grids, put in the place of the moved ones when both are whole.
+function* ownGrids(map) {
+  const { _nav: was, _navWard: wasWard } = map
+  const own = function* (old, ward) {
+    const nav = yield* gridSteps(map, ward)
+    for (const c of Object.keys(old.stretches ?? [])) yield* stretchSteps(nav, Number(c))
+    return nav
+  }
+  const nav = yield* own(was, false)
+  const warded = !wasWard ? null : nav.warded ? yield* own(wasWard, true) : nav
+  map._nav = nav
+  if (warded) map._navWard = warded
+  map._navJob = null
+}
+// Once a frame: go on with the map's own grids for `ms` or so.
+export function tickNav(map, ms = 1.5, now = () => performance.now()) {
+  if (!map?._navJob) return
+  const t0 = now()
+  do map._navJob.next()
+  while (map._navJob && now() - t0 < ms)
+}
+// The ways of the map changed under its grids (a gate let down): they are
+// made anew when next asked for. On a map that tickNav is called for (one
+// that came of moveNav) they serve as they are until new ones are done.
+export function dropNav(map) {
+  if (map._navJob !== undefined && map._nav) { map._navJob = ownGrids(map); return }
+  delete map._nav
+  delete map._navWard
 }
 
 export function passable(nav, x, y, clearance = 1) {

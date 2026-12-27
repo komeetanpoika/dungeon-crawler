@@ -20,9 +20,16 @@ export function packPiece(piece) {
 }
 
 // The piece again, every cell an object of its own (the game writes on them).
-export function unpackPiece({ rest, kinds, ix, order }) {
+export function unpackPiece(packed) {
+  const steps = unpackSteps(packed)
+  for (;;) { const s = steps.next(); if (s.done) return s.value }
+}
+// The same some rows at a time: 6400 objects are a good part of a frame on a phone.
+const ROWS = 20
+export function* unpackSteps({ rest, kinds, ix, order }) {
   const cells = new Array(PIECE)
   for (let y = 0; y < PIECE; y++) {
+    if (y && y % ROWS === 0) yield
     const row = cells[y] = new Array(PIECE)
     for (let x = 0; x < PIECE; x++) row[x] = { ...kinds[ix[y * PIECE + x]] }
   }

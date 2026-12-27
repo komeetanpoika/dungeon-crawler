@@ -11,6 +11,7 @@ import { isCityPiece } from './city/geometry.js'
 import { pieceClass } from './roads.js'
 import { gateState } from './gates.js'
 import { CITY_KEYS } from './city/geometry.js'
+import { fact } from './facts.js'
 
 export const REACH = 3       // pieces (Chebyshev) from the village
 export const SPACING = 3     // pieces between two places of one kind: never two of a kind in one window
@@ -51,12 +52,12 @@ export function fitsOf(seed, v, reach = REACH) {
 // A tale that plays out in the village itself is not given to two villages
 // near enough to share a window: the one with the larger key takes its next
 // fitting kind. Smaller keys are settled first, so this is well defined.
-const taleCache = new Map()
 export function taleOf(seed, v) {
   if (isHome(v)) return 'elk'
   if (isCityPiece(v.wx, v.wy)) return null   // the city is no village with a tale
-  const key = `${seed}:${v.wx},${v.wy}`
-  if (taleCache.has(key)) return taleCache.get(key)
+  return fact(`tale:${seed}:${v.wx},${v.wy}`, () => findTale(seed, v))
+}
+function findTale(seed, v) {
   const fits = fitsOf(seed, v)
   const fitting = TALE_IDS.filter(id => fits[id].length >= MIN_LAND)
   let tale = null
@@ -70,8 +71,6 @@ export function taleOf(seed, v) {
       if (!taken(id)) tale = id
     }
   }
-  if (taleCache.size > 4000) taleCache.clear()
-  taleCache.set(key, tale)
   return tale
 }
 
@@ -88,6 +87,9 @@ export function sideOfPiece(v, wx, wy) {
 // side has that much.
 export function sideOf(seed, v, taleId) {
   if (TALES[taleId]?.kind !== 'story') return null
+  return fact(`side:${seed}:${v.wx},${v.wy}:${taleId}`, () => findSide(seed, v, taleId))
+}
+function findSide(seed, v, taleId) {
   const count = new Array(8).fill(0)
   // farmland is never a place (eligible()), so it does not make a side
   for (const p of fitsOf(seed, v)[taleId]) if (pieceClass(seed, p.wx, p.wy) !== 'farmland') count[sideOfPiece(v, p.wx, p.wy)]++
@@ -187,19 +189,27 @@ const OPPOSITE = { N: 'S', E: 'W', S: 'N', W: 'E' }
 // the same, whenever it is needed.
 const barKey = (world, id, key) => `${id}:${key}:${world.deals?.get(key) ?? 0}`
 
+// The pieces of village v's reach that could ever be the place of tale `id`:
+// its home land, not farmland (the first road piece out of a town holds a
+// farm: roads.js pieceClass), where the village can walk to (walkedTo).
+const landFor = (seed, v, id, reach) => fact(`land:${seed}:${v.wx},${v.wy}:${id}:${reach}`, () => {
+  const land = fitsOf(seed, v, reach)[id]
+  if (!land.length) return []
+  const walked = walkedTo(seed, v, reach)
+  return land.filter(p => walked.has(pieceKey(p.wx, p.wy)) && pieceClass(seed, p.wx, p.wy) !== 'farmland')
+})
+
 // May this piece become the place of village v's tale? New land (no record),
-// the tale's home land within reach, not farmland (the first road piece out of
-// a town holds a farm: roads.js pieceClass), where the village can walk to
-// (walkedTo), and far enough from every other place of its kind that no two
+// land for it within reach (landFor), and far enough from every other place of its kind that no two
 // are ever in one window: the quest code finds its creature by type. Places
 // of different kinds may be neighbours. A place already recorded stays
 // wherever it is.
 export function eligible(world, v, id, wx, wy, reach = REACH) {
+  return isFree(world, id, wx, wy) && landFor(world.seed, v, id, reach).some(p => p.wx === wx && p.wy === wy)
+}
+function isFree(world, id, wx, wy) {
   const key = pieceKey(wx, wy)
-  if (world.records.has(key) || world.places.has(key)) return false
-  if (!fitsOf(world.seed, v, reach)[id].some(p => p.wx === wx && p.wy === wy)) return false
-  if (!walkedTo(world.seed, v, reach).has(key) || world.barred?.has(barKey(world, id, key))) return false
-  if (pieceClass(world.seed, wx, wy) === 'farmland') return false
+  if (world.records.has(key) || world.places.has(key) || world.barred?.has(barKey(world, id, key))) return false
   for (const [other, place] of world.places) if (place.id === id && cheb(parseKey(other), { wx, wy }) < SPACING) return false
   return true
 }
@@ -209,7 +219,7 @@ export function eligible(world, v, id, wx, wy, reach = REACH) {
 // never left with directions to a place that cannot come.
 function openTo(world, v, id) {
   for (let reach = REACH; reach <= WIDEST; reach++) {
-    const open = fitsOf(world.seed, v, reach)[id].filter(p => !isCityPiece(p.wx, p.wy) && eligible(world, v, id, p.wx, p.wy, reach))
+    const open = landFor(world.seed, v, id, reach).filter(p => !isCityPiece(p.wx, p.wy) && isFree(world, id, p.wx, p.wy))
     if (open.length) return open
   }
   return []
@@ -268,8 +278,8 @@ export function admit(world, pieces, { walkable = null } = {}) {
     const side = sideOf(seed, v, id)
     const onSide = p => side !== null && sideOfPiece(v, p.wx, p.wy) === side
     const tried = new Set()
-    const isOpen = p => openTo(world, v, id).some(q => q.wx === p.wx && q.wy === p.wy)
-    const candidates = pieces.filter(isOpen)
+    const openNow = openTo(world, v, id)
+    const candidates = pieces.filter(p => openNow.some(q => q.wx === p.wx && q.wy === p.wy))
       .sort((a, b) => (onSide(b) - onSide(a)) || (pieceKey(a.wx, a.wy) < pieceKey(b.wx, b.wy) ? -1 : 1))
     for (const p of candidates) {
       const open = openTo(world, v, id)

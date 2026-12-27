@@ -77,18 +77,18 @@ test('the tales are wired in: arrival after every new window, a tick after the W
   const upd = SRC.slice(SRC.indexOf('tickWilds(state, wildsWorld, delta, wildsHooks)'))
   assert.ok(upd.indexOf('tickTales(state, wildsWorld, delta, taleHooks)') > 0 && upd.indexOf('tickTales(') < 900, 'tickTales does not follow tickWilds')
   assert.ok((SRC.match(/arriveTales\(state, wildsWorld, taleHooks, \{ fresh: true \}\)/g) ?? []).length >= 2, 'arriveTales after entering and after waking')
-  assert.match(SRC, /if \(recentred\) [\s\S]{0,200}arriveTales\(state, wildsWorld, taleHooks\)/)
+  assert.match(SRC, /if \(recentred\) [\s\S]{0,200}arriveTales\(state, wildsWorld, taleHooks, \{ later: true \}\)/)
 })
 
 test('the city runtime is wired in beside the tales, with the screen and the swing', () => {
-  assert.match(SRC, /import \{ arriveCity, tickCity, noteCitySwing \} from '\.\/wilds\/city\/runtime\.js'/)
+  assert.match(SRC, /import \{ readyCity, arriveCity, tickCity, noteCitySwing \} from '\.\/wilds\/city\/runtime\.js'/)
   // every arrival of the tales is one of the city's too: entering, waking, every re-centre
   // (a coach ride needs none: the window follows the coach and re-centres as on foot)
   assert.equal((SRC.match(/arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)/g) ?? []).length, 3,
     'after entering, after waking, and for a window built round the stocks')
-  for (const at of [...SRC.matchAll(/arriveTales\(state, wildsWorld, taleHooks(, \{ fresh: true \})?\)/g)]) {
+  for (const at of [...SRC.matchAll(/arriveTales\(state, wildsWorld, taleHooks, \{ (fresh|later): true \}\)/g)]) {
     const next = SRC.slice(at.index, at.index + 160)
-    assert.match(next, /arriveCity\(state, wildsWorld, cityHooks/, 'arriveCity follows arriveTales')
+    assert.match(next, /arriveCity\(state, wildsWorld, cityHooks, \{ (fresh|later): true \}\)/, 'arriveCity follows arriveTales')
   }
   const upd = SRC.slice(SRC.indexOf('tickWilds(state, wildsWorld, delta, wildsHooks)'))
   const tales = upd.indexOf('tickTales(state, wildsWorld, delta, taleHooks)')
@@ -219,9 +219,8 @@ test('the city in the running game: shut doors, day counter, build at entry', ()
   assert.match(SRC, /doorShut\(door, /)
   assert.match(SRC, /state\.entranceHold = true/)
   assert.match(SRC, /wildsWorld\.day\s*\+=\s*1/)
-  assert.match(SRC, /import \{[^}]*\bcityFor\b[^}]*\} from '.\/wilds\/city\/build.js'/)
   // built during Wilds entry, before the window is
-  assert.ok(SRC.indexOf('cityFor(wildsWorld.seed)') > 0 && SRC.indexOf('cityFor(wildsWorld.seed)') < SRC.indexOf('enterWilds(state, wildsWorld'))
+  assert.ok(SRC.indexOf('readyCity(wildsWorld.seed)') > 0 && SRC.indexOf('readyCity(wildsWorld.seed)') < SRC.indexOf('enterWilds(state, wildsWorld'))
   // a shut door never reaches enterHouse
   const i = SRC.indexOf('doorShut(door, ')
   assert.match(SRC.slice(i - 120, i), /cityHooks\.clock\(\)/)
