@@ -6,39 +6,12 @@
 // non-zero if anything is wrong.
 //
 //   node tools/endless/walk.mjs [shots-dir] [steps out, 220]
-import { spawn } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
-import * as path from 'node:path'
-import { chromium } from 'playwright-core'
+import { live } from './live.mjs'
 
-const PORT = 8124, URL = `http://localhost:${PORT}/?dcdebug`
 const SHOTS = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : null
 const OUT = Number(process.argv[3] ?? 220)
-if (SHOTS) mkdirSync(SHOTS, { recursive: true })
-let failed = false
-const check = (ok, what, more = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); if (!ok) failed = true }
 
-const server = spawn('node', ['tools/web-server.mjs'], { cwd: path.resolve(import.meta.dirname, '..', '..'), env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' })
-await new Promise(r => setTimeout(r, 1500))
-const browser = await chromium.launch({ args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding'] })
-try {
-  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
-  const page = await context.newPage(), errors = []
-  page.on('pageerror', e => errors.push(e.message))
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
-  const ev = (fn, arg) => page.evaluate(fn, arg), sleep = ms => page.waitForTimeout(ms)
-  const down = k => page.keyboard.down(k), up = k => page.keyboard.up(k)
-  const tap = async (k, ms) => { await down(k); await sleep(ms); await up(k) }
-  // (a picture taken loses the page its focus, and the keys with it)
-  const shot = async name => { if (SHOTS) { await page.screenshot({ path: path.join(SHOTS, `endless-${name}.png`) }); await page.bringToFront(); await ev(() => window.focus()) } }
-  const adventure = async () => {
-    await page.goto(URL)
-    await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
-    await sleep(800)
-    await page.keyboard.press('Enter')
-    await page.waitForFunction(() => window.__dc?.state && window.__dc.wilds, null, { timeout: 30_000 })
-    await sleep(500)
-  }
+await live({ port: 8124, shots: SHOTS, prefix: 'endless' }, async ({ page, ev, sleep, down, up, tap, shot, adventure, followers, walk, check }) => {
   const look = () => ev(() => {
     const s = window.__dc.state, p = s.player, l = s.cave?.land
     return { x: p.x, y: p.y, hp: p.hp, inside: !!l, said: s.feedback.banner?.text ?? null, lumber: p.inventory.filter(i => i.kind === 'lumber').reduce((n, i) => n + (i.count ?? 1), 0),
@@ -59,29 +32,18 @@ try {
     await up('w')
     return mouth
   }
-  // The keys that walk the shortest way to the door over open ground, until `far(state)` says enough.
-  const walkHome = async (enough = () => false) => {
-    let held = new Set()
-    const hold = async keys => { for (const k of held) if (!keys.has(k)) await up(k); for (const k of keys) if (!held.has(k)) await down(k); held = keys }
-    for (let i = 0; i < 3000; i++) {
-      const n = await ev(() => {
-        const s = window.__dc.state; if (!s.cave?.land) return null
-        const { map } = s, w = map[0].length, d = s.cave.stairs, p = s.player, from = d.y * w + d.x, goal = p.y * w + p.x, came = new Map([[from, -1]]), queue = [from]
-        for (const i of queue) {
-          if (i === goal) break
-          const x = i % w, y = (i - x) / w
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = (y + dy) * w + x + dx; if (map[y + dy]?.[x + dx]?.tile === 1 && !came.has(j)) { came.set(j, i); queue.push(j) } }
-        }
-        const to = came.get(goal)
-        return to === undefined ? { lost: true } : to === -1 ? null : { dx: (to % w) * 32 + 16 - p.px, dy: Math.floor(to / w) * 32 + 16 - p.py, home: s.cave.land.home }
-      })
-      if (!n || n.lost || enough(n)) { await hold(new Set()); return n }
-      await hold(new Set([...(Math.abs(n.dx) > 5 ? [n.dx > 0 ? 'd' : 'a'] : []), ...(Math.abs(n.dy) > 5 ? [n.dy > 0 ? 's' : 'w'] : [])]))
-      await sleep(40)
+  // The shortest way to the door over open ground, until `enough(state)`.
+  const walkHome = enough => walk(() => {
+    const s = window.__dc.state; if (!s.cave?.land) return null
+    const { map } = s, w = map[0].length, d = s.cave.stairs, p = s.player, from = d.y * w + d.x, goal = p.y * w + p.x, came = new Map([[from, -1]]), queue = [from]
+    for (const i of queue) {
+      if (i === goal) break
+      const x = i % w, y = (i - x) / w
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = (y + dy) * w + x + dx; if (map[y + dy]?.[x + dx]?.tile === 1 && !came.has(j)) { came.set(j, i); queue.push(j) } }
     }
-    await hold(new Set())
-    return { lost: true }
-  }
+    const to = came.get(goal)
+    return to === undefined ? { lost: true } : to === -1 ? null : { dx: (to % w) * 32 + 16 - p.px, dy: Math.floor(to / w) * 32 + 16 - p.py, home: s.cave.land.home }
+  }, enough)
 
   // ---- in ----------------------------------------------------------------------
   await adventure()
@@ -97,7 +59,6 @@ try {
   check(s.axe > 0, 'and finds one by the door')
   await page.keyboard.type('party', { delay: 60 })
   await sleep(500)
-  const followers = () => ev(() => { const { party, player, map } = window.__dc.state; return Object.values(party?.members ?? {}).filter(m => m !== player).map(m => ({ far: Math.round(Math.hypot(m.x - player.x, m.y - player.y)), stands: map[m.y]?.[m.x]?.tile === 1 })) })
   check((await followers()).length === 2, 'the Archer and the Mage come along')
 
   // ---- out ---------------------------------------------------------------------
@@ -159,11 +120,4 @@ try {
   const near = await ev(() => { const st = window.__dc.state, m = st.caveEntrances.find(c => c.endless); return m ? Math.max(Math.abs(m.x - st.player.x), Math.abs(m.y - st.player.y)) : null })
   check(!s.inside && near !== null && near <= 6, 'a game left in the wood is taken up at its mouth', `${near} cells from it`)
   check(s.lumber >= lumber, 'with his lumber')
-  check(errors.length === 0, 'no errors', errors.slice(0, 3).join(' | '))
-} catch (e) {
-  check(false, 'the check ran to its end', e.message)
-} finally {
-  await browser.close()
-  server.kill()
-}
-process.exit(failed ? 1 : 0)
+})

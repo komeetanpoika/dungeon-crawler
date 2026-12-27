@@ -5,9 +5,9 @@
 //
 // Pure in (seed, X, Y), like the Wilds: a trail that is forgotten grows over
 // with the very trees that stood there, so nothing beside it moves.
-import { hash, hashInt, mulberry32 } from '../wilds/rand.js'
+import { hash, hashInt } from '../wilds/rand.js'
 import { cellOf } from '../wilds/piece.js'
-import { PACKS, RARE, ANIMALS } from '../wilds/features.js'
+import { thingsAt } from './things.js'
 import { STUMP } from '../systems/lumber.js'
 import { TILE } from '../systems/entities.js'
 
@@ -110,7 +110,8 @@ const DOOR_CELLS = []
 for (let dy = -6; dy <= 0; dy++) for (let dx = -3; dx <= 3; dx++) {
   if (Math.hypot(dx, dy + 3) > 3.4) continue
   const lamp = dy === 0 && dx !== 0, axe = dx === 2 && dy === -2, wood = dx === -2 && dy === -2
-  DOOR_CELLS.push({ dx, dy, skin: dx === 0 && dy >= -2 ? STONE : null, overlay: lamp ? LAMP : axe ? 'ow_prop_stump_axe' : wood ? 'ow_prop_woodpile' : null, walk: !(lamp || axe || wood) })
+  DOOR_CELLS.push({ dx, dy, skin: dx === 0 && dy >= -2 ? STONE : null, overlay: lamp ? LAMP : axe ? 'ow_prop_stump_axe' : wood ? 'ow_prop_woodpile' : null, walk: !(lamp || axe || wood),
+    ...(dx === 0 && dy === 0 && { out: true }) })
 }
 const door = {
   cells: DOOR_CELLS,
@@ -122,36 +123,13 @@ const door = {
 }
 
 // ---- what a clearing holds -------------------------------------------------------
-// By weight: mushrooms, the wood's animals, a chest under guard, a pack on its
-// own, a fire somebody left, and now and then nothing but the quiet. The foes
-// are the packs of the Wilds at that toughness (wilds/features.js), their rare
-// ones left out.
 const HOLDS = [['mushrooms', 22], ['animals', 20], ['hoard', 26], ['pack', 16], ['fire', 8], ['quiet', 8]]
-const WEIGHTS = HOLDS.reduce((sum, [, w]) => sum + w, 0)
 
-// The spawns of clearing `c` at a toughness of 1 to 4, each at a world cell
-// (X, Y) of its floor, as game.js buildEntities takes them but for that.
+// The spawns of clearing `c` at a toughness of 1 to 4, on its own floor (things.js).
 function things(seed, c, tier) {
-  const rng = mulberry32(hashInt(seed, c.X, c.Y, 8120 + tier))
-  const pick = a => a[Math.floor(rng() * a.length)]
-  // its floor, from the middle out, each cell given out once
   const floor = []
-  for (let Y = c.Y - c.r; Y <= c.Y + c.r; Y++) for (let X = c.X - c.r; X <= c.X + c.r; X++)
-    if (natural(seed, X, Y) === c.id) floor.push({ X, Y, d: Math.hypot(X - c.X, Y - c.Y) + rng() })
-  floor.sort((a, b) => a.d - b.d)
-  const out = []
-  const put = s => { const at = floor.shift(); if (at) out.push({ ...s, X: at.X, Y: at.Y }) }
-  const animal = species => put({ kind: 'npc', species, id: `npc:wood:${c.id}:${out.length}` })
-  const foes = () => { for (const f of pick(PACKS[tier].filter(p => !RARE.has(p)))) f.npc ? animal(f.npc) : put(f) }
-
-  let r = rng() * WEIGHTS
-  const [kind] = HOLDS.find(([, w]) => (r -= w) < 0) ?? HOLDS.at(-1)
-  if (kind === 'mushrooms') for (let n = 2 + Math.floor(rng() * 3); n > 0; n--) put({ kind: 'wild_mushroom' })
-  else if (kind === 'animals') for (let n = 1 + Math.floor(rng() * 3); n > 0; n--) animal(pick(ANIMALS.forest))
-  else if (kind === 'hoard') { put({ kind: 'chest' }); foes() }
-  else if (kind === 'pack') foes()
-  else if (kind === 'fire') put({ kind: 'campfire' })
-  return out
+  for (let Y = c.Y - c.r; Y <= c.Y + c.r; Y++) for (let X = c.X - c.r; X <= c.X + c.r; X++) if (natural(seed, X, Y) === c.id) floor.push({ X, Y })
+  return thingsAt(seed, c, tier, floor, HOLDS)
 }
 
 export const woods = { natural, clearings, grow, grass, cut, trodden, settle, things, door }

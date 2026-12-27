@@ -172,6 +172,8 @@ export function harvest(map, x, y, weapon) {
   if (!power) return { felled: false, yield: 0, kind: null, drop: null }
   const kind = def.tool === 'chop' ? 'tree' : 'rock'
   const cell = map[y][x]
+  // (one that no axe fells: the wood round the way out of an endless plain, endless/crossing.js)
+  if (cell.keeps) return { felled: false, yield: 0, kind, drop: null, keeps: true }
   cell.chopHp = (cell.chopHp ?? def.hp) - power
   if (cell.chopHp > 0) return { felled: false, yield: 0, kind, drop: null }
   if (def.tool === 'chop') fell(map, x, y, def)

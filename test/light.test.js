@@ -195,6 +195,13 @@ describe('light', () => {
     const cave = stateWith({ level: 0, cave: true, entities: [fire] })
     assert.equal(lightsOf(cave, placeOf(cave), 0).length, 1)
   })
+  it('an endless land is entered like a cave but lit like the open country it is', () => {
+    const night = { weather: { look: { dark: 0.6 } }, entities: [makeCampfire(4, 6)], projectiles: [{ px: 10, py: 10, shape: 'spark' }] }
+    const open = stateWith({ level: 20, ...night }), land = stateWith({ level: 20, ...night, cave: { land: {} } })
+    assert.deepEqual(placeOf(land), placeOf(open))
+    assert.deepEqual(lightsOf(land, placeOf(land), 0), lightsOf(open, placeOf(open), 0))
+    assert.equal(placeOf(stateWith({ level: 20, ...night, cave: {} })).scale, 0)
+  })
 })
 
 const room = (w, h, walls) => {

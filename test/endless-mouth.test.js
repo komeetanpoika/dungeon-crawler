@@ -83,6 +83,14 @@ test('it never stands where it would shut a way: not in the one neck of land tha
   assert.ok(can(mouth.x, mouth.y))
 })
 
+test('it stands on grass and what grows there, and nowhere that a rock lay', () => {
+  for (const seed of [11, 23, 37, 41, 59, 73, 97, 113]) {
+    const before = quiet(() => generatePiece(seed, -1, 0)), piece = quiet(() => generatePiece(seed, -1, 0))
+    if (!openMouth(piece, seed)) continue
+    piece.cells.forEach((row, y) => row.forEach((c, x) => { if (/^ow_rock/.test(before.cells[y][x].overlay ?? '')) assert.equal(c.overlay, before.cells[y][x].overlay, `seed ${seed}: a rock at ${x},${y} is gone`) }))
+  }
+})
+
 test('the world has the one, by the home village, and keeps it as it is', () => {
   const world = makeWorld(null, { seed: 77 })
   const mouths = piece => piece.caves.filter(c => c.endless)

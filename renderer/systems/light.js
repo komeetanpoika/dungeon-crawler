@@ -10,6 +10,7 @@ import { tileVersion } from './tile-dirty.js'
 import { visibleFollowers } from './party.js'
 import { INTERIOR_DEPTH } from './houses.js'
 import { isDrawn } from './monsters.js'
+import { underRoof } from './cave.js'
 import { lightGiversOf, stairRunsOf } from './torches.js'
 
 const TILE_SIZE = 32
@@ -32,7 +33,7 @@ export function rgbOf(colour) {
 export function placeOf(state, { bench = false } = {}) {
   const row = DUNGEON_DARK[state.level]
   if (row && !bench) return { dark: row.dark, ambient: row.ambient, scale: 1, heroLight: true, kind: 'dungeon' }
-  return { dark: 0, ambient: [0, 0, 0], scale: state.cave ? 0 : (state.weather?.look?.dark ?? 0), heroLight: false,
+  return { dark: 0, ambient: [0, 0, 0], scale: underRoof(state) ? 0 : (state.weather?.look?.dark ?? 0), heroLight: false,
     kind: state.level === INTERIOR_DEPTH ? 'interior' : 'open' }
 }
 
@@ -104,7 +105,7 @@ export function lightsOf(state, place, t, { fixtures = null, placeLights = true 
   }
   // Out of doors the night wash already opens a campfire; in a dungeon or a
   // cave (no wash there) the light pass does, or it would give no light.
-  if (place.kind === 'dungeon' || state.cave) {
+  if (place.kind === 'dungeon' || underRoof(state)) {
     for (const e of state.entities ?? []) {
       if (e.type !== 'campfire') continue
       const d = isBlueFire(e) ? LIGHTS.blueFire : LIGHTS.campfire

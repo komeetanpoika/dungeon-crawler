@@ -19,6 +19,7 @@ import { kindOf, admit, walkedInto } from './tales.js'
 import { TILE } from '../systems/entities.js'
 import { TALE_IDS } from '../data/tales.js'
 import { hasMouth, openMouth } from '../endless/mouth.js'
+import { isPlace, placeOfCove, openCove, PLACES } from '../endless/cove.js'
 
 // Bump when the generator's output changes: spawn indices and the ground
 // itself in an older save no longer match, so its records are dropped.
@@ -66,6 +67,8 @@ export function makeWorld(saved = null, { seed = 1 } = {}) {
     // never saved: piece keys kept in the cache whatever its size, and never
     // forgotten, while a coach ride that runs through them is up (coach-ride.js)
     held: null,
+    // the piece the cove stands in, by key (endless/cove.js), once any piece it may stand in is made
+    cove: null,
     // never saved: where pieces are made ahead of need on another thread
     // (piece-source.js), set by game.js; null makes every piece on the spot
     source: null,
@@ -112,6 +115,7 @@ export function makeWorld(saved = null, { seed = 1 } = {}) {
   if (Array.isArray(saved.heard)) hear(world, saved.heard)
   if (saved.gen !== GEN) { releaseSealed(world); return world }
   loadMap(world, saved.map)
+  if (PLACES.some(at => at.join() === saved.cove)) world.cove = saved.cove
   for (const [key, rec] of Object.entries(saved.records ?? {})) {
     if (!rec || typeof rec !== 'object') continue
     world.records.set(key, {
@@ -150,8 +154,12 @@ export function pieceArgs(world, wx, wy) {
 }
 
 function keep(world, piece) {
-  // the way into the endless wood is set into its piece here: it is none of the generator's
+  // the thicket and the cove are set into their pieces here: they are none of the generator's
   if (hasMouth(piece.wx, piece.wy)) openMouth(piece, world.seed)
+  if (isPlace(piece)) {
+    world.cove ??= placeOfCove(piece, (wx, wy) => generatePiece(...pieceArgs(world, wx, wy)), key => world.places.has(key))
+    if (piece.key === world.cove) openCove(piece, world.seed)
+  }
   world.pieces.set(piece.key, piece)
   if (world.pieces.size > CACHE_MAX) evict(world)
   return piece
@@ -315,7 +323,7 @@ export function exportWorld(world) {
     paid: [...world.paid],
     solved: [...world.solved], looted: [...world.looted],
     stocksDay: world.stocksDay,
-    sampo: exportSampo(world.sampo),
+    sampo: exportSampo(world.sampo), cove: world.cove,
     map: exportMap(world), found: [...world.found], heard: [...world.heard],
   }
 }

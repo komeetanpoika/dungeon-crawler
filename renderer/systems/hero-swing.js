@@ -17,6 +17,7 @@
 //   npcsStruckSince   ...and the reaction of each one the splash hit
 //   hurtEntity        the hit path of shots, zones and lightning (the hammer's chain)
 //   persistIfSurface  save the run, on a map that keeps one
+//   throttledThink    a thought on its key's cooldown
 import { getAttack, getSwingArc, inSwing, tierMods, OFFHAND_COOLDOWN_MUL, swingHand, nextHandAfter } from './melee.js'
 import { playTune } from './tune.js'
 import { meleeCost, canAfford, spendStamina } from './stamina.js'
@@ -43,6 +44,9 @@ import { addAmmo } from './inventory.js'
 import { TILE_SIZE } from './movement.js'
 import { keyOf, isDriven } from './party.js'
 import { helperSpares, openFoe } from './party-aim.js'
+
+// what he thinks of a tree that no axe fells (systems/lumber.js harvest)
+const KEEPS_LINE = 'It does not even mark them. These trees stand.'
 
 export function heroSwing(state, hero, mods, offBlade, hooks) {
   const hand = swingHand(hero, offBlade)
@@ -254,6 +258,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
       const spx = spot.x * TILE_SIZE + TILE_SIZE / 2, spy = spot.y * TILE_SIZE + TILE_SIZE / 2
       const cue = res.kind === 'rock' ? 'wall-slam' : res.felled ? 'tree-fall' : 'chop'
       sfx(state, cue, { px: spx, py: spy })
+      if (res.keeps) hooks.throttledThink('keeps', KEEPS_LINE, 20)
       // A cracked rock is where sling stones come from — straight into the
       // pouch, never a sack slot.
       if (res.felled && res.kind === 'rock') {

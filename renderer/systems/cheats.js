@@ -32,6 +32,12 @@ export function parseGroveCheat(buffer) {
   return /grove$/.test(String(buffer).toLowerCase())
 }
 
+// In-game cheat: typing "cove" puts one at the foot of the gap in the wood that
+// is bent like a C (renderer/endless/cove.js); `?cove` in the address does it on a phone.
+export function parseCoveCheat(buffer) {
+  return /cove$/.test(String(buffer).toLowerCase())
+}
+
 // In-game wardrobe cheat: typing "gear" opens all three characters and puts
 // one of every worn piece in the bag (game.js), for trying them on.
 export function parseGearCheat(buffer) {

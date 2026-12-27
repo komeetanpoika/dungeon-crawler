@@ -24,7 +24,7 @@ import { tryStartEnemyAttack, stepEnemyAttack } from './systems/enemy-attack.js'
 import { coreBlocks } from './systems/capsules.js'
 import { updateBrain, homing } from './systems/brain.js'
 import { act } from './systems/act.js'
-import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents, parseLightCheat, parseGroveCheat } from './systems/cheats.js'
+import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents, parseLightCheat, parseGroveCheat, parseCoveCheat } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
 import { wantsPictures, lookAsked, nextLook } from './scenery/look.js'
 import { pictureTiles } from './data/scenery.js'
@@ -61,7 +61,7 @@ import { tickRamCooldowns } from './systems/ram.js'
 import { clearOfTops } from './wilds/over.js'
 import { makeBuilding, stairAt, shutAt, blockedBy, sayNow, sayKey, travel as travelFloor } from './interior/floors.js'
 import { buildBuilding } from './interior/buildings/index.js'
-import { buildCaveState, restoreSurface, tickCaveInstances, adventureRespawn, pruneClearedInstances } from './systems/cave.js'
+import { buildCaveState, restoreSurface, tickCaveInstances, adventureRespawn, pruneClearedInstances, underRoof } from './systems/cave.js'
 import { INTERIOR_DEPTH, doorAt } from './systems/houses.js'
 import { generateInterior, houseSpec, markVendors, INTERIOR_SKINS, VERSIONS } from './systems/interior.js'
 import { tickSunroom, storedSunroom } from './systems/sunroom-run.js'
@@ -84,12 +84,13 @@ import { violenceUnseen } from './wilds/city/law.js'
 import { ARREST_FADE } from './wilds/city/crime.js'
 import { isShutGate, GATE_SHUT_LINE } from './wilds/city/fx.js'
 import { tickTune } from './systems/tune.js'
-import { makeWorld, hear } from './wilds/world.js'
+import { makeWorld, hear, getPiece } from './wilds/world.js'
 import { tickCoach, refusal, REFUSAL_LINES, destinations, coachLabel } from './wilds/coach.js'
 import { startRide, tickCoachRide } from './wilds/coach-ride.js'
 import { WILDS_SKINS } from './wilds/terrain.js'
 import { PIECE } from './wilds/layout.js'
-import { enterLand, tickLand, leaveLine, noteUnsaved, saveDue, landSight, holdsStill } from './endless/session.js'
+import { enterLand, crossOver, crossBack, makeAhead, sendHome, tickLand, leaveLine, noteUnsaved, saveDue, outsideChanged, landSight, holdsStill, hatchetAt, wantsHatchet } from './endless/session.js'
+import { coveAt, coveFoot } from './endless/cove.js'
 import { randomSeed } from './pvp/rng.js'
 import { normalizeTimewarpSave, enterEpisode, episodeEntries } from './systems/timewarp.js'
 import { makeNpc, updateNpc, onNpcHit, interactNpc, nearestPeacefulNpc, rollNpcDrop } from './systems/npc.js'
@@ -443,6 +444,11 @@ window.addEventListener('keydown', e => {
     gameCheatBuffer = ''
     groveCheat()
   }
+  // "cove": to the wood that is bent like a C (renderer/endless/cove.js)
+  if (parseCoveCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    coveCheat()
+  }
   // "crown": an ogre champion steps up a few tiles from whoever is driven
   if (parseChampionCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
@@ -648,8 +654,11 @@ function persistRun() {
     Object.entries(surface.gates ?? {}).filter(([, g]) => g.open).map(([id]) => id)
   if (mapName && !wilds) recordNpcState(activeSave, mapName, surface.npcSpawnIds ?? [], surface.entities, surface.npcWrath)
   if (mapName && !wilds) activeSave.felled[mapName] = felledCells(surface.map)
-  // (the Wilds stand still while one is in an endless land: the record made on the way in still holds)
-  if (mapName && wilds && wildsWorld && !(state.cave?.land && activeSave.wilds)) activeSave.wilds = snapshotWilds(state, wildsWorld)
+  if (mapName && wilds && wildsWorld) {
+    // (while one is in an endless land the record made on the way in mostly still holds, but for the day)
+    if (state.cave?.land && activeSave.wilds && !outsideChanged(state)) activeSave.wilds.day = wildsWorld.day
+    else activeSave.wilds = snapshotWilds(state, wildsWorld)
+  }
   if (mapName && state.player) {
     activeSave.party = state.party ? partyRecord(state.party) : null
     activeSave.talents = [...(state.player.talents ?? [])]
@@ -722,7 +731,7 @@ const isRegistryMonster = e => !!getMonsterDef(e.type)
 // Ring): underground and indoors always; out of doors by night, on any map
 // that keeps hours (`state.night` is the Wilds' own; the older open maps'
 // clock is read here).
-const darkNow = () => !!state.cave || !mapDataFor(state.level)
+const darkNow = () => underRoof(state) || !mapDataFor(state.level)
   || (wildsWorld ? !!state.night : !!state.weather && isNight(activeSave?.clock ?? DAY_START))
 
 // A kill by the hero's hand, for what the played character wears
@@ -2584,9 +2593,9 @@ function update(delta) {
   // surface, not the cave.
   if (state.qCtx && !state.cave) QUEST_MODULES[state.qCtx.mapData.name]?.tick?.(state.qCtx, delta)
 
-  // Weather runs on the surface only: the animation timer always, the day
+  // Weather runs under the sky only: the animation timer always, the day
   // clock when the map has a cycle. Underground both hold.
-  if (state.weather && !state.cave) {
+  if (state.weather && !underRoof(state)) {
     state.weather.t += delta
     if (state.weather.dayCycle) {
       const before = activeSave.clock ?? DAY_START
@@ -2628,6 +2637,12 @@ function update(delta) {
     if (shut !== null) { think(state, shut); state.entranceHold = true } else { enterHouse(door); return }
   }
   if (!arch && !door) state.entranceHold = false
+  // The cove (renderer/endless/cove.js): by its gap one is on a plain without
+  // end, among its trees in the endless wood; and out again by whatever ground
+  // there is a piece of the world outside. He sees nothing of it either way.
+  const into = onFoot && !state.cave && coveAt(state.coves, player.x, player.y)
+  if (into) { crossInto(into); return }
+  if (state.cave?.land && crossOut()) return
   if (state.cave) {
     const onStairs = player.x === state.cave.stairs.x && player.y === state.cave.stairs.y
     if (!onStairs) state.cave.offStairs = true
@@ -2946,6 +2961,7 @@ function update(delta) {
       // around it. A cave died in is abandoned unstored, as in Adventure.
       resetNpcs(activeSave)
       npcDirty = false
+      if (state.cave?.land) sendHome(state)   // (who stands outside it stays there: endless/session.js)
       state = adventureRespawn(state, { x: state.player.x, y: state.player.y })
       reviveParty(state)
       const village = wildsRespawn(state, wildsWorld, wildsHooks)
@@ -3063,6 +3079,7 @@ function update(delta) {
   // round the hero as he goes, and the tile cache moves along as it does when
   // the Wilds re-centre. After everything that reads the map, and in the frame
   // a tree falls: its ground is trodden before it is drawn, so it is drawn once.
+  if (!state.cave && state.coves?.length) makeAhead(state, { world: wildsWorld, seed: randomSeed, view: halfScreen() })
   if (state.cave?.land) {
     const moved = tickLand(state, { buildEntities, fog: landFog() })
     if (moved) renderer.rekeyTiles(moved.was, state.map, moved.dx, moved.dy)
@@ -3234,23 +3251,22 @@ const landFog = () => wildsFog || !holdsStill(renderer.viewW, renderer.viewH)   
 // the hero a little, and a tall creature stands below its top)
 const OPEN_SIGHT_MARGIN = 4
 
+// Where the map lies in the world, for the scenery (scenery/place.js): out of
+// doors in the Wilds a tree stands by its world tile, so it stays put when the
+// window re-centres; and in an endless land by that land's own.
+function sceneryPlace() {
+  if (state.cave?.land) return { offX: state.cave.land.ox, offY: state.cave.land.oy, seed: state.cave.land.scenery }
+  if (state.cave || !state.wilds || !wildsWorld?.origin || !mapDataFor(state.level)) return null
+  return { offX: wildsWorld.origin.wx * PIECE, offY: wildsWorld.origin.wy * PIECE, seed: wildsWorld.seed }
+}
+
 function render() {
   // Open country sees almost twice as far as a dungeon or cave — 14 tiles
   // matches the audio falloff edge, so what you hear you can usually see.
   // Open-map surfaces see the whole radius; dungeons, caves and interiors
   // keep line of sight.
   const surface = !state.cave && !!mapDataFor(state.level)
-  // where the map lies in the world, for the scenery (scenery/place.js):
-  // out of doors in the Wilds a tree stands by its world tile, so it stays
-  // put when the window re-centres
-  if (surface && state.wilds && wildsWorld?.origin) {
-    const w = renderer.sceneryWorld ??= { offX: 0, offY: 0, seed: 0 }
-    w.offX = wildsWorld.origin.wx * PIECE; w.offY = wildsWorld.origin.wy * PIECE; w.seed = wildsWorld.seed
-  } else if (state.cave?.land) {
-    // (and in an endless land by that land's own)
-    const { ox, oy, seed } = state.cave.land
-    renderer.sceneryWorld = { offX: ox, offY: oy, seed }
-  } else renderer.sceneryWorld = null
+  renderer.sceneryWorld = sceneryPlace()
   if (surface && !bench && state.wilds && wildsWorld?.origin) {
     // The Wilds out of doors see by the dune rule: the whole radius but what
     // lies behind a dune crest, further in desert country, and the landmarks
@@ -3279,7 +3295,7 @@ function render() {
   const fx = riteVisuals(state)
   // the clock the frame's own motion runs on (the drift, the flicker)
   const now = performance.now() / 1000
-  if (state.weather) state.weather.look = state.cave ? null : weatherLook(state, activeSave)
+  if (state.weather) state.weather.look = underRoof(state) ? null : weatherLook(state, activeSave)
   // What the light pass lights (systems/light.js). For this frame only: it
   // holds the hero himself (his light's carrier), so it goes again once drawn,
   // and no copy of the state (a cave's kept surface, a new level, a save) carries it.
@@ -3297,7 +3313,8 @@ function render() {
   updateHUD(state)
   // the corner minimap: out of doors in the Wilds, where there is a keyboard;
   // a sandstorm turns it to haze
-  const hero = state.cave ? null : heroOnMap()
+  // (in an endless land it stays as it was where he went in)
+  const hero = underRoof(state) ? null : heroOnMap()
   updateMinimap(wildsWorld, hero, settings.minimap && !coarsePointer(), { haze: mapHazed(state) })
   if (hero && mapHero(state, hero)) lastOnMap = hero
 }
@@ -3341,6 +3358,43 @@ function enterEndless(entrance) {
   state = enterLand(state, entrance, { seed: randomSeed(), buildEntities })
   announce(state, 'The trees close behind you.')
   sfx(state, 'leap')
+}
+
+// Over into one of the cove's lands from where he stands, and out again onto
+// the ground of the world he has stepped on; false if he has not. Everything he
+// sees goes on as it was (endless/session.js crossOver, crossBack), so nothing is
+// said of it: only of a wood where there was a meadow, and of a long way back.
+function crossInto(into) {
+  persistRun()   // (as enterEndless does)
+  takeOver(crossOver(state, into, { world: wildsWorld, seed: randomSeed(), buildEntities, view: halfScreen() }))
+  if (into.endless === 'woods') throttledThink('cove', 'There was a meadow here. Now there are only trees.', 60)
+}
+function crossOut() {
+  const back = crossBack(state, { view: halfScreen() })
+  if (!back) return false
+  const line = state.cave.land.folds ? leaveLine(state) : null
+  takeOver(back)
+  persistRun()
+  if (line) announce(state, line)
+  return true
+}
+const halfScreen = () => ({ w: renderer.viewW / (2 * TILE_SIZE), h: renderer.viewH / (2 * TILE_SIZE) })   // in cells
+function takeOver({ state: next, was, dx, dy }) {
+  state = next
+  renderer.rekeyTiles(was, state.map, dx, dy, { another: sceneryPlace() })
+}
+
+// The `cove` cheat: from anywhere in the Wilds to the foot of the cove's gap, with a
+// hatchet lying by it for one who has nothing to cut into its trees with.
+function coveCheat() {
+  if (runMode !== 'wilds' || !state || state.cave || state.coachRide) return
+  enterWilds(state, wildsWorld, coveFoot((wx, wy) => getPiece(wildsWorld, wx, wy)), wildsHooks)
+  arriveTales(state, wildsWorld, taleHooks, { fresh: true })
+  arriveCity(state, wildsWorld, cityHooks, { fresh: true })
+  if (state.party) seatFollowers(state)
+  if (!wantsHatchet(state.player)) return
+  const { map, player: { x, y } } = state, at = [[x, y + 1], [x, y - 1], [x + 1, y]].find(([ax, ay]) => isWalkable(map[ay][ax].tile, map[ay][ax]))
+  state.entities.push(...buildEntities([hatchetAt(...at)], map, 1))
 }
 
 // House doors reuse the cave transition wholesale — a stored instance means
@@ -3441,6 +3495,7 @@ function exitCave() {
   const next = nextMapDepth(state.cave.surface.level)
   const city = state.cave.city ? state.cave.label : null
   const { label } = state.cave, land = state.cave.land ? leaveLine(state) : null
+  if (land) sendHome(state)
   // a Kalevanlinna house: whoever was struck down in it is out until tomorrow,
   // and nothing of it is kept (it is built afresh at the next visit)
   if (city) leaveCityHouse(state)
@@ -3615,6 +3670,8 @@ async function init() {
   if (!bench && Number.isInteger(startDepth) && startDepth >= 1 && startDepth <= FINAL_DEPTH) beginRun(startDepth)
   // ?grove: Adventure, and at once into the endless wood, as the cheat does.
   if (!bench && new URLSearchParams(location.search).has('grove')) beginRun(WILDS_DEPTH, 'wilds').then(groveCheat)
+  // ?cove: Adventure, and at once to the wood that is bent like a C.
+  else if (!bench && new URLSearchParams(location.search).has('cove')) beginRun(WILDS_DEPTH, 'wilds').then(coveCheat)
   // A tab reloaded mid-match goes straight back to its hero (4b spec §2).
   const seat = window.saveAPI?.isWeb ? loadSeat() : null
   if (seat) startNet({ kind: 'quick', resume: seat })

@@ -8,6 +8,7 @@ import { makePlayer, weaponContents, TILE } from '../renderer/systems/entities.j
 import { makeFeedback } from '../renderer/systems/feedback.js'
 import { harvest, resolveHarvest } from '../renderer/systems/lumber.js'
 import { buildNavGrid, findPath } from '../renderer/systems/nav.js'
+import { lightSources } from '../renderer/systems/weather.js'
 import { pathOver, isOpen } from './helpers/woodcutter.js'
 
 const S = 32, mid = t => t * S + S / 2
@@ -169,4 +170,20 @@ test('a screen needs no fog of war where all it shows of the wood holds still', 
   assert.equal(holdsStill(1536, 800), true)
   assert.equal(holdsStill(1920, 1080), false, 'a large touch screen')
   assert.equal(holdsStill(800, 1600), false, 'or a tall one')
+})
+
+test('by night the lamps by its door give light, in the wood and by the thicket that leads there', () => {
+  const lampsAt = state => lightSources(state).map(l => [(l.px - 20) / S, (l.py - 10) / S])
+  const surface = outside()
+  assert.deepEqual(lampsAt(surface), [])
+  surface.caveEntrances = [{ x: 7, y: 5, label: 'cave:-1,0' }, { ...entrance }]
+  assert.deepEqual(lampsAt(surface), [[6, 5], [8, 5]])
+  const state = enterLand(surface, entrance, hooks), { x, y } = state.cave.stairs
+  assert.deepEqual(lampsAt(state).filter(([lx]) => Math.abs(lx - x) < 3), [[x - 1, y], [x + 1, y]])
+  assert.match(state.map[y][x - 1].overlay, /lamp_lit/)
+  assert.match(state.map[y][x + 1].overlay, /lamp_lit/)
+  // (and they go with the door)
+  walk(state, 1, 0, 200)
+  const doors = state.cave.land.doors.map(d => [d.X - state.cave.land.ox, d.Y - state.cave.land.oy])
+  assert.deepEqual(lampsAt(state).slice(0, 2 * doors.length), doors.flatMap(([dx, dy]) => [[dx - 1, dy], [dx + 1, dy]]))
 })
