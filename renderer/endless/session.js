@@ -1,5 +1,5 @@
 // An endless land in the running game: the glue between land.js, which knows
-// the land, and the game's state. It is entered like a cave (systems/cave.js):
+// the land, and the game's state. In there he is as in a cave (systems/cave.js):
 // the world outside is set aside whole, so the save, a defeat and the clock treat
 // it as they treat any such place. Unlike a cave it is never kept: it is another
 // land at every visit. No DOM and no game.js import; game.js hands in its own
@@ -8,27 +8,21 @@
 //   state.cave.land    the land, whose map is the state's
 //   state.cave.stairs  the cell of the door his way home leads to, now
 //
-// There are two ways in and out. By a door like a cave's, with a word about it:
-// enterLand, and systems/cave.js restoreSurface. Or without noticing (the cove:
-// crossing.js): crossOver and crossBack, where he and all that is under way about
-// him go on on the other side from where they are.
-import { makeLand, comeIn, runThrough, step, startOf, doorOf, leadsTo, keyOf, stockDue, tierOf, FORGET_THINGS, REACH } from './land.js'
-import { woods } from './woods.js'
+// He goes in and out without noticing (crossing.js): crossOver and crossBack, where he
+// and all that is under way about him go on on the other side from where they are. But
+// one who leapt in where nobody could walk comes out by a door like a cave's (woods.js),
+// and that by systems/cave.js restoreSurface, with a word about it.
+import { comeIn, runThrough, step, startOf, doorOf, leadsTo, keyOf, stockDue, tierOf, FORGET_THINGS, REACH } from './land.js'
 import { stepsBehind } from './crossing.js'
 import { gateOf, landing } from './cove.js'
 import { buildCaveState } from '../systems/cave.js'
-import { isWalkable, weaponContents, TILE } from '../systems/entities.js'
+import { isWalkable, TILE } from '../systems/entities.js'
 import { canEquipBelt } from '../systems/inventory.js'
 import { followerKeys, seatFollower } from '../systems/party.js'
 import { tileVersion } from '../systems/tile-dirty.js'
 import { dropNav } from '../systems/nav.js'
 import { shiftState } from '../wilds/shift.js'
 import { lootDepthFor, PIECE } from '../wilds/layout.js'
-
-// What grows in each kind of endless land that has a door, by the name its
-// entrance carries (`endless`). Another land is another ground of the same shape:
-// see woods.js.
-export const GROUNDS = { woods }
 
 // Out of doors one sees this far, as in the Wilds, and a hood that sees in the
 // dark further, but never past where the land changes (land.js REACH).
@@ -42,24 +36,9 @@ export const holdsStill = (w, h) => Math.max(w, h) <= 2 * REACH * CELL
 
 // (one in the bag counts if he could take it up: an Axe needs Heavy steel)
 const canFell = player => !!(player.weapon?.chop || player.belt?.chop || player.inventory?.some(i => i.payload?.chop && canEquipBelt(player, i).ok))
-// A hatchet lying at map cell (x, y), as buildEntities takes it.
-export const hatchetAt = (x, y) => ({ kind: 'floating_pickup', x, y, contents: { type: 'weapon', ...weaponContents('hatchet') } })
 export const wantsHatchet = player => !canFell(player)
 
 const people = (land, state, buildEntities) => buildEntities(stockDue(land), land.map, lootDepthFor(tierOf(land)))
-
-// The state inside: `entrance` { x, y, label, endless } on the map of `state`.
-// `seed`: the land's. A hero with nothing to fell a tree with finds a hatchet
-// by the door, or he could go nowhere.
-export function enterLand(state, entrance, { seed, buildEntities }) {
-  const land = makeLand(GROUNDS[entrance.endless], seed), start = startOf(land)
-  const entities = people(land, state, buildEntities)
-  if (wantsHatchet(state.player)) entities.push(...buildEntities([hatchetAt(start.x + 1, start.y - 1)], land.map, 1))
-  const inside = buildCaveState(state, { ...entrance, caveDepth: state.level }, { map: land.map, entities, playerSpawn: start, exit: doorOf(land), theme: state.theme })
-  inside.cave.land = land
-  inside.cave.had = outsideNow(inside)
-  return inside
-}
 
 // ---- over and back ---------------------------------------------------------------
 // What goes on on the other side: he, his party, what was said, what is in the
@@ -86,7 +65,7 @@ const whereBehind = (state, cove, endless, at, { world, seed, view }) =>
   ({ cove, endless, at, map: state.map, X0: world.origin.wx * PIECE, Y0: world.origin.wy * PIECE, view, seed, scenery: world.seed })
 export function makeAhead(state, { world, seed, view }) {
   const { x, y } = state.player, off = cove => { const gate = gateOf(cove); return Math.max(Math.abs(x - gate.x), Math.abs(y - gate.y)) }
-  const cove = state.coves.find(c => off(c) <= GONE)
+  const cove = state.coves.find(c => !c.solid && off(c) <= GONE)
   if (!cove || state.ahead && !isFor(state.ahead, view)) delete state.ahead
   if (!cove || (!state.ahead && off(cove) > NEAR)) return
   state.ahead ??= { view, steps: stepsBehind(whereBehind(state, cove, 'plains', gateOf(cove), { world, seed: seed(), view })), land: null }

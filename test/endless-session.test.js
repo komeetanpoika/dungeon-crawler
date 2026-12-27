@@ -2,8 +2,11 @@
 // everything moving with the hero when the land is laid anew, and coming out.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { enterLand, tickLand, leaveLine, noteUnsaved, saveDue, holdsStill } from '../renderer/endless/session.js'
-import { restoreSurface } from '../renderer/systems/cave.js'
+import { tickLand, leaveLine, noteUnsaved, saveDue, holdsStill, wantsHatchet } from '../renderer/endless/session.js'
+import { makeLand, startOf, doorOf, stockDue, tierOf } from '../renderer/endless/land.js'
+import { woods } from '../renderer/endless/woods.js'
+import { lootDepthFor } from '../renderer/wilds/layout.js'
+import { buildCaveState, restoreSurface } from '../renderer/systems/cave.js'
 import { makePlayer, weaponContents, TILE } from '../renderer/systems/entities.js'
 import { makeFeedback } from '../renderer/systems/feedback.js'
 import { harvest, resolveHarvest } from '../renderer/systems/lumber.js'
@@ -15,7 +18,15 @@ const S = 32, mid = t => t * S + S / 2
 // what game.js buildEntities makes of a spawn, as far as this file looks
 const buildEntities = (spawns, map, depth) => spawns.map(({ kind, ...s }) => ({ ...s, type: kind, lootDepth: depth, px: mid(s.x), py: mid(s.y) }))
 const hooks = { buildEntities, seed: 11, fog: true }
-const entrance = { x: 7, y: 5, label: 'wood:-1,0', endless: 'woods' }
+// He stands in the wood by the wood's own door, a lamp to either side of it. (As one comes to it who
+// leapt in where nobody could walk: whoever hacked in has a copy of the hole he cut. The land is the same.)
+const entrance = { x: 7, y: 5, label: 'wood:-1,0' }
+function enterLand(surface, entrance, { seed, buildEntities }) {
+  const land = makeLand(woods, seed), entities = buildEntities(stockDue(land), land.map, lootDepthFor(tierOf(land)))
+  const inside = buildCaveState(surface, { ...entrance, caveDepth: surface.level }, { map: land.map, entities, playerSpawn: startOf(land), exit: doorOf(land), theme: surface.theme })
+  inside.cave.land = land
+  return inside
+}
 function outside({ belt = weaponContents('hatchet') } = {}) {
   const map = Array.from({ length: 20 }, () => Array.from({ length: 20 }, () => ({ tile: TILE.FLOOR, skin: 'ow_grass_0' })))
   const player = { ...makePlayer(7, 5), px: mid(7), py: mid(5), facing: 'north', belt }
@@ -59,7 +70,7 @@ test('he steps in beside the door, and the world outside is kept as he left it',
 
 test('the world outside is where it was after a long trip: its doors, its signs and all else', () => {
   const surface = outside()
-  Object.assign(surface, { signs: [{ x: 9, y: 9, title: 'Koivula', lines: ['Home.'] }], houseDoors: [{ x: 4, y: 12, label: 'house:wilds:4,12' }], caveEntrances: [{ x: 7, y: 5, label: 'wood:-1,0', endless: 'woods' }],
+  Object.assign(surface, { signs: [{ x: 9, y: 9, title: 'Koivula', lines: ['Home.'] }], houseDoors: [{ x: 4, y: 12, label: 'house:wilds:4,12' }], caveEntrances: [{ x: 7, y: 5, label: 'wood:-1,0' }],
     coachStops: [{ x: 15, y: 3 }], arcs: [{ x0: 10, y0: 10, x1: 20, y1: 20, t: 0 }], gates: {}, lastBossTile: { x: 2, y: 2 } })
   const was = JSON.stringify({ ...surface, player: null, feedback: null })
   const state = enterLand(surface, entrance, hooks)
@@ -71,17 +82,14 @@ test('the world outside is where it was after a long trip: its doors, its signs 
   assert.deepEqual([state.signs ?? [], state.houseDoors ?? [], state.caveEntrances], [[], [], []])
 })
 
-test('whoever brings no axe finds one by the door, and nobody else does', () => {
-  const axes = state => state.entities.filter(e => e.type === 'floating_pickup' && e.contents?.chop)
-  const [axe, ...more] = axes(enterLand(outside({ belt: null }), entrance, hooks))
-  assert.equal(more.length, 0)
-  assert.equal(axe.contents.type, 'weapon')
-  assert.equal(axes(enterLand(outside(), entrance, hooks)).length, 0)
-  const packed = outside({ belt: null })
-  packed.player.inventory = [{ kind: 'weapon', payload: weaponContents('axe') }]
-  assert.equal(axes(enterLand(packed, entrance, hooks)).length, 1, 'an axe too heavy for him fells nothing')
-  packed.player.talents = ['heavy_steel']
-  assert.equal(axes(enterLand(packed, entrance, hooks)).length, 0, 'one he can lift, in the bag or not, is an axe')
+test('a hatchet is wanted by whoever has nothing to fell a tree with that he can take up', () => {
+  const { player } = outside({ belt: null })
+  assert.equal(wantsHatchet(player), true)
+  assert.equal(wantsHatchet(outside().player), false)
+  player.inventory = [{ kind: 'weapon', payload: weaponContents('axe') }]
+  assert.equal(wantsHatchet(player), true, 'an axe too heavy for him fells nothing')
+  player.talents = ['heavy_steel']
+  assert.equal(wantsHatchet(player), false, 'one he can lift, in the bag or not, is an axe')
 })
 
 test('standing still, nothing is done', () => {
@@ -172,12 +180,12 @@ test('a screen needs no fog of war where all it shows of the wood holds still', 
   assert.equal(holdsStill(800, 1600), false, 'or a tall one')
 })
 
-test('by night the lamps by its door give light, in the wood and by the thicket that leads there', () => {
+test('by night the lamps give light: by the thicket, by the wood\'s own door, and in a copy of the thicket', () => {
   const lampsAt = state => lightSources(state).map(l => [(l.px - 20) / S, (l.py - 10) / S])
   const surface = outside()
   assert.deepEqual(lampsAt(surface), [])
-  surface.caveEntrances = [{ x: 7, y: 5, label: 'cave:-1,0' }, { ...entrance }]
-  assert.deepEqual(lampsAt(surface), [[6, 5], [8, 5]])
+  surface.coves = [{ x: 3, y: 3 }, { x: 7, y: 5, solid: true, lamps: [[-1, 2], [1, 2]] }]
+  assert.deepEqual(lampsAt(surface), [[6, 7], [8, 7]])
   const state = enterLand(surface, entrance, hooks), { x, y } = state.cave.stairs
   assert.deepEqual(lampsAt(state).filter(([lx]) => Math.abs(lx - x) < 3), [[x - 1, y], [x + 1, y]])
   assert.match(state.map[y][x - 1].overlay, /lamp_lit/)

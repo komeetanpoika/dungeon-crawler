@@ -97,7 +97,7 @@ export function makeWeather(mapData) {
 
 // Everything that punches a hole in the night: campfires (the hermit's
 // deadwood hearth glows grey), burning fire-zone tiles, the lamps by the
-// endless wood's doors, and Kalevanlinna's lamps, lit windows and forge round
+// thicket and the endless wood's doors, and Kalevanlinna's lamps, lit windows and forge round
 // the screen (wilds/city/fx.js keeps them on the city run, in window pixels).
 // `r` is in tiles.
 export function lightSources(state) {

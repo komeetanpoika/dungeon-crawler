@@ -17,20 +17,23 @@ export const WIDE = { w: 956 / 64, h: 440 / 64 }    // and half the widest one's
 export const TABLET = { w: 1180 / 64, h: 820 / 64 }, DESK = { w: 24, h: 17 }
 export const EDGES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 
-// The window of a world with its cove in it, as the game has it: { map, cove, X0, Y0 }.
+// The window of a world with its cove in it, as the game has it: { map, cove, X0, Y0 };
+// or, `places` being THICKET, with the thicket (mouth.js), which is a cove that is all trees.
 // (Each is made once; whoever asks has cells of their own to fell trees on.)
+export const THICKET = [[-1, 0]]
 const made = new Map()
-export function worldOf(seed) {
-  if (!made.has(seed)) made.set(seed, makeOne(seed))
-  const { map, ...rest } = made.get(seed)
+export function worldOf(seed, places = PLACES) {
+  const key = `${seed} ${places === THICKET}`
+  if (!made.has(key)) made.set(key, makeOne(seed, places))
+  const { map, ...rest } = made.get(key)
   return { ...rest, map: map.map(row => row.map(c => ({ ...c }))) }
 }
-function makeOne(seed) {
+function makeOne(seed, places) {
   const warn = console.warn
   console.warn = () => {}
   try {
     const world = makeWorld(null, { seed })
-    for (const [wx, wy] of PLACES) {
+    for (const [wx, wy] of places) {
       const { cove } = getPiece(world, wx, wy)
       if (!cove) continue
       const rows = [-1, 0, 1].map(dy => [-1, 0, 1].map(dx => getPiece(world, wx + dx, wy + dy)))

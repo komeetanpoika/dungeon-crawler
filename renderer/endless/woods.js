@@ -9,6 +9,7 @@ import { hash, hashInt } from '../wilds/rand.js'
 import { cellOf } from '../wilds/piece.js'
 import { thingsAt } from './things.js'
 import { STUMP } from '../systems/lumber.js'
+import { LAMP_POST } from './lamps.js'
 import { TILE } from '../systems/entities.js'
 
 const TOP = 'ow_tree_pine_top', TRUNK = 'ow_tree_pine_trunk', SMALL = 'ow_tree_small'
@@ -102,15 +103,16 @@ function settle(map, x, y) {
 }
 
 // ---- the door -------------------------------------------------------------------
-// A gap in the trees between two lamps, and the clearing north of it: every door of
-// the wood is this one, but for whoever hacked in at the cove (crossing.js). Cells
+// A gap in the trees between two lamps, and the clearing north of it: the wood's own door.
+// Whoever hacked in comes home where he did so instead (crossing.js), but for one who leapt
+// in where nobody could walk: to him every later door is this one. Cells
 // about the door's own, (0, 0); laid stone keeps the crowns off it.
-const LAMP = 'ow_prop_city_lamp_lit', STONE = 'ow_cobble_green'
+const STONE = 'ow_cobble_green'
 const DOOR_CELLS = []
 for (let dy = -6; dy <= 0; dy++) for (let dx = -3; dx <= 3; dx++) {
   if (Math.hypot(dx, dy + 3) > 3.4) continue
   const lamp = dy === 0 && dx !== 0, axe = dx === 2 && dy === -2, wood = dx === -2 && dy === -2
-  DOOR_CELLS.push({ dx, dy, skin: dx === 0 && dy >= -2 ? STONE : null, overlay: lamp ? LAMP : axe ? 'ow_prop_stump_axe' : wood ? 'ow_prop_woodpile' : null, walk: !(lamp || axe || wood),
+  DOOR_CELLS.push({ dx, dy, skin: dx === 0 && dy >= -2 ? STONE : null, overlay: lamp ? LAMP_POST : axe ? 'ow_prop_stump_axe' : wood ? 'ow_prop_woodpile' : null, walk: !(lamp || axe || wood),
     ...(dx === 0 && dy === 0 && { out: true }) })
 }
 const door = {

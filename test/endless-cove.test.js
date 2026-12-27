@@ -154,7 +154,7 @@ test('every world has exactly one, in a piece beside home, whichever of them was
   for (const seed of [91, 7, 1718615642, 1627191775]) {
     const where = order => {
       const world = makeWorld(null, { seed })
-      const has = order.filter(([wx, wy]) => quiet(() => getPiece(world, wx, wy)).cove)
+      const has = order.filter(([wx, wy]) => { const { cove } = quiet(() => getPiece(world, wx, wy)); return cove && !cove.solid })
       return JSON.stringify(has)
     }
     const ring = [-1, 0, 1].flatMap(wy => [-1, 0, 1].map(wx => [wx, wy]))

@@ -25,6 +25,8 @@ const buildEntities = (spawns, map, depth) => spawns.map(({ kind, ...s }) => ({ 
 const quiet = fn => { const warn = console.warn; console.warn = () => {}; try { return fn() } finally { console.warn = warn } }
 const view = { w: 844 / 64, h: 390 / 64 }
 
+// (the window may show the thicket too: that is all trees)
+const coveIn = state => state.coves.find(c => !c.solid)
 // A game in the Wilds of `seed`, the hero at the foot of the cove's gap, nobody else about.
 // (The pieces of a world are made once: each game has copies of its own.)
 const made = new Map()
@@ -39,7 +41,7 @@ function outside(seed = 11, { empty = true } = {}) {
     enterWilds(state, world, { X: wx * PIECE + x + outer + 3, Y: wy * PIECE + y }, { buildEntities })
   })
   if (empty) state.entities = []
-  const [cove] = state.coves
+  const cove = coveIn(state)
   return { state, world, cove }
 }
 const put = (state, x, y, off = 0) => Object.assign(state.player, { x, y, px: mid(x) + off, py: mid(y) + off / 2 })
@@ -58,7 +60,7 @@ function walk(state, dx, dy, n) {
 
 test('a game in the Wilds knows where the cove on its map lies', () => {
   const { state, cove } = outside()
-  assert.equal(state.coves.length, 1)
+  assert.equal(state.coves.filter(c => !c.solid).length, 1)
   assert.equal(state.map[cove.y][cove.x].tile, 1)
   assert.equal(sideOf(cove, state.player.x - cove.x, state.player.y - cove.y), 'out')
   assert.ok(!state.caveEntrances.some(e => e.label === cove.label), 'it is walked into like land, not like a cave')
@@ -478,7 +480,7 @@ test('a game left on the cove\'s ground is taken up beside it, and not in its la
   const { state, world, cove } = outside(), X = world.origin.wx * PIECE + cove.x, Y = world.origin.wy * PIECE + cove.y
   for (const [dx, dy] of [[cove.outer, 0], [0, 0], [-cove.outer, 0], [0, cove.outer], [0, 2 - cove.outer]]) {
     enterWilds(state, world, { X: X + dx, Y: Y + dy }, { buildEntities })
-    const { x, y } = state.player, [at] = state.coves
+    const { x, y } = state.player, at = coveIn(state)
     assert.ok(isOpen(state.map, x, y))
     assert.equal(sideOf(at, x - at.x, y - at.y), 'out', `left at ${dx},${dy}`)
     assert.ok(Math.max(Math.abs(x - at.x), Math.abs(y - at.y)) <= at.outer + 4)
@@ -499,7 +501,7 @@ function justMoved() {
   })
   put(state, X - world.origin.wx * PIECE, Y - world.origin.wy * PIECE)
   assert.ok(!settled(world) && state.map._navJob, 'something is still to be done')
-  return { state, world, cove: state.coves[0] }
+  return { state, world, cove: coveIn(state) }
 }
 
 for (const frames of [0, 3]) test(`the window moved ${frames} frames before he went over, and he fells a tree of the world from inside: its ways, its creatures and its stump are kept`, () => {

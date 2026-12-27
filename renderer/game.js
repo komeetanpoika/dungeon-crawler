@@ -89,8 +89,10 @@ import { tickCoach, refusal, REFUSAL_LINES, destinations, coachLabel } from './w
 import { startRide, tickCoachRide } from './wilds/coach-ride.js'
 import { WILDS_SKINS } from './wilds/terrain.js'
 import { PIECE } from './wilds/layout.js'
-import { enterLand, crossOver, crossBack, makeAhead, sendHome, tickLand, leaveLine, noteUnsaved, saveDue, outsideChanged, landSight, holdsStill, hatchetAt, wantsHatchet } from './endless/session.js'
+import { crossOver, crossBack, makeAhead, sendHome, tickLand, leaveLine, noteUnsaved, saveDue, outsideChanged, landSight, holdsStill, wantsHatchet } from './endless/session.js'
+import { hatchetAt } from './endless/things.js'
 import { coveAt, coveFoot, seesMeadow } from './endless/cove.js'
+import { mouthFoot } from './endless/mouth.js'
 import { randomSeed } from './pvp/rng.js'
 import { normalizeTimewarpSave, enterEpisode, episodeEntries } from './systems/timewarp.js'
 import { makeNpc, updateNpc, onNpcHit, interactNpc, nearestPeacefulNpc, rollNpcDrop } from './systems/npc.js'
@@ -439,7 +441,7 @@ window.addEventListener('keydown', e => {
     renderer.lightCostOn = true
     announce(state, `The light pass: ${lightMode}.`)
   }
-  // "grove": into the endless wood from here (renderer/endless/)
+  // "grove": to the thicket that leads into the endless wood (renderer/endless/mouth.js)
   if (parseGroveCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
     groveCheat()
@@ -495,13 +497,6 @@ function championCheat() {
   const built = buildEntities([{ kind: 'ogre', champion: true, home: { x: at.x, y: at.y }, x: at.x, y: at.y }], map, state.level)
   state.entities.push(...built)
   announce(state, 'A champion ogre steps out of the dark.')
-}
-
-// The `grove` cheat: into the endless wood from where one stands in the Wilds,
-// and out of it again to the same spot.
-function groveCheat() {
-  if (runMode !== 'wilds' || !state || state.cave || state.coachRide) return
-  enterEndless({ x: state.player.x, y: state.player.y, endless: 'woods', label: 'wood:cheat' })
 }
 
 // A cheat's haul into the bag: only what the hero does not hold already (in
@@ -2639,8 +2634,8 @@ function update(delta) {
     if (shut !== null) { think(state, shut); state.entranceHold = true } else { enterHouse(door); return }
   }
   if (!arch && !door) state.entranceHold = false
-  // The cove (renderer/endless/cove.js): by its gap one is on a plain without
-  // end, among its trees in the endless wood; and out again by whatever ground
+  // The cove and the thicket (renderer/endless/cove.js, mouth.js): by the cove's gap one
+  // is on a plain without end, among the trees of either in the endless wood; and out again by whatever ground
   // there is a piece of the world outside. He sees nothing of it either way.
   const into = onFoot && !state.cave && coveAt(state.coves, player.x, player.y)
   if (into) { crossInto(into); return }
@@ -3322,7 +3317,6 @@ function render() {
 }
 
 function enterCave(entrance) {
-  if (entrance.endless) { enterEndless(entrance); return }
   // A stored instance means the cave is exactly as it was left — killed
   // enemies dead, loot looted; cleared instances vanish on their reset timer
   // (tickCaveInstances), so missing here means generate fresh.
@@ -3353,21 +3347,12 @@ function enterCave(entrance) {
   sfx(state, 'descend')
 }
 
-// An endless land (renderer/endless/) behind an entrance that names one: entered
-// like a cave, but another land at every visit, and never kept (exitCave).
-function enterEndless(entrance) {
-  persistRun()   // the Wilds as they are left: no save made in there looks at them again
-  state = enterLand(state, entrance, { seed: randomSeed(), buildEntities })
-  announce(state, 'The trees close behind you.')
-  sfx(state, 'leap')
-}
-
-// Over into one of the cove's lands from where he stands, and out again onto
-// the ground of the world he has stepped on; false if he has not. Everything he
+// Over into the land behind the cove or the thicket from where he stands, and out again
+// onto the ground of the world he has stepped on; false if he has not. Everything he
 // sees goes on as it was (endless/session.js crossOver, crossBack), so nothing is
 // said of it: only of a wood where he saw a meadow (on no phone), and of a long way back.
 function crossInto(into) {
-  persistRun()   // (as enterEndless does)
+  persistRun()   // the Wilds as they are left: no save made in there looks at them again
   const gone = into.endless === 'woods' && seesMeadow(into.cove, state.player.x, state.player.y, halfScreen())
   takeOver(crossOver(state, into, { world: wildsWorld, seed: randomSeed(), buildEntities, view: halfScreen() }))
   if (gone) throttledThink('cove', 'There was a meadow here. Now there are only trees.', 60)
@@ -3387,15 +3372,23 @@ function takeOver({ state: next, was, dx, dy }) {
   renderer.rekeyTiles(was, state.map, dx, dy, { another: sceneryPlace() })
 }
 
-// The `cove` cheat: from anywhere in the Wilds to the foot of the cove's gap, with a
-// hatchet lying by it for one who has nothing to cut into its trees with.
-function coveCheat() {
-  if (runMode !== 'wilds' || !state || state.cave || state.coachRide) return
-  enterWilds(state, wildsWorld, coveFoot((wx, wy) => getPiece(wildsWorld, wx, wy)), wildsHooks)
+// From anywhere in the Wilds to the world cell `foot(pieceAt)`; false if that cannot be.
+function goToFoot(foot) {
+  if (runMode !== 'wilds' || !state || state.cave || state.coachRide) return false
+  const to = foot((wx, wy) => getPiece(wildsWorld, wx, wy))
+  if (!to) return false
+  enterWilds(state, wildsWorld, to, wildsHooks)
   arriveTales(state, wildsWorld, taleHooks, { fresh: true })
   arriveCity(state, wildsWorld, cityHooks, { fresh: true })
   if (state.party) seatFollowers(state)
-  if (!wantsHatchet(state.player)) return
+  return true
+}
+// The `grove` cheat: to the foot of the thicket that leads into the endless wood.
+const groveCheat = () => goToFoot(mouthFoot)
+// The `cove` cheat: to the foot of the cove's gap, with a hatchet lying by it for one
+// who has nothing to cut into its trees with. (By the thicket there lies one.)
+function coveCheat() {
+  if (!goToFoot(coveFoot) || !wantsHatchet(state.player)) return
   const { map, player: { x, y } } = state, at = [[x, y + 1], [x, y - 1], [x + 1, y]].find(([ax, ay]) => isWalkable(map[ay][ax].tile, map[ay][ax]))
   state.entities.push(...buildEntities([hatchetAt(...at)], map, 1))
 }
@@ -3671,7 +3664,7 @@ async function init() {
   // typed on the title does: for a phone, which has no keys to type it on.
   const startDepth = Number(new URLSearchParams(location.search).get('depth'))
   if (!bench && Number.isInteger(startDepth) && startDepth >= 1 && startDepth <= FINAL_DEPTH) beginRun(startDepth)
-  // ?grove: Adventure, and at once into the endless wood, as the cheat does.
+  // ?grove: Adventure, and at once to the thicket before the endless wood.
   if (!bench && new URLSearchParams(location.search).has('grove')) beginRun(WILDS_DEPTH, 'wilds').then(groveCheat)
   // ?cove: Adventure, and at once to the wood that is bent like a C.
   else if (!bench && new URLSearchParams(location.search).has('cove')) beginRun(WILDS_DEPTH, 'wilds').then(coveCheat)

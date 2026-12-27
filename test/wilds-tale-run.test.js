@@ -202,18 +202,20 @@ test('a second village\'s elk pays loot, not a second pair of boots', () => {
   const t = setup('elk', '2,2', { flags: { hirvi_dead: true }, paid: ['elk'] })
   t.state.player.inventory.push(makeItem('elk_hide'))
   put(t.state, villageElder(t.state), 1, 0)
+  const lay = pickups(t.state)   // (the hatchet by the thicket, say)
+  const paid = () => pickups(t.state).filter(e => !lay.includes(e))
   tickTales(t.state, t.world, 0.016, t.hooks)
   assert.equal(t.flags.hide_given, true)
   assert.equal(t.state.player.gear?.melee?.boots ?? null, null)
   assert.equal(t.rec.special, false)
-  const loot = pickups(t.state)
+  const loot = paid()
   assert.equal(loot.length, 2)
   for (const l of loot) {
     assert.ok(Math.max(Math.abs(l.x - t.state.player.x), Math.abs(l.y - t.state.player.y)) <= 2)
     assert.equal(t.state.map[l.y][l.x].tile, TILE.FLOOR)
   }
   tickTales(t.state, t.world, 0.016, t.hooks)
-  assert.equal(pickups(t.state).length, 2, 'paid twice')
+  assert.equal(paid().length, 2, 'paid twice')
 })
 
 // Review Focus 1
