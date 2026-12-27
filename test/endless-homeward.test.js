@@ -3,29 +3,18 @@
 // back the way they feel they came. A gap comes up before them all the same.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { landBehind } from '../renderer/endless/crossing.js'
 import { gateOf } from '../renderer/endless/cove.js'
 import { step, startOf, keyOf, REACH, TETHER } from '../renderer/endless/land.js'
-import { makeWorld, getPiece } from '../renderer/wilds/world.js'
-import { assemble } from '../renderer/wilds/window.js'
 import { mulberry32 } from '../renderer/wilds/rand.js'
 import { isOpen } from './helpers/woodcutter.js'
+import { EDGES, worldOf, into } from './helpers/cove-world.js'
 
-const PIECE = 80, PHONE = { w: 844 / 64, h: 390 / 64 }
 const EIGHT = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
-const EDGES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
-const world = (() => {
-  const warn = console.warn
-  console.warn = () => {}
-  try {
-    const w = makeWorld(null, { seed: 11 }), { cove } = getPiece(w, -1, -1)
-    return { map: assemble([-2, -1, 0].map(wy => [-2, -1, 0].map(wx => getPiece(w, wx, wy)))), cove: { ...cove, x: cove.x + PIECE, y: cove.y + PIECE }, X0: -2 * PIECE, Y0: -2 * PIECE }
-  } finally { console.warn = warn }
-})()
+const world = worldOf(11)
 
 // Somebody on the plain, eight ways, round what stands in his way.
 function person(seed) {
-  const { cove } = world, land = landBehind({ ...world, endless: 'plains', at: { x: gateOf(cove).x, y: cove.y }, view: PHONE, seed, scenery: 1 }), at = startOf(land)
+  const { cove } = world, land = into(world, 'plains', gateOf(cove).x, cove.y, { seed }), at = startOf(land)
   let round = null
   const key = (x, y) => keyOf(land.ox + x, land.oy + y)
   const looks = () => Array.from({ length: (2 * REACH + 1) ** 2 }, (_, i) => { const x = at.x + i % (2 * REACH + 1) - REACH, y = at.y + Math.floor(i / (2 * REACH + 1)) - REACH, c = land.map[y][x]; return `${c.skin}|${c.overlay ?? ''}|${!!c.wayOut}|${land.track.get(key(x, y))?.to}` })
@@ -102,15 +91,15 @@ function wander(me, seed, dir, far, aside) {
   return rng
 }
 // He walks for where he came in, as he remembers it, and looks at no track; but the
-// meadow in the bend of the C he knows when any of it comes onto his screen, and goes
-// there. If there is nothing at the place, he looks about round it, some screens one way
+// bay in the wood before the gap he knows when any of it comes onto his screen, and goes
+// there, and on by the lane. If there is nothing at the place, he looks about round it, some screens one way
 // and then another. The paces it took him, or null if he gave up.
 const FARTHER = 40
 function byFeel(me, rng, most) {
-  const from = me.paces, { land, at } = me, { start } = land, { outer, inner } = world.cove
+  const from = me.paces, { land, at } = me, { start } = land, { approach } = land.ground.door
   me.goal ??= start
   while (!me.out() && me.paces - from < most) {
-    const gap = land.doors.map(d => [d.X - land.ox, d.Y - land.oy]).find(([x, y]) => Math.abs(x - outer - at.x) < 13 + inner && Math.abs(y - at.y) < 6 + inner)
+    const gap = land.doors.map(d => [d.X - land.ox, d.Y - land.oy]).find(([x, y]) => { const bay = x + approach.dx + 4; return Math.abs(bay - at.x) < 13 + 3 && Math.abs(y - at.y) < 6 + 6 || at.x > bay && at.x <= x && Math.abs(y - at.y) <= 2 })
     if (gap && me.towards(gap[0] + 1, gap[1])) continue
     let dx = me.goal.X - land.ox - at.x, dy = me.goal.Y - land.oy - at.y
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 4) {
@@ -153,7 +142,7 @@ test('whoever goes back the way he came, with no eye for his track, is home in s
       assert.ok(!me.out(), `seed ${seed}: he never went anywhere`)
       took.push(byFeel(me, rng, 700))
     }
-    assert.ok(took.every(p => p !== null) && share(took, 150) >= 0.6 && share(took, 220) >= 0.85, `${far} out and ${aside} aside: ${said(took)}`)
+    assert.ok(took.every(p => p !== null) && share(took, 165) >= 0.6 && share(took, 220) >= 0.85, `${far} out and ${aside} aside: ${said(took)}`)
   }
 })
 

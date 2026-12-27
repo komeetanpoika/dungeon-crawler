@@ -5,12 +5,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { crossOver, crossBack, makeAhead, tickLand, sendHome, leaveLine, outsideChanged } from '../renderer/endless/session.js'
-import { sideOf, gateOf, footOf, coveFoot } from '../renderer/endless/cove.js'
-import { restoreSurface, underRoof } from '../renderer/systems/cave.js'
+import { sideOf, gateOf, footOf, coveFoot, PLACES } from '../renderer/endless/cove.js'
+import { underRoof } from '../renderer/systems/cave.js'
 import { adoptLead, ensureParty, joinMember } from '../renderer/systems/party.js'
 import { makeWorld, getPiece } from '../renderer/wilds/world.js'
 import { enterWilds, snapshotWilds } from '../renderer/wilds/session.js'
 import { PIECE } from '../renderer/wilds/layout.js'
+import { generatePiece } from '../renderer/wilds/piece.js'
 import { makePlayer, weaponContents } from '../renderer/systems/entities.js'
 import { makeFeedback, addFloat } from '../renderer/systems/feedback.js'
 import { harvest, resolveHarvest } from '../renderer/systems/lumber.js'
@@ -25,12 +26,15 @@ const quiet = fn => { const warn = console.warn; console.warn = () => {}; try { 
 const view = { w: 844 / 64, h: 390 / 64 }
 
 // A game in the Wilds of `seed`, the hero at the foot of the cove's gap, nobody else about.
+// (The pieces of a world are made once: each game has copies of its own.)
+const made = new Map()
+const pieces = { take(args) { const key = JSON.stringify(args); if (!made.has(key)) made.set(key, generatePiece(...args)); return structuredClone(made.get(key)) } }
 function outside(seed = 11) {
-  const world = makeWorld(null, { seed })
+  const world = Object.assign(makeWorld(null, { seed }), { source: pieces })
   const state = { level: 20, player: { ...makePlayer(1, 1), facing: 'west', belt: weaponContents('hatchet') }, theme: { fogAlpha: 0.5 }, entities: [], caveInstances: {}, feedback: makeFeedback(), weather: { t: 4, dayCycle: true }, run: {},
     projectiles: [], fireZones: [], zones: [], lightning: [], strikes: [], shockwaves: [], hitEffects: [], arcs: [] }
   quiet(() => {
-    const [wx, wy] = [[-1, -1], [1, -1], [-1, 1], [1, 1]].find(([x, y]) => getPiece(world, x, y).cove)
+    const [wx, wy] = PLACES.find(([x, y]) => getPiece(world, x, y).cove)
     const { x, y, outer } = getPiece(world, wx, wy).cove
     enterWilds(state, world, { X: wx * PIECE + x + outer + 3, Y: wy * PIECE + y }, { buildEntities })
   })
@@ -139,8 +143,8 @@ test('whoever stands outside in sight goes along, and is outside again when he i
 })
 
 test('one that ran after him into the plain and is there still when he steps out does not come up before his eyes', () => {
-  // (it stood by the gap, and it stood where he does not see it from there)
-  for (const [from, behind, far] of [[4, 20, view], [4, 40, view], [4, 20, { w: 25, h: 14 }], [18, 20, view]]) {
+  // (it stood by the gap, and it stood where he does not see it from there; it is out on the plain)
+  for (const [from, behind, far] of [[4, 32, view], [4, 50, view], [4, 32, { w: 25, h: 14 }], [18, 32, view]]) {
     const { state, world, cove } = outside(), x = gateOf(cove).x, y = cove.y, hunter = wolf(x + from, y), chest = { type: 'chest', x: x + 3, y: y + 1, px: mid(x + 3), py: mid(y + 1) }
     state.entities = [hunter, chest]
     const { state: inside } = over(state, world, cove, 'plains', x, y), { player } = inside
@@ -161,7 +165,7 @@ test('one that ran after him into the plain and is there still when he steps out
 test('what he remembers of the ground about him he remembers in there too, though it is other ground', () => {
   const wide = { w: 1920 / 64, h: 1080 / 64 }
   for (const endless of ['plains', 'woods']) {
-    const { state, world, cove } = outside(), x = endless === 'plains' ? gateOf(cove).x : cove.x, y = endless === 'plains' ? cove.y : cove.y + cove.outer
+    const { state, world, cove } = outside(), x = endless === 'plains' ? gateOf(cove).x : cove.x, y = endless === 'plains' ? cove.y : cove.y + cove.high
     state.map.forEach((row, cy) => row.forEach((c, cx) => { c.explored = (cx + cy) % 3 > 0; c.visible = false }))
     put(state, x, y)
     const { state: inside, dx, dy } = crossOver(state, { cove, endless }, { world, seed: 5, buildEntities, view: wide })
@@ -275,13 +279,13 @@ test('one of the plain that is at his heels as he steps out comes out with him; 
   assert.deepEqual([bear.x, bear.y], [x - 1, y])
 })
 
-test('hacking in: a step back he is out again; from the lamps he comes out beside where he went in', () => {
+test('hacking in: a step back he is out again; and from far in he comes out as he stands, where he went in', () => {
   for (const seed of [11, 91, 5]) {
     const { state, world, cove } = outside(seed)
     // straight in from the south
     const x = cove.x
-    let y = cove.y + cove.outer + 1
-    for (let up = 0; up < cove.outer && !isOpen(state.map, x, y); up++) y++
+    let y = cove.y + cove.high + 1
+    for (let up = 0; up < cove.high && !isOpen(state.map, x, y); up++) y++
     while (sideOf(cove, x - cove.x, y - cove.y) !== 'ring') { y--; if (!isOpen(state.map, x, y)) { const t = resolveHarvest(state.map, x, y); while (!isOpen(state.map, x, y)) harvest(state.map, t.x, t.y, { chop: 2 }) } }
     const { state: inside } = over(state, world, cove, 'woods', x, y), { land } = inside.cave
     put(inside, inside.player.x, inside.player.y + 1)
@@ -292,16 +296,27 @@ test('hacking in: a step back he is out again; from the lamps he comes out besid
     assert.equal(again.fireZones.length, 1)
     walk(again, 0, -1, 140)
     assert.ok(again.cave.land.folds > 0 && again.cave.land !== land)
-    // at the lamps
-    put(again, again.cave.stairs.x, again.cave.stairs.y)
-    assert.equal(crossBack(again, { view }), null, 'that is a door as any cave has one')
-    sendHome(again)
-    const { player, map, fireZones } = restoreSurface(again)
-    assert.equal(map, state.map)
-    assert.deepEqual(fireZones, [], 'the fire he left in the wood burns outside')
-    assert.ok(isOpen(map, player.x, player.y))
+    // home, a step at a time, by the way that was laid for him
+    const { player } = again, w = again.map.length
+    let home = null
+    for (let n = 0; n < 200 && !home; n++) {
+      const { x: ex, y: ey } = again.cave.stairs, from = ey * w + ex, came = new Map([[from, from]]), queue = [from]
+      for (const k of queue) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const cx = k % w + dx, cy = Math.floor(k / w) + dy, j = cy * w + cx; if (isOpen(again.map, cx, cy) && !came.has(j)) { came.set(j, k); queue.push(j) } }
+      const next = came.get(player.y * w + player.x)
+      assert.ok(next !== undefined, 'there is no way home')
+      put(again, next % w, Math.floor(next / w), 5)
+      tickLand(again, { buildEntities, fog: false })
+      home = crossBack(again, { view })
+    }
+    assert.ok(home, 'he is not home yet')
+    assert.ok(home.state.map === state.map)
+    assert.ok(home.state.player === player, 'he is the same body')
+    assert.deepEqual([player.px - mid(player.x), player.py - mid(player.y)], [5, 2.5], 'and has gone over to the pixel')
+    assert.deepEqual([home.dx % 16, home.dy % 16].map(Math.abs), [0, 0], 'the pictures of the ground cannot move along')
+    assert.ok(isOpen(state.map, player.x, player.y))
     assert.equal(sideOf(cove, player.x - cove.x, player.y - cove.y), 'out')
-    assert.ok(Math.hypot(player.x - x, player.y - y) <= 6, `he comes out ${player.x - x},${player.y - y} from there`)
+    assert.ok(Math.hypot(player.x - x, player.y - y) <= 2, `he comes out ${player.x - x},${player.y - y} from there`)
+    assert.deepEqual(doorLamps(again), [], 'and there were no lamps')
   }
 })
 
@@ -353,8 +368,10 @@ test('a game saved in there has it that he slew one of the world outside, or fel
 test('his track stays on the ground out there, by whichever gap he came home, and is there when he comes in again', () => {
   const { state, world, cove } = outside(), x = gateOf(cove).x, y = cove.y, X = world.origin.wx * PIECE + x, Y = world.origin.wy * PIECE + y
   const { state: inside } = over(state, world, cove, 'plains', x, y), { land } = inside.cave
-  // (as far in as there is ground of the world outside)
-  const deep = x - cove.x + cove.inner - 1
+  // (as far in as the ground is a copy of the world's outside)
+  let deep = 0
+  while (land.laid.get(keyOf(X - deep - 1, Y))?.cell) deep++
+  assert.ok(deep >= Math.ceil(view.w), `only ${deep} cells of the lane are the world's`)
   tickLand(inside, { buildEntities, fog: false })
   walk(inside, -1, 0, 260)
   assert.ok(land.folds > 3)
@@ -367,13 +384,13 @@ test('his track stays on the ground out there, by whichever gap he came home, an
   const { state: back } = crossBack(inside, { view }), { trodden } = back, on = (dx, dy = 0) => trodden.get(keyOf(X + dx, Y + dy))
   for (let dx = -deep; dx <= 0; dx++) assert.ok(on(dx)?.to & 2, `no track ${-dx} cells in`)
   assert.deepEqual([on(-3).X, on(-3).Y, on(-3).fx], [X - 3, Y, -1])
-  // (of the plain past the meadow there is nothing out here: trees stand there)
+  // (of the plain past that there is nothing out here)
   for (const t of trodden.values()) assert.ok(isOpen(back.map, t.X - X + x, t.Y - Y + y) && t.X - X >= -deep, `a track at ${t.X - X},${t.Y - Y} from the gap`)
   const { state: again } = over(back, world, cove, 'plains', x, y)
   tickLand(again, { buildEntities, fog: false })
   for (const [key, t] of trodden) assert.equal(again.cave.land.track.get(key)?.to & t.to, t.to)
   // hacking in he leaves it be
-  const { state: wood } = over({ ...back }, world, cove, 'woods', cove.x, cove.y + cove.outer)
+  const { state: wood } = over({ ...back }, world, cove, 'woods', cove.x, cove.y + cove.high)
   assert.equal(wood.cave.land.track, null)
   assert.equal(wood.cave.surface.trodden, trodden)
 })
@@ -454,7 +471,7 @@ test('hacking in, or over the gap before it is done, he is where he should be al
   const { state: back } = crossBack(inside, { view })
   for (let i = 0; i < 100; i++) ahead(back)
   assert.ok(back.ahead.land && back.ahead.land !== inside.cave.land, 'another plain at every visit')
-  assert.equal(over(back, world, cove, 'woods', cove.x, cove.y + cove.outer).state.cave.land.track, null)
+  assert.equal(over(back, world, cove, 'woods', cove.x, cove.y + cove.high).state.cave.land.track, null)
 })
 
 test('a game left on the cove\'s ground is taken up beside it, and not in its land', () => {

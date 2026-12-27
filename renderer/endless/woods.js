@@ -102,9 +102,9 @@ function settle(map, x, y) {
 }
 
 // ---- the door -------------------------------------------------------------------
-// A gap in the trees between two lamps, and the clearing north of it: every
-// door of the wood is this one. Cells about the door's own, (0, 0); laid
-// stone keeps the crowns off it.
+// A gap in the trees between two lamps, and the clearing north of it: every door of
+// the wood is this one, but for whoever hacked in at the cove (crossing.js). Cells
+// about the door's own, (0, 0); laid stone keeps the crowns off it.
 const LAMP = 'ow_prop_city_lamp_lit', STONE = 'ow_cobble_green'
 const DOOR_CELLS = []
 for (let dy = -6; dy <= 0; dy++) for (let dx = -3; dx <= 3; dx++) {

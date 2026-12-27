@@ -90,7 +90,7 @@ import { startRide, tickCoachRide } from './wilds/coach-ride.js'
 import { WILDS_SKINS } from './wilds/terrain.js'
 import { PIECE } from './wilds/layout.js'
 import { enterLand, crossOver, crossBack, makeAhead, sendHome, tickLand, leaveLine, noteUnsaved, saveDue, outsideChanged, landSight, holdsStill, hatchetAt, wantsHatchet } from './endless/session.js'
-import { coveAt, coveFoot } from './endless/cove.js'
+import { coveAt, coveFoot, seesMeadow } from './endless/cove.js'
 import { randomSeed } from './pvp/rng.js'
 import { normalizeTimewarpSave, enterEpisode, episodeEntries } from './systems/timewarp.js'
 import { makeNpc, updateNpc, onNpcHit, interactNpc, nearestPeacefulNpc, rollNpcDrop } from './systems/npc.js'
@@ -3363,11 +3363,12 @@ function enterEndless(entrance) {
 // Over into one of the cove's lands from where he stands, and out again onto
 // the ground of the world he has stepped on; false if he has not. Everything he
 // sees goes on as it was (endless/session.js crossOver, crossBack), so nothing is
-// said of it: only of a wood where there was a meadow, and of a long way back.
+// said of it: only of a wood where he saw a meadow (on no phone), and of a long way back.
 function crossInto(into) {
   persistRun()   // (as enterEndless does)
+  const gone = into.endless === 'woods' && seesMeadow(into.cove, state.player.x, state.player.y, halfScreen())
   takeOver(crossOver(state, into, { world: wildsWorld, seed: randomSeed(), buildEntities, view: halfScreen() }))
-  if (into.endless === 'woods') throttledThink('cove', 'There was a meadow here. Now there are only trees.', 60)
+  if (gone) throttledThink('cove', 'There was a meadow here. Now there are only trees.', 60)
 }
 function crossOut() {
   const back = crossBack(state, { view: halfScreen() })

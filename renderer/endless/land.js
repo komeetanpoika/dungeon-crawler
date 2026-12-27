@@ -339,7 +339,7 @@ function roughen(land, cells, rest, ragged, rng) {
   return more
 }
 
-// Through the wood: a new way of `steps` steps to a new door, from `b`, the
+// Through the wood, to a door that may stand anywhere: a new way of `steps` steps to it, from `b`, the
 // first cell of his trail outside the two patches, on from `a`, the last
 // inside. Straight on from there it never meets either patch, and it winds to
 // the side away from the one that may lie along it, so it is all out of his
@@ -404,6 +404,10 @@ function easiest(land, b, most, clear) {
   return { reached, cellAt, wayTo }
 }
 
+// From where a way comes to a door (form.approach) to the way out of it, cell by cell,
+// about the door: its own `way`, or else straight on to the east.
+const wayIn = ({ dx, dy, steps, way }) => way ?? Array.from({ length: steps }, (_, i) => ({ dx: dx + 1 + i, dy }))
+
 // Of the ways `flood` has found (easiest), one that a new track takes, and the door at
 // its end: { door, path, steps }, the path to the cell before the door's own ground, or
 // null if there is no room at all. The door is come to by its open side (form.approach:
@@ -413,14 +417,16 @@ function easiest(land, b, most, clear) {
 // along when he goes out by it. (The track may run by a door that stays, over its open
 // ground too, for his own may leave the patches there; but through none of its trees.)
 // `rank(paces, door)`: how ill a door does that many paces off; the least is taken, and
-// none for which that is Infinity.
+// none for which that is Infinity. `round(free)`: the ways there are over the cells `free`
+// allows as well, for where every one found leads over the ground of its own door.
+const ROUND = 8
 const onChunk = v => v % CHUNK === 0
 const barred = (land, near, X, Y) => near.some(d => inBox(d, X, Y) && d.keys.has(keyOf(X, Y))) && !land.laid.get(keyOf(X, Y)).walk
-function planTrack(land, { reached, cellAt, wayTo }, near, rank) {
-  const { ground: { door: form }, here, before, others } = land, { approach } = form, spots = []
+function planTrack(land, { reached, cellAt, wayTo }, near, rank, round = null) {
+  const { ground: { door: form }, here, before, others } = land, { approach } = form, end = wayIn(approach).at(-1), spots = []
   // (the way out of it lies on the map; what stands round it may go on past the edge)
   const fits = d => !reaches(d, here, KEEP) && !reaches(d, before, KEEP) && !near.some(o => overlap(o, d)) && !others.some(o => o.cells.some(c => inBox(d, c.X, c.Y)))
-    && cheb(here, d.X + approach.dx + approach.steps, d.Y) < MOST
+    && cheb(here, d.X + end.dx, d.Y + end.dy) < MOST
   for (const i of reached) {
     const c = cellAt(i), door = { X: c.X - approach.dx, Y: c.Y - approach.dy, form }
     if (onChunk(door.X - form.home.X) && onChunk(door.Y - form.home.Y) && fits(door)) spots.push({ i, door, ill: rank(far[i], door) })
@@ -428,6 +434,10 @@ function planTrack(land, { reached, cellAt, wayTo }, near, rank) {
   for (const { i, door, ill } of spots.sort((p, q) => p.ill - q.ill)) {
     const path = wayTo(i)
     if (ill < Infinity && !path.some(c => inBox(door, c.X, c.Y))) return { door, path, steps: far[i] + approach.steps }
+  }
+  if (round) for (const { door } of spots.slice(0, ROUND)) {
+    const ways = round((X, Y) => !inBox(door, X, Y)), i = ways.reached.find(i => { const { X, Y } = ways.cellAt(i); return X === door.X + approach.dx && Y === door.Y + approach.dy })
+    if (i !== undefined) return { door, path: ways.wayTo(i), steps: far[i] + approach.steps }
   }
   return null
 }
@@ -440,7 +450,8 @@ function planHome(land, b, steps, near) {
   const { seed, folds, ground, here, before } = land, want = Math.max(1, steps - ground.door.approach.steps)
   const clear = (X, Y) => cheb(here, X, Y) > KEEP && cheb(before, X, Y) > KEEP && cheb(here, X, Y) < MOST && !barred(land, near, X, Y)
   const rank = (paces, door) => (paces > want ? 2 * (paces - want) : want - paces) + 6 * hash(seed, door.X, door.Y + folds, 8600)
-  return planTrack(land, easiest(land, b, want + 24, clear), near, rank) ?? planTrack(land, easiest(land, b, FAR_WAY, clear), near, rank)
+  return planTrack(land, easiest(land, b, want + 24, clear), near, rank)
+    ?? planTrack(land, easiest(land, b, FAR_WAY, clear), near, rank, free => easiest(land, b, FAR_WAY, (X, Y) => clear(X, Y) && free(X, Y)))
 }
 
 // ---- a door before him ------------------------------------------------------------
@@ -492,7 +503,7 @@ function layTrack(land, { door, path }, a) {
   const { ground, seed, laid } = land, { approach } = ground.door, changed = []
   layDoor(land, door)
   changed.push(...land.door.keys)
-  for (let i = 1; i <= approach.steps; i++) path.push({ X: door.X + approach.dx + i, Y: door.Y + approach.dy })
+  for (const { dx, dy } of wayIn(approach)) path.push({ X: door.X + dx, Y: door.Y + dy })
   path.forEach((c, i) => {
     if (path[i - 1] ?? a) treadFrom(land, c, path[i - 1] ?? a)
     const { X, Y } = c, key = keyOf(X, Y)
@@ -501,6 +512,15 @@ function layTrack(land, { door, path }, a) {
     changed.push(key)
   })
   return changed
+}
+
+// The same through a wood: a way cut to the door, as ragged as his own trail is. Returns
+// the cells it was laid on. (The door's own ground has its trail already.)
+function cutTo(land, { door, path }, ragged) {
+  const { ground, seed, laid } = land
+  for (const { X, Y } of path) laid.set(keyOf(X, Y), { X, Y, ...ground.cut(seed, X, Y) })
+  layDoor(land, door)
+  return [...path, ...roughen(land, path, ground.door.approach.steps, ragged, mulberry32(hashInt(seed, path[0].X, path[0].Y, 8200 + land.folds)))]
 }
 
 // With no way out left on the map at all, which ought never to be: the cells from
@@ -516,7 +536,7 @@ function straightOut({ here, doors }, kept) {
 // now is forgotten, all but the way home, and that is laid anew if it is
 // longer than the tether.
 function mark(land, x, y, way, fog) {
-  const { laid, track, ground, seed } = land
+  const { laid, track, ground, seed } = land, seeks = !!ground.door.approach   // (its doors stand only where there is room for them)
   land.before = land.here
   land.here = { X: land.ox + x, Y: land.oy + y }
   const marks = [land.here, land.before]
@@ -538,8 +558,8 @@ function mark(land, x, y, way, fog) {
   for (const { door, cells } of land.others) if (!others.has(door) && cells.some(c => kept(c.X, c.Y))) others.set(door, cells)
   land.others = [...others].map(([door, cells]) => ({ door, cells }))
   const near = land.doors.filter(d => others.has(d) || marks.some(m => reaches(d, m, KEEP)))
-  const plan = fold && track ? planHome(land, trail[leaves], steps, near) : null
-  if (track) fold = !!plan && (off || own + plan.steps < long)
+  const plan = fold && seeks ? planHome(land, trail[leaves], steps, near) : null
+  if (seeks) fold = !!plan && (off || own + plan.steps < long)
 
   // a door goes when none of it is near any more, unless a way home still leads there
   const end = endOf(trail), stays = new Set()
@@ -554,7 +574,7 @@ function mark(land, x, y, way, fog) {
   if (fold) {
     if (track) for (const key of layTrack(land, plan, trail[leaves - 1])) changed.add(key)
     else {
-      const cells = layWay(land, trail[leaves - 1], trail[leaves], steps, ragged)
+      const cells = plan ? cutTo(land, plan, ragged) : layWay(land, trail[leaves - 1], trail[leaves], steps, ragged)
       for (const c of cells) changed.add(keyOf(c.X, c.Y))
       for (const key of shutBeside(land, cells, kept)) changed.add(key)
       for (const key of land.door.keys) changed.add(key)

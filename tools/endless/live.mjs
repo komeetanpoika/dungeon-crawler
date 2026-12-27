@@ -14,7 +14,8 @@ export async function live({ port, shots = null, prefix }, checks) {
   let failed = false
   const check = (ok, what, more = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); if (!ok) failed = true }
   const server = spawn('node', ['tools/web-server.mjs'], { cwd: path.resolve(import.meta.dirname, '..', '..'), env: { ...process.env, PORT: String(port) }, stdio: 'ignore' })
-  await new Promise(r => setTimeout(r, 1500))
+  // (until it answers, which takes a while on a busy computer)
+  for (let i = 0; i < 100 && !(await fetch(url).then(r => r.ok, () => false)); i++) await new Promise(r => setTimeout(r, 200))
   const browser = await chromium.launch({ args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding'] })
   try {
     const context = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })

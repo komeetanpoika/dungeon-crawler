@@ -22,7 +22,10 @@ await live({ port: 8124, shots: SHOTS, prefix: 'endless' }, async ({ page, ev, s
   const goIn = async () => {
     const mouth = await ev(() => {
       const s = window.__dc.state, m = s.caveEntrances.find(c => c.endless), p = s.player
-      if (m) { p.x = m.x; p.y = m.y + 4; p.px = p.x * 32 + 16; p.py = p.y * 32 + 16 }
+      // (as far off as the ground before it is open: a tree may stand there)
+      let off = 1
+      while (m && off < 4 && s.map[m.y + off + 1][m.x].tile === 1) off++
+      if (m) { p.x = m.x; p.y = m.y + off; p.px = p.x * 32 + 16; p.py = p.y * 32 + 16 }
       return m
     })
     await sleep(800)

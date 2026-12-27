@@ -115,7 +115,7 @@ export function makeWorld(saved = null, { seed = 1 } = {}) {
   if (Array.isArray(saved.heard)) hear(world, saved.heard)
   if (saved.gen !== GEN) { releaseSealed(world); return world }
   loadMap(world, saved.map)
-  if (PLACES.some(at => at.join() === saved.cove)) world.cove = saved.cove
+  if (PLACES.some(at => at.join() === saved.coveAt)) world.cove = saved.coveAt
   for (const [key, rec] of Object.entries(saved.records ?? {})) {
     if (!rec || typeof rec !== 'object') continue
     world.records.set(key, {
@@ -157,7 +157,7 @@ function keep(world, piece) {
   // the thicket and the cove are set into their pieces here: they are none of the generator's
   if (hasMouth(piece.wx, piece.wy)) openMouth(piece, world.seed)
   if (isPlace(piece)) {
-    world.cove ??= placeOfCove(piece, (wx, wy) => generatePiece(...pieceArgs(world, wx, wy)), key => world.places.has(key))
+    world.cove ??= placeOfCove(piece, (wx, wy) => world.pieces.get(pieceKey(wx, wy)) ?? spare(world, wx, wy), key => world.places.has(key))
     if (piece.key === world.cove) openCove(piece, world.seed)
   }
   world.pieces.set(piece.key, piece)
@@ -173,7 +173,20 @@ export function getPiece(world, wx, wy) {
   // Kalevanlinna's four pieces are cut from the city, built once per world
   if (isCityPiece(wx, wy)) return keep(world, generateCityPiece(world.seed, wx, wy))
   const args = pieceArgs(world, wx, wy)
-  return keep(world, world.source?.take(args) ?? tried(world, args) ?? generatePiece(...args))
+  return keep(world, spared(world, args) ?? made(world, args))
+}
+const made = (world, args) => world.source?.take(args) ?? tried(world, args) ?? generatePiece(...args)
+// The pieces beside home that were made only to look for the cove's place (endless/cove.js):
+// they are all wanted a moment later.
+function spare(world, wx, wy) {
+  const args = pieceArgs(world, wx, wy), key = JSON.stringify(args), piece = world._spare?.get(key) ?? made(world, args)
+  ;(world._spare ??= new Map()).set(key, piece)
+  return piece
+}
+function spared(world, args) {
+  const key = world._spare && JSON.stringify(args), piece = key ? world._spare.get(key) : null
+  if (piece) world._spare.delete(key)
+  return piece ?? null
 }
 // The piece placeWalkable built last, when it is the one now wanted: a tale
 // that takes the land it asked after would have it made twice.
@@ -323,7 +336,7 @@ export function exportWorld(world) {
     paid: [...world.paid],
     solved: [...world.solved], looted: [...world.looted],
     stocksDay: world.stocksDay,
-    sampo: exportSampo(world.sampo), cove: world.cove,
+    sampo: exportSampo(world.sampo), coveAt: world.cove,
     map: exportMap(world), found: [...world.found], heard: [...world.heard],
   }
 }

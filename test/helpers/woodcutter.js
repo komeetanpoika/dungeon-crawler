@@ -54,7 +54,7 @@ export function woodcutter(land, { onMark = null, sees = 24 } = {}) {
       if (!isOpen(land.map, x, y)) {
         const tree = axe && resolveHarvest(land.map, x, y)
         if (!tree) return false
-        while (!isOpen(land.map, x, y)) harvest(land.map, tree.x, tree.y, { chop: 2 })
+        while (!isOpen(land.map, x, y)) if (harvest(land.map, tree.x, tree.y, { chop: 2 }).keeps) return false   // (one no axe fells)
         me.felled++
         me.settle()
       }

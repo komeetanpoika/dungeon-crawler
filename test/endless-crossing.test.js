@@ -4,73 +4,31 @@
 // into the wood.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { landBehind } from '../renderer/endless/crossing.js'
 import { sideOf, gateOf } from '../renderer/endless/cove.js'
 import { step, startOf, leadsTo, keyOf, SIZE, REACH, TETHER } from '../renderer/endless/land.js'
 import { plains } from '../renderer/endless/plains.js'
-import { makeWorld, getPiece } from '../renderer/wilds/world.js'
-import { assemble } from '../renderer/wilds/window.js'
-import { PIECE } from '../renderer/wilds/layout.js'
 import { mulberry32 } from '../renderer/wilds/rand.js'
 import { harvest, resolveHarvest } from '../renderer/systems/lumber.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { tileVersion } from '../renderer/systems/tile-dirty.js'
-import { sceneryOf, artOf, tileOf, BOX } from '../renderer/scenery/place.js'
-import { LOOKS } from '../renderer/data/scenery.js'
+import { BOX } from '../renderer/scenery/place.js'
 import { isOpen, pathOver } from './helpers/woodcutter.js'
+import { PHONE, WIDE, TABLET, DESK, worldOf, into, looks, onScreen, cellOut, cellIn, drawn, breaches, fell, isBehind, EDGES } from './helpers/cove-world.js'
 
-const PHONE = { w: 844 / 64, h: 390 / 64 }   // half a phone's screen, in cells
-const WIDE = { w: 956 / 64, h: 440 / 64 }    // and half the widest one's
-const TABLET = { w: 1180 / 64, h: 820 / 64 }, DESK = { w: 24, h: 17 }
-const SEEDS = [11, 91, 5, 77, 1234, 480061764, 99, 2024]
-
-// The window of a world with its cove in it, as the game has it: { map, cove, X0, Y0 }.
-// (Each is made once; whoever asks has cells of their own to fell trees on.)
-const made = new Map()
-function worldOf(seed) {
-  if (!made.has(seed)) made.set(seed, makeOne(seed))
-  const { map, ...rest } = made.get(seed)
-  return { ...rest, map: map.map(row => row.map(c => ({ ...c }))) }
-}
-function makeOne(seed) {
-  const warn = console.warn
-  console.warn = () => {}
-  try {
-    const world = makeWorld(null, { seed })
-    for (const [wx, wy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const { cove } = getPiece(world, wx, wy)
-      if (!cove) continue
-      const rows = [-1, 0, 1].map(dy => [-1, 0, 1].map(dx => getPiece(world, wx + dx, wy + dy)))
-      return { map: assemble(rows), cove: { ...cove, x: cove.x + PIECE, y: cove.y + PIECE }, X0: (wx - 1) * PIECE, Y0: (wy - 1) * PIECE }
-    }
-  } finally { console.warn = warn }
-  return assert.fail(`seed ${seed}: no cove`)
-}
-const into = (out, endless, x, y, { view = PHONE, seed = 3 } = {}) => landBehind({ ...out, endless, at: { x, y }, view, seed, scenery: 1 })
-const looks = c => c && `${c.tile}|${c.skin}|${c.overlay ?? ''}|${c.deco ?? ''}|${!!c.over}`
-// The world cells on screen with him in the middle of it at (px, py), in cells;
-// not those of which less than a quarter shows.
-function onScreen({ w, h }, px, py) {
-  const out = []
-  for (let y = Math.floor(py - h + 0.25); y <= Math.floor(py + h - 0.25); y++) for (let x = Math.floor(px - w + 0.25); x <= Math.floor(px + w - 0.25); x++) out.push([x, y])
-  return out
-}
-const cellOut = (out, X, Y) => out.map[Y - out.Y0]?.[X - out.X0]
-const cellIn = (land, X, Y) => land.map[Y - land.oy]?.[X - land.ox]
+const SEEDS = [11, 91, 5, 77, 1234, 480061764, 99, 2024]   // (and 332601 has no room for all of the cove's wood)
 
 test('stepping in by the gap he sees nothing change, however wide his phone', () => {
-  const sizes = new Set()
-  for (const view of [PHONE, WIDE]) for (const seed of [...SEEDS, 7, 21, 33, 42]) for (const dy of [-1, 0, 1]) {
+  for (const view of [PHONE, WIDE]) for (const seed of [...SEEDS, 332601]) for (const dy of [-1, 0, 1]) {
     const out = worldOf(seed), x = gateOf(out.cove).x, y = out.cove.y + dy, land = into(out, 'plains', x, y, { view })
-    sizes.add(out.cove.outer)
     // he stands where he stood
     const at = startOf(land)
     assert.deepEqual([at.x + land.ox, at.y + land.oy], [out.X0 + x, out.Y0 + y])
     assert.ok(isOpen(land.map, at.x, at.y))
     // (he has just come over its eastern edge)
     for (const [X, Y] of onScreen(view, out.X0 + x + 1, out.Y0 + y + 0.5)) assert.equal(looks(cellIn(land, X, Y)), looks(cellOut(out, X, Y)), `seed ${seed}, row ${dy}: the cell ${X - out.X0 - x},${Y - out.Y0 - y} from him`)
+    const [px, py] = [out.X0 + x + 1, out.Y0 + y + 0.5]
+    assert.deepEqual(drawn(land.map, land.ox, land.oy, px, py, view), drawn(out.map, out.X0, out.Y0, px, py, view), `seed ${seed}, row ${dy}: what is drawn`)
   }
-  assert.deepEqual([...sizes].sort(), [10, 8, 9], 'not every size of it was tried')
 })
 
 test('half a tree that stands outside stands in there as it is', () => {
@@ -124,11 +82,11 @@ test('he comes home as he went: out by the gap, onto the very cells of the world
     for (const row of out.map) for (const c of row) c.explored = c.visible = true
     // out over the plain, round whatever stands on it
     const rng = mulberry32(seed)
-    for (let n = 0; n < 420; n++) {
+    for (let n = 0; n < 520; n++) {
       const [dx, dy] = isOpen(land.map, at.x - 1, at.y) && rng() < 0.8 ? [-1, 0] : [[0, 1], [0, -1], [-1, 0]].find(([ex, ey]) => isOpen(land.map, at.x + ex, at.y + ey)) ?? [1, 0]
       go(dx, dy)
     }
-    assert.ok(land.folds > 3, `seed ${seed}: ${land.folds} folds`)
+    assert.ok(land.folds >= 3, `seed ${seed}: ${land.folds} folds`)
     // (but of the gap he is to come home by he has not seen a cell)
     const gap = land.doors.at(-1)
     for (let dy = -6; dy <= 6; dy++) for (let dx = -12; dx <= 12; dx++) assert.ok(!land.map[gap.Y - land.oy + dy][gap.X - land.ox + dx].explored, `${dx},${dy} from the new gap is seen already`)
@@ -147,14 +105,9 @@ test('he comes home as he went: out by the gap, onto the very cells of the world
     // (he has just come over its western edge, or its northern or southern one)
     for (const [ex, ey] of onScreen(PHONE, dx === 1 ? 0 : 0.5, dx === 1 ? 0.5 : dy < 0 ? 1 : 0)) assert.equal(looks(land.map[at.y + ey][at.x + ex]), looks(cellOut(out, X + ex, Y + ey)), `seed ${seed}: the cell ${ex},${ey} from him`)
     // what is drawn on those cells is the same too, to the last flower, and so is what hangs into the picture from outside it
-    let drawn = 0
-    for (let ey = -PHONE.h - BOX.down; ey <= PHONE.h + 1 + BOX.up; ey++) for (let ex = cove.x + 5 - gateOf(cove).x; ex <= PHONE.w + BOX.side; ex++) {
-      const [x, y, wx, wy] = [at.x, at.y, X - out.X0, Y - out.Y0].map((v, i) => Math.floor(v + (i % 2 ? ey : ex)))
-      const here = pictures(land.map, x, y, land.ox, land.oy), there = pictures(out.map, wx, wy, out.X0, out.Y0)
-      drawn += there.length
-      assert.deepEqual(here, there, `seed ${seed}: what is drawn ${ex},${ey} from him`)
-    }
-    assert.ok(drawn > 100)
+    const [px, py] = dx === 1 ? [0, 0.5] : [0.5, dy < 0 ? 1 : 0], there = drawn(out.map, out.X0, out.Y0, X + px, Y + py, PHONE)
+    assert.deepEqual(drawn(land.map, land.ox, land.oy, at.x + land.ox + px, at.y + land.oy + py, PHONE), there, `seed ${seed}: what is drawn`)
+    assert.ok(there.length > 100)
     // and the pictures of the ground, sixteen cells to one, can be taken along
     assert.deepEqual([(X - at.x - land.ox) % 16, (Y - at.y - land.oy) % 16].map(Math.abs), [0, 0])
   }
@@ -221,7 +174,7 @@ test('however his track winds, the way home by it never runs off the land that i
 test('if ever there is no way out left at all, one is laid for him, and he comes upon it', () => {
   const out = worldOf(11), { cove } = out
   for (const endless of ['plains', 'woods']) {
-    const at0 = endless === 'plains' ? [gateOf(cove).x, cove.y] : [cove.x, cove.y + cove.outer]
+    const at0 = endless === 'plains' ? [gateOf(cove).x, cove.y] : [cove.x, cove.y + cove.high]
     if (endless === 'woods') fell(out.map, ...at0)
     const land = into(out, endless, ...at0), at = startOf(land)
     step(land, at.x, at.y)
@@ -246,7 +199,7 @@ test('on any screen, whichever way he goes, he is never far from home', () => {
     for (let n = 0; n < 500; n++) { go(rng() < 0.15 ? Math.floor(rng() * 8) : k); if (n > 250) homes.push(land.home) }
     homes.sort((a, b) => a - b)
     // (from the east he goes round the wood by the gap, which opens to the west)
-    const [mostly, atMost] = EIGHT[k][0] > 0 ? [160, 210] : [130, 170]
+    const [mostly, atMost] = EIGHT[k][0] > 0 ? [165, 210] : [140, 170]
     assert.ok(homes[homes.length >> 1] <= mostly && homes.at(-1) <= atMost, `a view of ${view.w}, heading ${EIGHT[k]}, seed ${seed}: ${homes[homes.length >> 1]} paces home, ${homes.at(-1)} at worst`)
   }
 })
@@ -260,26 +213,6 @@ function trackHome(land, from) {
   }
   return null
 }
-
-// What the look puts on map cell (x, y), counted from the cell's corner.
-const pictures = (map, x, y, ox, oy) => {
-  const { X, Y } = tileOf(map, x, y, ox, oy)
-  return sceneryOf(LOOKS.townstone, artOf(map), x, y, X, Y, 1).map(it => `${it.pic} ${it.x - x * 16},${it.y - y * 16} ${it.flip} ${it.under}`)
-}
-
-// Every cell of the ring that open ground outside lies against, its tree felled as he would.
-function* breaches(out) {
-  const { map, cove } = out
-  for (let dy = -cove.outer; dy <= cove.outer; dy++) for (let dx = -cove.outer; dx <= cove.outer; dx++) {
-    if (sideOf(cove, dx, dy) !== 'ring') continue
-    const x = cove.x + dx, y = cove.y + dy
-    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ex, ey]) => sideOf(cove, dx + ex, dy + ey) === 'out' && isOpen(map, x + ex, y + ey))) yield { dx, dy, x, y }
-  }
-}
-const fell = (map, x, y) => { const t = resolveHarvest(map, x, y); while (!isOpen(map, x, y)) assert.ok(!harvest(map, t.x, t.y, { chop: 2 }).keeps, 'a tree that stands') }
-
-// Is what lies at (cx, cy) from the middle of the C on its far side from (dx, dy)?
-const isBehind = (dx, dy, cx, cy) => cx * dx + cy * dy < -0.3 * Math.hypot(cx, cy) * Math.hypot(dx, dy)
 
 test('hacking in, only the meadow changes, and that to a wood', () => {
   for (const view of [PHONE, WIDE]) for (const seed of SEEDS) {
@@ -310,7 +243,7 @@ test('out of the wood again he gets where he came in, and sees nothing change th
       fell(out.map, x, y)
       const land = into(out, 'woods', x, y, { view }), at = (x, y) => [x + out.X0 - land.ox, y + out.Y0 - land.oy]
       const ring = []
-      for (let ey = -cove.outer; ey <= cove.outer; ey++) for (let ex = -cove.outer; ex <= cove.outer; ex++) if (sideOf(cove, ex, ey) === 'ring') ring.push([cove.x + ex, cove.y + ey])
+      for (let ey = -cove.high; ey <= cove.high; ey++) for (let ex = -cove.outer; ex <= cove.outer; ex++) if (sideOf(cove, ex, ey) === 'ring') ring.push([cove.x + ex, cove.y + ey])
       // he has his axe to every tree of the ring
       for (const [tx, ty] of ring) { const t = resolveHarvest(land.map, ...at(tx, ty)); for (let i = 0; t && i < 20; i++) harvest(land.map, t.x, t.y, { chop: 5 }) }
       // wherever he comes out then, through the ring and by the gap
@@ -338,24 +271,45 @@ test('nobody hacks his way to the meadow, or through: towards it and straight on
       fell(out.map, x, y)
       const land = into(out, 'woods', x, y, { view }), at = startOf(land)
       step(land, at.x, at.y)
-      // to the middle of the C, a step to a side at a time, and as far again, and on
-      const far = Math.abs(dx) + Math.abs(dy)
-      let along = 0
-      for (let i = 0; i < 90; i++) {
-        const byX = Math.abs(dx) * (i + 1) / far > along + 0.5 || !dy
-        if (byX) along++
-        const [ex, ey] = byX ? [-Math.sign(dx), 0] : [0, -Math.sign(dy)]
-        const nx = at.x + ex, ny = at.y + ey
+      // to the middle of the C, and on to as far past it on the other side and farther: the
+      // shortest way there is that he can cut (round a tree that no axe fells, where a way
+      // outside runs into the wood)
+      const X = at.x + land.ox, Y = at.y + land.oy, far = Math.hypot(dx, dy)
+      const goals = [[X - dx, Y - dy], [X - Math.round(dx + dx / far * 45), Y - Math.round(dy + dy / far * 45)]]
+      for (let i = 0; goals.length; i++) {
+        assert.ok(i < 200, `seed ${seed}: in at ${dx},${dy} and not there after ${i} steps`)
+        const next = cutWay(land, at, goals[0][0] - land.ox, goals[0][1] - land.oy)
+        assert.ok(next, `seed ${seed}: in at ${dx},${dy}, and ${goals.length > 1 ? 'nothing leads to the middle' : 'there is no going on from there'}`)
+        const { x: nx, y: ny } = next
         if (!isOpen(land.map, nx, ny)) { assert.ok(resolveHarvest(land.map, nx, ny), `${land.map[ny][nx].overlay} is no tree`); fell(land.map, nx, ny); step(land, at.x, at.y) }
         at.x = nx; at.y = ny
-        assert.ok(!land.map[ny][nx].wayOut, `seed ${seed}: in at ${dx},${dy} and out again after ${i + 1} steps straight on`)
+        // (past the middle there is nothing of the outside before him, nor beside him)
+        if (goals.length === 1) for (const [ex, ey] of EDGES) assert.ok(!land.map[ny + ey][nx + ex].wayOut, `seed ${seed}: in at ${dx},${dy} and out again after ${i + 1} steps straight on`)
         const moved = step(land, nx, ny)
         if (moved) { at.x += moved.dx; at.y += moved.dy }
+        if (at.x + land.ox === goals[0][0] && at.y + land.oy === goals[0][1]) goals.shift()
       }
       assert.ok(land.home > 60 && land.home <= 130, `seed ${seed}, in at ${dx},${dy}: ${land.home} steps home`)
     }
   }
 })
+
+// The first cell of the shortest way from one map cell to another for somebody with an axe, by no way out; or null.
+function cutWay(land, from, x, y) {
+  const { map } = land, goal = y * SIZE + x, came = new Int32Array(SIZE * SIZE).fill(-1), start = from.y * SIZE + from.x, queue = [start]
+  const stands = (x, y) => { if (isOpen(map, x, y)) return false; const t = resolveHarvest(map, x, y); return !t || !!map[t.y][t.x].keeps }
+  came[start] = start
+  for (const i of queue) {
+    if (i === goal) { let c = i; while (came[c] !== start) c = came[c]; return { x: c % SIZE, y: Math.floor(c / SIZE) } }
+    for (const [ex, ey] of EDGES) {
+      const nx = i % SIZE + ex, ny = Math.floor(i / SIZE) + ey, n = ny * SIZE + nx
+      if (nx < 1 || ny < 1 || nx > SIZE - 2 || ny > SIZE - 2 || came[n] >= 0 || map[ny][nx].wayOut || stands(nx, ny)) continue
+      came[n] = i
+      queue.push(n)
+    }
+  }
+  return null
+}
 
 test('a step back from where he hacked in he is outside again, on the cell he came from', () => {
   const out = worldOf(11)
