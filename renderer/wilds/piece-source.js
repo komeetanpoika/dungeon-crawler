@@ -6,6 +6,7 @@
 //
 //   ask(args)    have the piece made, unless it is on its way or here
 //   take(args)   the piece if it has come, else null; given out once
+//   open(args)   the same, unpacked a part at each call: null until it is whole
 //   scout(world) have the next moves of the window gone through (scout.js),
 //                unless that was done for the world as it is
 //   walk(key)    what a scout found (world.js placeWalkable), else undefined
@@ -15,17 +16,18 @@
 //
 // Without a Worker (the tests, an old browser) or when it fails to load,
 // everything falls back to pieces made on the spot, as before.
-import { unpackPiece } from './piece-pack.js'
+import { unpackSteps } from './piece-pack.js'
 import { scoutNote, scoutMark } from './scout.js'
+import { learnFacts } from './facts.js'
 
 const KEEP = 32         // answers nobody has taken; the oldest go first
 const KEEP_WALKS = 4000
 
 export function makePieceSource(makeWorker) {
-  const coming = new Map(), here = new Map()   // key -> id | packed
+  const coming = new Map(), here = new Map()   // key -> id | the steps of its unpacking
   const walks = new Map()
   let worker = null, nextId = 1, scouted = null
-  const source = { dead: false, get busy() { return coming.size }, ask, take, scout, walk: key => walks.get(key), noteWalk, close }
+  const source = { dead: false, get busy() { return coming.size }, ask, take, open, scout, walk: key => walks.get(key), noteWalk, close }
   const die = why => {
     if (source.dead) return
     source.dead = true
@@ -43,6 +45,7 @@ export function makePieceSource(makeWorker) {
       coming.delete(key)
       if (data.error) { die(data.error); return }
       for (const [k, ok] of data.walks ?? []) noteWalk(k, ok)
+      learnFacts(data.facts ?? [])
       if (data.packed) hold(key, data.packed)
       for (const p of data.pieces ?? []) hold(JSON.stringify(p.args), p.packed)
     }
@@ -51,7 +54,7 @@ export function makePieceSource(makeWorker) {
   } catch (e) { die(e?.message ?? String(e)) }
 
   function hold(key, packed) {
-    here.set(key, packed)
+    here.set(key, unpackSteps(packed))
     if (here.size > KEEP) here.delete(here.keys().next().value)
   }
   function noteWalk(key, ok) {
@@ -73,12 +76,17 @@ export function makePieceSource(makeWorker) {
     coming.set(key, id)
     worker.postMessage({ id, args })
   }
-  function take(args) {
+  function open(args) {
     if (!here.size) return null
-    const key = JSON.stringify(args), packed = here.get(key)
-    if (!packed) return null
+    const key = JSON.stringify(args), step = here.get(key)?.next()
+    if (!step?.done) return null
     here.delete(key)
-    return unpackPiece(packed)
+    return step.value
+  }
+  function take(args) {
+    const key = JSON.stringify(args)
+    while (here.has(key)) { const piece = open(args); if (piece) return piece }
+    return null
   }
   function close() { die(null) }
   return source

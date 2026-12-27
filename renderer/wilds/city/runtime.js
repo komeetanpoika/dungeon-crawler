@@ -51,6 +51,7 @@ import { scheduleFor, entryAt, DAY } from './schedule.js'
 import { linesFor, moodKey } from './lines.js'
 import { questKey, goneFrom } from './sampo.js'
 import { WIN, WIN_TILES } from '../window.js'
+import { settled } from '../session.js'
 import { PIECE } from '../layout.js'
 import { TILE } from '../../systems/entities.js'
 import { speakFrom, BUBBLE_DUR } from '../../systems/feedback.js'
@@ -65,7 +66,8 @@ import { makeAnimals } from './animals.js'
 import { makeCrime } from './crime.js'
 import { tickLaw, rouseEntity, cityMercy, carryCrime, bringCrime } from './law.js'
 import { makeStage, tickScenes, sceneStep, endScenes } from './scenes.js'
-import { makeFx, tickCityFx } from './fx.js'
+import { thingsOf } from './scene-things.js'
+import { makeFx, tickCityFx, fxThingsOf } from './fx.js'
 import { tickAmbience } from './ambience.js'
 
 export { FAR_SPEED }
@@ -76,6 +78,7 @@ const REACH = 0.6           // tiles from a waypoint that count as reaching it
 export const ROUTES_PER_TICK = 8   // route requests served a frame (the bell sends half the town at once)
 const ROUTE_MS = 1          // ... and the time they may take, after the first
 const PLACE_PER_TICK = 12   // people placed by the clock a frame, when the city comes into the window on a walk
+const PLACE_MS = 1          // ... and the time they may take, after the first
 const REROUTE_AFTER = 4     // s a near walker may make no headway before it is routed again
 const DRIFT = 10            // tiles from its next waypoint before a near walker is routed again
 const SHY_REACH = 3         // tiles from a swing that make a townsperson step back
@@ -117,6 +120,15 @@ function keepLines(run) {
     w.lines = linesFor(w.person, mood)
     if (w.entity) w.entity.lines = w.lines
   }
+}
+
+// The city and all that is worked out of it once a world: its people and the
+// watch's rounds, what the scenes and the lights ask of its cells. Made as a
+// world is loaded, not in the frame the city comes into the window.
+export function readyCity(seed) {
+  const city = cityFor(seed), cc = cityCtx(city, seed)
+  thingsOf(cc)
+  fxThingsOf(city)
 }
 
 // Is any city piece in the window?
@@ -202,12 +214,17 @@ function holdPosts(run, frac) {
 
 // Make sure every person is an entity, a far walker or indoors, never two.
 // Idempotent; call after every enterWilds, re-centre and respawn (`fresh`
-// for a window built anew: a load, a wake after death).
-export function arriveCity(state, world, hooks, { fresh = false } = {}) {
+// for a window built anew: a load, a wake after death). `later` (the running
+// game, on a re-centre): a city that has just come into the window, a piece
+// away, gets its people in a frame of its own (tickCity), once the new land's
+// creatures stand, and they arrive in the next.
+export function arriveCity(state, world, hooks, { fresh = false, later = false, made = null } = {}) {
+  delete state.cityDue
   if (!cityInWindow(world)) { carryCrime(state, nowOf(hooks)); dropCity(state); return }
   if (fresh || !state.cityRun || state.cityRun.seed !== world.seed) {
     dropCity(state)
-    state.cityRun = makeRun(state, world, hooks, !fresh)
+    if (later) { state.cityDue = true; return }
+    state.cityRun = made ?? makeRun(state, world, hooks, !fresh)
     // a warning or the wanted taken along on a walk comes back with the town; a load or a wake drops it
     if (fresh) delete state.cityAway
     else bringCrime(state, state.cityRun, nowOf(hooks))
@@ -284,6 +301,12 @@ function knockedDown(run, w) {
 
 // Once per surface frame, beside the tales.
 export function tickCity(state, world, delta, hooks) {
+  if (state.cityDue) {
+    if (!settled(world)) return
+    if (state.cityDue === true) state.cityDue = { made: makeRun(state, world, hooks, true) }
+    else arriveCity(state, world, hooks, state.cityDue)
+    return
+  }
   const run = state.cityRun
   if (!run || !world.origin) return
   const { cc } = run
@@ -297,7 +320,8 @@ export function tickCity(state, world, delta, hooks) {
   const ox = world.origin.wx * PIECE, oy = world.origin.wy * PIECE
 
   if (run.pending.length) {
-    for (let k = 0; k < PLACE_PER_TICK && run.pending.length; k++) {
+    const t0 = hooks.now?.() ?? 0
+    for (let k = 0; k < PLACE_PER_TICK && run.pending.length && (k === 0 || !hooks.now || hooks.now() - t0 < PLACE_MS); k++) {
       const w = run.pending.pop()
       w.sched = scheduleFor(w.person, cc.city, run.seed, run.day); w.day = run.day
       placeByClock(cc, w, frac, run.stats)

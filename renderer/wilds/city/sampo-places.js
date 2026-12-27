@@ -31,6 +31,7 @@
 import { PIECE, pieceKey, pieceBiome, isPermanent } from '../layout.js'
 import { getPiece, sampoWalkable } from '../world.js'
 import { pieceClass } from '../roads.js'
+import { fact } from '../facts.js'
 import { think } from '../../systems/feedback.js'
 import { sfx } from '../../systems/sfx.js'
 import { isWalkable } from '../../systems/entities.js'
@@ -62,7 +63,8 @@ export const placeKeyOf = (world, kind) => { for (const [key, p] of world.places
 // (farmland, the first road piece out of a town, holds a farm: roads.js pieceClass)
 export function fitsPiece(seed, kind, wx, wy) {
   const P = PIECES[kind]
-  return SIDES[P.side](wx, wy) && !isPermanent(seed, wx, wy) && pieceBiome(seed, wx, wy) === P.land && pieceClass(seed, wx, wy) !== 'farmland'
+  return SIDES[P.side](wx, wy) && fact(`sampo:${seed}:${kind}:${wx},${wy}`, () =>
+    !isPermanent(seed, wx, wy) && pieceBiome(seed, wx, wy) === P.land && pieceClass(seed, wx, wy) !== 'farmland')
 }
 
 // Whether the place of a kind can be walked into on a piece as it is dealt

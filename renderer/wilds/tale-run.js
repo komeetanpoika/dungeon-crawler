@@ -22,7 +22,8 @@ import { taleRecord, fillLines } from './tales.js'
 import { PIECE, pieceKey } from './layout.js'
 import { WIN } from './window.js'
 import { getPiece } from './world.js'
-import { roadsFrom } from './roads.js'
+import { settled } from './session.js'
+import { firstRoad } from './roads.js'
 import { makeCtx } from '../systems/story.js'
 import { QUEST_MODULES } from '../systems/quests/index.js'
 import { EPISODE_MODULES } from '../systems/episodes/index.js'
@@ -161,12 +162,12 @@ function makeRun(state, world, vKey, rec, hooks) {
 // What the people of a tale say: its village's villagers, and whoever lives at its place.
 const plainLines = (world, vKey) => { const v = parseKey(vKey); return PLAIN_LINES[getPiece(world, v.wx, v.wy).biome] ?? PLAIN_LINES.forest }
 // A village's villagers also name the town its first road goes to (roads.js
-// roadsFrom: the first by N, E, S, W of the sides its roads leave by).
+// firstRoad).
 const SIDE_NAMES = { N: 'north', E: 'east', S: 'south', W: 'west' }
 function withRoad(world, vKey, lines) {
-  const road = roadsFrom(world.seed, vKey)[0]
+  const road = firstRoad(world.seed, vKey)
   if (!road) return lines
-  return { ...lines, villager: [...(lines.villager ?? []), `The ${SIDE_NAMES[road.side]} road goes to ${road.town.name}.`] }
+  return { ...lines, villager: [...(lines.villager ?? []), `The ${SIDE_NAMES[road.side]} road goes to ${road.name}.`] }
 }
 function setLines(state, world, vKey, rec) {
   // a tale with nothing to say yet leaves its village talking about its country
@@ -179,8 +180,11 @@ function setLines(state, world, vKey, rec) {
 }
 
 // Call after the window is built anew (`fresh`: entering the Wilds, waking
-// after death) and after every re-centre.
-export function arriveTales(state, world, hooks, { fresh = false } = {}) {
+// after death) and after every re-centre. `later` (the running game, on a
+// re-centre): what a tale does on arriving, in land out of the hero's sight,
+// is left to the frames after it (tickTales): one tale a frame, once the new
+// land's creatures stand (session.js settled), and until then it rests.
+export function arriveTales(state, world, hooks, { fresh = false, later = false } = {}) {
   if (!world.origin) return
   const runs = world._taleRuns ??= new Map()
   if (fresh) runs.clear()
@@ -203,20 +207,32 @@ export function arriveTales(state, world, hooks, { fresh = false } = {}) {
     // where this tale's creature lives
     const lairNew = run.tale.creatureAt === 'village' ? villageNew : placeNew
     if (lairNew && run.tale.creature && state.creatureKills) delete state.creatureKills[run.tale.creature]
-    const on = run.tale.arriveOn ?? 'both'
-    if ((placeNew && on !== 'village') || (villageNew && on !== 'place')) run.module?.onArrive?.(run.ctx)
-    if (placeNew && !rec.done) run.tale.arrive?.(arrival(state, run, rec))
-    if (rec.done) comeHome(state, run)
+    // (one still due from the last re-centre, whose land is still here, is due as before)
+    run.due = { place: placeNew || (at.placeIn && !!run.due?.place), village: villageNew || (at.villageIn && !!run.due?.village) }
+    if (!later || !(run.due.place || run.due.village)) arriveAt(state, run, rec)
   }
+}
+function arriveAt(state, run, rec) {
+  const { place, village } = run.due, on = run.tale.arriveOn ?? 'both'
+  run.due = null
+  if ((place && on !== 'village') || (village && on !== 'place')) run.module?.onArrive?.(run.ctx)
+  if (place && !rec.done) run.tale.arrive?.(arrival(state, run, rec))
+  if (rec.done) comeHome(state, run)
 }
 
 // Once per surface frame, after the Wilds' own tick.
 export function tickTales(state, world, delta, hooks) {
   const runs = world._taleRuns
   if (!runs?.size) return
+  let turn = settled(world)   // may a tale arrive in this frame?
   for (const [vKey, run] of runs) {
     const rec = world.tales.get(vKey)
     if (!rec) continue
+    if (run.due) {
+      if (!turn) continue
+      turn = false
+      arriveAt(state, run, rec)
+    }
     begin(state, run, rec)
     // a tale's own upkeep, about once a second while its place is here
     if (run.tale.tend && run.placeIn && !rec.done && (run.tendT = (run.tendT ?? 0) + delta) >= 1) {

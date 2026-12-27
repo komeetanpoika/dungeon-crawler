@@ -14,6 +14,9 @@ const TILE_SIZE = 32
 // when it meets a wall); _wpx/_wpy the walk-sway anchor.
 const PIXEL_PAIRS = [['px', 'py'], ['startPx', 'startPy'], ['targetPx', 'targetPy'], ['x0', 'y0'], ['x1', 'y1'], ['cx', 'cy'],
   ['prevPx', 'prevPy'], ['lastPx', 'lastPy'], ['_wpx', '_wpy']]
+// each name of a pair -> its other half, whether it runs across, and how many of its units a tile is
+const AXIS = new Map([['x', 'y', 1], ...PIXEL_PAIRS.map(([kx, ky]) => [kx, ky, TILE_SIZE])]
+  .flatMap(([kx, ky, tile]) => [[kx, { other: ky, across: true, tile }], [ky, { other: kx, across: false, tile }]]))
 const num = v => typeof v === 'number' && Number.isFinite(v)
 const plain = v => v !== null && typeof v === 'object' && !ArrayBuffer.isView(v) && !(v instanceof Map) && !(v instanceof Set)
 
@@ -24,15 +27,17 @@ export function shiftDeep(value, dxTiles, dyTiles, seen = new Set()) {
     for (const item of value) shiftDeep(item, dxTiles, dyTiles, seen)
     return
   }
-  if (num(value.x) && num(value.y)) { value.x += dxTiles; value.y += dyTiles }
-  for (const [kx, ky] of PIXEL_PAIRS) {
-    if (num(value[kx]) && num(value[ky])) { value[kx] += dxTiles * TILE_SIZE; value[ky] += dyTiles * TILE_SIZE }
-  }
+  // (every creature and all it holds, in the one frame the window moves: each
+  // key is looked at once)
   for (const key of Object.keys(value)) {
-    // private caches (FOV lists, nav scratch) hold no positions of their own
-    if (key.charCodeAt(0) === 95) continue
     const v = value[key]
-    if (plain(v)) shiftDeep(v, dxTiles, dyTiles, seen)
+    if (typeof v === 'number') {
+      const a = AXIS.get(key)
+      if (a !== undefined && num(v) && num(value[a.other])) value[key] = v + (a.across ? dxTiles : dyTiles) * a.tile
+    } else if (typeof v === 'object' && key.charCodeAt(0) !== 95) {
+      // private caches (FOV lists, nav scratch) hold no positions of their own
+      shiftDeep(v, dxTiles, dyTiles, seen)
+    }
   }
 }
 
