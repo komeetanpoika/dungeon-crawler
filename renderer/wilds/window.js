@@ -12,12 +12,8 @@ export const WIN_TILES = WIN * PIECE
 export function assemble(pieces) {
   const map = new Array(WIN_TILES)
   for (let r = 0; r < WIN; r++) for (let y = 0; y < PIECE; y++) {
-    const row = new Array(WIN_TILES)
-    for (let c = 0; c < WIN; c++) {
-      const src = pieces[r][c].cells[y]
-      for (let x = 0; x < PIECE; x++) row[c * PIECE + x] = src[x]
-    }
-    map[r * PIECE + y] = row
+    const [first, ...rest] = pieces[r].map(p => p.cells[y])
+    map[r * PIECE + y] = first.concat(...rest)
   }
   return map
 }

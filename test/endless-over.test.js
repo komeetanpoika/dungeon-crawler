@@ -8,8 +8,8 @@ import { crossOver, crossBack, makeAhead, tickLand, sendHome, leaveLine, outside
 import { sideOf, gateOf, footOf, coveFoot, PLACES } from '../renderer/endless/cove.js'
 import { underRoof } from '../renderer/systems/cave.js'
 import { adoptLead, ensureParty, joinMember } from '../renderer/systems/party.js'
-import { makeWorld, getPiece } from '../renderer/wilds/world.js'
-import { enterWilds, snapshotWilds } from '../renderer/wilds/session.js'
+import { makeWorld, getPiece, exportWorld } from '../renderer/wilds/world.js'
+import { enterWilds, tickWilds, snapshotWilds, settled } from '../renderer/wilds/session.js'
 import { PIECE } from '../renderer/wilds/layout.js'
 import { generatePiece } from '../renderer/wilds/piece.js'
 import { makePlayer, weaponContents } from '../renderer/systems/entities.js'
@@ -17,7 +17,7 @@ import { makeFeedback, addFloat } from '../renderer/systems/feedback.js'
 import { harvest, resolveHarvest } from '../renderer/systems/lumber.js'
 import { keyOf } from '../renderer/endless/land.js'
 import { doorLamps } from '../renderer/endless/lamps.js'
-import { buildNavGrid, findPath } from '../renderer/systems/nav.js'
+import { buildNavGrid, findPath, tickNav } from '../renderer/systems/nav.js'
 import { isOpen } from './helpers/woodcutter.js'
 
 const S = 32, mid = t => t * S + S / 2
@@ -29,7 +29,7 @@ const view = { w: 844 / 64, h: 390 / 64 }
 // (The pieces of a world are made once: each game has copies of its own.)
 const made = new Map()
 const pieces = { take(args) { const key = JSON.stringify(args); if (!made.has(key)) made.set(key, generatePiece(...args)); return structuredClone(made.get(key)) } }
-function outside(seed = 11) {
+function outside(seed = 11, { empty = true } = {}) {
   const world = Object.assign(makeWorld(null, { seed }), { source: pieces })
   const state = { level: 20, player: { ...makePlayer(1, 1), facing: 'west', belt: weaponContents('hatchet') }, theme: { fogAlpha: 0.5 }, entities: [], caveInstances: {}, feedback: makeFeedback(), weather: { t: 4, dayCycle: true }, run: {},
     projectiles: [], fireZones: [], zones: [], lightning: [], strikes: [], shockwaves: [], hitEffects: [], arcs: [] }
@@ -38,7 +38,7 @@ function outside(seed = 11) {
     const { x, y, outer } = getPiece(world, wx, wy).cove
     enterWilds(state, world, { X: wx * PIECE + x + outer + 3, Y: wy * PIECE + y }, { buildEntities })
   })
-  state.entities = []
+  if (empty) state.entities = []
   const [cove] = state.coves
   return { state, world, cove }
 }
@@ -485,4 +485,42 @@ test('a game left on the cove\'s ground is taken up beside it, and not in its la
   }
   const { X: fx, Y: fy } = coveFoot((wx, wy) => getPiece(world, wx, wy))
   assert.deepEqual([fx, fy], [X + cove.outer + 3, Y])
+})
+
+// ---- the window that has just moved (wilds/session.js tickWilds `frames`) -----------
+// What is left for the frames after that may still be waiting when he goes over.
+const frame = (state, world) => { tickNav(state.map); return tickWilds(state, world, 0.016, { buildEntities, frames: true }) }
+// The window moved a piece away and back, he is at the cove, and nothing of it is done yet.
+function justMoved() {
+  const { state, world } = outside(11, { empty: false }), { x, y } = state.player, X = world.origin.wx * PIECE + x, Y = world.origin.wy * PIECE + y
+  world.source = { ...pieces, open: pieces.take, ask() {}, scout() {}, walk() {}, noteWalk() {} }
+  quiet(() => {
+    for (const at of [[170, 120], [70, 120]]) { buildNavGrid(state.map); put(state, ...at); assert.ok(frame(state, world).recentred) }
+  })
+  put(state, X - world.origin.wx * PIECE, Y - world.origin.wy * PIECE)
+  assert.ok(!settled(world) && state.map._navJob, 'something is still to be done')
+  return { state, world, cove: state.coves[0] }
+}
+
+for (const frames of [0, 3]) test(`the window moved ${frames} frames before he went over, and he fells a tree of the world from inside: its ways, its creatures and its stump are kept`, () => {
+  const { state, world, cove } = justMoved()
+  for (let i = 0; i < frames; i++) frame(state, world)
+  const { map } = state, x = gateOf(cove).x, y = cove.y, tree = { x: x + 3, y: y + 3 }, waiting = [...world._waiting.keys()]
+  Object.assign(map[tree.y][tree.x], { tile: 0, overlay: 'ow_tree_small' })
+  assert.ok(waiting.length)
+  const { state: inside } = over(state, world, cove, 'plains', x, y), t = { x: inside.player.x + 3, y: inside.player.y + 3 }
+  while (!isOpen(inside.map, t.x, t.y)) harvest(inside.map, t.x, t.y, { chop: 2 })
+  // (a save between the stroke and the look round that follows it)
+  snapshotWilds(inside, world)
+  tickLand(inside, { buildEntities, fog: false })
+  put(inside, inside.player.x + 1, inside.player.y)
+  const { state: back } = crossBack(inside, { view }), X = world.origin.wx * PIECE + tree.x, Y = world.origin.wy * PIECE + tree.y
+  const wx = Math.floor(X / PIECE), wy = Math.floor(Y / PIECE), { records } = snapshotWilds(back, world)
+  assert.ok(records[`${wx},${wy}`].felled.includes(`${X - wx * PIECE},${Y - wy * PIECE}`), 'the stump is in the save')
+  // (nobody of a piece that was still waiting is written down as slain)
+  for (const key of waiting) assert.deepEqual(records[key]?.gone ?? [], [], key)
+  for (let n = 0; !settled(world); n++) { assert.ok(n < 900); frame(back, world) }
+  const now = buildNavGrid(map), anew = buildNavGrid(map.map(row => row.slice()))
+  assert.ok(now.walk.every((v, i) => v === anew.walk[i]) && now.clear.every((v, i) => v === anew.clear[i]), 'the ways are those of the map as it is')
+  for (const key of waiting) assert.ok(getPiece(world, ...key.split(',').map(Number)).spawns.every((s, ix) => back.entities.some(e => e.wildsKey === key && e.wildsIx === ix)), `the creatures of ${key}`)
 })

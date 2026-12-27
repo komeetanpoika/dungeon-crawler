@@ -197,11 +197,12 @@ function tried(world, args) {
 }
 
 // Have the piece at (wx, wy) made ahead of need by the worker: true once it is
-// in the cache. Taken in here when it has come, so call it again until it is.
+// in the cache. Unpacked and taken in here when it has come, a part at each
+// call, so call it again until it is.
 export function bringPiece(world, wx, wy) {
   if (world.pieces.has(pieceKey(wx, wy))) return true
   if (isCityPiece(wx, wy)) { getPiece(world, wx, wy); return true }
-  const args = pieceArgs(world, wx, wy), piece = world.source.take(args)
+  const args = pieceArgs(world, wx, wy), piece = world.source.open(args)
   if (piece) { keep(world, piece); return true }
   world.source.ask(args)
   return false

@@ -166,9 +166,16 @@ export function decodePic(text) {
   return i === pic.length ? pic : null
 }
 
+// (a picture is written out again only when it has changed: every save asks for them all)
+const written = new WeakMap()   // pic -> { ver, text }
 export function exportMap(world) {
   const out = {}
-  for (const [key, pic] of world.map) out[key] = encodePic(pic)
+  for (const [key, pic] of world.map) {
+    const ver = world.mapVer.get(key)
+    let w = written.get(pic)
+    if (!w || w.ver !== ver) written.set(pic, w = { ver, text: encodePic(pic) })
+    out[key] = w.text
+  }
   return out
 }
 export function loadMap(world, saved) {

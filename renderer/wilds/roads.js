@@ -13,6 +13,7 @@
 import { hash, hashInt } from './rand.js'
 import { blockVillage, villageAt, pieceBiome, fixedMain, pieceKey } from './layout.js'
 import { isCityPiece, CITY } from './city/geometry.js'
+import { fact } from './facts.js'
 
 export const EXTRA_SOUTH = 0.1
 export const CITY_DOORS = Object.freeze([
@@ -240,6 +241,13 @@ export function roadsFrom(seed, townKey) {
   }
   return Object.freeze(all.filter(r => best.get(r.town.key) === r))
 }
+
+// The road a town's people speak of: its first by N, E, S, W, as { side, name
+// of the town it goes to }, or null.
+export const firstRoad = (seed, townKey) => fact(`road:${seed}:${townKey}`, () => {
+  const road = roadsFrom(seed, townKey)[0]
+  return road ? { side: road.side, name: road.town.name } : null
+})
 
 export function townsAlong(seed, wx, wy, side) {
   const [bx, by] = blockOfPiece(wx, wy)

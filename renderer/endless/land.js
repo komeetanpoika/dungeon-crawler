@@ -50,6 +50,7 @@ import { hash, hashInt, mulberry32 } from '../wilds/rand.js'
 import { cellOf } from '../wilds/piece.js'
 import { isWalkable } from '../systems/entities.js'
 import { markTileDirty } from '../systems/tile-dirty.js'
+import { countFelling } from '../systems/lumber.js'
 import { wayShapes } from './way.js'
 
 export const SIZE = 224          // cells a side of the map: whole chunks of the tile cache (render/tile-layer.js)
@@ -621,6 +622,7 @@ function noteCuts(land, x, y) {
 
 function cutOutside(cell, { tile, overlay, cleared }) {
   Object.assign(cell, { tile, overlay }, cleared && { cleared })
+  countFelling()
   delete cell.losSoft
   delete cell.chopHp
 }

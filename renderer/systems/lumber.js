@@ -131,7 +131,17 @@ export function findTreeHit(map, player, hitAt, reachPx) {
   return findHarvestHit(map, { ...player, belt: null }, hitAt, reachPx, { chop: 1 })
 }
 
+// How many trees and rocks have been taken down, on any map. Only these two
+// functions leave a stump or cleared ground, so while the count stands nobody
+// need go over a map's cells for them again (wilds/session.js). Whoever puts
+// what they left on another map as well counts it there too (countFelling:
+// endless/land.js cutOutside).
+let count = 0
+export const fellings = () => count
+export const countFelling = () => { count++ }
+
 function fell(map, x, y, def) {
+  count++
   const cell = map[y][x]
   cell.tile = TILE.FLOOR
   cell.overlay = STUMP
@@ -150,6 +160,7 @@ function fell(map, x, y, def) {
 }
 
 function clearRock(map, x, y) {
+  count++
   const cell = map[y][x]
   cell.tile = TILE.FLOOR
   cell.overlay = null

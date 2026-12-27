@@ -21,6 +21,7 @@ import { isWalkable, weaponContents, TILE } from '../systems/entities.js'
 import { canEquipBelt } from '../systems/inventory.js'
 import { followerKeys, seatFollower } from '../systems/party.js'
 import { tileVersion } from '../systems/tile-dirty.js'
+import { dropNav } from '../systems/nav.js'
 import { shiftState } from '../wilds/shift.js'
 import { lootDepthFor, PIECE } from '../wilds/layout.js'
 
@@ -139,8 +140,9 @@ export function crossBack(state, { view }) {
     back.trodden = new Map([...land.track.values()].filter(t => copyAt(land, door, t.X - land.ox, t.Y - land.oy))
       .map(t => ({ ...t, X: t.X - X + home.X, Y: t.Y - Y + home.Y })).map(t => [keyOf(t.X, t.Y), t]))
   }
-  // (his felling may have opened ground outside: systems/nav.js keeps what can be walked)
-  back.map._nav = back.map._navWard = null
+  // (his felling may have opened ground outside: systems/nav.js keeps what can be walked, and may
+  // be at work on it still, if the window had just moved when he went over)
+  dropNav(back.map)
   const keys = followerKeys(back)
   for (const k of strays) seatFollower(back, k, keys.indexOf(k), keys.length)
   return { state: back, was: state.map, dx, dy }

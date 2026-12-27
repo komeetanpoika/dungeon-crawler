@@ -67,12 +67,12 @@ import { generateInterior, houseSpec, markVendors, INTERIOR_SKINS, VERSIONS } fr
 import { tickSunroom, storedSunroom } from './systems/sunroom-run.js'
 import { dungeonLabels, markCleared, isMapComplete, nextMapDepth, normalizeAdventureSave, npcRecordFor, recordNpcState, resetNpcs, recordVisit, waystoneDestinations } from './systems/adventure.js'
 import { modeForDepth } from './systems/mode.js'
-import { cityFor } from './wilds/city/build.js'
 import { cpuCanvas } from './render/sprites.js'
 import { pieceSource } from './wilds/piece-source.js'
+import { tickNav } from './systems/nav.js'
 import { enterWilds, tickWilds, snapshotWilds, wildsRespawn, innWake, asleep, capInstances, landOf } from './wilds/session.js'
 import { arriveTales, tickTales, storyEpisode } from './wilds/tale-run.js'
-import { arriveCity, tickCity, noteCitySwing } from './wilds/city/runtime.js'
+import { readyCity, arriveCity, tickCity, noteCitySwing } from './wilds/city/runtime.js'
 import { fracOf } from './wilds/city/runtime.js'
 import { startTelling, tickSampo } from './wilds/city/sampo-run.js'
 import { tickSampoPlaces } from './wilds/city/sampo-places.js'
@@ -587,6 +587,7 @@ const wildsHooks = {
   buildEntities: wildsBuild,
   // how far the hero sees now, for the map (wilds/storm.js sightHere)
   sight: () => wildsSight(),
+  frames: true,
   // (on the coach the arrival is the coach's to tell: arriveByCoach)
   onVillage: v => { if (state.coachRide) return; announce(state, `You reach ${v.name}.`); persistRun() },
 }
@@ -1487,7 +1488,7 @@ function startNewRun(depth = 1, arenaCfg = null) {
     const fresh = !activeSave.wilds
     wildsWorld = makeWorld(activeSave.wilds, { seed: randomSeed() })
     wildsWorld.source = pieceSource()   // land ahead of the hero is made on another thread
-    cityFor(wildsWorld.seed)   // the city's one-time build is paid here, not mid-walk
+    readyCity(wildsWorld.seed)   // the city's one-time build is paid here, not mid-walk
     enterWilds(state, wildsWorld, wildsWorld.pos ?? wildsWorld.lastVillage, wildsHooks)
     arriveTales(state, wildsWorld, taleHooks, { fresh: true })
     arriveCity(state, wildsWorld, cityHooks, { fresh: true })
@@ -2420,12 +2421,13 @@ function update(delta) {
   // window re-centres on it — before anything this frame reads the map. The
   // tile cache moves along so the chunks on screen are not baked again.
   if (wildsWorld && state.wilds) {
+    tickNav(state.map)
     const before = state.map
     const { recentred } = tickWilds(state, wildsWorld, delta, wildsHooks)
     if (recentred) {
       renderer.rekeyTiles(before, state.map, -recentred.dx * PIECE, -recentred.dy * PIECE)
-      arriveTales(state, wildsWorld, taleHooks)
-      arriveCity(state, wildsWorld, cityHooks)
+      arriveTales(state, wildsWorld, taleHooks, { later: true })
+      arriveCity(state, wildsWorld, cityHooks, { later: true })
     }
     // the tales rest underground, as the Adventure quests do, and the town
     // with them (the clock stops indoors)

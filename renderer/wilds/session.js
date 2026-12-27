@@ -9,6 +9,7 @@
 import { PIECE, pieceKey, pieceOf } from './layout.js'
 import { assemble, toWindow, toWorld, recentreStep, WIN, WIN_TILES } from './window.js'
 import { shiftState } from './shift.js'
+import { moveNav } from '../systems/nav.js'
 import { getPiece, bringPiece, recordFor, sweep, exportWorld, admitTales } from './world.js'
 import { noteSeen } from './map.js'
 import { admitSampo } from './city/sampo-places.js'
@@ -16,8 +17,8 @@ import { arrivedRecord } from './coach-ride.js'
 import { calmStorm } from './storm.js'
 import { isDesert, inGentleRing } from './desert.js'
 import { nearCity } from './desert-art.js'
-import { applyFelled, STUMP } from '../systems/lumber.js'
-import { TILE } from '../systems/entities.js'
+import { applyFelled, fellings, STUMP } from '../systems/lumber.js'
+import { TILE, moveOpenSight, seeAll } from '../systems/entities.js'
 import { doorAt } from '../systems/houses.js'
 import { isCityPiece, toCity } from './city/geometry.js'
 import { insideWalls } from './city/plan.js'
@@ -56,12 +57,24 @@ function record(world, piece, entities) {
   const present = new Set(world.away?.get(piece.key))
   for (const e of entities) if (e.wildsKey === piece.key && !(e.type === 'chest' && e.opening)) present.add(e.wildsIx)
   for (let ix = 0; ix < piece.spawns.length; ix++) if (!present.has(ix)) rec.gone.add(ix)
+  noteFelled(piece, rec)
+  rec.lastSeen = world.playtime
+  return rec
+}
+
+// The felled trees and cleared rocks of a piece. Going over its 6400 cells is
+// most of what a record costs, and a save records nine pieces: nothing to do
+// when nothing has been felled since this piece was last gone over for this
+// record.
+const goneOver = new WeakMap()   // piece -> { rec, count }
+function noteFelled(piece, rec) {
+  const last = goneOver.get(piece), count = fellings()
+  if (last?.rec === rec && last.count === count) return
+  goneOver.set(piece, { rec, count })
   for (let y = 0; y < PIECE; y++) for (let x = 0; x < PIECE; x++) {
     const c = piece.cells[y][x]
     if (c.overlay === STUMP || c.cleared === 'rock') rec.felled.add(`${x},${y}`)
   }
-  rec.lastSeen = world.playtime
-  return rec
 }
 
 // Build one spawn of a piece standing at window column c, row r. A spawn's
@@ -89,14 +102,43 @@ function settleStrays(world, entities, onlyKey = null) {
   }
 }
 
+// The pieces in the window whose creatures are still to be built: in the
+// running game (`frames`: tickWilds) a re-centring leaves them, most of a piece
+// away from the hero and out of his sight, for the frames after it. They wait
+// for the new land's paths (systems/nav.js moveNav): a creature chooses its
+// rounds once, on its first turn, and would find none in land still blocked.
+// A piece that waits is not recorded: nobody missing from it is gone.
+//   piece key -> { unseen: its cells are still to be marked as seen }
+const waitingOf = world => world._waiting ??= new Map()
+export const settled = world => !world._waiting?.size
+function recordUnlessWaiting(world, piece, entities) {
+  if (world._waiting?.has(piece.key)) recordFor(world, piece.key).lastSeen = world.playtime
+  else record(world, piece, entities)
+}
+// One frame's part of it.
+function settle(state, world, buildEntities) {
+  const { wx, wy } = world.origin, at = key => { const [x, y] = key.split(',').map(Number); return { piece: getPiece(world, x, y), c: x - wx, r: y - wy } }
+  for (const [key, w] of waitingOf(world)) if (w.unseen) { seeAll(at(key).piece.cells); w.unseen = false; return }
+  if (state.map._navJob) return
+  const [key] = waitingOf(world).keys(), { piece, c, r } = at(key)
+  waitingOf(world).delete(key)
+  people(state, world, piece, c, r, buildEntities)
+}
+
 // Bring a piece into the window at column c, row r: re-fell what was felled
 // and build every spawn that is neither gone nor already walking about.
 function join(state, world, piece, c, r, buildEntities) {
+  refell(state, world, piece, c, r)
+  people(state, world, piece, c, r, buildEntities)
+}
+function refell(state, world, piece, c, r) {
+  const rec = world.records.get(piece.key), ox = c * PIECE, oy = r * PIECE
+  if (rec?.felled.size) applyFelled(state.map, [...rec.felled].map(k => { const [x, y] = k.split(',').map(Number); return `${x + ox},${y + oy}` }))
+}
+function people(state, world, piece, c, r, buildEntities) {
   settleStrays(world, state.entities, piece.key)
   world.strays.delete(piece.key)   // whoever of them lives is home again
   const rec = world.records.get(piece.key)
-  const ox = c * PIECE, oy = r * PIECE
-  if (rec?.felled.size) applyFelled(state.map, [...rec.felled].map(k => { const [x, y] = k.split(',').map(Number); return `${x + ox},${y + oy}` }))
   const present = new Set()
   for (const e of state.entities) if (e.wildsKey === piece.key) present.add(e.wildsIx)
   piece.spawns.forEach((s, ix) => {
@@ -156,9 +198,10 @@ function putPlayer(state, x, y) {
 // dropped, and a new one is built around the target.
 export function enterWilds(state, world, target, { buildEntities }) {
   if (world.origin && state.wilds && state.map?.length === WIN_TILES) {
-    eachPiece(windowGrid(world), piece => record(world, piece, state.entities))
+    eachPiece(windowGrid(world), piece => recordUnlessWaiting(world, piece, state.entities))
     settleStrays(world, state.entities)
   }
+  waitingOf(world).clear()
   world.strays.clear()   // everything is rebuilt at its post
   let goal = target
   if (goal.X === undefined) {
@@ -199,14 +242,16 @@ export function enterWilds(state, world, target, { buildEntities }) {
 }
 
 // Step the window by (dx, dy) pieces: record and drop what leaves, shift
-// every position, assemble the new window and bring in what joins.
-function recentre(state, world, dx, dy, buildEntities) {
+// every position, assemble the new window and bring in what joins. In the
+// running game (`frames`: tickWilds) the path grids and what was seen are
+// carried over to the new map, and the new pieces' creatures come after.
+function recentre(state, world, dx, dy, buildEntities, frames) {
   const old = world.origin
   const next = { wx: old.wx + dx, wy: old.wy + dy }
   const stays = (wx, wy) => wx >= next.wx && wx <= next.wx + 2 && wy >= next.wy && wy <= next.wy + 2
   const leaving = []
   eachPiece(windowGrid(world), piece => { if (!stays(piece.wx, piece.wy)) leaving.push(piece) })
-  for (const piece of leaving) record(world, piece, state.entities)
+  for (const piece of leaving) { recordUnlessWaiting(world, piece, state.entities); waitingOf(world).delete(piece.key) }
   // Whatever stands in a leaving piece goes with it, whoever's it is. One
   // whose own piece stays is put back at its post below rather than lost;
   // one whose piece left while it lives on in a kept piece becomes a stray.
@@ -229,6 +274,7 @@ function recentre(state, world, dx, dy, buildEntities) {
     }
     return false
   })
+  const was = state.map, lit = state.player._fovLitMap
   shiftState(state, -dx * PIECE, -dy * PIECE)
   world.origin = next
   admitTales(world, nineAt(next))
@@ -236,9 +282,14 @@ function recentre(state, world, dx, dy, buildEntities) {
   const grid = windowGrid(world)
   state.map = assemble(grid)
   const wasIn = (wx, wy) => wx >= old.wx && wx <= old.wx + 2 && wy >= old.wy && wy <= old.wy + 2
+  if (frames) moveNav(was, state.map, -dx * PIECE, -dy * PIECE)
+  const open = frames && moveOpenSight(was, state.map, state.player, lit)
   eachPiece(grid, (piece, c, r) => {
     recordFor(world, piece.key).lastSeen = world.playtime
-    if (!wasIn(piece.wx, piece.wy)) join(state, world, piece, c, r, buildEntities)
+    if (wasIn(piece.wx, piece.wy)) return
+    if (!frames) { join(state, world, piece, c, r, buildEntities); return }
+    refell(state, world, piece, c, r)
+    waitingOf(world).set(piece.key, { unseen: open })
   })
   for (const h of rehome) build(state, grid[h.wy - next.wy][h.wx - next.wx], h.ix, h.wx - next.wx, h.wy - next.wy, buildEntities)
   setTriggers(state, grid)
@@ -286,15 +337,17 @@ function bringRing(world, player) {
 // Once per surface frame. Returns { recentred: {dx, dy} | null } so the
 // caller can move its tile cache along. `sight` (optional) says how far the
 // hero sees now ({ radius, far }, wilds/storm.js sightHere): the map takes in
-// what is explored that far, and the landmarks out to `far`.
-export function tickWilds(state, world, delta, { buildEntities, onVillage, sight } = {}) {
+// what is explored that far, and the landmarks out to `far`. `frames`: this is
+// the running game, which draws every frame and calls systems/nav.js tickNav
+// in each: what a re-centring can leave for the next frames is left for them.
+export function tickWilds(state, world, delta, { buildEntities, onVillage, sight, frames = false } = {}) {
   if (state.cave || !world.origin) return { recentred: null }
   world.playtime += delta
   let recentred = null
   const at = toWorld(world.origin, state.player.x, state.player.y)
   const inCity = isCityPiece(Math.floor(at.X / PIECE), Math.floor(at.Y / PIECE))
   const step = recentreStep(state.player.x, state.player.y, inCity ? CITY_MARGIN : undefined)
-  if (step.dx || step.dy) { recentre(state, world, step.dx, step.dy, buildEntities); recentred = step }
+  if (step.dx || step.dy) { recentre(state, world, step.dx, step.dy, buildEntities, frames); recentred = step }
 
   // the village the player stands in becomes the place they wake
   const { X, Y } = toWorld(world.origin, state.player.x, state.player.y)
@@ -325,6 +378,8 @@ export function tickWilds(state, world, delta, { buildEntities, onVillage, sight
     world._sweepT = 0
     for (const key of sweep(world, here.wx, here.wy)) dropInstances(state, key)
   }
+
+  if (!recentred && !settled(world)) settle(state, world, buildEntities)
 
   // the ring beyond the window ahead of need: from the worker when there is
   // one (piece-source.js), else made here, a piece at a time
@@ -359,7 +414,7 @@ export function snapshotWilds(state, world) {
   // (some of them may have come along into an endless land: endless/session.js bringOutside)
   const living = state.cave?.land ? [...surface.entities, ...state.entities.filter(e => e._outside)] : surface.entities
   if (world.origin && surface.map?.length === WIN_TILES) {
-    eachPiece(windowGrid(world), piece => record(world, piece, living))
+    eachPiece(windowGrid(world), piece => recordUnlessWaiting(world, piece, living))
     settleStrays(world, living)
     world.pos = toWorld(world.origin, surface.player.x, surface.player.y)
   }

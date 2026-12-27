@@ -46,6 +46,7 @@ import { CITY_OX as OX, CITY_OY as OY } from './walkers.js'
 import { LIFT_TIME, CIRCLE_TIME } from './scene-things.js'
 import { PLAN, towerRect } from './plan.js'
 import { markTileDirty } from '../../systems/tile-dirty.js'
+import { dropNav } from '../../systems/nav.js'
 import { TILE } from '../../systems/entities.js'
 import { PLAYER_HALF } from '../../systems/movement.js'
 
@@ -249,9 +250,8 @@ function syncGate(state, run, ox, oy) {
     cell.tile = down ? TILE.WALL : TILE.FLOOR
     markTileDirty(map, c.x + dx, c.y + dy)
   }
-  // the way changed: the nav grids cached on the map are stale (systems/nav.js)
-  delete map._nav
-  delete map._navWard
+  // the way changed: the nav grids cached on the map are stale
+  dropNav(map)
 }
 
 // Who is home: the doors someone is inside of (not those struck down).
