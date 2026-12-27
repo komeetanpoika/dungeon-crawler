@@ -9,6 +9,7 @@ import { markTileDirty } from '../renderer/systems/tile-dirty.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { LOOKS } from '../renderer/data/scenery.js'
 import { generatePiece } from '../renderer/wilds/piece.js'
+import { mulberry32 } from '../renderer/wilds/rand.js'
 
 const S = 32, CS = CHUNK * S
 function recordingCtx() {
@@ -115,6 +116,23 @@ test('the window moved: a chunk that lay at its edge is worked out again', () =>
   assert.ok(image(l, 4, 1) === image(anew, 4, 1))
 })
 
+test('a tree felled in the very frame the map is moved is gone from its picture', () => {
+  // (at a corner of four chunks, all of them well inside the map before and after)
+  const a = field(96, 80, (x, y) => (x + 2 * y) % 5 ? 'ow_tree_small' : null), l = layerFor(still)
+  draw(l, a, 1, 1, 3, 3)
+  assert.ok(a[33][50].overlay)
+  delete a[33][50].overlay
+  markTileDirty(a, 50, 33)
+  // the same cells a chunk further west on a new map, before anybody drew the old one again
+  const b = a.map(row => row.slice(CHUNK)), world = { look: LOOK, pictures, offX: CHUNK, offY: 0, seed: 7 }
+  l.rekey(a, b, -1, 0)
+  l.setScenery(world)
+  draw(l, b, 1, 1, 2, 2)
+  const anew = makeTileLayer(canvas); anew.clock = still; anew.setScenery(world)
+  draw(anew, b, 1, 1, 2, 2)
+  for (const [cx, cy] of [[1, 1], [2, 1], [1, 2], [2, 2]]) assert.ok(image(l, cx, cy) === image(anew, cx, cy), `chunk ${cx},${cy}`)
+})
+
 test('a large screen: the bakes ahead stop, and never push one another out', () => {
   const one = land(), map = Array.from({ length: 240 }, (_, y) => Array.from({ length: 240 }, (_, x) => one[y % 80][x % 80]))
   for (const row of one) for (const c of row) if (c.overlay) c.over = true   // (every chunk with a top: two canvases)
@@ -124,4 +142,69 @@ test('a large screen: the bakes ahead stop, and never push one another out', () 
   const before = made
   for (let i = 0; i < 20; i++) draw(l, map, 3, 3, 6, 4)
   assert.equal(made, before, 'nothing more is made while the view stands still')
+})
+
+test('cells that change: only what reads them is worked out again, and every picture is the one made anew', () => {
+  const map = land()   // (home: houses, roads and woods)
+  let asked = 0
+  const look = { ...LOOK, ground: (...a) => { asked++; return LOOK.ground(...a) } }
+  const l = makeTileLayer(canvas); l.clock = still
+  l.setScenery({ look, pictures, offX: 0, offY: 0, seed: 7 })
+  draw(l, map, 0, 0, 5, 5)
+  const whole = asked
+  const rnd = mulberry32(3), at = n => Math.floor(rnd() * n)
+  const change = (x, y, to) => { const c = map[y][x]; for (const [k, v] of Object.entries(to)) if (v === null) delete c[k]; else c[k] = v; markTileDirty(map, x, y) }
+  // (a cell of the kind asked for, or any, should none be left)
+  const picked = is => { let x, y; for (let n = 0; n < 5000; n++) { x = 1 + at(78); y = 1 + at(78); if (is(map[y][x])) break } return [x, y] }
+  const kinds = {
+    fell: () => { const [x, y] = picked(c => /tree_pine_trunk/.test(c.overlay ?? '')); change(x, y, { overlay: 'ow_stump' }); change(x, y - 1, { overlay: null }) },
+    clear: () => { const [x, y] = picked(c => c.overlay); change(x, y, { overlay: null }) },
+    pull: () => { const [x, y] = picked(c => /^ow_(house|roof)_/.test(c.overlay ?? '')); change(x, y, { overlay: null }) },
+    tread: () => { const [x, y] = picked(c => /^ow_grass/.test(c.skin)); change(x, y, { skin: 'ow_dirt_1' }) },
+    plant: () => { const [x, y] = picked(c => !c.overlay); change(x, y, { overlay: 'ow_tree_small' }) },
+  }
+  const names = Object.keys(kinds)
+  let most = 0
+  for (let i = 0; i < 24; i++) {
+    const kind = names[i % names.length]
+    // (now and then many at once, as when a land is laid anew)
+    for (let n = i % 9 === 8 ? 40 : 1; n > 0; n--) kinds[kind]()
+    asked = 0
+    draw(l, map, 0, 0, 5, 5)
+    if (kind === 'fell' && i % 9 !== 8) most = Math.max(most, asked)
+    const anew = layerFor(still)
+    draw(anew, map, 0, 0, 5, 5)
+    for (let cy = 0; cy < 5; cy++) for (let cx = 0; cx < 5; cx++) assert.ok(image(l, cx, cy) === image(anew, cx, cy), `chunk ${cx},${cy} after change ${i} (${kind})`)
+  }
+  // (a tree in a chunk's corner is read by four chunks)
+  assert.ok(most <= whole / 25, `felling one tree looked over ${most} cells, a whole chunk is ${Math.round(whole / 25)}`)
+})
+
+// Every chunk of `map` as `l` holds it after the cells of `change(map)` ([x, y]
+// each) went, against the same drawn by a layer that never saw it before.
+function changedAsAnew(look, map, change) {
+  const lay = () => { const l = makeTileLayer(canvas); l.clock = still; l.setScenery({ look, pictures, offX: 0, offY: 0, seed: 7 }); return l }
+  const w = map[0].length / CHUNK, h = map.length / CHUNK, l = lay()
+  draw(l, map, 0, 0, w, h)
+  for (const [x, y] of change(map)) { delete map[y][x].overlay; markTileDirty(map, x, y); draw(l, map, 0, 0, w, h) }
+  const anew = lay()
+  draw(anew, map, 0, 0, w, h)
+  for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) if (image(l, cx, cy) !== image(anew, cx, cy)) return `chunk ${cx},${cy}`
+  return null
+}
+const field = (w, h, overlay) => Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => ({ tile: TILE.FLOOR, skin: 'ow_grass_0', explored: true, visible: true, ...(overlay(x, y) && { overlay: overlay(x, y) }) })))
+
+test('a house is dressed alike when its corner goes, however far from the corner a cell of it lies', () => {
+  // houses nine wide, three to a row: a wall's look is read from its house's north-west corner
+  const house = (x, y) => (x % 12 < 9 && y % 6 < 3 ? (y % 6 < 2 ? 'ow_roof_red_m' : 'ow_house_wall_stone_m') : null)
+  const map = field(48, 48, house), corners = []
+  for (let y = 0; y < 48; y += 6) for (let x = 0; x < 48; x += 12) corners.push([x, y])
+  assert.equal(changedAsAnew(LOOK, map, () => corners), null)
+})
+
+test('two trees that stand on one spot keep their order when a cell by them changes', () => {
+  // each cell puts one picture on its own foot and one on the next cell's, turned either way
+  const look = { cover: 'front', recipes: { ow_tree_small: { items: [{ pics: ['pine_b'], flip: true }, { pics: ['pine_b'], dx: [16, 16], flip: true }] } } }
+  const map = field(32, 32, () => 'ow_tree_small')
+  assert.equal(changedAsAnew(look, map, () => [[5, 5], [20, 9], [15, 16], [30, 30]]), null)
 })

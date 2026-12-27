@@ -133,9 +133,12 @@ export function findTreeHit(map, player, hitAt, reachPx) {
 
 // How many trees and rocks have been taken down, on any map. Only these two
 // functions leave a stump or cleared ground, so while the count stands nobody
-// need go over a map's cells for them again (wilds/session.js).
+// need go over a map's cells for them again (wilds/session.js). Whoever puts
+// what they left on another map as well counts it there too (countFelling:
+// endless/land.js cutOutside).
 let count = 0
 export const fellings = () => count
+export const countFelling = () => { count++ }
 
 function fell(map, x, y, def) {
   count++
@@ -180,6 +183,8 @@ export function harvest(map, x, y, weapon) {
   if (!power) return { felled: false, yield: 0, kind: null, drop: null }
   const kind = def.tool === 'chop' ? 'tree' : 'rock'
   const cell = map[y][x]
+  // (one that no axe fells: the wood round the way out of an endless plain, endless/crossing.js)
+  if (cell.keeps) return { felled: false, yield: 0, kind, drop: null, keeps: true }
   cell.chopHp = (cell.chopHp ?? def.hp) - power
   if (cell.chopHp > 0) return { felled: false, yield: 0, kind, drop: null }
   if (def.tool === 'chop') fell(map, x, y, def)

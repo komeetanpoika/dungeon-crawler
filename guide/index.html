@@ -133,6 +133,7 @@ td.wrap code { white-space: normal; }
     <li><a href="#layout">Code layout</a></li>
     <li><a href="#dungeon">Dungeon generator</a></li>
     <li><a href="#wilds">The Wilds</a></li>
+    <li><a href="#endless">The endless wood</a></li>
     <li><a href="#tiles">Tile cache</a></li>
     <li><a href="#ai">Enemy AI</a></li>
     <li><a href="#combat">Hits and blocks</a></li>
@@ -172,6 +173,7 @@ td.wrap code { white-space: normal; }
       <tr><td><code>renderer/render/</code></td><td>Canvas drawing: tile art, the chunk cache, sprites, monster rigs, weather, HUD, synthesised audio.</td></tr>
       <tr><td><code>renderer/data/</code></td><td>Tables: level configs, enemy AI rows, monsters (one JSON each), tales, PvP and netcode numbers.</td></tr>
       <tr><td><code>renderer/wilds/</code>, <code>renderer/terrain/</code></td><td>The endless outdoor world and the tile-laying library it shares with the hand-made maps.</td></tr>
+      <tr><td><code>renderer/endless/</code></td><td>Lands without end that are always some four phone screens from home: the wood behind the thicket west of Koivula, and the plain inside the cove.</td></tr>
       <tr><td><code>renderer/pvp/</code>, <code>renderer/net/</code>, <code>server/</code></td><td>The arena simulation, client netcode, and the WebSocket server that runs the same simulation in Node.</td></tr>
       <tr><td><code>tools/</code></td><td>Editors, generators, extractors, benches and probes. Never shipped; game code may not import from here.</td></tr>
       <tr><td><code>test/</code></td><td>About 220 <code>node:test</code> files, one per system, with <code>playwright-core</code> for canvas checks.</td></tr>
@@ -285,6 +287,96 @@ td.wrap code { white-space: normal; }
   <p class="where">Lives in <code>renderer/wilds/</code>: <code>layout.js</code> <code>roads.js</code> <code>terrain.js</code> <code>road-art.js</code> <code>features.js</code> <code>inn.js</code> <code>sites.js</code> <code>piece.js</code> <code>window.js</code> <code>shift.js</code> <code>session.js</code> <code>world.js</code> <code>piece-source.js</code> <code>piece-worker.js</code> <code>scout.js</code> <code>facts.js</code></p>
 </section>
 
+<!-- ───────────────────────────── endless ───────────────────────────── -->
+<section id="endless">
+  <h2>The endless wood</h2>
+  <p>The thicket west of Koivula is eleven tiles across, and inside it is a wood without end. Every cell is a tree an axe can fell, all but small clearings, so the hero goes only where he cuts. He can go on for as long as he likes. The way home is about four phone screens, whichever way he went.</p>
+  <figure class="plain">
+    <div class="scroll">
+    <svg viewBox="0 100 700 212" role="img" aria-label="A trail of 305 steps. Its last 51 lie in two square patches round the last two marks and are kept. The rest is forgotten. From where the trail leaves the patches a new way runs 45 steps to a new door.">
+      <g fill="none" stroke-linejoin="round">
+        <polyline style="stroke: var(--muted)" stroke-width="2" stroke-dasharray="2 5" points="14,200.4 181.4,200.4 181.4,141 311,141 311,232.8 419,232.8 419,195 510.8,195"/>
+        <rect x="514.9" y="128.9" width="132.3" height="132.3" style="fill: var(--accent); fill-opacity: .08; stroke: var(--accent); stroke-opacity: .55" stroke-dasharray="4 3"/>
+        <rect x="582.4" y="128.9" width="115" height="132.3" style="fill: var(--accent); fill-opacity: .08; stroke: var(--accent); stroke-opacity: .55" stroke-dasharray="4 3"/>
+        <polyline style="stroke: var(--accent)" stroke-width="4" points="648.5,195 510.8,195"/>
+        <polyline style="stroke: var(--blue)" stroke-width="4" points="510.8,195 491.9,195 491.9,197.7 486.5,197.7 486.5,203.1 478.4,203.1 478.4,205.8 475.7,205.8 475.7,208.5 470.3,208.5 470.3,211.2 464.9,211.2 464.9,213.9 462.2,213.9 462.2,216.6 448.7,216.6 448.7,219.3 421.7,219.3 421.7,227.4"/>
+        <rect x="612.9" y="178.5" width="71.3" height="32.9" style="stroke: var(--ink)" stroke-width="1.5"/>
+      </g>
+      <circle cx="14" cy="203" r="6" style="fill: var(--bg); stroke: var(--muted)" stroke-width="2"/>
+      <circle cx="421.7" cy="229" r="7" style="fill: var(--blue)"/>
+      <circle cx="581" cy="195" r="4.5" style="fill: var(--accent)"/>
+      <circle cx="648.5" cy="195" r="6" style="fill: var(--ink)"/>
+      <g>
+        <text x="8" y="232">the door he came in by</text><text x="8" y="248">305 steps back, forgotten</text>
+        <text x="330" y="262">a new door</text><text x="330" y="278">96 steps from him</text>
+        <text x="424" y="184" style="fill: var(--blue)">laid for him</text>
+        <text x="518" y="122" style="fill: var(--accent)">the last two patches</text>
+        <text x="500" y="284">the hero, on a mark, and</text><text x="500" y="300">what a phone shows of it</text>
+      </g>
+      <line x1="640" y1="272" x2="648" y2="215" stroke="currentColor" stroke-opacity=".6"/>
+    </svg>
+    </div>
+    <figcaption>A real run (seed 17), just after its tenth mark. The game keeps what he changed in the two patches and the way home, 176 cells in all. After 4,000 steps it is 176 again, and was never over 300.</figcaption>
+  </figure>
+
+  <div class="sub">
+    <h3>What happens at a mark</h3>
+    <p>A mark is made where the hero stands each time he is more than 24 cells from the last one, about a phone's screen. The square round a mark is its patch. Patches hang on his trail and not on a grid, so whatever shape he cuts, his trail between two marks lies inside the first one's patch.</p>
+    <ol class="steps">
+      <li><strong>Measure</strong>The way home is the shortest walk to a door over open ground.</li>
+      <li><strong>Forget</strong>Whatever he changed outside the last two patches grows back, all but the way home. What grows is a pure function of the seed and the cell, so the trees beside a lost trail never move.</li>
+      <li><strong>Fold</strong>If the way home is over 96 steps, all of it past the patches goes too. A new way is laid from where his own trail leaves them, with a new door at its end, 96 steps in all.</li>
+      <li><strong>Disguise</strong>The new way winds, and is cut as ragged as his own trail is. Clearings beside it grow over, so nothing waits on the way home.</li>
+      <li><strong>Move the map</strong>The game still runs on an ordinary map, 224 × 224 here, laid out again round the hero. <code>shiftState</code> and the tile cache's re-key do the rest, as in the Wilds.</li>
+    </ol>
+    <p>Everything that changes lies more than 24 cells from him: past the edge of a phone's or a tablet's screen, and under the fog of war on a larger one. The wood is never seen to move. Near the door nothing folds: under 96 steps, the way home is the trail he cut. A step out counts as one step, and a step home as many as it must, which is how the wood knows how far out he is when it decides what lives in a clearing.</p>
+    <p>His own trail inside the two patches is his to walk, however he wound it, so a hero who cuts in circles has further to go. A door still near him when a new one is laid stays where it is, and works.</p>
+  </div>
+
+  <div class="sub">
+    <h3>The cove: two lands in one C</h3>
+    <p>Beside Koivula a wide wood is bent round a small meadow like the letter C. By its one gap, to the east, the hero comes onto a plain without end. If he hacks in through the trees he is in the endless wood instead, and never gets through them.</p>
+    <figure class="plain">
+      <div class="scroll">
+      <svg viewBox="0 0 760 272" role="img" aria-label="Left, the cove as it stands in the Wilds: a wide wood round a small meadow, like the letter C, with one long gap to the east. By the gap one comes onto the plain, through the trees into the endless wood. Right, what lies behind the gap: the near side of the C and the ground outside it are the same, the far side is gone, and open plain begins there.">
+      <g>
+        <path d="M0 0h6v6h-6zM12 0h6v6h-6zM36 0h18v6h-18zM72 0h6v6h-6zM108 0h6v6h-6zM120 0h54v6h-54zM198 0h42v6h-42zM354 0h6v6h-6zM0 6h6v6h-6zM12 6h12v6h-12zM42 6h12v6h-12zM120 6h18v6h-18zM144 6h30v6h-30zM198 6h30v6h-30zM6 12h6v6h-6zM18 12h6v6h-6zM30 12h6v6h-6zM60 12h6v6h-6zM72 12h6v6h-6zM108 12h6v6h-6zM120 12h18v6h-18zM150 12h42v6h-42zM198 12h18v6h-18zM0 18h12v6h-12zM30 18h6v6h-6zM54 18h12v6h-12zM72 18h6v6h-6zM84 18h6v6h-6zM96 18h6v6h-6zM108 18h84v6h-84zM198 18h6v6h-6zM234 18h18v6h-18zM264 18h18v6h-18zM48 24h12v6h-12zM66 24h12v6h-12zM84 24h6v6h-6zM96 24h48v6h-48zM150 24h6v6h-6zM162 24h24v6h-24zM222 24h30v6h-30zM258 24h6v6h-6zM270 24h12v6h-12zM288 24h6v6h-6zM96 30h6v6h-6zM114 30h18v6h-18zM138 30h18v6h-18zM162 30h6v6h-6zM216 30h6v6h-6zM228 30h54v6h-54zM288 30h6v6h-6zM198 36h12v6h-12zM216 36h6v6h-6zM228 36h12v6h-12zM246 36h48v6h-48zM180 42h6v6h-6zM192 42h48v6h-48zM246 42h24v6h-24zM276 42h12v6h-12zM246 48h6v6h-6zM258 48h12v6h-12zM282 48h18v6h-18zM306 48h6v6h-6zM318 48h18v6h-18zM252 54h18v6h-18zM288 54h12v6h-12zM312 54h24v6h-24zM252 60h84v6h-84zM6 66h6v6h-6zM252 66h66v6h-66zM324 66h12v6h-12zM252 72h24v6h-24zM282 72h48v6h-48zM252 78h12v6h-12zM270 78h36v6h-36zM312 78h18v6h-18zM336 78h6v6h-6zM252 84h12v6h-12zM270 84h72v6h-72zM252 90h12v6h-12zM270 90h6v6h-6zM282 90h18v6h-18zM306 90h36v6h-36zM252 96h12v6h-12zM294 96h6v6h-6zM306 96h30v6h-30zM300 102h6v6h-6zM312 102h24v6h-24zM294 108h6v6h-6zM312 108h18v6h-18zM336 108h6v6h-6zM294 114h30v6h-30zM330 114h18v6h-18zM258 120h6v6h-6zM294 120h48v6h-48zM252 126h6v6h-6zM294 126h18v6h-18zM318 126h18v6h-18zM342 126h12v6h-12zM264 132h6v6h-6zM294 132h36v6h-36zM336 132h18v6h-18zM264 138h6v6h-6zM282 138h18v6h-18zM306 138h24v6h-24zM336 138h24v6h-24zM30 144h6v6h-6zM258 144h6v6h-6zM276 144h6v6h-6zM288 144h12v6h-12zM306 144h6v6h-6zM318 144h6v6h-6zM330 144h6v6h-6zM342 144h18v6h-18zM30 150h6v6h-6zM258 150h42v6h-42zM306 150h6v6h-6zM324 150h12v6h-12zM270 156h42v6h-42zM318 156h18v6h-18zM348 156h6v6h-6zM18 162h6v6h-6zM48 162h6v6h-6zM252 162h6v6h-6zM270 162h42v6h-42zM318 162h12v6h-12zM336 162h12v6h-12zM246 168h12v6h-12zM270 168h12v6h-12zM288 168h18v6h-18zM312 168h12v6h-12zM342 168h12v6h-12zM246 174h6v6h-6zM270 174h6v6h-6zM282 174h12v6h-12zM300 174h6v6h-6zM324 174h12v6h-12zM342 174h12v6h-12zM30 180h6v6h-6zM228 180h6v6h-6zM246 180h6v6h-6zM258 180h6v6h-6zM270 180h6v6h-6zM282 180h18v6h-18zM312 180h6v6h-6zM324 180h30v6h-30zM24 186h18v6h-18zM222 186h12v6h-12zM282 186h18v6h-18zM336 186h6v6h-6zM348 186h6v6h-6zM12 192h30v6h-30zM102 192h6v6h-6zM342 192h6v6h-6zM12 198h36v6h-36zM90 198h18v6h-18zM300 198h12v6h-12zM336 198h18v6h-18zM0 204h30v6h-30zM36 204h12v6h-12zM96 204h12v6h-12zM126 204h6v6h-6zM144 204h6v6h-6zM198 204h6v6h-6zM300 204h18v6h-18zM324 204h6v6h-6zM342 204h6v6h-6zM0 210h18v6h-18zM30 210h6v6h-6zM102 210h6v6h-6zM114 210h18v6h-18zM144 210h6v6h-6zM198 210h6v6h-6zM228 210h6v6h-6zM300 210h18v6h-18zM324 210h30v6h-30z" style="fill: var(--ok); fill-opacity: .3"/><path d="M240 0h90v6h-90zM54 6h42v6h-42zM228 6h108v6h-108zM42 12h18v6h-18zM216 12h30v6h-30zM318 12h18v6h-18zM36 18h12v6h-12zM204 18h30v6h-30zM324 18h12v6h-12zM0 24h48v6h-48zM186 24h36v6h-36zM324 24h18v6h-18zM0 30h84v6h-84zM168 30h42v6h-42zM324 30h18v6h-18zM12 36h12v6h-12zM36 36h162v6h-162zM330 36h12v6h-12zM0 42h18v6h-18zM78 42h102v6h-102zM330 42h18v6h-18zM336 48h18v6h-18zM336 54h18v6h-18zM342 60h18v6h-18zM342 66h18v6h-18zM0 72h6v6h-6zM348 72h12v6h-12zM0 78h12v6h-12zM354 78h6v6h-6zM0 84h12v6h-12zM0 90h18v6h-18zM6 96h18v6h-18zM0 102h30v6h-30zM0 108h6v6h-6zM18 108h18v6h-18zM150 108h114v6h-114zM0 114h12v6h-12zM18 114h24v6h-24zM6 120h6v6h-6zM24 120h18v6h-18zM6 126h12v6h-12zM30 126h18v6h-18zM12 132h6v6h-6zM36 132h18v6h-18zM12 138h6v6h-6zM36 138h24v6h-24zM12 144h6v6h-6zM42 144h18v6h-18zM12 150h6v6h-6zM48 150h18v6h-18zM12 156h6v6h-6zM54 156h12v6h-12zM12 162h6v6h-6zM54 162h18v6h-18zM12 168h12v6h-12zM60 168h18v6h-18zM18 174h36v6h-36zM60 174h18v6h-18zM48 180h6v6h-6zM66 180h12v6h-12zM48 186h12v6h-12zM66 186h18v6h-18zM54 192h6v6h-6zM72 192h12v6h-12zM54 198h6v6h-6zM72 198h18v6h-18zM54 204h6v6h-6zM78 204h12v6h-12zM54 210h6v6h-6zM78 210h12v6h-12z" style="fill: var(--accent); fill-opacity: .45"/><path d="M24 48h222v6h-222zM18 54h234v6h-234zM18 60h234v6h-234zM18 66h234v6h-234zM18 72h234v6h-234zM18 78h234v6h-234zM18 84h234v6h-234zM18 90h234v6h-234zM24 96h228v6h-228zM30 102h90v6h-90zM36 108h84v6h-84zM42 114h78v6h-78zM42 120h84v6h-84zM144 120h108v6h-108zM48 126h204v6h-204zM54 132h198v6h-198zM60 138h192v6h-192zM60 144h192v6h-192zM78 150h174v6h-174zM90 156h162v6h-162zM90 162h162v6h-162zM90 168h156v6h-156z" style="fill: var(--ok); fill-opacity: .85"/>
+        <g fill="none" stroke-width="3" stroke-linecap="round">
+          <path d="M327 111H273m9 -7l-9 7l9 7" style="stroke: var(--accent)"/>
+          <path d="M153 207V156m-7 9l7 -9l7 9" style="stroke: var(--blue)"/>
+        </g>
+        <text x="0" y="238">The cove in the Wilds</text>
+        <text x="0" y="258"><tspan style="fill: var(--accent)">by the gap: the plain</tspan> · <tspan style="fill: var(--blue)">through the trees: the wood</tspan></text>
+      </g>
+      <g transform="translate(400 0)">
+        <path d="M198 6h12v6h-12zM216 6h6v6h-6zM228 6h18v6h-18zM258 6h6v6h-6zM270 6h18v6h-18zM294 6h30v6h-30zM330 6h6v6h-6zM138 12h222v6h-222zM138 18h222v6h-222zM138 24h18v6h-18zM162 24h24v6h-24zM222 24h30v6h-30zM258 24h6v6h-6zM270 24h12v6h-12zM288 24h6v6h-6zM120 30h6v6h-6zM132 30h24v6h-24zM162 30h6v6h-6zM216 30h6v6h-6zM228 30h54v6h-54zM288 30h6v6h-6zM78 36h18v6h-18zM120 36h30v6h-30zM198 36h12v6h-12zM216 36h6v6h-6zM228 36h12v6h-12zM246 36h48v6h-48zM78 42h6v6h-6zM114 42h36v6h-36zM180 42h6v6h-6zM192 42h48v6h-48zM246 42h24v6h-24zM276 42h12v6h-12zM72 48h6v6h-6zM90 48h6v6h-6zM108 48h42v6h-42zM246 48h6v6h-6zM258 48h12v6h-12zM282 48h18v6h-18zM306 48h6v6h-6zM318 48h18v6h-18zM108 54h42v6h-42zM252 54h18v6h-18zM288 54h12v6h-12zM312 54h24v6h-24zM108 60h42v6h-42zM252 60h84v6h-84zM108 66h42v6h-42zM252 66h66v6h-66zM324 66h12v6h-12zM126 72h24v6h-24zM252 72h24v6h-24zM282 72h48v6h-48zM132 78h18v6h-18zM252 78h12v6h-12zM270 78h36v6h-36zM312 78h18v6h-18zM336 78h6v6h-6zM120 84h6v6h-6zM138 84h12v6h-12zM252 84h12v6h-12zM270 84h72v6h-72zM138 90h12v6h-12zM252 90h12v6h-12zM270 90h6v6h-6zM282 90h18v6h-18zM306 90h36v6h-36zM78 96h6v6h-6zM252 96h12v6h-12zM294 96h6v6h-6zM306 96h30v6h-30zM300 102h6v6h-6zM312 102h24v6h-24zM294 108h6v6h-6zM312 108h18v6h-18zM336 108h6v6h-6zM294 114h30v6h-30zM330 114h18v6h-18zM54 120h6v6h-6zM258 120h6v6h-6zM294 120h48v6h-48zM144 126h6v6h-6zM252 126h6v6h-6zM294 126h18v6h-18zM318 126h18v6h-18zM342 126h12v6h-12zM138 132h12v6h-12zM264 132h6v6h-6zM294 132h36v6h-36zM336 132h18v6h-18zM132 138h18v6h-18zM264 138h6v6h-6zM282 138h18v6h-18zM306 138h24v6h-24zM336 138h24v6h-24zM126 144h24v6h-24zM258 144h6v6h-6zM276 144h6v6h-6zM288 144h12v6h-12zM306 144h6v6h-6zM318 144h6v6h-6zM330 144h6v6h-6zM342 144h18v6h-18zM108 150h42v6h-42zM258 150h42v6h-42zM306 150h6v6h-6zM324 150h12v6h-12zM108 156h42v6h-42zM270 156h42v6h-42zM318 156h18v6h-18zM348 156h6v6h-6zM108 162h42v6h-42zM252 162h6v6h-6zM270 162h42v6h-42zM318 162h12v6h-12zM336 162h12v6h-12zM78 168h6v6h-6zM108 168h42v6h-42zM246 168h12v6h-12zM270 168h12v6h-12zM288 168h18v6h-18zM312 168h12v6h-12zM342 168h12v6h-12zM108 174h42v6h-42zM246 174h6v6h-6zM270 174h6v6h-6zM282 174h12v6h-12zM300 174h6v6h-6zM324 174h12v6h-12zM342 174h12v6h-12zM108 180h42v6h-42zM228 180h6v6h-6zM246 180h6v6h-6zM258 180h6v6h-6zM270 180h6v6h-6zM282 180h18v6h-18zM312 180h6v6h-6zM324 180h30v6h-30zM108 186h42v6h-42zM222 186h12v6h-12zM282 186h18v6h-18zM336 186h6v6h-6zM348 186h6v6h-6zM114 192h36v6h-36zM342 192h6v6h-6zM126 198h24v6h-24zM300 198h12v6h-12zM336 198h18v6h-18zM132 204h18v6h-18zM198 204h6v6h-6zM300 204h18v6h-18zM324 204h6v6h-6zM342 204h6v6h-6zM84 210h6v6h-6zM138 210h12v6h-12zM198 210h6v6h-6zM228 210h6v6h-6zM300 210h18v6h-18zM324 210h30v6h-30z" style="fill: var(--ok); fill-opacity: .3"/><path d="M186 24h36v6h-36zM324 24h18v6h-18zM168 30h42v6h-42zM324 30h18v6h-18zM150 36h48v6h-48zM330 36h12v6h-12zM150 42h30v6h-30zM330 42h18v6h-18zM336 48h18v6h-18zM336 54h18v6h-18zM342 60h18v6h-18zM342 66h18v6h-18zM348 72h12v6h-12zM354 78h6v6h-6zM150 108h114v6h-114z" style="fill: var(--accent); fill-opacity: .45"/><path d="M150 48h96v6h-96zM150 54h102v6h-102zM150 60h102v6h-102zM150 66h102v6h-102zM150 72h102v6h-102zM150 78h102v6h-102zM150 84h102v6h-102zM150 90h102v6h-102zM150 96h102v6h-102zM150 120h102v6h-102zM150 126h102v6h-102zM150 132h102v6h-102zM150 138h102v6h-102zM150 144h102v6h-102zM150 150h102v6h-102zM150 156h102v6h-102zM150 162h102v6h-102zM150 168h96v6h-96z" style="fill: var(--ok); fill-opacity: .85"/>
+        <rect x="184.9" y="74.4" width="158.3" height="73.1" fill="none" stroke-width="2" style="stroke: var(--ink)"/>
+        <circle cx="261" cy="111" r="5" style="fill: var(--ink)"/>
+        <path d="M96 111h-56m9 -7l-9 7l9 7" fill="none" stroke-width="3" stroke-linecap="round" style="stroke: var(--accent)"/>
+        <text x="0" y="238">What he has stepped into</text>
+        <text x="0" y="258">framed: all that a phone shows of it</text>
+      </g>
+    </svg>
+      </div>
+      <figcaption>The cove of seed 11, cell by cell. On both sides of the gap a phone shows the same cells. The back of the C is off the screen when he steps over, and it is gone.</figcaption>
+    </figure>
+    <p><strong>The door is not seen.</strong> The first door of either land is a copy of the world outside, cell by cell, laid at the same world tiles. The map is taken for another as he steps over, and the tile cache keeps every picture that is the same. A step onto ground of the copied outside puts him on the real cell it stands for.</p>
+    <p><strong>Every later gap is that gap.</strong> The way home over the plain ends at a copy too, with whoever stands outside it. It lies whole chunks from the real one and is dressed by the real one's world tiles (<code>cell.place</code>), so even the flowers match, and stepping out changes nothing he sees. Only where no phone shows it as he steps over is it no copy: there the wood opens to the plain like a bay, so that he knows the gap from afar.</p>
+    <p><strong>On open ground his trail is his track.</strong> In the wood the way home is what he cut. On the plain he walks where he likes, so what is kept is the track he trod. It is drawn on the ground, and it leads him home: about four screens, five if he comes from the east, for the gap opens to the west.</p>
+    <p><strong>He need not follow it.</strong> Most people turn round and walk back the way they feel they came. Left to the track alone they would walk for ever, so while he makes for where he came in, a gap is laid before him, out of his sight, with a track leading up to it. A gap he could walk to within 96 paces is never moved. In the tests everybody who goes home by feel from the west, the north or the south gets there, half of them in about 130 paces.</p>
+    <p><strong>The meadow is out of sight.</strong> To whoever hacks in, the meadow is a wood from the first tree on, and he must not see it turn into one. So the wood is as deep as a phone shows: 17 columns to either side of the meadow and 8 rows above and below. Where a path runs so near that one could see in from it, the edge is bushes, which no axe fells. The wood is fitted round the ways and ponds of the piece it stands in, the best of seven beside the village. A computer or a tablet shows more, and there the meadow is seen to fade into a wood. The trees he cuts in there stand again outside.</p>
+    <p><strong>And every later door is the hole he cut.</strong> However far in he goes, the way home laid for him runs through the trees to a copy of that hole, with the country he left beyond it. He comes out where he went in, and nothing outside the C changes.</p>
+    <p><strong>He gets out where he got in.</strong> Only at a gap, or where he hacked in, is everything he sees a copy of what is there. So the trees round a gap on the plain stand whatever axe he has. From inside the wood so do the edge of the ring, but for the place he cut it, and a hedge two trees deep round the copied outside.</p>
+  </div>
+
+  <div class="sub">
+    <h3>Another land</h3>
+    <p><code>land.js</code> knows nothing of trees. What grows is a ground, an object of the shape <code>woods.js</code> exports: <code>grow</code>, <code>cut</code>, <code>trodden</code>, <code>grass</code>, <code>settle</code>, <code>natural</code>, <code>clearings</code>, <code>things</code> and its <code>door</code>. One that says <code>tracks</code> is open country, as <code>plains.js</code> is. Add one to <code>GROUNDS</code> in <code>session.js</code>, and any entry of a piece's <code>caves</code> that names it with <code>endless</code> leads into it. Typing <code>grove</code> in the Wilds goes straight into the wood, and so does <code>?grove</code> in the address, for a phone; <code>cove</code> and <code>?cove</code> lead to the foot of the gap.</p>
+    <p>The thicket (<code>mouth.js</code>) and the cove (<code>cove.js</code>) are set into their pieces as the world takes them in, not by the Wilds' generator, so <code>GEN</code> need not change and old saves keep their records. Inside, the hero is in a cave as far as the save and a defeat are concerned, but under the sky: it grows dark there as outside. A land is never saved: every visit finds another.</p>
+  </div>
+  <p class="where">Lives in <code>renderer/endless/</code>: <code>land.js</code> <code>way.js</code> <code>woods.js</code> <code>plains.js</code> <code>things.js</code> <code>mouth.js</code> <code>cove.js</code> <code>crossing.js</code> <code>session.js</code>; the track is drawn by <code>renderer/render/track.js</code></p>
+</section>
+
 <!-- ───────────────────────────── tiles ───────────────────────────── -->
 <section id="tiles">
   <h2>Tile cache</h2>
@@ -295,6 +387,7 @@ td.wrap code { white-space: normal; }
     <p class="readout" id="ch-read" aria-live="off"></p>
     <figcaption>The outlined rectangle is the camera. A chunk flashes when it is baked. Dim chunks sit in the cache but are not drawn this frame. Click a tree to fell it: that is <code>markTileDirty</code>, and only its chunk is baked again. Fog over cells that are explored but out of sight is one rectangle per horizontal run; in a dark dungeon there is none, since the light pass's dark already says what is out of sight.</figcaption>
   </figure>
+  <p>What stands in a chunk, its trees and flowers off the grid, is worked out once and kept with it. When a cell changes, only the cells that read it (three to each side) are worked out again: some fifty for a felled tree, not the four hundred of a chunk. A chunk where a building changes is worked out whole, since a house is dressed by where its corner lies.</p>
   <p>A frame that bakes nothing spends up to two milliseconds on the chunks one past the screen's edge, a few rows or pictures at a time, so most are ready before the player reaches them.</p>
   <p>The Wilds window holds 225 chunks at a megabyte each, so the cache keeps at most 64 and drops the farthest from the view. During a mushroom trip each chunk keeps a hue-rotated copy, and only two copies are rebuilt per frame.</p>
   <p>The view is from above and to the south, so the top row of a roof or a wall is height, not ground. <code>wilds/over.js</code> opens that row when a piece is generated and marks its cells <code>over</code>, as it does a gate's arch. The tile layer bakes the ground of such a cell with the rest and its art into a second image of the chunk, which is drawn after the people: whoever stands there is behind it. A chunk without such a cell has no second image, and the cache counts canvases, so its ceiling is the same.</p>
@@ -484,6 +577,8 @@ td.wrap code { white-space: normal; }
       <tr><td class="wrap"><code>node tools/wilds/roads.mjs &lt;seed&gt;</code></td><td>The road network as a picture: countries, road sides, piece classes, town names, and the share of each class.</td></tr>
       <tr><td class="wrap"><code>node tools/wilds/coach-check.mjs</code></td><td>A live check of the coach line in Electron: signposts, the map, boarding and the ride on top of the coach.</td></tr>
       <tr><td class="wrap"><code>node tools/wilds/walk.mjs</code></td><td>A one-minute live walk of the Wilds in Electron on a throwaway profile.</td></tr>
+      <tr><td class="wrap"><code>node tools/endless/walk.mjs [shots-dir]</code></td><td>A live check of the endless wood on a phone's screen, in the web build: in by the thicket, out with the party behind, home, a defeat and a reload.</td></tr>
+      <tr><td class="wrap"><code>node tools/endless/cove.mjs [shots-dir]</code></td><td>The same for the cove: in and out by the gap without a pixel of the ground changing, over the plain and home by the track, and in through the trees and home to the hole he cut.</td></tr>
       <tr><td class="wrap"><code>node tools/perf/trace.mjs &lt;depth&gt;</code></td><td>Frame cost on a depth. <code>pvp-step.mjs</code> times the arena step and <code>tools/pvp-soak.mjs</code> soaks the server.</td></tr>
       <tr><td class="wrap"><code>node tools/map-shots/shoot.mjs</code></td><td>Photograph whole maps for review.</td></tr>
       <tr><td class="wrap"><code>node tools/trance-lab/serve.mjs</code></td><td>Tune the mushroom trip's visuals.</td></tr>
@@ -501,7 +596,7 @@ td.wrap code { white-space: normal; }
     <li><strong>Wilds cells are pure in their world tile.</strong> Never use a sequential random stream for anything a neighbouring piece can see. <code>test/wilds-terrain.test.js</code> holds the frame to it.</li>
     <li><strong>Bump <code>GEN</code> in <code>wilds/world.js</code></strong> whenever the generator's output changes. Old saves then drop their records and wake at the last village.</li>
     <li><strong>Call <code>markTileDirty</code></strong> after changing a cell's tile, overlay or skin, or the baked chunk keeps showing the old art.</li>
-    <li><strong>Convert world tiles to window tiles at the moment of use.</strong> A window tile held across frames is wrong after the next re-centre.</li>
+    <li><strong>Convert world tiles to window tiles at the moment of use.</strong> A window tile held across frames is wrong after the next re-centre, or the next mark in an endless land.</li>
     <li><strong>Heal connectivity last.</strong> Any step that stamps floor or wall after the heal can strand a region, and five failed levels become one empty room.</li>
     <li><strong>An unknown spawn kind is dropped silently</strong> by <code>buildEntities</code>. Add new kinds to its switch and to the arena's allow-list.</li>
     <li><strong>Every weapon key needs a <code>SPRITES['weapon_&lt;key&gt;']</code> entry</strong> or the canvas draws nothing. <code>test/sprites.test.js</code> guards it.</li>

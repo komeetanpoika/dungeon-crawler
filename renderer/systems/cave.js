@@ -8,6 +8,10 @@ import { makeFeedback } from './feedback.js'
 const TILE_SIZE = 32
 const centered = n => n * TILE_SIZE + TILE_SIZE / 2
 
+// Whether there is a roof over the player: a cave, a house. An endless land
+// (renderer/endless/) is entered as one enters those, but lies under the sky.
+export const underRoof = state => !!state.cave && !state.cave.land
+
 // Beaten caves regenerate this many seconds of SURFACE time after you leave;
 // a cave with its boss still alive keeps its state indefinitely.
 export const CAVE_RESET_TIME = 180
@@ -46,7 +50,12 @@ export function buildCaveState(surface, entrance, dungeon) {
     dropSpawned: dungeon.dropSpawned ?? false,
     lastBossTile: dungeon.lastBossTile ?? null,
     entranceHold: false,
+    // (the surface keeps its own lists: nothing of them is met with in here,
+    // and what moves the things in here must not move them: endless/session.js)
     caveEntrances: [],
+    houseDoors: [],
+    signs: [],
+    arcs: [],
     cave: {
       surface,
       mouth: { x: entrance.x, y: entrance.y },

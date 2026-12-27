@@ -5,6 +5,7 @@ import { DAY_LENGTH, DAY_START, weatherFor } from '../data/weather.js'
 import { campfireAlpha, isBlueFire } from './campfire.js'
 import { FIRE_DURATION } from './fire.js'
 import { LOS_CLEAR_PREFIXES } from './openmap.js'
+import { doorLamps } from '../endless/lamps.js'
 
 // Light through the day, at fractions of DAY_LENGTH. `dark` is the multiply
 // wash's alpha, `ambient` its colour, `fog` scales the mist. Linear between
@@ -95,11 +96,12 @@ export function makeWeather(mapData) {
 }
 
 // Everything that punches a hole in the night: campfires (the hermit's
-// deadwood hearth glows grey), burning fire-zone tiles, and Kalevanlinna's
-// lamps, lit windows and forge round the screen (wilds/city/fx.js keeps them
-// on the city run, in window pixels). `r` is in tiles.
+// deadwood hearth glows grey), burning fire-zone tiles, the lamps by the
+// endless wood's doors, and Kalevanlinna's lamps, lit windows and forge round
+// the screen (wilds/city/fx.js keeps them on the city run, in window pixels).
+// `r` is in tiles.
 export function lightSources(state) {
-  const out = []
+  const out = doorLamps(state)
   for (const e of state.entities ?? []) {
     if (e.type !== 'campfire') continue
     out.push({ px: e.px, py: e.py, r: CAMPFIRE_LIGHT_TILES, strength: campfireAlpha(e), grey: isBlueFire(e) })

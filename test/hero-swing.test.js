@@ -178,6 +178,21 @@ test('a pick on a rock in reach clears it and saves', () => {
   }
 })
 
+test('a tree that keeps standing (the wood round the way out of an endless plain) is struck to no end, and he thinks so', () => {
+  const hero = armed('hatchet')
+  const state = mkState(hero)
+  const cell = state.map[3][2]
+  Object.assign(cell, { tile: TILE.WALL, overlay: 'ow_tree_small', keeps: true })
+  const { calls, thoughts, hooks } = spies()
+  for (let i = 0; i < 40; i++) { hero.stamina = 100; heroSwing(state, hero, resolveCharge('hatchet', 0), null, hooks) }
+  assert.deepEqual([cell.tile, cell.overlay, cell.chopHp], [TILE.WALL, 'ow_tree_small', undefined])
+  assert.deepEqual([state.entities.length, calls.filter(c => c === 'persistIfSurface').length], [0, 0])
+  assert.ok(cues(state).includes('chop') && !cues(state).includes('tree-fall'))
+  const [key, text, secs] = thoughts[0]
+  assert.deepEqual([key, text], ['keeps', 'It does not even mark them. These trees stand.'])
+  assert.ok(secs >= 10, 'but not at every blow')
+})
+
 test('a pick on the belt lends its mine to the blade that swings', () => {
   const hero = armed('sword', { belt: weaponContents('pick') })
   const state = mkState(hero)

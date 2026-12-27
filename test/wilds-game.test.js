@@ -57,6 +57,16 @@ test('the Wilds caps the unfinished caves it keeps in the save, and tells the ti
   assert.match(SRC, /renderer\.rekeyTiles\(before, state\.map,/)
 })
 
+// what goes on in there is session.js's (test/endless-over.test.js); the game has to call it
+test('an endless land is saved as it is gone into and come out of, and whoever is in there from outside is sent home by every way out', () => {
+  const fn = name => SRC.slice(SRC.indexOf(`function ${name}(`), SRC.indexOf('\n}\n', SRC.indexOf(`function ${name}(`)))
+  assert.match(fn('crossInto'), /persistRun\(\)[\s\S]*crossOver\(/)
+  assert.match(fn('crossOut'), /crossBack\([\s\S]*persistRun\(\)/)
+  assert.match(fn('exitCave'), /if \(land\) sendHome\(state\)[\s\S]*restoreSurface\(state\)[\s\S]*persistRun\(\)/)
+  assert.match(SRC, /if \(state\.cave\?\.land\) sendHome\(state\)[^\n]*\n\s*state = adventureRespawn\(/, 'and when he falls in there')
+  assert.match(fn('persistRun'), /if \(state\.cave\?\.land && activeSave\.wilds && !outsideChanged\(state\)\) activeSave\.wilds\.day = wildsWorld\.day\s*else activeSave\.wilds = snapshotWilds/)
+})
+
 test('the game builds a camp\'s fire from its spawn', () => {
   assert.match(SRC, /case 'campfire':\s*return \[makeCampfire\(s\.x, s\.y, \{ eternal: true \}\)\]/)
 })
@@ -84,8 +94,8 @@ test('the city runtime is wired in beside the tales, with the screen and the swi
   assert.match(SRC, /import \{ readyCity, arriveCity, tickCity, noteCitySwing \} from '\.\/wilds\/city\/runtime\.js'/)
   // every arrival of the tales is one of the city's too: entering, waking, every re-centre
   // (a coach ride needs none: the window follows the coach and re-centres as on foot)
-  assert.equal((SRC.match(/arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)/g) ?? []).length, 3,
-    'after entering, after waking, and for a window built round the stocks')
+  assert.equal((SRC.match(/arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)/g) ?? []).length, 4,
+    'after entering, after waking, for a window built round the stocks, and for the cove cheat\'s')
   for (const at of [...SRC.matchAll(/arriveTales\(state, wildsWorld, taleHooks, \{ (fresh|later): true \}\)/g)]) {
     const next = SRC.slice(at.index, at.index + 160)
     assert.match(next, /arriveCity\(state, wildsWorld, cityHooks, \{ (fresh|later): true \}\)/, 'arriveCity follows arriveTales')

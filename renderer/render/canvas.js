@@ -36,6 +36,7 @@ import { iconSpriteFor } from './icons.js'
 import { spriteHue } from '../systems/rites.js'
 import { drawTile } from './tiles.js'
 import { makeTileLayer, makeDirectTileLayer, CHUNK } from './tile-layer.js'
+import { makeTrackLayer } from './track.js'
 import { drawComboFx, drawArrowTrail, drawBuffSpot, drawBuffUnder, drawBuffOver } from './pvp-fx.js'
 import { BUFF_COLORS } from '../data/pvp.js'
 import { CHAMPION } from '../data/champion.js'
@@ -1640,6 +1641,7 @@ export class Renderer {
     // buffers from the view it is handed each frame, so resize() leaves it be.
     this.lightLayer = lightLayer ?? (dom ? makeLightLayer(createCanvas) : null)
     this.tileLayer = tileLayer ?? (dom ? makeTileLayer(createCanvas) : makeDirectTileLayer())
+    this.trackLayer = dom ? makeTrackLayer(createCanvas) : null
     // The mushroom trip's two pieces, injectable like the layers above.
     this.tranceLayer = tranceLayer ?? (dom ? makeTranceLayer(createCanvas) : null)
     this.hueWheel = hueWheel ?? (dom ? makeHueWheel(createCanvas) : null)
@@ -1812,8 +1814,10 @@ export class Renderer {
 
   // The Wilds window re-centred by (dxTiles, dyTiles): move the tile cache
   // along (tile-layer.js rekey) so the visible chunks are not baked again.
-  rekeyTiles(oldMap, map, dxTiles, dyTiles) {
-    this.tileLayer.rekey?.(oldMap, map, dxTiles / CHUNK, dyTiles / CHUNK)
+  // `another`: onto another map that has most of the same cells, { offX, offY } the
+  // world tile of its cell (0, 0).
+  rekeyTiles(oldMap, map, dxTiles, dyTiles, { another = null } = {}) {
+    this.tileLayer.rekey?.(oldMap, map, dxTiles / CHUNK, dyTiles / CHUNK, { another })
   }
 
   // `frame`: { w, h } in px of a map to keep whole in view (a house): on an
@@ -1974,8 +1978,10 @@ export class Renderer {
     // light say what is out of sight: the fog of war would dim it a second
     // time, so it is left off there (cells only guessed at are fogged still).
     const sightFog = !(state.light?.kind === 'dungeon' && state.light.dark > 0)
-    this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
-      worldHue, 1 + 0.6 * colour, sightFog)
+    // (with the hero's own track over an endless plain, and where he came out of it: render/track.js)
+    const track = this.trackLayer && this.sceneryWorld && (state.cave ? state.cave.land?.track : state.trodden)
+    this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha, worldHue, 1 + 0.6 * colour, sightFog,
+      track ? tiles => this.trackLayer.draw(ctx, { map, track, ox: this.sceneryWorld.offX, oy: this.sceneryWorld.offY }, tiles, S, camX, camY, W, H) : null)
 
     // Whoever of the party is more than 40 % behind a top is seen through it
     // (render/see-behind.js): the stretch over him fades to see-through.

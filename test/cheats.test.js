@@ -145,3 +145,28 @@ describe('cheatStep', () => {
     assert.deepEqual(steps.map(s => s.level), [null, null, null, null, null, { depth: 1, wait: true }, { depth: 12, wait: false }])
   })
 })
+
+describe('parseCoveCheat', () => {
+  it('matches the cove suffix, whatever was typed before, and no letter of it does anything else', async () => {
+    const { parseCoveCheat } = await import('../renderer/systems/cheats.js')
+    const { ACTIONS } = await import('../renderer/systems/bindings.js')
+    for (const typed of ['cove', 'xxCOVE']) assert.equal(parseCoveCheat(typed), true)
+    for (const typed of ['cov', 'cover', '']) assert.equal(parseCoveCheat(typed), false)
+    for (const ch of 'cove') assert.ok(!ACTIONS.some(a => a.native.includes(ch)), ch)
+  })
+})
+
+describe('parseGroveCheat', () => {
+  it('matches the grove suffix, whatever was typed before', async () => {
+    const { parseGroveCheat } = await import('../renderer/systems/cheats.js')
+    assert.equal(parseGroveCheat('grove'), true)
+    assert.equal(parseGroveCheat('xxGROVE'), true)
+    assert.equal(parseGroveCheat('grov'), false)
+    assert.equal(parseGroveCheat('grover'), false)
+  })
+
+  it('has no letter that also walks, strikes or opens anything', async () => {
+    const { ACTIONS } = await import('../renderer/systems/bindings.js')
+    for (const ch of 'grove') assert.ok(!ACTIONS.some(a => a.native.includes(ch)), ch)
+  })
+})

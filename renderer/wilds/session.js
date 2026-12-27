@@ -22,6 +22,7 @@ import { TILE, moveOpenSight, seeAll } from '../systems/entities.js'
 import { doorAt } from '../systems/houses.js'
 import { isCityPiece, toCity } from './city/geometry.js'
 import { insideWalls } from './city/plan.js'
+import { landing } from '../endless/cove.js'
 
 // Things farther than this from the player neither think nor move.
 export const ACTIVE_TILES = 34
@@ -156,19 +157,22 @@ export function capInstances(instances, max = 4) {
   return Object.fromEntries(entries.filter(([, inst]) => inst?.cleared === true || spare-- <= 0))
 }
 
-// The walk-onto triggers and signs of the nine pieces, in window tiles; and
-// the coach stops (coach.js), one in each town's piece.
+// The walk-onto triggers and signs of the nine pieces, in window tiles; the
+// coach stops (coach.js), one in each town's piece; and the coves (endless/
+// cove.js), which are crossed into (game.js).
 function setTriggers(state, grid) {
   state.caveEntrances = []
   state.houseDoors = []
   state.signs = []
   state.coachStops = []
+  state.coves = []
   eachPiece(grid, (piece, c, r) => {
     const at = t => ({ ...t, x: t.x + c * PIECE, y: t.y + r * PIECE })
     state.caveEntrances.push(...piece.caves.map(at))
     state.houseDoors.push(...piece.doors.map(at))
     state.signs.push(...piece.signs.map(at))
     if (piece.coach) state.coachStops.push(at(piece.coach))
+    if (piece.cove) state.coves.push(at(piece.cove))
   })
   state.gates = {}
   state.mapExit = null
@@ -222,7 +226,9 @@ export function enterWilds(state, world, target, { buildEntities }) {
   state.sightCap = null
   eachPiece(grid, (piece, c, r) => { recordFor(world, piece.key).lastSeen = world.playtime; join(state, world, piece, c, r, buildEntities) })
   setTriggers(state, grid)
-  const want = toWindow(world.origin, goal.X, goal.Y)
+  let want = toWindow(world.origin, goal.X, goal.Y)
+  // (nobody wakes on a cove's ground, which would take him into its land at once: beside it)
+  for (const cove of state.coves) want = landing(cove, want.x, want.y, (x, y) => walkableAt(state.map, x, y)) ?? want
   const centre = grid[1][1]
   const at = nearestWalkable(state.map, want.x, want.y, 6)
     ?? { x: PIECE + centre.spawnPoint.x, y: PIECE + centre.spawnPoint.y }
@@ -405,9 +411,11 @@ function dropInstances(state, key) {
 // or a house.
 export function snapshotWilds(state, world) {
   const surface = state.cave ? state.cave.surface : state
+  // (some of them may have come along into an endless land: endless/session.js bringOutside)
+  const living = state.cave?.land ? [...surface.entities, ...state.entities.filter(e => e._outside)] : surface.entities
   if (world.origin && surface.map?.length === WIN_TILES) {
-    eachPiece(windowGrid(world), piece => recordUnlessWaiting(world, piece, surface.entities))
-    settleStrays(world, surface.entities)
+    eachPiece(windowGrid(world), piece => recordUnlessWaiting(world, piece, living))
+    settleStrays(world, living)
     world.pos = toWorld(world.origin, surface.player.x, surface.player.y)
   }
   const rec = exportWorld(world)

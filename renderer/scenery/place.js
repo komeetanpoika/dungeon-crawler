@@ -50,6 +50,11 @@ function rnd(X, Y, seed, salt) {
 const between = (r, [lo, hi]) => lo + Math.floor(r * (hi - lo + 1))
 const listOf = v => (Array.isArray(v) ? v : [v])
 
+// The world tile map cell (x, y) is dressed as: where it lies, (offX, offY) being the
+// world tile of cell (0, 0); or, on a cell that is a copy of another, where that one
+// does (`place`: endless/land.js), so that the two look the same to the last flower.
+export const tileOf = (map, x, y, offX, offY) => map[y]?.[x]?.place ?? { X: x + offX, Y: y + offY }
+
 // What a map's cells are called, for the recipes: f(x, y) is what stands on
 // the cell (its overlay), f.ground(x, y) what it is made of (its skin) and
 // f.deco(x, y) what is drawn on that ground (a road's verge, a rug).
