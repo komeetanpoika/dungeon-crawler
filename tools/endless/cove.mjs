@@ -14,77 +14,19 @@ import { live } from './live.mjs'
 const SHOTS = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : null
 const OUT = Number(process.argv[3] ?? 200), PARTS = ['gap', 'trees', 'fall'], ONLY = process.argv[4]
 
-await live({ port: 8125 + PARTS.indexOf(ONLY) + 1, shots: SHOTS, prefix: 'cove' }, async ({ page, ev, sleep, down, up, tap, hold, shot, adventure, followers, walk, check }) => {
+await live({ port: 8125 + PARTS.indexOf(ONLY) + 1, shots: SHOTS, prefix: 'cove' }, async ({ page, ev, sleep, down, up, tap, hold, shot, adventure, followers, walk, check, film, changed, homeward, spare }) => {
   const look = () => ev(() => {
-    const s = window.__dc.state, p = s.player, l = s.cave?.land, c = s.coves?.[0]
+    const s = window.__dc.state, p = s.player, l = s.cave?.land, c = s.coves?.find(c => !c.solid)
     return { x: p.x, y: p.y, hp: p.hp, inside: !l ? null : l.track ? 'plain' : 'wood', said: s.feedback.banner?.text ?? null, thought: s.feedback.bubble?.text ?? null, axe: p.weapon?.chop ?? p.belt?.chop ?? 0,
       ...(l && { X: l.ox + p.x, Y: l.oy + p.y, home: l.home, out: Math.round(l.out), folds: l.folds, kept: l.laid.size + (l.track?.size ?? 0) }),
       ...(c && { dx: p.x - c.x, dy: p.y - c.y, outer: c.outer, high: c.high }) }
   })
-  // ---- the frames round a crossing --------------------------------------------------
-  // The canvas of the last frames, as the game drew them; and how many of its pixels
-  // differ between the last frame on one side and the first on the other, the camera's
-  // own step taken out, and the hero, whoever else is about and what is said left out.
-  const film = () => ev(() => {
-    if (window.__film) { window.__film.length = 0; return }
-    const film = window.__film = [], canvas = document.getElementById('game-canvas'), g = canvas.getContext('2d'), real = window.requestAnimationFrame.bind(window)
-    window.requestAnimationFrame = f => real(t => {
-      f(t)
-      const s = window.__dc.state, r = window.__dc.renderer
-      film.push({ land: s.cave?.land ?? null, x: r.camX, y: r.camY, px: s.player.px, py: s.player.py, img: g.getImageData(0, 0, canvas.width, canvas.height),
-        others: [s.player, ...s.entities, ...Object.values(s.party?.members ?? {})].map(e => [e.px - r.camX, e.py - r.camY]) })
-      if (film.length > 40) film.shift()
-    })
-  })
-  // (`ring`: but for the C itself, where the trail he cut in there is trees again outside.)
-  const changed = ({ ring = false } = {}) => ev(ring => {
-    const film = window.__film, at = film.findIndex((f, i) => i && f.land !== film[i - 1].land), a = film[at - 1], b = film[at]
-    if (!a) return null
-    const { width: W, height: H } = a.img, k = W / window.__dc.renderer.viewW
-    // (between the maps he moved by whole cells, and a step)
-    const cells = v => Math.round(v / 32) * 32, dx = Math.round((b.x - a.x - cells(b.px - a.px)) * k), dy = Math.round((b.y - a.y - cells(b.py - a.py)) * k)
-    const near = (l, x, y) => l.some(([ex, ey]) => Math.abs(x / k - ex) < 60 && Math.abs(y / k - ey) < 70)
-    const c = window.__dc.state.coves?.[0], inRing = (x, y) => ring && Math.abs((b.x + x / k) / 32 - c.x - 0.5) < c.outer + 3 && Math.abs((b.y + y / k) / 32 - c.y - 0.5) < c.high + 3
-    let differ = 0, all = 0
-    const box = [W, H, 0, 0]
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const ax = x + dx, ay = y + dy
-      if (ax < 0 || ay < 0 || ax >= W || ay >= H || near(a.others, ax, ay) || near(b.others, x, y) || inRing(x, y)) continue
-      const i = (y * W + x) * 4, j = (ay * W + ax) * 4
-      all++
-      if ([0, 1, 2].every(c => Math.abs(a.img.data[j + c] - b.img.data[i + c]) <= 4)) continue
-      differ++
-      box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y)
-    }
-    return { differ, says: `${differ} of ${all} pixels${differ ? `, from ${box[0]},${box[1]} to ${box[2]},${box[3]}` : ''}` }
-  }, ring)
   const until = async (keys, inside) => {
     await hold(new Set(keys))
     for (let i = 0; i < 300 && (await look()).inside !== inside; i++) await sleep(20)
     await sleep(250)
     await hold(new Set())
   }
-  // The next cell of his track home, or of the shortest way over open ground in the wood.
-  const homeward = () => {
-    const s = window.__dc.state, l = s.cave?.land
-    if (!l) return null
-    const { map, ox, oy, track, laid } = l, HALF = 0x2000000, key = (x, y) => (x + ox + HALF) * 2 * HALF + y + oy + HALF, p = s.player
-    const on = (x, y) => map[y]?.[x]?.tile === 1 && (!track || track.has(key(x, y)) || laid.get(key(x, y))?.walk)
-    const came = new Map([[key(p.x, p.y), null]]), queue = [{ x: p.x, y: p.y }]
-    for (const c of queue) {
-      if (map[c.y][c.x].wayOut) {
-        let to = c
-        while (came.get(key(to.x, to.y)) && came.get(key(to.x, to.y)) !== queue[0]) to = came.get(key(to.x, to.y))
-        let left = 0
-        for (let at = c; came.get(key(at.x, at.y)); at = came.get(key(at.x, at.y))) left++
-        return { left, dx: to.x * 32 + 16 - p.px, dy: to.y * 32 + 16 - p.py }
-      }
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = { x: c.x + dx, y: c.y + dy }; if (on(n.x, n.y) && !came.has(key(n.x, n.y))) { came.set(key(n.x, n.y), c); queue.push(n) } }
-    }
-    return { lost: true }
-  }
-  const spare = () => ev(() => { const st = window.__dc.state; for (const m of [st.player, ...Object.values(st.party?.members ?? {})]) m.hp = m.maxHp = 300 })
-
   // (the first line of a new game is gone, and the land round him drawn)
   const begin = async () => { await adventure('cove'); await sleep(4500); await spare(); last = s = await look() }
   let s, seen, last
@@ -158,13 +100,14 @@ await live({ port: 8125 + PARTS.indexOf(ONLY) + 1, shots: SHOTS, prefix: 'cove' 
     await begin()
     await ev(() => {
       // the hatchet by the gap, a keen one, and round to the south of the ring
-      const st = window.__dc.state, p = st.player, [c] = st.coves, e = st.entities.find(o => o.type === 'floating_item' && o.contents?.weaponType === 'hatchet' && Math.abs(o.x - c.x) < c.outer + 10)
+      const st = window.__dc.state, p = st.player, c = st.coves.find(c => !c.solid), e = st.entities.find(o => o.type === 'floating_item' && o.contents?.weaponType === 'hatchet' && Math.abs(o.x - c.x) < c.outer + 10)
       const put = (x, y) => Object.assign(p, { x, y, px: x * 32 + 16, py: y * 32 + 16 })
       if (e) put(e.x, e.y)
-      // (to open ground with nothing but trees between him and the ring, as few as may be)
+      // (to open ground with nothing but trees between him and the ring, as few as may be; and trees
+      // in the ring there too: where one could see in from a way, its edge is bushes)
       window.__south = () => {
         const open = (x, y) => st.map[y][x].tile === 1, tree = (x, y) => /^ow_tree/.test(st.map[y][x].overlay ?? ''), edge = c.y + c.high, at = []
-        for (let x = c.x - 14; x <= c.x + 14; x++) { let y = edge; while (tree(x, y)) y++; if (y > edge && open(x, y)) at.push([y, Math.abs(x - c.x), x]) }
+        for (let x = c.x - 14; x <= c.x + 14; x++) { let y = edge; while (tree(x, y)) y++; if (y > edge && open(x, y) && tree(x, edge - 1) && tree(x, edge - 2)) at.push([y, Math.abs(x - c.x), x]) }
         const [y, , x] = at.sort((a, b) => a[0] - b[0] || a[1] - b[1])[0]
         put(x, y)
         for (const h of [p.weapon, p.belt]) if (h?.chop) h.chop = 12
@@ -195,13 +138,14 @@ await live({ port: 8125 + PARTS.indexOf(ONLY) + 1, shots: SHOTS, prefix: 'cove' 
     await down(' ')
     await until(['w'], 'wood')
     await down('w')
-    let through = false
+    let through = false, stuck = 0
     for (const stop = Date.now() + 90_000; Date.now() < stop;) {
       await sleep(500)
       const now = await look()
       if (now.inside !== 'wood') { through = true; break }
       if (now.out >= 110) break
-      if (now.Y === last.Y) await tap('d', 250)
+      // (round whatever stands there, to one side and then farther to the other)
+      if (now.Y === last.Y) { stuck++; await up('w'); await tap(stuck % 2 ? 'd' : 'a', 400 * stuck); await down('w') } else stuck = 0
       last = now
     }
     await up('w'); await up(' ')
@@ -214,10 +158,10 @@ await live({ port: 8125 + PARTS.indexOf(ONLY) + 1, shots: SHOTS, prefix: 'cove' 
     check(near && !near.lost && !(await lamps()), 'his trail leads him home, and there are no lamps at the end of it')
     await film()
     const gone = await walk(homeward)
-    seen = await changed({ ring: true })
+    seen = await changed({ ring: 'cove' })
     await shot('out-again')
     s = await look()
-    check(gone === null && s.inside === null && s.dy > s.high && Math.abs(s.dx - cut.dx) <= 2 && Math.abs(s.dy - cut.dy) <= 3, 'from far in he comes out by the hole he cut', `${s.dx - cut.dx},${s.dy - cut.dy} from it; ${s.said}`)
+    check(gone === null && s.inside === null && s.dy > 0 && Math.abs(s.dx - cut.dx) <= 2 && Math.abs(s.dy - cut.dy) <= 3, 'from far in he comes out by the hole he cut', `${s.dx - cut.dx},${s.dy - cut.dy} from it; ${s.said}`)
     check(seen?.differ === 0, 'and nothing outside the C is seen to change', seen?.says)
 
   }

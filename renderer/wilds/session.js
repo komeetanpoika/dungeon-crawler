@@ -158,8 +158,8 @@ export function capInstances(instances, max = 4) {
 }
 
 // The walk-onto triggers and signs of the nine pieces, in window tiles; the
-// coach stops (coach.js), one in each town's piece; and the coves (endless/
-// cove.js), which are crossed into (game.js).
+// coach stops (coach.js), one in each town's piece; and the cove and the
+// thicket (endless/cove.js, mouth.js), which are crossed into (game.js).
 function setTriggers(state, grid) {
   state.caveEntrances = []
   state.houseDoors = []

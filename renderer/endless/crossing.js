@@ -16,7 +16,8 @@
 import { landSteps, runThrough, REACH } from './land.js'
 import { plains } from './plains.js'
 import { woods } from './woods.js'
-import { sideOf, gateOf, GAP, APRON } from './cove.js'
+import { sideOf, gateOf, isBehind, GAP, APRON } from './cove.js'
+import { isLamp } from './lamps.js'
 import { BOX, REACH as READS } from '../scenery/place.js'
 import { hash } from '../wilds/rand.js'
 import { isWalkable } from '../systems/entities.js'
@@ -35,8 +36,6 @@ const BEND = { deep: 7, half: 6 }
 // anywhere on one, and as far as the pictures of what stands there reach in from,
 // with all that they are drawn by (scenery/place.js).
 const PAST = { side: 1 + BOX.side + READS, up: 1 + BOX.down + READS, down: 1 + BOX.up + READS }
-// The cosine, at the middle of the C, of the angle past which the outside is on its far side from him.
-const FAR_SIDE = -0.3
 // Out of the wood he gets where he hacked in, or this near it; elsewhere the edge of the
 // ring stands. So all that one sees as one comes out is copied: ASIDE cells more to every side.
 const BREACH = 1, ASIDE = 5
@@ -80,14 +79,13 @@ function gapForm(cove, map, view, { X0, Y0, seed }) {
   return { cells, box: boxOf(cells), approach: { dx: from - 1 - gate, dy: 0, steps: gate - from + 2 }, home: { X: X0 + x + gate, Y: Y0 + y } }
 }
 
-// The door where he hacked in, about that cell, `at`; and, as `later`, the same with
+// The door where he hacked in, at the cove or the thicket, about that cell, `at`; and, as `later`, the same with
 // a trail to it from the wood, for when the way home is laid anew.
 function ringForm(cove, map, view, at, { X0, Y0, seed }) {
   const cells = new Map(), fx = at.x - cove.x, fy = at.y - cove.y, w = view.w + PAST.side + ASIDE, north = -view.h - PAST.up - ASIDE, south = view.h + PAST.down + ASIDE
   const side = (dx, dy) => sideOf(cove, fx + dx, fy + dy), put = c => cells.set(`${c.dx},${c.dy}`, c)
-  // (what lies past the far side of the C is none of it, or he could hack his way through)
-  const near = (cx, cy) => cx * fx + cy * fy > FAR_SIDE * Math.hypot(cx, cy) * Math.hypot(fx, fy)
-  const isCopied = (dx, dy) => dx >= -w && dx <= w && dy >= north && dy <= south && side(dx, dy) !== 'in' && (side(dx, dy) !== 'out' || near(fx + dx, fy + dy))
+  // (what lies past the far side of the C is none of it: isBehind)
+  const isCopied = (dx, dy) => dx >= -w && dx <= w && dy >= north && dy <= south && side(dx, dy) !== 'in' && (side(dx, dy) !== 'out' || !isBehind(fx, fy, fx + dx, fy + dy))
   // (where he hacked in right beside the gap he may come out across its floor; from farther off it is no way for him)
   const besideGap = cove.outer + APRON + 1 - fx <= ASIDE && GAP + 1 + Math.abs(fy) <= ASIDE
   const opens = { out: true, gap: !besideGap && [-1, 1].some(s => isCopied(cove.outer + 1 - fx, s * (GAP + 1) - fy)) }
@@ -103,7 +101,7 @@ function ringForm(cove, map, view, at, { X0, Y0, seed }) {
     const deep = out ? SHUT : opens.gap && side(dx, dy) === 'gap' ? 1 : 0
     for (let ey = -deep; ey <= deep; ey++) for (let ex = -deep; ex <= deep; ex++) hedge(dx + ex, dy + ey)
   }
-  const form = { cells: [...cells.values()], box: boxOf([...cells.values()]), home: { X: X0 + at.x, Y: Y0 + at.y } }
+  const all = [...cells.values()], form = { cells: all, box: boxOf(all), home: { X: X0 + at.x, Y: Y0 + at.y }, lamps: all.filter(c => isLamp(c.cell)).map(({ dx, dy }) => [dx, dy]) }
   return { ...form, later: withTrail(form, cells, { passable: (dx, dy) => side(dx, dy) !== 'gap' || !opens.gap, cut: (dx, dy) => woods.cut(seed, X0 + at.x + dx, Y0 + at.y + dy) }) }
 }
 
@@ -124,7 +122,7 @@ function shortest(may, end) {
 // The door `form` (its `cells` by "dx,dy") with a trail cut through the trees of the ring
 // to where he hacked in, from the first cell past the form (land.js: `approach`), and on to open
 // ground outside. Null if there is none, for one who came in by a leap where nobody could walk.
-function withTrail({ box, home }, cells, { passable, cut }) {
+function withTrail({ box, home, lamps }, cells, { passable, cut }) {
   const at = ({ dx, dy }) => cells.get(`${dx},${dy}`), isOpen = c => !!c?.cell && isWalkable(c.cell.tile, c.cell)
   const past = ({ dx, dy }) => dx < box.x0 || dx > box.x1 || dy < box.y0 || dy > box.y1
   const inward = shortest(c => !at(c)?.out && !at(c)?.keeps && passable(c.dx, c.dy), past)
@@ -139,10 +137,10 @@ function withTrail({ box, home }, cells, { passable, cut }) {
     const other = TOP.test(was?.cell?.overlay) ? { dx: c.dx, dy: c.dy + 1 } : TRUNK.test(was?.cell?.overlay) ? { dx: c.dx, dy: c.dy - 1 } : null, half = other && all.get(`${other.dx},${other.dy}`)
     if (half?.cell && !isOpen(half)) all.set(`${other.dx},${other.dy}`, { ...other, skin: half.cell.skin, overlay: 'ow_tree_small', walk: false, keeps: half.keeps })
   }
-  return { cells: [...all.values()], box, home, approach: { ...start, steps: way.length, way } }
+  return { cells: [...all.values()], box, home, lamps, approach: { ...start, steps: way.length, way } }
 }
 
-// The land he is in once he has stepped onto cell `at` of the cove, `endless`
+// The land he is in once he has stepped onto cell `at` of the cove (or the thicket), `endless`
 // as coveAt has it. `map`: the world outside, (X0, Y0) the world cell of its cell
 // (0, 0); the land has the same world cells there. `view`: half his screen, in
 // cells. `seed`: the land's own; `scenery`: the one the outside is drawn by.

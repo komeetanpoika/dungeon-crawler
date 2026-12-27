@@ -1,10 +1,13 @@
-// The one way into the endless wood (renderer/endless/mouth.js): a small
-// thicket west of the home village, set into the piece the Wilds' generator
-// made without taking anything from it.
+// The way into the endless wood by its door (renderer/endless/mouth.js): a thicket west
+// of the home village, set into the piece the Wilds' generator made without taking
+// anything from it. (That one goes in without seeing it: endless-unseen.test.js. And
+// out again: endless-breach.test.js.)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { openMouth, hasMouth } from '../renderer/endless/mouth.js'
-import { GROUNDS } from '../renderer/endless/session.js'
+import { openMouth, hasMouth, mouthFoot } from '../renderer/endless/mouth.js'
+import { sideOf, coveAt, landing } from '../renderer/endless/cove.js'
+import { woods } from '../renderer/endless/woods.js'
+import { harvest, resolveHarvest } from '../renderer/systems/lumber.js'
 import { generatePiece } from '../renderer/wilds/piece.js'
 import { makeWorld, getPiece } from '../renderer/wilds/world.js'
 import { PIECE, FRAME } from '../renderer/wilds/layout.js'
@@ -28,31 +31,60 @@ function reach(cells, from) {
   return (x, y) => seen[y * PIECE + x] === 1
 }
 
-test('in every world there is a way in, and a trail\'s walk leads to it', () => {
+test('in every world there is one, and a trail\'s walk leads to its lamps', () => {
+  let whole = 0
   for (const seed of SEEDS) {
-    const piece = made(seed), mouth = openMouth(piece, seed)
-    assert.ok(mouth, `seed ${seed}: no room for the thicket`)
-    const { x, y } = mouth
-    assert.ok(GROUNDS[mouth.endless], 'it opens on a land there is')
-    assert.ok(piece.caves.includes(mouth), 'it is one of the piece\'s ways down')
-    assert.ok(reach(piece.cells, piece.spawnPoint)(x, y), `seed ${seed}: nobody can walk to it`)
-    // a gap between two lamps with the trees closed behind it: in from the south, and no other way
-    assert.equal(piece.cells[y + 1][x].tile, TILE.FLOOR)
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1]]) assert.equal(piece.cells[y + dy][x + dx].tile, TILE.WALL, `seed ${seed}: open ${dx},${dy} of the mouth`)
+    const piece = made(seed), thicket = openMouth(piece, seed)
+    assert.ok(thicket, `seed ${seed}: no room for the thicket`)
+    assert.equal(piece.cove, thicket, 'it is met with as a cove is')
+    const { x, y, high, outer, lamps, foot } = thicket, { cells } = piece, can = reach(cells, piece.spawnPoint)
+    if (outer === 13) whole++
+    // stones up to a notch in its south side, a lamp to either side of that, and trees behind it
+    assert.ok(can(x + foot[0], y + foot[1]) && can(x, y + high), `seed ${seed}: nobody can walk to it`)
+    assert.equal(sideOf(thicket, 0, high), 'out')
+    assert.match(cells[y + high][x].skin, /cobble/)
+    assert.deepEqual(lamps, [[-1, high], [1, high]])
+    for (const [dx, dy] of lamps) assert.match(cells[y + dy][x + dx].overlay, /lamp_lit/)
+    assert.equal(sideOf(thicket, 0, high - 1), 'ring')
+    const tree = resolveHarvest(cells, x, y + high - 1)
+    assert.ok(tree, `seed ${seed}: no tree to cut into between the lamps`)
+    // and that is the way in: the first tree he fells there, and nothing before it
+    for (let dy = high; dy <= foot[1]; dy++) assert.equal(coveAt([thicket], x, y + dy), null)
+    while (!harvest(cells, tree.x, tree.y, { chop: 2 }).felled);
+    assert.deepEqual([coveAt([thicket], x, y + high - 1)?.endless, cells[y + high - 1][x].tile], ['woods', TILE.FLOOR])
     // and a sign beside the way up to it
-    const sign = signNearby(piece.signs, x, y + 2) ?? signNearby(piece.signs, x + 1, y + 2)
+    const sign = signNearby(piece.signs, x, y + high + 2)
     assert.ok(sign?.lines.length && sign.title, `seed ${seed}: no sign`)
   }
+  assert.ok(whole > 0.85 * SEEDS.length, `only ${whole} of ${SEEDS.length} are as large as they should be`)
+})
+
+test('a hatchet lies by its stones, and is one of the piece\'s own things: once taken it is gone', () => {
+  for (const seed of SEEDS.slice(0, 20)) {
+    const before = made(seed), piece = made(seed), { x, y, high } = openMouth(piece, seed), [axe, ...more] = piece.spawns.slice(before.spawns.length)
+    assert.equal(more.length, 0)
+    assert.deepEqual([axe.kind, axe.contents.weaponType, axe.contents.chop], ['floating_pickup', 'hatchet', 1])
+    assert.deepEqual([axe.x, axe.y], [x - 1, y + high + 2])
+    assert.ok(reach(piece.cells, piece.spawnPoint)(axe.x, axe.y))
+  }
+})
+
+test('a game left on its ground is taken up beside it', () => {
+  const piece = made(5), thicket = openMouth(piece, 5), { x, y, high, foot } = thicket, open = (cx, cy) => piece.cells[cy]?.[cx]?.tile === TILE.FLOOR
+  // (where he cut in between the lamps; and an old save's, in the middle of what stands there now)
+  assert.deepEqual(landing(thicket, x, y + high - 1, open), { x, y: y + high })
+  assert.deepEqual(landing(thicket, x, y, open), { x: x + foot[0], y: y + foot[1] })
+  assert.equal(landing(thicket, x, y + high + 1, open), null)
 })
 
 test('nothing the piece held is lost, moved or cut off, and its frame is as its neighbours know it', () => {
   for (const seed of SEEDS) {
     const before = made(seed), piece = made(seed)
-    const mouth = openMouth(piece, seed)
-    assert.deepEqual(piece.spawns, before.spawns)
+    openMouth(piece, seed)
+    assert.deepEqual(piece.spawns.slice(0, before.spawns.length), before.spawns)
     assert.deepEqual(piece.doors, before.doors)
     assert.deepEqual(piece.gates, before.gates)
-    assert.deepEqual(piece.caves.filter(c => c !== mouth), before.caves)
+    assert.deepEqual(piece.caves, before.caves)
     assert.deepEqual(piece.signs.slice(0, before.signs.length), before.signs)
     const could = reach(before.cells, before.spawnPoint), can = reach(piece.cells, piece.spawnPoint)
     const gates = Object.entries(piece.gates).filter(([side]) => !piece.shut.includes(side)).map(([, g]) => g)
@@ -66,7 +98,7 @@ test('nothing the piece held is lost, moved or cut off, and its frame is as its 
       // what is walked on by a trail or a road is never taken for it
       assert.doesNotMatch(a.skin, /^ow_(dirt|path|road|cobble|pave)/, `seed ${seed}: it stands on a way at ${x},${y}`)
     }
-    assert.ok(changed <= 13 * 12, `seed ${seed}: ${changed} cells changed: that is no small thicket`)
+    assert.ok(changed <= 33 * 23, `seed ${seed}: ${changed} cells changed: that is no thicket any more`)
   }
 })
 
@@ -80,27 +112,28 @@ test('it never stands where it would shut a way: not in the one neck of land tha
   assert.ok(mouth, 'the meadow has room for it')
   const can = reach(piece.cells, piece.spawnPoint)
   assert.ok(can(45, 12), `the chest is cut off by a thicket at ${mouth.x},${mouth.y}`)
-  assert.ok(can(mouth.x, mouth.y))
+  assert.ok(can(mouth.x, mouth.y + mouth.high))
 })
 
-test('it stands on grass and what grows there, and nowhere that a rock lay', () => {
+test('it stands on grass and what grows there, and nowhere that rocks lay together: those are a place', () => {
+  const isRock = ({ cells }, x, y) => /^ow_rock/.test(cells[y]?.[x]?.overlay ?? ''), near = Array.from({ length: 49 }, (_, i) => [i % 7 - 3, Math.floor(i / 7) - 3]).filter(([dx, dy]) => dx || dy)
   for (const seed of [11, 23, 37, 41, 59, 73, 97, 113]) {
     const before = quiet(() => generatePiece(seed, -1, 0)), piece = quiet(() => generatePiece(seed, -1, 0))
     if (!openMouth(piece, seed)) continue
-    piece.cells.forEach((row, y) => row.forEach((c, x) => { if (/^ow_rock/.test(before.cells[y][x].overlay ?? '')) assert.equal(c.overlay, before.cells[y][x].overlay, `seed ${seed}: a rock at ${x},${y} is gone`) }))
+    piece.cells.forEach((row, y) => row.forEach((c, x) => { if (isRock(before, x, y) && near.some(([dx, dy]) => isRock(before, x + dx, y + dy))) assert.equal(c.overlay, before.cells[y][x].overlay, `seed ${seed}: a rock at ${x},${y} is gone`) }))
   }
 })
 
 test('the world has the one, by the home village, and keeps it as it is', () => {
-  const world = makeWorld(null, { seed: 77 })
-  const mouths = piece => piece.caves.filter(c => c.endless)
-  const west = quiet(() => getPiece(world, -1, 0))
-  assert.equal(mouths(west).length, 1)
-  assert.equal(quiet(() => getPiece(world, -1, 0)), west, 'asked again it is the same piece, not given a second mouth')
+  const world = makeWorld(null, { seed: 77 }), pieceAt = (wx, wy) => quiet(() => getPiece(world, wx, wy))
+  const west = pieceAt(-1, 0)
+  assert.ok(west.cove.solid)
+  assert.equal(pieceAt(-1, 0), west, 'asked again it is the same piece, not given a second one')
   for (const [wx, wy] of [[0, 0], [1, 0], [0, -1], [-1, -1], [-1, 1], [-2, 0], [5, 5]]) {
     assert.equal(hasMouth(wx, wy), false)
-    assert.equal(mouths(quiet(() => getPiece(world, wx, wy))).length, 0, `piece ${wx},${wy}`)
+    assert.ok(!pieceAt(wx, wy).cove?.solid, `piece ${wx},${wy}`)
   }
+  assert.deepEqual(mouthFoot(pieceAt), { X: west.cove.x - PIECE, Y: west.cove.y + west.cove.high + 3 })
 })
 
 test('everything the thicket and the wood are drawn with is loaded with the Wilds', () => {
@@ -109,7 +142,6 @@ test('everything the thicket and the wood are drawn with is loaded with the Wild
   const piece = made(5)
   openMouth(piece, 5)
   piece.cells.flat().forEach(look)
-  const { woods } = GROUNDS
   woods.door.cells.forEach(look)
   for (let Y = 0; Y < 90; Y++) for (let X = 0; X < 90; X++) { look(woods.grow(1, X, Y)); look(woods.cut(1, X, Y)) }
   assert.deepEqual([...missing], [])

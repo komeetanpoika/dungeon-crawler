@@ -2,8 +2,12 @@
 // spot on the plain (plains.js). Pure in the seed, the place and the toughness.
 // The foes are the packs of the Wilds at that toughness (wilds/features.js),
 // their rare ones left out, and the beasts are its forest's.
+import { weaponContents } from '../systems/entities.js'
 import { hashInt, mulberry32 } from '../wilds/rand.js'
 import { PACKS, RARE, ANIMALS } from '../wilds/features.js'
+
+// A hatchet lying at map cell (x, y), as buildEntities takes it.
+export const hatchetAt = (x, y) => ({ kind: 'floating_pickup', x, y, contents: { type: 'weapon', ...weaponContents('hatchet') } })
 
 // The spawns of place `c` ({ id, X, Y }), each on a cell of `floor` ([{ X, Y }],
 // its open cells) and no two on one, as game.js buildEntities takes them but

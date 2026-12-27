@@ -10,6 +10,8 @@
 //   gap    the way through them, GAP cells to either side of its middle row, and
 //          the clear ground before it, as far as the gate (gateOf)
 //   out    everything else
+// The thicket (mouth.js) is a wood of the same kind, `solid`: all of it is ring. It has no
+// meadow and no gap, and is met with on a map as a cove is.
 import { plotFor, frayOf, plant, put, mendBeside } from './plot.js'
 import { woods } from './woods.js'
 import { PIECE } from '../wilds/layout.js'
@@ -32,12 +34,18 @@ const MEADOW = 2         // the meadow's radius (and it lacks its northernmost r
 // or below it; or above it, where the crowns of the trees that stand there now reach up
 // towards him. So deep is the ring.
 const SEEN = { side: 17, below: 8, above: 9 }
+export const inSight = (ex, ey) => Math.abs(ex) < SEEN.side && -ey < SEEN.below && ey < SEEN.above   // a cell so far from him
+// The cosine, at the middle of a wood, of the angle past which the outside is on its far side
+// from him: he is shown none of that once he is in it, or he could hack his way through.
+const FAR_SIDE = -0.3
+export const isBehind = (dx, dy, cx, cy) => cx * dx + cy * dy < FAR_SIDE * Math.hypot(cx, cy) * Math.hypot(dx, dy)
 // There are ways, water and things about a home. What the piece holds in the ring is let
 // be (`held`) and is none of it, but there is none within CORE cells of the meadow or
 // BESIDE_GAP of the gap. And wherever one could come so near by it that one saw the meadow,
 // the wood's edge is bushes, and no axe fells those.
 const CORE = 4, BESIDE_GAP = 2, BUSH_PRICE = 4
 const BUSHES = ['ow_bush_round', 'ow_bush_0', 'ow_bush_round', 'ow_bush_1']
+export const putBush = (cells, x, y, seed) => put(cells, x, y, BUSHES[hashInt(seed, x, y, 8302) % BUSHES.length])
 // How deep the ring is; and how deep where there is no room for that in any piece: with
 // bushes all along its sides then.
 const DEPTHS = [{ side: SEEN.side, up: SEEN.below }, { side: 11, up: 6 }]
@@ -45,10 +53,14 @@ const FEW = 12           // with no more bushes than this a place is as good as 
 const EDGE = 2           // how near its piece's edge it comes
 const SIGN = { title: 'Lakeus', lines: ['By the gap: open ground, as far as you care to walk.', 'Your own track leads you home.', 'Leave your axe be. The trees do not let anyone through.'] }
 
-const EDGES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+export const EDGES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 // Whether (dx, dy) is within `side` and `up` cells of the meadow.
 const within = (dx, dy, side, up) => Math.max(0, Math.abs(dx) - side) ** 2 + Math.max(0, Math.abs(dy) - up) ** 2 <= (MEADOW + 0.5) ** 2
-export function sideOf({ outer, high, held }, dx, dy) {
+// Whether (dx, dy) is in an oval of these half-extents, a little squarer than a round one.
+const POWER = 2.4
+const inOval = ({ outer, high }, dx, dy) => (Math.abs(dx) / (outer + 0.4)) ** POWER + (Math.abs(dy) / (high + 0.4)) ** POWER <= 1
+export function sideOf({ outer, high, held, solid }, dx, dy) {
+  if (solid) return inOval({ outer, high }, dx, dy) && !held?.has(`${dx},${dy}`) ? 'ring' : 'out'
   if (dy > -MEADOW && within(dx, dy, 0, 0)) return 'in'
   if (dx > 0 && dx <= outer + APRON && Math.abs(dy) <= GAP) return 'gap'
   return within(dx, dy, outer - MEADOW, high - MEADOW) && !held?.has(`${dx},${dy}`) ? 'ring' : 'out'
@@ -74,9 +86,10 @@ function shapeOf({ side, up }) {
 }
 const SHAPES = DEPTHS.map(shapeOf)
 
-// Its gate: the gap's outermost cell; and its foot, the first cell outside it.
+// Its gate: the gap's outermost cell; and its foot, the first cell outside it (the thicket's
+// is where one comes to its lamps from).
 export const gateOf = ({ x, y, outer }) => ({ x: x + outer + APRON, y })
-export const footOf = cove => ({ x: gateOf(cove).x + 1, y: cove.y })
+export const footOf = cove => cove.solid ? { x: cove.x + cove.foot[0], y: cove.y + cove.foot[1] } : { x: gateOf(cove).x + 1, y: cove.y }
 // The same in the world, { X, Y }: `pieceAt(wx, wy)` gives its pieces.
 export function coveFoot(pieceAt) {
   const [wx, wy] = PLACES.find(([x, y]) => pieceAt(x, y).cove), { x, y } = footOf(pieceAt(wx, wy).cove)
@@ -84,7 +97,7 @@ export function coveFoot(pieceAt) {
 }
 
 // Whether one can come to a cell of the piece, on foot or with an axe or a pick.
-const comesTo = ({ cells }) => {
+export const comesTo = ({ cells }) => {
   const known = new Int8Array(PIECE * PIECE).fill(-1)
   return (x, y) => { const i = y * PIECE + x; return !!(known[i] < 0 ? known[i] = cells[y][x].tile === TILE.FLOOR || resolveHarvest(cells, x, y) ? 1 : 0 : known[i]) }
 }
@@ -105,10 +118,11 @@ function plotOf(piece, shape) {
 // Of a ring of the cells `own` ("dx,dy") those that hang together: which have nothing but
 // ring and meadow beside them, as far as these are joined, and all that lies next to those.
 // Anywhere else (a strip that a way cuts off the wood, say) whoever hacked in would find
-// the outside all round him in there, and be shut in.
-function joined(own) {
-  const isDeep = (dx, dy) => EDGES.every(([ex, ey]) => own.has(`${dx + ex},${dy + ey}`) || sideOf(NO_RING, dx + ex, dy + ey) === 'in')
-  const from = [-MEADOW - 2, 0], deep = new Set([String(from)]), out = new Set()
+// the outside all round him in there, and be shut in. `from`: a cell of the wood they are to
+// hang together with; `isMeadow(dx, dy)`: what else counts as wood, for it is one inside.
+export function joined(own, from, isMeadow = () => false) {
+  const isDeep = (dx, dy) => EDGES.every(([ex, ey]) => own.has(`${dx + ex},${dy + ey}`) || isMeadow(dx + ex, dy + ey))
+  const deep = new Set([String(from)]), out = new Set()
   for (const key of deep) {
     const [dx, dy] = key.split(',').map(Number)
     for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) {
@@ -120,7 +134,7 @@ function joined(own) {
   }
   return out
 }
-const NO_RING = { outer: 0, high: 0 }
+const inMeadow = (dx, dy) => sideOf({ outer: 0, high: 0 }, dx, dy) === 'in'
 
 // Sets the cove into the piece (`piece.cove`): { x, y, outer, inner, high, held, label },
 // `outer` and `inner` the radius of the C and of its meadow along its middle row and `high`
@@ -136,7 +150,7 @@ function lay(piece, shape, { x, y, isFree, pockets }, seed) {
   const { cells } = piece, { outer, high, ring, core, loose, opened, path, sign, foot } = shape
   const X0 = piece.wx * PIECE, Y0 = piece.wy * PIECE, on = ([dx, dy]) => [x + dx, y + dy]
   // (a pocket among its trees that nobody could come to any more is trees as well)
-  const shut = new Set(pockets.map(String)), could = ring.filter(c => isFree(...on(c)) || shut.has(String(c))), whole = joined(new Set(could.map(String)))
+  const shut = new Set(pockets.map(String)), could = ring.filter(c => isFree(...on(c)) || shut.has(String(c))), whole = joined(new Set(could.map(String)), [-MEADOW - 2, 0], inMeadow)
   const own = could.filter(c => whole.has(String(c)) || core.includes(c)), has = new Set(own.map(String)), held = new Set(loose.map(String).filter(key => !has.has(key)))
   const isOwn = (dx, dy) => has.has(`${dx},${dy}`), comes = comesTo(piece)
   // (and where the wood by the gap is too thin to go on into, nobody is let in)
@@ -144,7 +158,7 @@ function lay(piece, shape, { x, y, isFree, pockets }, seed) {
   const thin = core.filter(([dx, dy]) => !whole.has(`${dx},${dy}`) && EDGES.some(([ex, ey]) => isOut(dx + ex, dy + ey) && comes(x + dx + ex, y + dy + ey)))
   const bushes = [...new Set([...bushesAt(shape, x, y, isOwn, comes), ...thin])], bushy = new Set(bushes)
   plant(cells, own.filter(c => !bushy.has(c)), x, y, seed)
-  for (const [dx, dy] of bushes) put(cells, x + dx, y + dy, BUSHES[hashInt(seed, x + dx, y + dy, 8302) % BUSHES.length])
+  for (const [dx, dy] of bushes) putBush(cells, x + dx, y + dy, seed)
   for (const [dx, dy] of opened) put(cells, x + dx, y + dy, null, true, woods.grass(seed, X0 + x + dx, Y0 + y + dy))
   for (const [dx, dy] of path) put(cells, x + dx, y + dy, null, true, woods.trodden(seed, X0 + x + dx, Y0 + y + dy))
   put(cells, x + sign[0], y + sign[1], 'ow_sign')
@@ -188,12 +202,12 @@ export function coveAt(coves, x, y) {
 }
 
 // Whether any of its meadow is on the screen of one who stands at (x, y); `view`: half of it, in cells.
-export const seesMeadow = (cove, x, y, { w, h }) => Math.abs(x - cove.x) - cove.inner < w + 1 && Math.abs(y - cove.y) - cove.inner < h + 1
+export const seesMeadow = (cove, x, y, { w, h }) => !cove.solid && Math.abs(x - cove.x) - cove.inner < w + 1 && Math.abs(y - cove.y) - cove.inner < h + 1
 
 // Where someone wakes whose last place, (x, y), is ground the cove stands on
 // (an old save; or one made inside, which keeps the cell he crossed at): for a place
 // at the edge of the trees the open cell outside right beside it, whence he came, or
-// else at the foot of the gap. Null if it is none of the cove's.
+// else at the foot of the gap, or of the lamps. Null if it is none of the cove's.
 export function landing(cove, x, y, open) {
   const side = sideOf(cove, x - cove.x, y - cove.y)
   if (side === 'out') return null

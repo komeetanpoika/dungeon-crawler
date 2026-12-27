@@ -1,4 +1,4 @@
-// The way home of one who hacked into the cove's trees (renderer/endless/
+// The way home of one who hacked into the cove's trees, or the thicket's (renderer/endless/
 // crossing.js ringForm): however far he went in there, it ends where he hacked in,
 // with the country he left beyond the hole he cut, and he sees nothing of it change
 // as he steps out. No lamps, no clearing, and no other way out.
@@ -9,15 +9,16 @@ import { leadsTo } from '../renderer/endless/land.js'
 import { resolveHarvest } from '../renderer/systems/lumber.js'
 import { mulberry32 } from '../renderer/wilds/rand.js'
 import { woodcutter, isOpen, SIDES } from './helpers/woodcutter.js'
-import { PHONE, TABLET, DESK, EDGES, worldOf, into, looks, onScreen, cellOut, cellIn, pictures, breaches, fell, isBehind } from './helpers/cove-world.js'
+import { PHONE, TABLET, DESK, EDGES, THICKET, worldOf, into, looks, onScreen, cellOut, cellIn, pictures, breaches, fell, isBehind } from './helpers/cove-world.js'
 
 const SEEN = 24
 const NAMES = Object.keys(SIDES)
 // Some of the places to hack in, all round the ring.
-const some = (seed, n) => { const all = [...breaches(worldOf(seed))]; return Array.from({ length: n }, (_, i) => all[Math.floor((i + 0.5) * all.length / n)]) }
+// (`places` as cove-world.js worldOf has it)
+const some = (seed, n, places) => { const all = [...breaches(worldOf(seed, places))]; return Array.from({ length: n }, (_, i) => all[Math.floor((i + 0.5) * all.length / n)]) }
 // Somebody who has hacked in at (x, y): { out, land, me }.
-function hackIn(seed, { x, y }, { view = PHONE, onMark = null } = {}) {
-  const out = worldOf(seed)
+function hackIn(seed, { x, y }, { view = PHONE, onMark = null, places } = {}) {
+  const out = worldOf(seed, places)
   fell(out.map, x, y)
   const land = into(out, 'woods', x, y, { view }), me = woodcutter(land, { sees: SEEN, onMark: onMark && (v => onMark(v, land, me)) })
   return { out, land, me }
@@ -64,15 +65,15 @@ function compare(name, { out, land }, breach, view, from, to) {
 }
 
 test('far in, the way home ends where he hacked in, and stepping out he sees nothing of the outside change', () => {
-  for (const [seed, view] of [[11, PHONE], [91, PHONE], [5, TABLET], [77, DESK]]) for (const breach of some(seed, 6)) for (const folds of [1, 3]) {
-    const name = `seed ${seed}, in at ${breach.dx},${breach.dy}, ${folds} ways laid`, trip = hackIn(seed, breach, { view }), { out, land, me } = trip
+  for (const [seed, view, places] of [[11, PHONE], [91, PHONE], [5, TABLET], [77, DESK], [11, PHONE, THICKET], [5341182, PHONE, THICKET]]) for (const breach of some(seed, 6, places)) for (const folds of [1, 3]) {
+    const name = `${places ? 'thicket, ' : ''}seed ${seed}, in at ${breach.dx},${breach.dy}, ${folds} ways laid`, trip = hackIn(seed, breach, { view, places }), { out, land, me } = trip
     goIn(trip, breach, folds)
     assert.ok(land.home >= 40 && land.home <= 170, `${name}: ${land.home} steps home`)
     let from = null, n = 0
     for (; ; n++) {
       const path = me.wayHome()
       assert.ok(path, `${name}: no way home`)
-      for (const c of path) assert.doesNotMatch(land.map[c.y][c.x].skin, /cobble/, `${name}: a door on the way`)
+      for (const c of path) if (!land.map[c.y][c.x].copied) assert.doesNotMatch(land.map[c.y][c.x].skin, /cobble/, `${name}: a door on the way`)
       if (path.length === 1) break
       from = { ...me.at }
       assert.ok(me.go([path[1].x - me.at.x, path[1].y - me.at.y], { axe: false }))
@@ -89,9 +90,9 @@ test('far in, the way home ends where he hacked in, and stepping out he sees not
 })
 
 test('nothing he can see ever changes as the way home is laid anew', () => {
-  for (const [seed, view] of [[11, PHONE], [91, DESK]]) for (const breach of some(seed, 3)) {
+  for (const [seed, view, places] of [[11, PHONE], [91, DESK], [91, PHONE, THICKET]]) for (const breach of some(seed, 3, places)) {
     let marks = 0
-    const trip = hackIn(seed, breach, { view, onMark(seen, land, me) {
+    const trip = hackIn(seed, breach, { view, places, onMark(seen, land, me) {
       marks++
       for (let dy = -SEEN; dy <= SEEN; dy++) for (let dx = -SEEN; dx <= SEEN; dx++)
         assert.equal(looks(land.map[me.at.y + dy][me.at.x + dx]), looks(seen[dy + SEEN][dx + SEEN]), `seed ${seed}, in at ${breach.dx},${breach.dy}: the cell ${dx},${dy} from him, ${me.steps} steps on`)
@@ -102,8 +103,8 @@ test('nothing he can see ever changes as the way home is laid anew', () => {
 })
 
 test('however he wanders in there, there is a way home, and it is never far', () => {
-  for (const seed of [11, 5]) for (const [k, breach] of some(seed, 4).entries()) for (const view of [PHONE, DESK]) {
-    const trip = hackIn(seed, breach, { view }), { land, me } = trip, rng = mulberry32(seed + k), homes = []
+  for (const [seed, places] of [[11], [5], [11, THICKET]]) for (const [k, breach] of some(seed, 4, places).entries()) for (const view of [PHONE, DESK]) {
+    const trip = hackIn(seed, breach, { view, places }), { land, me } = trip, rng = mulberry32(seed + k), homes = []
     goIn(trip, breach, 1)
     let side = NAMES[Math.floor(rng() * 4)]
     for (let n = 0; n < 700; n++) {
@@ -121,8 +122,8 @@ test('however he wanders in there, there is a way home, and it is never far', ()
 })
 
 test('no axe takes him out of the wood but where he hacked in: not round the ring, and not by its later copies', () => {
-  for (const [seed, view] of [[11, PHONE], [91, TABLET], [5, DESK]]) for (const breach of some(seed, 5)) for (const folds of [0, 1]) {
-    const name = `seed ${seed}, in at ${breach.dx},${breach.dy}, ${folds} ways laid`, trip = hackIn(seed, breach, { view }), { out, land, me } = trip
+  for (const [seed, view, places] of [[11, PHONE], [91, TABLET], [5, DESK], [11, PHONE, THICKET], [4398621, PHONE, THICKET]]) for (const breach of some(seed, 5, places)) for (const folds of [0, 1]) {
+    const name = `seed ${seed}, in at ${breach.dx},${breach.dy}, ${folds} ways laid`, trip = hackIn(seed, breach, { view, places }), { out, land, me } = trip
     if (folds) goIn(trip, breach, folds)
     const { map } = land, W = map.length, seen = new Set([me.at.y * W + me.at.x]), queue = [me.at], outs = []
     // wherever an axe can take him

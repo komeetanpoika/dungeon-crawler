@@ -26,8 +26,8 @@ export function parseLightCheat(buffer) {
   return /lux$/.test(String(buffer).toLowerCase())
 }
 
-// In-game cheat: typing "grove" steps into the endless wood (renderer/endless/)
-// from wherever one stands in the Wilds; `?grove` in the address does it on a phone.
+// In-game cheat: typing "grove" puts one before the thicket that leads into the endless
+// wood (renderer/endless/mouth.js); `?grove` in the address does it on a phone.
 export function parseGroveCheat(buffer) {
   return /grove$/.test(String(buffer).toLowerCase())
 }

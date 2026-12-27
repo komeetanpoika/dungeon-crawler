@@ -9,7 +9,7 @@ const TILE_SIZE = 32
 const centered = n => n * TILE_SIZE + TILE_SIZE / 2
 
 // Whether there is a roof over the player: a cave, a house. An endless land
-// (renderer/endless/) is entered as one enters those, but lies under the sky.
+// (renderer/endless/) is a place apart as those are, but lies under the sky.
 export const underRoof = state => !!state.cave && !state.cave.land
 
 // Beaten caves regenerate this many seconds of SURFACE time after you leave;
