@@ -129,7 +129,7 @@ import { EPISODE_MODULES } from './systems/episodes/index.js'
 import { questFor, questFlags, questLines, makeQuestCtx } from './systems/quests.js'
 import { QUEST_MODULES } from './systems/quests/index.js'
 import { felledCells } from './systems/lumber.js'
-import { canBuildCampfire, spendLumber, buildSpot, makeCampfire, tickCampfires, cookMeat, tickBlueRest } from './systems/campfire.js'
+import { canBuildCampfire, spendLumber, buildSpot, makeCampfire, tickCampfires, cookMeat, cooksMeat, tickBlueRest } from './systems/campfire.js'
 import { isEnemy, isHittable } from './systems/factions.js'
 import { hurtCreature, CREATURE_UPDATE, CREATURE_HIT } from './systems/creatures.js'
 import { registerMonsters, getMonsterDef, makeMonsterFromDef, updateMonsterPose, isStoryCreature, spellSpares } from './systems/monsters.js'
@@ -2924,7 +2924,7 @@ function update(delta) {
   // Campfire cooking — standing on a fire cooks every raw meat carried.
   // cookMeat empties the raw stack, so it can't fire twice for the same meat.
   const fire = onFoot && state.entities.find(e => e.type === 'campfire' && e.x === player.x && e.y === player.y)
-  if (fire) {
+  if (fire && cooksMeat(fire)) {
     const n = cookMeat(player)
     if (n) {
       sfx(state, 'sizzle', { px: fire.px, py: fire.py })

@@ -32,7 +32,7 @@ const REGIONS = {
 const NAMES = Object.keys(REGIONS), LIST = Object.fromEntries(NAMES.map(r => [r, entriesOf(r)])), all = Object.values(LIST).flat()
 const by = new Map(all.map(e => [e.name, e])), of = (what, list = all) => list.filter(e => e.what === what)
 const keyOf = c => `${c.type}:${c.gearType ?? c.weaponType}`
-const PEACEFUL = ['hermit', 'villager', 'hauki', 'norppakauppias', 'norppalaulaja', 'norppavahti', 'mursu', 'kumistin']   // (the pike harms nobody)
+const PEACEFUL = ['hermit', 'villager', 'hauki', 'norppakauppias', 'norppalaulaja', 'norppavahti', 'mursu', 'kumistin']   // (the pike harms nobody who is off its pier)
 const LURKS = ['marsh/pond/hauki-1', 'strand/pier/ikuturso-1']   // in the water
 const kindOf = e => e.spawn.species ?? e.spawn.kind
 
@@ -82,11 +82,11 @@ describe('the list', () => {
     assert.ok(all.every(e => !!e.den === thieves.includes(e)))
   })
 
-  it('marks the great ones, and gives the lords of the dead a health of their own', () => {
+  it('marks the great ones, and gives the lords of the dead and the pike a health of their own', () => {
     assert.deepEqual(all.filter(e => e.great).map(e => e.name).sort(),
       ['marsh/graves/ghost-1', ...['barrow/ghost-1', 'den/bear-1', 'keep/guard-1', 'mine/spider-1', 'smelter/ogre-1', 'wolves/wolf-1'].map(n => `mountain/${n}`), 'strand/captain/ghost-1', 'strand/oldcrab/rantarapu-1'])
     assert.ok(all.filter(e => e.great).every(e => e.spawn.champion === true))
-    assert.deepEqual(all.filter(e => e.hp).map(e => [e.name, e.hp]), [['mountain/barrow/ghost-1', 18], ['marsh/graves/ghost-1', 16], ['strand/captain/ghost-1', 24]])
+    assert.deepEqual(all.filter(e => e.hp).map(e => [e.name, e.hp]), [['mountain/barrow/ghost-1', 18], ['marsh/graves/ghost-1', 16], ['marsh/pond/hauki-1', 5], ['strand/captain/ghost-1', 24]])
   })
 
   it('lets only the pike keep its wounds', () => {
