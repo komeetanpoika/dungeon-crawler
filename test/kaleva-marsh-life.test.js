@@ -47,7 +47,7 @@ describe('the marsh is lived in', () => {
   it('with the strength the design gives', () => {
     const w = lived({ where: 'marsh', clock: 200 }), hp = n => w.at(`marsh/${n}`).maxHp
     assert.deepEqual(['still/pullopete-1', 'still/guard-1', 'vipers/kyy-1', 'thieves/noita-1', 'thieves/para-1', 'graves/ghost-1', 'graves/ghost-2', 'statue/kuppari-1', 'sabbath/syojatar-1', 'pond/hauki-1', 'wallow/boar-1'].map(hp),
-      [10, 4, 1, 5, 2, 16, 2, 6, 36, 3, 4])
+      [10, 4, 1, 5, 2, 16, 2, 6, 36, 5, 4])
     assert.ok(w.at('marsh/graves/ghost-1').champion, 'a great one')
   })
 

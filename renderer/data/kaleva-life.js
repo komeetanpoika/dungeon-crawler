@@ -101,7 +101,7 @@ export const LIFE = {
         who: [['noita-1', 204, 228], ['kuppari-1', 202, 231], ['para-1', 206, 226], ['para-2', 207, 231], ['kyy-1', 206, 223], ['kyy-2', 205, 234]] },
       { id: 'sabbath', kind: 'seat', title: 'Syöjätär\'s sabbath', at: [250, 203], stand: [260, 218], roam: 6, chest: [252, 200], holds: { head: 'circlet' }, fire: [250, 205], wakes: 'You wake by Syöjätär\'s fire.',
         who: [['syojatar-1', 250, 202], ['kuppari-1', 246, 204], ['noita-1', 254, 204]] },
-      { id: 'pond', kind: 'end', title: 'The pike\'s pond', at: [223, 238], stand: [232, 238], who: [['hauki-1', 220, 238, { scars: true }]] },
+      { id: 'pond', kind: 'end', title: 'The pike\'s pond', at: [223, 238], stand: [232, 238], who: [['hauki-1', 220, 238, { scars: true, hp: 5 }]] },
     ],
     way: [['kyy-1', 382, 248], ['para-1', 280, 153, { of: 'marsh/thieves/noita-1', den: [245, 148] }], ['kyy-2', 175, 184], ['para-2', 139, 254, { of: 'marsh/coven/noita-1', den: [206, 229] }]],
     beasts: [['boar-1', 331, 240], ['boar-2', 284, 168], ['boar-3', 205, 150], ['boar-4', 150, 214], ['boar-5', 238, 284], ['mouse-1', 366, 251], ['mouse-2', 188, 287]],

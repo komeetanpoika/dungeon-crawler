@@ -8,6 +8,7 @@
 //   e.lurk       { state: 'under' | 'rising' | 'up' | 'sinking', t, taken, biteT }
 //   e.lurkSpots  [{ x, y }] water cells it may rise at (window tiles; the place's runner keeps them)
 //   e.lurkPier   { x, y } the pier's end (the pike's feeding place)
+//   e.hunter     a pike that has it hunts along its pier once it has been struck (hauki-hunt.js)
 import { CREATURE_HIT, CREATURE_UPDATE, CREATURE_ALPHA } from '../creatures.js'
 import { damagePlayer } from '../player-damage.js'
 import { startKnockback } from '../knockback.js'
@@ -15,6 +16,7 @@ import { removeItem } from '../inventory.js'
 import { stepFade } from '../fade.js'
 import { sfx } from '../sfx.js'
 import { addFloat } from '../feedback.js'
+import { hunt, rouse } from './hauki-hunt.js'
 
 const S = 32
 export const SINK_TIME = 0.6
@@ -58,6 +60,11 @@ export function updateLurker(e, state, delta) {
   const cfg = LURKERS[e.type], L = ensureLurker(e)
   const { player } = state
   if (e.pose) e.pose.facing = player.px < e.px ? Math.PI : 0
+  if (e.hunter?.on) {
+    hunt(e, state, delta)
+    stepFade(e, L.state === 'under' || L.state === 'stalk' ? 0 : 1, delta, { inTime: 0.1, outTime: 0.1 })
+    return
+  }
   L.t = Math.max(0, L.t - delta)
   if (L.state === 'under') {
     e.sink = 1
@@ -95,11 +102,12 @@ export function updateLurker(e, state, delta) {
 // once he has had enough for one rising.
 export function hitLurker(e, state, dmg) {
   const cfg = LURKERS[e.type], L = ensureLurker(e)
-  if (L.state !== 'up') return { entity: e, absorbed: true, cue: L.state === 'under' ? null : 'sink' }
+  if (L.state !== 'up') return { entity: e, absorbed: true, cue: L.state === 'under' || L.state === 'stalk' ? null : 'sink' }
   const take = cfg.oneHit ? 1 : dmg
   e.hp -= take; e.inCombat = true
   L.taken += take
-  if (e.hp > 0 && (cfg.oneHit || L.taken >= cfg.diveAt)) dive(e)
+  if (e.hp > 0 && e.hunter) rouse(e)
+  else if (e.hp > 0 && (cfg.oneHit || L.taken >= cfg.diveAt)) dive(e)
   return { entity: e, absorbed: false, cue: 'melee-hit' }
 }
 

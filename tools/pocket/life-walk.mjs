@@ -25,8 +25,9 @@
 // it went.
 // --thief: a potion found in the marsh is snatched on the path; the party goes after the thief to its den, strikes it
 // there, and has the potion again.
-// --pike: raw meat is bought of the hunter and held out at the end of the pier, a blow each time the pike is up; what it
-// had in its belly is in the bag, and the page loaded anew there is no pike and no shadow.
+// --pike: a piece of raw meat is bought of the hunter and held out at the end of the pier; struck, the pike hunts him, who
+// steps aside from its shadow and goes back to strike; what it had in its belly is in the bag, and the page loaded anew
+// there is no pike and no shadow. With `careless` he never steps aside; with a directory it is photographed.
 // --whale: the crabs under the whale, beaten as the old graves are.
 // --court: the gong struck by the keys calls the walrus; beaten twice he gives his heart, then his prize, once.
 // --turso: out on the pier Iku-Turso rises, is struck each time he is up, and leaves the wheel; the page loaded anew there is
@@ -179,6 +180,33 @@ function lifeOnPage() {
     }
     requestAnimationFrame(step)
   })
+  // the pike's hunt on its pier, for so many seconds at most: how it went, and what it cost
+  W.duel = (name, careless, seconds) => new Promise(done => {
+    const held = new Set(), from = performance.now(), press = (key, on) => { if (held.has(key) === on) return; if (on) held.add(key); else held.delete(key); window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key })) }
+    const first = window.__dc.state.player, bites = []; let was = first.hp, locked = null, up = null, blow = 0
+    const step = now => {
+      const { state } = window.__dc, p = state.player, e = state.entities.find(o => o.lifeKey === name), L = e?.lurk, s = (now - from) / 1000
+      if (p.hp < was) bites.push(+(was - p.hp).toFixed(1)); was = p.hp
+      if (!(e?.hp > 0) || p !== first || s > seconds) {
+        for (const key of [...held]) press(key, false)
+        done({ s: +s.toFixed(1), hp: Math.max(0, e?.hp ?? 0), bites, left: +p.hp.toFixed(1), down: p !== first, meat: p.inventory.filter(i => i.kind === 'meat').length })
+        return
+      }
+      const H = e.hunter, mid = (H.x0 + H.x1) / 2, chosen = L.state === 'stalk' && L.t <= 0.5
+      locked = chosen ? locked ?? now : L.state === 'rising' ? locked : null
+      up = L.state === 'up' && !L.again ? up ?? now : null
+      const open = up !== null && now - up > 250   // (as quick as a person is)
+      const goal = open ? e.px : !careless && locked !== null && now - locked > 250 ? (L.col + (L.col > mid ? -2 : 2)) * 32 + 16 : null
+      const dx = goal === null ? 0 : goal - p.px
+      press('d', dx > 6); press('a', dx < -6)
+      const at = open && Math.abs(dx) <= 6 && Math.abs(p.px - e.px) < 20
+      press(L.side < 0 ? 'w' : 's', at); press(L.side < 0 ? 's' : 'w', false)
+      blow = at ? blow + 1 : 0
+      press(' ', at && blow > 4 && Math.floor(s * 8) % 2 === 0)
+      requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
+  })
   // everybody and everything of the list taken off the map he is on, and put back
   W.empty = gone => {
     const { state, pocket } = window.__dc
@@ -311,28 +339,34 @@ async function pike() {
   await open(); await arm(); await crossIn()
   await put(bank[0] + 14, bank[1]); await sleep(300); await byKeys([[bank[0] + 14, bank[1]], bank])
   const seen = await now()
-  check(seen.hp === 3 && seen.shadow === 1 && /under the lilies/.test(seen.says ?? ''), 'its shadow goes round the pond, and the party says so', JSON.stringify(seen))
+  check(seen.hp === 5 && seen.shadow === 1 && /under the lilies/.test(seen.says ?? ''), 'its shadow goes round the pond, and the party says so', JSON.stringify(seen))
   await byKeys([bank, end]); await until(() => /Meat, perhaps/.test(window.__dc.state.feedback.bubble?.text ?? ''), null, 8000)
   check(/Meat, perhaps/.test((await now()).says ?? '') && (await now()).does === 'under', 'without meat it stays down, and they are told what it wants', (await now()).says ?? '')
-  // the hunter's counter, by the keys: three pieces of raw meat, the first thing on it
+  // the hunter's counter, by the keys: one piece of raw meat, the first thing on it; and it stays raw on his blue fire
   await put(...place('hut').who[0].slice(1, 3)); await sleep(300)
-  await ev(name => { const { state } = window.__dc, { x, y } = state.entities.find(e => e.lifeKey === name); state.player.coins = 6; window.__kw.put(x, y) }, people('hut')[0])   // (he goes about a little: one stands beside him)
-  await sleep(200); await page.keyboard.press('f'); await sleep(400)
+  // (he goes about a little, and in the first moments the frames are slow: one stands beside him, and asks again)
+  for (let i = 0; i < 4 && !await ev(() => !!document.querySelector('.menu-panel')); i++) {
+    await ev(name => { const { state } = window.__dc, { x, y } = state.entities.find(e => e.lifeKey === name); state.player.coins = 2; window.__kw.put(x, y) }, people('hut')[0])
+    await sleep(200); await page.keyboard.press('f', { delay: 80 }); await sleep(400)
+  }
   const counter = await ev(() => document.querySelector('.menu-panel')?.innerText.replace(/\s+/g, ' ').slice(0, 160) ?? null)
-  for (let i = 0; i < 3; i++) { await page.keyboard.press('Enter'); await sleep(300) }
+  await page.keyboard.press('Enter'); await sleep(300)
   await page.keyboard.press('Escape'); await sleep(300)
-  check((await bag()).meat === 3 && await ev(() => window.__dc.state.player.coins) === 0, 'three pieces of raw meat bought of the hunter', `${JSON.stringify(await bag())}; ${counter}`)
+  await put(...place('hut').fire); await sleep(600)
+  check((await bag()).meat === 1 && await ev(() => window.__dc.state.player.coins) === 0, 'a piece of raw meat bought of the hunter, and still raw on his blue fire', `${JSON.stringify(await bag())}; ${counter}`)
   await put(...bank); await sleep(300)
-  const blows = []
   await byKeys([bank, end])
   await page.keyboard.down('a'); await sleep(120); await page.keyboard.up('a')   // (he looks out over the water)
-  for (let i = 0; i < 3; i++) {
-    const up = await until(name => window.__dc.state.entities.find(e => e.lifeKey === name)?.lurk?.state === 'up', PIKE, 9000)
-    if (!up) break
-    if (i === 0) blows.push(`up, and the shadow ${(await now()).shadow}`)
-    await page.keyboard.press(' ', { delay: 60 }); await sleep(700); blows.push((await now()).hp)
-  }
-  check(blows.slice(1).join() === '2,1,0', 'up for each piece, and down at each blow', blows.join(', '))
+  check(await until(name => window.__dc.state.entities.find(e => e.lifeKey === name)?.lurk?.state === 'up', PIKE, 9000), 'it comes up for the meat')
+  await page.keyboard.press(' ', { delay: 60 }); await sleep(300)
+  check((await now()).hp === 4, 'and goes down at the first blow')
+  // roused, it hunts: he steps aside from its shadow a quarter of a second after it has chosen its place, and goes back to strike
+  const careless = args.includes('careless'), shots = args.find(a => a.includes('/'))
+  const duel = ev(([name, careless]) => window.__kw.duel(name, careless, 75), [PIKE, careless])
+  if (shots) for (const [what, side] of [['up', 1], ['up', -1], ['stalk', 1], ['stalk', -1]]) if (await until(([name, what, side]) => { const L = window.__dc.state.entities.find(e => e.lifeKey === name)?.lurk; return L?.state === what && L.side === side && L.t < L.long - 0.1 }, [PIKE, what, side], 14_000)) await page.screenshot({ path: `${shots}/pike-${what}-${side < 0 ? 'north' : 'south'}.png` })
+  const how = await duel
+  check(careless || (how.hp === 0 && how.meat === 0), careless ? 'whoever stands still' : 'beaten with that one piece', JSON.stringify(how))
+  if (careless) return
   await sleep(500); await byKeys([end, bank]); await sleep(300)
   const won = await bag()
   check(won.sampo_marsh === 1 && won.pike_jaw === 1 && !won.meat, 'the hopper and the jawbone are in the bag', JSON.stringify(won))

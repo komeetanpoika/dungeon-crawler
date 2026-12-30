@@ -103,6 +103,10 @@ export function campfireAlpha(fire) {
   return 0.3 + 0.7 * Math.max(0, left) / CAMPFIRE_FADE
 }
 
+// The blue fires of the Kalevanlinna map, where the party wakes when it falls (pocket/life.js; they have a `lifeKey`),
+// leave raw meat raw: whoever stands by one to be safe would lose the pike's bait. Any other fire cooks, blue or not.
+export const cooksMeat = fire => !(fire.blue && fire.lifeKey)
+
 // Every raw meat stack becomes cooked meat. Returns how many were cooked.
 export function cookMeat(player) {
   const total = player.inventory.reduce((n, it) => it.kind === 'meat' ? n + (it.count ?? 1) : n, 0)
