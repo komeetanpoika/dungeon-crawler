@@ -108,11 +108,10 @@ export async function launchWeb({ url, save, errors = [], width = 1024, height =
 
 // Title -> the Wilds, waiting until the window and the town are up.
 export async function enterWilds(page) {
-  // (the title's scene is a canvas over its menu since the signpost title: the menu is
-  // worked with the keys, and Adventure is its first line)
+  // (the Wilds have no entry on the title: their cheat is typed on it, once it is up)
   await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
   await page.waitForTimeout(800)
-  await page.keyboard.press('Enter')
+  await page.keyboard.type('wilds', { delay: 60 })
   await page.waitForFunction(() => !!window.__dc?.wilds?.origin && !!window.__dc.state?.map, null, { timeout: 60_000 })
 }
 

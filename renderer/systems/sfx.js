@@ -52,10 +52,22 @@ export const CUE_NAMES = [
   // para's spindle legs and its raspberry, a hex cast and taking hold,
   // knitting needles, the cupping horn, a viper's hiss, Syöjätär's spit
   'para-skitter', 'raspberry', 'hex-cast', 'hex-hit', 'knit', 'cup', 'hiss', 'spit',
+  // a blue fire flaring up: the place to wake now, or its camp is beaten (pocket/life.js)
+  'fire-flare',
+  // the ogre's hammer at his smelter, and the drum in the Mountain King's hall, both heard from afar (pocket/life-mountain.js)
+  'ogre-hammer', 'king-drum',
+  // the drowned church's bell in the pike's marsh (pocket/kaleva-pike.js)
+  'marsh-bell',
+  // the strand's sea as it draws back (pocket/kaleva-ebb.js), and the whirl off its pier (pocket/kaleva-shore.js)
+  'sea-ebbs', 'whirl-murmur',
+  // what is heard over it from far off (pocket/life-strand.js): the walrus's gong in the wind, the drowned captain's bell
+  'gong-hum', 'ship-bell',
   // the seal folk (norppalaulaja.js, norppavahti.js, mursu.js, kumistin.js):
   // the singer's song, a seal's bark, a harpoon thrown, the court's gong, the
   // walrus's snort before a move and his belly coming down
   'seal-song', 'seal-bark', 'harpoon', 'gong', 'flop', 'walrus-snort',
+  // the shore crab (rantarapu.js): its claws clicking as they stand up, closing, and its shell as it dies
+  'crab-click', 'crab-snap', 'crab-crack',
   // what the kinds of dungeon do (systems/dungeon-mechanics.js): a band of
   // spike plates standing up, a mimic's bite, a tomb's lid, bones kicked
   // apart and bones getting up, loose roof cracking (it lands as `rockfall`),

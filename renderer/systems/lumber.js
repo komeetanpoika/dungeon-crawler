@@ -21,6 +21,14 @@ export const TREES = {
   ow_tree_apple:        { hp: 3, yield: 1, cells: 1 },
   ow_deadtree_0:        { hp: 2, yield: 1, cells: 1, drop: 'deadwood' },
   ow_deadtree_1:        { hp: 2, yield: 1, cells: 1, drop: 'deadwood' },
+  // those of the Kalevanlinna map (data/scenery-kaleva.js)
+  ow_deadtree_kelo:     { hp: 2, yield: 1, cells: 1, drop: 'deadwood' },
+  ow_deadtree_bog:      { hp: 2, yield: 1, cells: 1, drop: 'deadwood' },
+  ow_deadtree_char:     { hp: 2, yield: 1, cells: 1, drop: 'deadwood' },
+  ow_deadtree_mire:     { hp: 2, yield: 1, cells: 1, drop: 'deadwood' },
+  ow_tree_birch:        { hp: 3, yield: 1, cells: 1 },
+  ow_tree_bogpine:      { hp: 3, yield: 1, cells: 1 },
+  ow_tree_spruce:       { hp: 4, yield: 2, cells: 1 },
   // the hermit's grey trees (the Wilds' flame-thief tale, wilds/sites.js): only they give grey wood
   ow_greytree_0:        { hp: 2, yield: 1, cells: 1, drop: 'greywood' },
   ow_greytree_1:        { hp: 2, yield: 1, cells: 1, drop: 'greywood' },

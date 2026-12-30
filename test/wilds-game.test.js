@@ -42,14 +42,15 @@ test('the window re-centres before update reads the map, and the tile cache foll
   assert.match(update, /asleep\(e, player\)/)
 })
 
-test('the title offers The Wilds and the level20 cheat reaches it', () => {
-  assert.match(SRC, /onWilds: \(\) => beginRun\(WILDS_DEPTH, 'wilds'\)/)
+test('the Wilds are reached by the cheat `wilds` on the title, and by ?wilds in the address', () => {
+  assert.match(SRC, /onCheat: \(depth\) => beginRun\(depth\)/)   // (the word: cheats.test.js; the mode: mode.test.js)
+  assert.match(SRC, /else if \(!bench && new URLSearchParams\(location\.search\)\.has\('wilds'\)\) beginRun\(WILDS_DEPTH, 'wilds'\)/)
   assert.match(SRC, /mode === 'wilds' \? savedWilds/)
 })
 
 // found by the whole-branch review
 test('a hit on an animal does not write the whole Wilds save', () => {
-  assert.match(SRC, /npcDirty = false; if \(runMode !== 'wilds'\) persistRun\(\)/)
+  assert.match(SRC, /npcDirty = false; if \(runMode !== 'wilds' && runMode !== 'pocket'\) persistRun\(\)/)
 })
 
 test('the Wilds caps the unfinished caves it keeps in the save, and tells the tile cache which map it replaced', () => {
@@ -110,12 +111,14 @@ test('the city runtime is wired in beside the tales, with the screen and the swi
   // a swing, a shot and a cast each make the townsfolk flinch: the cast in
   // game.js, the swing in hero-swing.js and the shot in hero-step.js, both on
   // the world game.js has now
-  assert.equal((SRC.match(/noteCitySwing\(state, wildsWorld\)/g) ?? []).length, 1)
+  assert.equal((SRC.match(/noteCitySwing\(state, townWorld\(\)\)/g) ?? []).length, 1)
   assert.match(SWING, /import \{ noteCitySwing \} from '\.\.\/wilds\/city\/runtime\.js'/)
   assert.equal((SWING.match(/noteCitySwing\(state, hooks\.wildsWorld\(\)\)/g) ?? []).length, 1)
   assert.match(STEP, /import \{ noteCitySwing \} from '\.\.\/wilds\/city\/runtime\.js'/)
   assert.equal((STEP.match(/noteCitySwing\(state, hooks\.wildsWorld\(\)\)/g) ?? []).length, 1)
-  assert.match(SRC, /const heroHooks = \{[^}]*\n\s*wildsWorld: \(\) => wildsWorld,\n/)
+  assert.match(SRC, /const heroHooks = \{[^}]*\n\s*wildsWorld: \(\) => townWorld\(\),\n/)
+  // the town's world is the Wilds' wherever there is one, else the Kalevanlinna map's stand-in
+  assert.match(SRC, /const townWorld = \(\) => wildsWorld \?\? pocketRun\?\.town \?\? null\n/)
 })
 
 // The coach (wilds/coach.js); its rules are test/wilds-coach.test.js, the
@@ -156,7 +159,7 @@ test("the city's law is wired in: violence from npcStruck, the arrest's fade, a 
   assert.match(SRC, /import \{ cityViolence, arrest, toStocks, clearCrime \} from '\.\/wilds\/city\/law\.js'/)
   // every npc the player strikes reaches the law, with the hit path's source (the watch's own blows say 'watch')
   assert.match(SRC, /function npcStruck\(e, alive = e\.hp > 0, source = 'player'\)/)
-  assert.match(SRC, /if \(e\.cityKey !== undefined && wildsWorld\) cityViolence\(state, wildsWorld, e, \{ killed: !alive, source \}\)/)
+  assert.match(SRC, /if \(e\.cityKey !== undefined && townWorld\(\)\) cityViolence\(state, townWorld\(\), e, \{ killed: !alive, source \}\)/)
   assert.match(SRC, /npcStruck\(e, e\.hp > 0, source\)/)
   assert.match(SRC, /hurt: \(target, amount\) => hurtEntity\(target, amount, \{ source: 'watch', hitCue: null \}\)/)
   // a watchman's blow on a registry creature is not the player's: its reaction line is no thought of theirs
@@ -165,10 +168,11 @@ test("the city's law is wired in: violence from npcStruck, the arrest's fade, a 
   assert.doesNotMatch(hurt, /if \(r\.think\) think\(/)
   // the arrest follows the town's tick: fade, and the stocks at its darkest
   const upd = SRC.slice(SRC.indexOf('tickCity(state, wildsWorld, delta, cityHooks)'))
-  assert.ok(upd.indexOf('if (state.arrest) arrest(state)') > 0 && upd.indexOf('if (state.arrest) arrest(state)') < 300, 'the arrest beside tickCity')
-  assert.match(upd.slice(0, 700), /ARREST_FADE \/ 2[\s\S]*seatInStocks\(\)/)
+  assert.ok(upd.indexOf('tickArrest(delta)') > 0 && upd.indexOf('tickArrest(delta)') < 300, 'the arrest beside tickCity')
+  assert.match(SRC, /tickTown\(state, pocketRun, delta, cityHooks\)\n\s*tickArrest\(delta\)/, 'and beside the Kalevanlinna map\'s town')
+  assert.match(SRC, /function tickArrest\(delta\) \{\s*if \(state\.arrest\) arrest\(state\)[\s\S]{0,300}ARREST_FADE \/ 2[\s\S]{0,60}seatInStocks\(\)/)
   // the window built round the stocks when the square is beyond it: the same arrival as a wake's
-  assert.match(SRC, /function seatInStocks\(\) \{[\s\S]{0,80}toStocks\(state, wildsWorld, at => \{\s*enterWilds\(state, wildsWorld, at, wildsHooks\)\s*arriveTales\(state, wildsWorld, taleHooks, \{ fresh: true \}\)\s*arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)/)
+  assert.match(SRC, /function seatInStocks\(\) \{[\s\S]{0,80}toStocks\(state, townWorld\(\), at => \{[^\n]*\s*enterWilds\(state, wildsWorld, at, wildsHooks\)\s*arriveTales\(state, wildsWorld, taleHooks, \{ fresh: true \}\)\s*arriveCity\(state, wildsWorld, cityHooks, \{ fresh: true \}\)/)
   // in the stocks a key press only jeers (the presses are systems/hero-step.js's heroPresses)
   assert.match(STEP, /if \(hero\.stocks\) sfx\(state, 'jeer'[^}]*\}\)\n\s*else struggle\(hero\)/)
   // a wake and a load forget
@@ -189,11 +193,11 @@ test('sinituli: a fire the player builds is blue, and its light mends', () => {
   assert.match(SRC, /tickBlueRest\(state, delta\)/)
 })
 
-test('the title: Adventure is the Wilds, PvP arena is online play on the web and a local match on the desktop', () => {
+test('the title: Adventure is the Kalevanlinna map, PvP arena is online play on the web and a local match on the desktop', () => {
   const title = SRC.slice(SRC.indexOf('menu.showTitle(meta, {'), SRC.indexOf('menu.showTitle(meta, {') + 700)
-  assert.match(title, /onWilds: \(\) => beginRun\(WILDS_DEPTH, 'wilds'\)/)
+  assert.match(title, /onAdventure: \(\) => beginRun\(KALEVA_DEPTH, 'pocket'\)/)
   assert.match(title, /onPvpArena: \(\) => \(window\.saveAPI\?\.isWeb \? goOnline\(\) : goPvpPicker\(\)\)/)
-  assert.ok(!/onTimewarp|onAdventure/.test(title), 'the old modes are still wired to the title')
+  assert.ok(!/onTimewarp|onWilds/.test(title), 'the old modes are still wired to the title')
   assert.ok(!SRC.includes('Loading the Wilds'), 'the player still reads "the Wilds" as the mode\'s name')
 })
 

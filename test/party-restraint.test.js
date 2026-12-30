@@ -498,5 +498,5 @@ test('game.js hands every shared hit path the maker\'s spare, and the thorns and
 })
 
 test('a helper\'s cast draws no notice in the city: showCast notes it only for the driven member', () => {
-  assert.ok(fn('showCast').includes('if (isDriven(state, player)) noteCitySwing(state, wildsWorld)'))
+  assert.ok(fn('showCast').includes('if (isDriven(state, player)) noteCitySwing(state, townWorld())'))
 })

@@ -61,6 +61,86 @@ test('a rim that steps: the top a row down beside him opens with his own, anothe
   assert.equal(open.get(seeKey(6, 1)), undefined)
 })
 
+// ---- squares of a big picture (`hides`, `thing`: pocket/monuments.js) ----------------
+// floor everywhere; `mark(x0, y0, x1, y1, fields)` puts tops on a block of cells
+function open16() {
+  const map = createMap(16, 12)
+  for (const row of map) for (const c of row) { c.tile = TILE.FLOOR; c.explored = true; c.visible = true }
+  const mark = (x0, y0, x1, y1, fields) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) Object.assign(map[y][x], { over: true, overlay: 'top', ...fields }) }
+  return { map, mark }
+}
+const at = (x, y) => ({ px: x * S, py: y * S })
+const LOWER = 0xff00   // painted on the lower half of its tile: the small squares 1 << (row * 4 + col) of rows 2 and 3
+
+test('a top painted over half its tile hides half, and only where it is painted', () => {
+  const { map, mark } = open16()
+  mark(5, 4, 5, 4, { hides: LOWER })
+  assert.equal(behindShare(map, 5.5 * S, 4.5 * S, S), 0.5, 'the whole body on the tile')
+  assert.equal(behindShare(map, 5.5 * S, 4 * S, S), 0, 'his lower half on the part with nothing painted')
+  assert.equal(behindShare(map, 5.5 * S, 5 * S, S), 0.5, 'his upper half on the painted part')
+  assert.equal(behindShare(map, 5.75 * S, 5 * S, S), 0.375, 'and a quarter of him beside it')
+  mark(5, 4, 5, 4, { hides: 0xffff })
+  assert.equal(behindShare(map, 5.5 * S, 4.5 * S, S), 1)
+  mark(5, 4, 5, 4, { hides: 0 })
+  assert.equal(behindShare(map, 5.5 * S, 4.5 * S, S), 0, 'nothing painted on it hides nobody')
+})
+
+test('a thing opens as a whole, and nothing beside it', () => {
+  const { map, mark } = open16()
+  mark(3, 2, 5, 6, { thing: 4 })
+  mark(6, 2, 6, 6, { thing: 5 })
+  const open = seeTargets(map, [at(4.5, 3.5)], S)
+  assert.equal(open.size, 15)
+  for (let y = 2; y <= 6; y++) for (let x = 3; x <= 5; x++) assert.equal(open.get(seeKey(x, y)), BEHIND.opacity, `${x},${y}`)
+  assert.equal(seeTargets(map, [at(4.5, 1.7)], S).size, 0, 'a fifth of him behind it: solid')
+})
+
+test('0 never opens, but counts as hiding him', () => {
+  const { map, mark } = open16()
+  mark(2, 4, 9, 4, { thing: 0 })
+  assert.equal(seeTargets(map, [at(5.5, 4.5)], S).size, 0, 'whole under it: it stays solid')
+  mark(5, 3, 5, 3, { thing: 4 })
+  // half of him on row 4 (0), a fifth on column 5 of row 3 (4)
+  const open = seeTargets(map, [at(6.1, 4)], S)
+  assert.deepEqual([...open], [[seeKey(5, 3), BEHIND.opacity]])
+  assert.equal(seeTargets(map, [at(6.4, 3.7)], S).size, 0, 'a fifth under 0 and a twelfth under 4: under the 40 %')
+})
+
+test('beside a thing the city\'s rule goes on, for the tiles that are none', () => {
+  const { map, mark } = open16()
+  mark(2, 4, 6, 4, {})
+  mark(7, 4, 8, 6, { thing: 4 })
+  const wall = seeTargets(map, [at(5.5, 4.5)], S)
+  assert.deepEqual([4, 5, 6].map(x => wall.get(seeKey(x, 4))), [BEHIND.opacity, BEHIND.opacity, BEHIND.opacity], 'the wall opens near him')
+  assert.ok(wall.get(seeKey(3, 4)) > BEHIND.opacity, 'and is feathered along it, as today')
+  assert.equal(wall.get(seeKey(7, 4)), undefined, 'the thing next to him is not over him: solid')
+  const thing = seeTargets(map, [at(8.5, 4.5)], S)
+  assert.equal(thing.size, 6, 'under the thing alone, the thing alone opens')
+  assert.equal(thing.get(seeKey(6, 4)), undefined)
+  const both = seeTargets(map, [at(7, 4.5)], S)
+  assert.equal(both.get(seeKey(6, 4)), BEHIND.opacity)
+  assert.equal(both.get(seeKey(8, 6)), BEHIND.opacity, 'half under each: both')
+})
+
+test('a thing he stands in front of stays solid, though its lowest tile reaches over him', () => {
+  const { map, mark } = open16()
+  mark(5, 2, 5, 3, { thing: 4 })
+  mark(5, 4, 5, 4, { thing: 4, hides: 0x00ff })   // its last tile is painted on the upper half only
+  mark(3, 5, 8, 5, { thing: 0 })                   // and a low wall runs before both of them
+  assert.ok(behindShare(map, 5.5 * S, 5 * S, S) > BEHIND.engage)
+  assert.equal(seeTargets(map, [at(5.5, 5)], S).size, 0)
+})
+
+test('what stands up out of a thing, as a flame out of its bowl, hides him with it and opens with it', () => {
+  const { map, mark } = open16()
+  mark(5, 6, 5, 6, { thing: 7 })
+  const flame = { x0: 5 * S, y0: 4 * S, x1: 6 * S, y1: 6 * S, thing: 7 }
+  assert.equal(behindShare(map, 5.5 * S, 5 * S, S, null, [flame]), 1)
+  assert.equal(seeTargets(map, [at(5.5, 5)], S).size, 0, 'no flame: nothing is over him')
+  assert.deepEqual([...seeTargets(map, [at(5.5, 5)], S, new Map(), [flame])], [[seeKey(5, 6), BEHIND.opacity]])
+  assert.equal(seeTargets(map, [at(6.2, 5)], S, new Map(), [flame]).size, 0, 'under a third of him behind it: solid')
+})
+
 test('the fade: a top goes see-through and back in a fraction of a second, and is forgotten when solid', () => {
   const now = new Map(), want = new Map([[seeKey(5, 4), BEHIND.opacity]])
   stepSee(now, want, BEHIND.fade / 2)

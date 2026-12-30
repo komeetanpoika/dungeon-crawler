@@ -15,10 +15,14 @@ contextBridge.exposeInMainWorld('saveAPI', {
   loadTimewarp: () => ipcRenderer.invoke('load-timewarp'),
   saveWilds: (data) => ipcRenderer.invoke('save-wilds', data),
   loadWilds: () => ipcRenderer.invoke('load-wilds'),
+  saveKaleva: (text) => ipcRenderer.invoke('save-kaleva', text),
+  loadKaleva: () => ipcRenderer.invoke('load-kaleva'),
+  asideKaleva: () => ipcRenderer.invoke('aside-kaleva'),
   loadRulesets: () => ipcRenderer.invoke('load-rulesets'),
   loadMonsters: () => ipcRenderer.invoke('load-monsters'),
   loadStructures: () => ipcRenderer.invoke('load-structures'),
   loadSceneryPictures: () => ipcRenderer.invoke('load-scenery-pictures'),
+  loadPocketLand: (name) => ipcRenderer.invoke('load-pocket-land', name),
   loadArenaConfig: () => ipcRenderer.invoke('load-arena-config'),
   // Monster bench only (main.cjs refuses saves outside `--bench`); the web
   // shim never defines these, so the web build cannot enter the bench.

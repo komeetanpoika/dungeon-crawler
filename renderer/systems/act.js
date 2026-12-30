@@ -6,6 +6,7 @@ import { buildNavGrid, buildFlowField, findPath, fieldStep, canMoveTo, clearance
 import { hasLineOfSight } from './entities.js'
 import { isWarded } from './ward.js'
 import { hasteMul } from './status.js'
+import { onGround } from './ground.js'
 
 const S = 32
 const SEP_RADIUS = 20        // px within which enemies push each other apart
@@ -29,7 +30,8 @@ export function getPlayerField(state, clearance = 1, ward = false) {
   if (!c || c.x !== p.x || c.y !== p.y || c.nav !== nav) {
     // In the Wilds (a 240x240 window) the field covers the neighbourhood
     // only, and is filled again in its old array (nav.js buildFlowField).
-    const limit = state.wilds ? WILDS_FIELD : Infinity
+    // (the pocket's maps are as big, and one far bigger)
+    const limit = state.wilds || state.pocket ? WILDS_FIELD : Infinity
     const reuse = limit !== Infinity ? c?.field : null
     cache[key] = { x: p.x, y: p.y, nav, field: buildFlowField(nav, p.x, p.y, clearance, limit, reuse) }
   }
@@ -51,6 +53,16 @@ function separation(e, state) {
   return [sx, sy]
 }
 
+// Whether it may go to (px, py): nothing solid there, and, for one that has a
+// ground (systems/ground.js) and stands on it, no tile off it. A step that
+// only the ground refused is noted for the brain (brain.js keepsGround).
+function mayGo(e, map, px, py, half, ward) {
+  if (!canMoveTo(map, px, py, half, ward)) return false
+  if (!e.ground || !onGround(e.ground, e.x, e.y) || onGround(e.ground, Math.floor(px / S), Math.floor(py / S))) return true
+  e.ai.edged = true
+  return false
+}
+
 // Steer in direction (dx,dy): adds separation, then moves per-axis so walls
 // slide instead of stopping dead. Returns true if any axis moved.
 function moveDir(e, state, delta, dx, dy, speed) {
@@ -66,8 +78,8 @@ function moveDir(e, state, delta, dx, dy, speed) {
   const mx = (vx / vlen) * speed * delta, my = (vy / vlen) * speed * delta
   let moved = false
   // 1e-6 px threshold: cos(PI/2) leaves ~1e-17 residue that must not count as movement
-  if (Math.abs(mx) > 1e-6 && canMoveTo(map, e.px + mx, e.py, half, ward)) { e.px += mx; moved = true }
-  if (Math.abs(my) > 1e-6 && canMoveTo(map, e.px, e.py + my, half, ward)) { e.py += my; moved = true }
+  if (Math.abs(mx) > 1e-6 && mayGo(e, map, e.px + mx, e.py, half, ward)) { e.px += mx; moved = true }
+  if (Math.abs(my) > 1e-6 && mayGo(e, map, e.px, e.py + my, half, ward)) { e.py += my; moved = true }
   e.x = Math.floor(e.px / S); e.y = Math.floor(e.py / S)
   return moved
 }
@@ -95,7 +107,7 @@ function followPath(e, state, delta, target, speed) {
   ai.repath = Math.max(0, (ai.repath ?? 0) - delta)
   const targetMoved = !ai.pathTarget || ai.pathTarget.x !== target.x || ai.pathTarget.y !== target.y
   if (ai.path === undefined || targetMoved || ai.repath <= 0) {
-    ai.path = findPath(nav, e.x, e.y, target.x, target.y, clearance)
+    ai.path = findPath(nav, e.x, e.y, target.x, target.y, clearance, e.ground)
     ai.pathTarget = { x: target.x, y: target.y }
     ai.repath = REPATH_INTERVAL
   }
@@ -112,7 +124,7 @@ function followPath(e, state, delta, target, speed) {
   // the diagonal to it clips the wall, and per-axis movement then stalls.
   // Small entities only — a wide body could clip the corner the skip cuts.
   while (clearance === 1 && ai.path.length >= 2 &&
-         segmentWalkable(state.map, e.px, e.py, ai.path[1].x * S + S / 2, ai.path[1].y * S + S / 2, e.aiHalf ?? 4, ward)) {
+         segmentWalkable(state.map, e.px, e.py, ai.path[1].x * S + S / 2, ai.path[1].y * S + S / 2, e.aiHalf ?? 4, ward, e.ground)) {
     ai.path.shift()
   }
   if (!ai.path.length) return false
@@ -122,12 +134,15 @@ function followPath(e, state, delta, target, speed) {
 
 // Whether a body of half-size `half` can slide straight from (x1,y1) to
 // (x2,y2): canMoveTo sampled every half-body along the segment, end included.
-function segmentWalkable(map, x1, y1, x2, y2, half, ward = false) {
+// With a ground, on it all the way (or from off it, for one on its way back).
+function segmentWalkable(map, x1, y1, x2, y2, half, ward = false, ground = null) {
+  const kept = ground && onGround(ground, Math.floor(x1 / S), Math.floor(y1 / S)) ? ground : null
   const len = Math.hypot(x2 - x1, y2 - y1)
   const steps = Math.max(1, Math.ceil(len / Math.max(1, half)))
   for (let i = 1; i <= steps; i++) {
     const t = i / steps
-    if (!canMoveTo(map, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, half, ward)) return false
+    const x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t
+    if (!canMoveTo(map, x, y, half, ward) || (kept && !onGround(kept, Math.floor(x / S), Math.floor(y / S)))) return false
   }
   return true
 }
@@ -187,7 +202,7 @@ export function act(e, state, delta, intent) {
       // endpoint check is sufficient: the main loop clamps delta to 100ms, so max step = speed*0.1 (30px at cyclops charge speed) < one 32px tile — no tunneling
       const mx = Math.cos(intent.angle) * speed * delta
       const my = Math.sin(intent.angle) * speed * delta
-      if (!canMoveTo(map, e.px + mx, e.py + my, e.aiHalf ?? 4, isWarded(e))) return false
+      if (!mayGo(e, map, e.px + mx, e.py + my, e.aiHalf ?? 4, isWarded(e))) return false
       e.px += mx; e.py += my
       e.x = Math.floor(e.px / S); e.y = Math.floor(e.py / S)
       return true

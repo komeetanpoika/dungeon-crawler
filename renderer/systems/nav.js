@@ -3,6 +3,9 @@
 // Pure — no DOM, no game state. The nav grid caches on map._nav; whatever
 // changes the ways of a map at runtime calls dropNav.
 import { isWalkable } from './entities.js'
+import { edgeFree, stopsAt } from './fine.js'
+import { PLAYER_HALF } from './movement.js'
+import { onGround, keepsOn } from './ground.js'
 
 const S = 32
 const DIRS = [
@@ -13,6 +16,7 @@ const DIRS = [
 // Pixel-space AABB corner check — the same rule game.js/crab.js/cyclops.js
 // have each been duplicating locally.
 // With `ward` true a warded city cell (cell.ward) counts as a wall.
+// A cell with a finer line of its own is asked as movement.js asks it.
 export function canMoveTo(map, px, py, half, ward = false) {
   // The body covers [px - half, px + half): its far edge touching a wall's
   // near edge is not overlap, or a tile-wide body (half 16: the ogre) could
@@ -22,12 +26,22 @@ export function canMoveTo(map, px, py, half, ward = false) {
   const hi = half - 1e-6
   const x0 = Math.floor((px - half) / S), x1 = Math.floor((px + hi) / S)
   const y0 = Math.floor((py - half) / S), y1 = Math.floor((py + hi) / S)
-  return open(map, x0, y0, ward) && (x1 === x0 || open(map, x1, y0, ward))
-    && (y1 === y0 || (open(map, x0, y1, ward) && (x1 === x0 || open(map, x1, y1, ward))))
+  const a = open(map, x0, y0, ward)
+  if (!a) return false
+  const b = x1 === x0 ? a : open(map, x1, y0, ward)
+  if (!b) return false
+  const c = y1 === y0 ? a : open(map, x0, y1, ward)
+  if (!c) return false
+  const d = y1 === y0 ? b : x1 === x0 ? c : open(map, x1, y1, ward)
+  if (!d) return false
+  return (a | b | c | d) & FINE ? edgeFree(map, px, py, half) : true
 }
+// 0 a cell that stops one, OPEN one that does not, FINE one with a line of its own.
+const OPEN = 1, FINE = 2
 function open(map, x, y, ward) {
   const t = map[y]?.[x]
-  return !!t && !!isWalkable(t.tile, t) && !(ward && t.ward)
+  if (!t || (ward && t.ward)) return 0
+  return t.edge !== undefined ? FINE : isWalkable(t.tile, t) ? OPEN : 0
 }
 
 // Clearance class an entity of pixel half-size `half` needs on a tile:
@@ -169,6 +183,91 @@ export function dropNav(map) {
   delete map._navWard
 }
 
+// One cell of a map changed (a tree felled): put right the cell's entries in
+// the map's grids as they stand, as a fresh buildNavGrid would have them.
+// Only the pocket's watcher calls this (pocket/mouth-session.js); every other
+// map still drops or keeps its grids whole. A cell that opens raises the
+// clearance of the cells it alone was nearest blocked to (found ring by ring,
+// then worked again from their unchanged edge); one that closes lowers it
+// outward from itself. (Which tiles are joined, `stretches`, is worked out anew
+// when a way is next asked for: some ms on a map of 480 x 558.)
+export function patchNavCell(map, x, y) {
+  // (grids being made anew may have gone over the cell already: begun again)
+  if (map._navJob) map._navJob = ownGrids(map)
+  const done = new Set()
+  for (const [grid, ward] of [[map._nav, false], [map._navWard, true]]) {
+    if (!grid || done.has(grid)) continue
+    done.add(grid)
+    if (patchGrid(map, grid, x, y, ward)) grid.stretches = undefined
+  }
+}
+
+// (whether anything changed)
+function patchGrid(map, { w, h, walk, clear }, x, y, ward) {
+  const i = y * w + x, c = map[y][x]
+  const now = isWalkable(c.tile, c) && !(ward && c.ward) ? 1 : 0
+  if (walk[i] === now) return false
+  walk[i] = now
+  if (!now) {
+    clear[i] = 0
+    const qx = [x], qy = [y]
+    for (let head = 0; head < qx.length; head++) {
+      const cx = qx[head], cy = qy[head], d = clear[cy * w + cx] + 1
+      for (const [dx, dy] of DIRS) {
+        const nx = cx + dx, ny = cy + dy
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+        const ni = ny * w + nx
+        if (clear[ni] > d) { clear[ni] = d; qx.push(nx); qy.push(ny) }
+      }
+    }
+    return true
+  }
+  // opened: the cells it was a nearest blocked cell of (at chebyshev distance
+  // r with clearance r), ring by ring until a ring has none
+  const hit = [i]
+  for (let r = 1; ; r++) {
+    const n = hit.length
+    for (let dy = -r; dy <= r; dy++) {
+      const ny = y + dy
+      if (ny < 0 || ny >= h) continue
+      const step = Math.abs(dy) === r ? 1 : 2 * r
+      for (let dx = -r; dx <= r; dx += step) {
+        const nx = x + dx
+        if (nx >= 0 && nx < w && clear[ny * w + nx] === r) hit.push(ny * w + nx)
+      }
+    }
+    if (hit.length === n) break
+  }
+  for (const k of hit) clear[k] = -1
+  // each from its unchanged neighbours (or the edge of the map), lowest first
+  const buckets = []
+  const put = (k, v) => { (buckets[v] ??= []).push(k) }
+  for (const k of hit) {
+    const kx = k % w, ky = (k - kx) / w
+    let best = kx === 0 || ky === 0 || kx === w - 1 || ky === h - 1 ? 1 : Infinity
+    for (const [dx, dy] of DIRS) {
+      const nx = kx + dx, ny = ky + dy
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+      const v = clear[ny * w + nx]
+      if (v >= 0 && v + 1 < best) best = v + 1
+    }
+    if (best < Infinity) put(k, best)
+  }
+  for (let v = 0; v < buckets.length; v++) {
+    for (const k of buckets[v] ?? []) {
+      if (clear[k] !== -1) continue
+      clear[k] = v
+      const kx = k % w, ky = (k - kx) / w
+      for (const [dx, dy] of DIRS) {
+        const nx = kx + dx, ny = ky + dy
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+        if (clear[ny * w + nx] === -1) put(ny * w + nx, v + 1)
+      }
+    }
+  }
+  return true
+}
+
 export function passable(nav, x, y, clearance = 1) {
   return x >= 0 && y >= 0 && x < nav.w && y < nav.h && nav.clear[y * nav.w + x] >= clearance
 }
@@ -181,6 +280,31 @@ export function nearestPassable(nav, x, y, clearance = 1, maxR = 6) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
         if (passable(nav, x + dx, y + dy, clearance)) return { x: x + dx, y: y + dy }
       }
+    }
+  }
+  return null
+}
+
+// The nearest tile that will do, `will(x, y)`, on foot from (px, py): in steps
+// of a quarter tile, at most `reach` tiles away; null when there is none. For
+// whoever or whatever is on a cell that is a wall to the grid and has a finer
+// line (fine.js): a search in rings, as nearestPassable makes, could find the
+// far side of the very wall it lies at. `half` is the body's half-size, the
+// hero's unless told; with 0 it goes where a shot does.
+export function footing(map, px, py, will, { reach = 4, half = PLAYER_HALF } = {}) {
+  const step = S / 4, n = reach * 4, w = 2 * n + 1, ways = DIRS.slice(0, 4)
+  const fits = (x, y) => half ? canMoveTo(map, x, y, half) : !stopsAt(map, x, y)
+  const seen = new Uint8Array(w * w), queue = [n * w + n]
+  seen[queue[0]] = 1
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i] % w, r = (queue[i] / w) | 0
+    const x = Math.floor((px + (c - n) * step) / S), y = Math.floor((py + (r - n) * step) / S)
+    if (will(x, y)) return { x, y }
+    for (const [dx, dy] of ways) {
+      const nc = c + dx, nr = r + dy, k = nr * w + nc
+      if (nc < 0 || nr < 0 || nc >= w || nr >= w || seen[k]) continue
+      seen[k] = 1
+      if (fits(px + (nc - n) * step, py + (nr - n) * step)) queue.push(k)
     }
   }
   return null
@@ -226,20 +350,22 @@ function diagOk(nav, x, y, dx, dy, clearance) {
   return !(dx && dy) || (passable(nav, x + dx, y, clearance) && passable(nav, x, y + dy, clearance))
 }
 
+// A* scratch arrays, kept and reused by every search: on a 240x240 Wilds
+// window two fresh arrays per call would be most of a megabyte, several times
+// a second per pathing enemy.
+let scratchG = new Float64Array(0), scratchCame = new Int32Array(0)
+function scratch(n) {
+  if (n > scratchG.length) { scratchG = new Float64Array(n); scratchCame = new Int32Array(n) }
+  scratchG.fill(Infinity, 0, n)
+  scratchCame.fill(-1, 0, n)
+}
+
 // A* over tiles passable at `clearance`, octile heuristic. Returns waypoints
 // from the first step to the target (start excluded), [] if already there,
 // or null when unreachable.
-// A* scratch arrays, reused while the grid size stays the same: on a 240x240
-// Wilds window two fresh arrays per call would be most of a megabyte, several
-// times a second per pathing enemy.
-let scratchN = 0, scratchG = null, scratchCame = null
-function scratch(n) {
-  if (n !== scratchN) { scratchN = n; scratchG = new Float64Array(n); scratchCame = new Int32Array(n) }
-  scratchG.fill(Infinity)
-  scratchCame.fill(-1)
-}
-
-export function findPath(nav, sx, sy, tx, ty, clearance = 1) {
+// `ground` (systems/ground.js): one who stands on it looks for ways on it
+// alone, and there is none to a tile off it.
+export function findPath(nav, sx, sy, tx, ty, clearance = 1, ground = null) {
   const { w, h } = nav
   if (!passable(nav, sx, sy, clearance)) {
     const alt = nearestPassable(nav, sx, sy, clearance)
@@ -254,31 +380,36 @@ export function findPath(nav, sx, sy, tx, ty, clearance = 1) {
   if (sx === tx && sy === ty) return []
   const id = stretches(nav, clearance)
   if (id[sy * w + sx] !== id[ty * w + tx]) return null
-  scratch(w * h)
+  // (the search's cells are numbered in the ground's box, or in the whole map)
+  const kept = ground && onGround(ground, sx, sy) ? ground : null
+  if (kept && !onGround(kept, tx, ty)) return null
+  const bx = kept ? kept.at.x : 0, by = kept ? kept.at.y : 0, bw = kept ? kept.w : w
+  scratch(bw * (kept ? kept.h : h))
   const g = scratchG, came = scratchCame
   const hcost = (x, y) => {
     const ax = Math.abs(x - tx), ay = Math.abs(y - ty)
     return Math.max(ax, ay) + (SQRT2 - 1) * Math.min(ax, ay)
   }
   const heap = new MinHeap()
-  const start = sy * w + sx, goal = ty * w + tx
+  const start = (sy - by) * bw + sx - bx, goal = (ty - by) * bw + tx - bx
   g[start] = 0
   heap.push(hcost(sx, sy), start)
   while (heap.size) {
     const i = heap.pop()
     if (i === goal) break
-    const x = i % w, y = (i / w) | 0
+    const x = i % bw + bx, y = ((i / bw) | 0) + by
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy
       if (!passable(nav, nx, ny, clearance) || !diagOk(nav, x, y, dx, dy, clearance)) continue
-      const ni = ny * w + nx
+      if (kept && !keepsOn(kept, x, y, dx, dy)) continue
+      const ni = (ny - by) * bw + nx - bx
       const ng = g[i] + (dx && dy ? SQRT2 : 1)
       if (ng < g[ni] - 1e-9) { g[ni] = ng; came[ni] = i; heap.push(ng + hcost(nx, ny), ni) } // epsilon guards float-accumulation ties so relaxation is strict
     }
   }
   if (came[goal] === -1) return null
   const path = []
-  for (let i = goal; i !== start; i = came[i]) path.push({ x: i % w, y: (i / w) | 0 })
+  for (let i = goal; i !== start; i = came[i]) path.push({ x: i % bw + bx, y: ((i / bw) | 0) + by })
   return path.reverse()
 }
 

@@ -37,7 +37,8 @@ try {
   page.on('pageerror', e => errors.push('pageerror: ' + e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
   const ev = (fn, arg) => page.evaluate(fn, arg)
-  await page.getByText('Adventure', { exact: true }).first().click()
+  await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
+  await page.keyboard.type('wilds', { delay: 60 })
   await sleep(4000)
   // world tiles: the window re-centres as the player moves, so doors are held in world tiles
   const doors = await ev(() => {

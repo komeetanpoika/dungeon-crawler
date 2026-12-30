@@ -1,0 +1,10 @@
+{
+  "name": "rantarapu",
+  "rig": "shorecrab",
+  "params": { "scale": 1 },
+  "stats": { "hp": 4, "dmg": 1, "speed": 45 },
+  "behavior": { "driver": "hook", "taxon": "beast", "sightRange": 224, "stopRange": 26, "leaves": { "type": "herring", "odds": 0.25 } },
+  "hooks": true,
+  "spawn": null,
+  "tuning": {}
+}

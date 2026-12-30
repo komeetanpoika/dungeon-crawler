@@ -97,13 +97,15 @@ export function makeWeather(mapData) {
 
 // Everything that punches a hole in the night: campfires (the hermit's
 // deadwood hearth glows grey), burning fire-zone tiles, the lamps by the
-// thicket and the endless wood's doors, and Kalevanlinna's lamps, lit windows and forge round
-// the screen (wilds/city/fx.js keeps them on the city run, in window pixels).
-// `r` is in tiles.
+// thicket and the endless wood's doors, Kalevanlinna's lamps, lit windows and forge round
+// the screen (wilds/city/fx.js keeps them on the city run, in window pixels), and
+// the door, the fires and the eagle of the copper bowl's lock (pocket/kaleva-bowl.js:
+// a fire with a `stand` is one of those), and the fire, the windows and the lamp of
+// the strand (pocket/kaleva-shore.js). `r` is in tiles.
 export function lightSources(state) {
   const out = doorLamps(state)
   for (const e of state.entities ?? []) {
-    if (e.type !== 'campfire') continue
+    if (e.type !== 'campfire' || e.stand) continue
     out.push({ px: e.px, py: e.py, r: CAMPFIRE_LIGHT_TILES, strength: campfireAlpha(e), grey: isBlueFire(e) })
   }
   for (const z of state.fireZones ?? []) {
@@ -115,6 +117,8 @@ export function lightSources(state) {
   }
   const city = state.cave ? null : state.cityRun?.lights?.sources   // the street's, never a house's
   if (city) for (const l of city) out.push(l)
+  if (state.lock) out.push(...state.lock.lights)
+  if (state.shore) out.push(...state.shore.lights)
   return out
 }
 

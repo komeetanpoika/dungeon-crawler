@@ -46,13 +46,11 @@
 //   e.city = { next: window tile | null, entry, person, passed, foe, lost, lostT, scene, talk, say, carry }
 //   w.lines / e.lines   what they say to the player now (lines.js linesFor, kept by keepLines)
 import { cityFor } from './build.js'
-import { isCityPiece } from './geometry.js'
+import { groundOf, cityNear } from './ground.js'
 import { scheduleFor, entryAt, DAY } from './schedule.js'
 import { linesFor, moodKey } from './lines.js'
 import { questKey, goneFrom } from './sampo.js'
-import { WIN, WIN_TILES } from '../window.js'
 import { settled } from '../session.js'
-import { PIECE } from '../layout.js'
 import { TILE } from '../../systems/entities.js'
 import { speakFrom, BUBBLE_DUR } from '../../systems/feedback.js'
 import { isWarded } from '../../systems/ward.js'
@@ -101,20 +99,25 @@ export const nearRadius = view => Math.min(MAX_NEAR, Math.ceil(Math.max(view.w, 
 const nightAt = frac => frac >= DAY.night || frac < DAY.dawn
 // run.quest is the Sampo's quest key (sampo.js questKey: its stage and what is in hand), read from the world
 // whenever the run meets it (questOf).
-export const moodOf = run => ({ night: nightAt(run.frac), crime: run.crime.level, quest: run.quest ?? null })
+// run.local: a map's own words for its townsfolk (world.local, data/kaleva-town.js), another function when they change;
+// run.tale: and for where the Sampo's pieces are (world.tale there), always the same.
+export const moodOf = run => ({ night: nightAt(run.frac), crime: run.crime.level, quest: run.quest ?? null, local: run.local ?? null, tale: run.tale ?? null })
 // Whoever the story has taken out of the city (sampo.js goneFrom: Granny
 // Pohjanen, once she has flown) is out of every day, as one struck down is
 // out of this one.
 function questOf(run, world) {
   run.quest = questKey(world)
+  run.local = world.local ?? null
+  run.tale = world.tale ?? null
   for (const id of goneFrom(world)) { const w = run.people.get(id); if (w && !w.out) knockedDown(run, w) }
 }
 function keepLines(run) {
-  const night = nightAt(run.frac), crime = run.crime.level, quest = run.quest ?? null
-  if (night === run.linesNight && crime === run.linesCrime && quest === run.linesQuest) return   // every frame: nothing new
-  run.linesNight = night; run.linesCrime = crime; run.linesQuest = quest
-  const mood = { night, crime, quest }, key = moodKey(mood)
-  if (key === run.linesKey) return
+  const night = nightAt(run.frac), crime = run.crime.level, quest = run.quest ?? null, local = run.local ?? null
+  if (night === run.linesNight && crime === run.linesCrime && quest === run.linesQuest && local === run.linesLocal) return   // every frame: nothing new
+  const mood = moodOf(run), key = moodKey(mood)
+  const same = key === run.linesKey && local === run.linesLocal
+  run.linesNight = night; run.linesCrime = crime; run.linesQuest = quest; run.linesLocal = local
+  if (same) return
   run.linesKey = key
   for (const w of run.people.values()) {
     w.lines = linesFor(w.person, mood)
@@ -129,14 +132,6 @@ export function readyCity(seed) {
   const city = cityFor(seed), cc = cityCtx(city, seed)
   thingsOf(cc)
   fxThingsOf(city)
-}
-
-// Is any city piece in the window?
-function cityInWindow(world) {
-  const o = world.origin
-  if (!o) return false
-  for (let r = 0; r < WIN; r++) for (let c = 0; c < WIN; c++) if (isCityPiece(o.wx + c, o.wy + r)) return true
-  return false
 }
 
 // how far through the day the clock is, 0 <= frac < 1 (the clock may run past
@@ -220,7 +215,7 @@ function holdPosts(run, frac) {
 // creatures stand, and they arrive in the next.
 export function arriveCity(state, world, hooks, { fresh = false, later = false, made = null } = {}) {
   delete state.cityDue
-  if (!cityInWindow(world)) { carryCrime(state, nowOf(hooks)); dropCity(state); return }
+  if (!cityNear(world)) { carryCrime(state, nowOf(hooks)); dropCity(state); return }
   if (fresh || !state.cityRun || state.cityRun.seed !== world.seed) {
     dropCity(state)
     if (later) { state.cityDue = true; return }
@@ -239,7 +234,8 @@ export function arriveCity(state, world, hooks, { fresh = false, later = false, 
   keepLines(run)
   modes(state, world, run, hooks)
   flush(state, run)
-  tickCityFx(state, run, 0, world.origin.wx * PIECE, world.origin.wy * PIECE)
+  const { ox, oy } = run.ground = groundOf(world)
+  tickCityFx(state, run, 0, ox, oy)
 }
 
 function dropCity(state) {
@@ -273,11 +269,8 @@ function reconcile(state, world, run) {
     (strays ??= new Set()).add(e)
   }
   if (strays) state.entities = state.entities.filter(e => !strays.has(e))
-  const ox = world.origin.wx * PIECE, oy = world.origin.wy * PIECE
-  const inWindow = w => {
-    const x = Math.floor(w.X + 0.5) - ox, y = Math.floor(w.Y + 0.5) - oy
-    return x >= 0 && y >= 0 && x < WIN_TILES && y < WIN_TILES
-  }
+  const { ox, oy, holds } = groundOf(world)
+  const inWindow = w => holds(Math.floor(w.X + 0.5) - ox, Math.floor(w.Y + 0.5) - oy)
   const check = w => {
     if (w.mode !== 'near' || w.entity._citySeen === seen) return
     if (w.entity.hp <= 0 || inWindow(w)) { knockedDown(run, w); return }
@@ -307,8 +300,8 @@ export function tickCity(state, world, delta, hooks) {
     else arriveCity(state, world, hooks, state.cityDue)
     return
   }
-  const run = state.cityRun
-  if (!run || !world.origin) return
+  const run = state.cityRun, ground = groundOf(world)
+  if (!run || !ground) return
   const { cc } = run
   run.hooks = hooks
   reconcile(state, world, run)
@@ -317,7 +310,7 @@ export function tickCity(state, world, delta, hooks) {
   // a new day (or a clock that wrapped with no day counted: the same day again)
   if (day !== run.day || frac + 0.5 < run.frac) newDay(run, day, frac)
   run.frac = frac
-  const ox = world.origin.wx * PIECE, oy = world.origin.wy * PIECE
+  const { ox, oy } = run.ground = ground
 
   if (run.pending.length) {
     const t0 = hooks.now?.() ?? 0
@@ -558,7 +551,7 @@ function near(state, run, w, dt, ox, oy) {
 
 // near <-> far by the near radius, for people and animals
 function modes(state, world, run, hooks) {
-  const ox = world.origin.wx * PIECE, oy = world.origin.wy * PIECE
+  const ground = groundOf(world), { ox, oy } = ground
   const px = state.player.x + ox, py = state.player.y + oy
   const R = run.nearR
   const one = w => {
@@ -567,7 +560,7 @@ function modes(state, world, run, hooks) {
     if (w.mode === 'near') {
       if (d > R + HYSTERESIS) { run.remove.add(w.entity); w.entity = null; w.mode = 'far' }
       else if (w.animal) { w.X = w.entity.px / S - 0.5 + ox; w.Y = w.entity.py / S - 0.5 + oy }
-    } else if (d <= R) spawn(state, run, w, hooks, ox, oy)
+    } else if (d <= R) spawn(state, run, w, hooks, ground)
   }
   for (const w of run.people.values()) one(w)
   for (const a of run.animals.values()) one(a)
@@ -576,10 +569,10 @@ function modes(state, world, run, hooks) {
 const walkable = (map, x, y) => map[y]?.[x]?.tile === TILE.FLOOR
 // ... and a place to stand or step to: not under a roof's or a wall's top (wilds/over.js)
 const standable = (map, x, y) => walkable(map, x, y) && !isTop(map[y][x])
-function spawn(state, run, w, hooks, ox, oy) {
+function spawn(state, run, w, hooks, { ox, oy, holds }) {
   let x = Math.round(w.X) - ox, y = Math.round(w.Y) - oy
   let fx = w.X - ox, fy = w.Y - oy
-  if (x < 0 || y < 0 || x >= WIN_TILES || y >= WIN_TILES) return   // beyond the window: stays far
+  if (!holds(x, y)) return   // beyond the window: stays far
   if (!walkable(state.map, x, y)) {
     let found = null
     for (let r = 1; r <= 2 && !found; r++) for (let dy = -r; dy <= r && !found; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -619,8 +612,9 @@ function flush(state, run) {
 export function noteCitySwing(state, world) {
   const run = state.cityRun
   // inside a house (a cave state carries the surface's fields) nobody outside sees it
-  if (!run || state.cave || !world?.origin) return
-  run.swingAt = { X: state.player.x + world.origin.wx * PIECE, Y: state.player.y + world.origin.wy * PIECE }
+  const ground = groundOf(world)
+  if (!run || state.cave || !ground) return
+  run.swingAt = { X: state.player.x + ground.ox, Y: state.player.y + ground.oy }
 }
 
 // Townsfolk within SHY_REACH tiles of a swing step back two tiles, and the

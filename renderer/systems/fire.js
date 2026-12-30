@@ -2,6 +2,7 @@
 // Pure logic — game.js owns detonation wiring, player damage application
 // (damagePlayer), and visuals (canvas.js draws state.fireZones).
 import { isWalkable } from './entities.js'
+import { footing } from './nav.js'
 import { overlapsTiles, PLAYER_SHAPE } from './hitbox.js'
 import { getMonsterDef } from './monsters.js'
 import { isSpellTarget } from './factions.js'
@@ -14,6 +15,15 @@ export const BURST_DAMAGE = 4
 export const FIRE_DURATION = 3.0       // seconds a zone burns
 export const FIRE_TICK_INTERVAL = 1.0
 export const FIRE_TICK_DAMAGE = 1
+
+// The tile a blast at (px, py) starts from: the one it lies on, or, on one
+// with a finer line of its own (fine.js), a wall to fire, the nearest open tile
+// on that side of the line: a shot flies on to the line itself.
+export function blastFrom(map, px, py) {
+  const x = Math.floor(px / TILE_SIZE), y = Math.floor(py / TILE_SIZE)
+  const open = (a, b) => { const c = map[b]?.[a]; return !!c && isWalkable(c.tile, c) }
+  return (map[y]?.[x]?.edge !== undefined && footing(map, px, py, open, { half: 0 })) || { x, y }
+}
 
 // 4-neighbor BFS from the detonation tile through walkable tiles, gas-like:
 // blocked by walls, spills around corners. Returns up to `count` {x, y}
@@ -56,9 +66,10 @@ const keySet = tiles => new Set(tiles.map(t => `${t.x},${t.y}`))
 // state.player carries no type.
 const burns = (e, keys) => overlapsTiles(e, keys)
 const playerBurns = (player, keys) => overlapsTiles(player, keys, PLAYER_SHAPE)
-// A dead champion stays, still marked, for the frame's cull: that is where its
-// kill is credited and its reward dropped (game.js cullEntities).
-const cullDead = entities => entities.filter(e => !BURNABLE.has(e.type) || e.hp > 0 || e.champion)
+// A dead champion stays, still marked, for the frame's cull, and so does a chest that bites, which carries what it
+// held (`loot`): that is where their kill is credited and what they leave dropped (game.js cullEntities).
+export const leaves = e => !!(e.champion || e.loot)
+const cullDead = entities => entities.filter(e => !BURNABLE.has(e.type) || e.hp > 0 || leaves(e))
 
 // Initial detonation damage to everything standing on a blast tile. The
 // wizard's shield does NOT protect — the fireball is the counter-tool.
@@ -70,7 +81,7 @@ export function applyBurst(entities, player, tiles, { hurt, spares, opens = fals
   const keys = keySet(tiles)
   let hitCount = 0
   const updated = entities.map(e => {
-    if (e.px === undefined || !burns(e, keys) || spares?.(e)) return e
+    if (e.px === undefined || e.safe || !burns(e, keys) || spares?.(e)) return e
     if (hurt && hookBurnable(e)) { hitCount++; hurt(e, BURST_DAMAGE, { source: 'fire' }); return e }
     if (!BURNABLE.has(e.type)) return e
     hitCount++
@@ -110,7 +121,7 @@ export function updateFireZones(zones, entities, burnsWho, delta, { hurt, spares
       const keys = keySet(zone.tiles)
       const opening = !!opens?.(zone)
       const tick = () => updated.map(e => {
-        if (e.px === undefined || !burns(e, keys) || spares?.(zone, e)) return e
+        if (e.px === undefined || e.safe || !burns(e, keys) || spares?.(zone, e)) return e
         if (hurt && hookBurnable(e)) { hurt(e, FIRE_TICK_DAMAGE, { source: 'fire' }); return e }
         if (!BURNABLE.has(e.type)) return e
         return { ...e, hp: e.hp - FIRE_TICK_DAMAGE, inCombat: true, ...(opening && { opened: true }) }

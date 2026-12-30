@@ -69,6 +69,7 @@ describe('what a creature leaves when it dies', () => {
   })
   it('nothing from the living, nor from a def that drops nothing', () => {
     assert.equal(deathDrop({ x: 1, y: 1, hp: 2 }, chest, () => ({})), null)
+    assert.equal(deathDrop({ x: 1, y: 1, hp: 0, noRoll: true }, chest, () => ({})), null)
     assert.equal(deathDrop({ x: 1, y: 1, hp: 0 }, { behavior: {} }, () => ({})), null)
     assert.equal(deathDrop({ x: 1, y: 1, hp: 0 }, null, () => ({})), null)
   })

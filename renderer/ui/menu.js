@@ -203,15 +203,15 @@ function renderScreen({ title, subtitle, lines = [], buttons, onCheat, onPvp, on
   window.addEventListener('keydown', keyHandler)
 }
 
-export function showTitle(_meta, { onWilds, onRush, onPvpArena, onSettings, onOpenEditor, onQuit, onCheat, onPvp, onNet }) {
-  // Adventure is the Wilds (2026-11-15): the old map-by-map Adventure and
-  // Timewarp left the title, their maps still answer to the level<N> cheats.
+export function showTitle(_meta, { onAdventure, onRush, onPvpArena, onSettings, onOpenEditor, onQuit, onCheat, onPvp, onNet }) {
+  // Adventure is the Kalevanlinna map (game.js goTitle). The Wilds answer to
+  // the cheat `wilds`, the old map-by-map Adventure and Timewarp to level<N>.
   // The web release has no tile editor and nothing to quit to. The title is
   // the signpost by the campfire (ui/title-scene.js, 2026-12-02); the old
   // runs-and-depth line under it went with the old Adventure.
   const isWeb = typeof window !== 'undefined' && window.saveAPI?.isWeb
   const buttons = [
-    { label: 'Adventure', onSelect: onWilds },
+    { label: 'Adventure', onSelect: onAdventure },
     { label: 'Dungeon Rush', onSelect: onRush },
     { label: 'PvP arena', onSelect: onPvpArena },
     ...(onSettings ? [{ label: 'Settings', onSelect: onSettings }] : []),
@@ -292,14 +292,14 @@ export function showDestinations(entries, { onPick, onCancel }) {
   })
 }
 
-export function showPause({ onResume, onSound, onControls, onRestart, onQuitToTitle }) {
+export function showPause({ onResume, onSound, onControls, onRestart, onQuitToTitle, restartLabel = 'Restart' }) {
   renderScreen({
     title: 'Paused',
     buttons: [
       { label: 'Resume', onSelect: onResume },
       ...(onSound ? [{ label: 'Sound', onSelect: onSound }] : []),
       ...(onControls ? [{ label: 'Controls', onSelect: onControls }] : []),
-      { label: 'Restart', onSelect: onRestart },
+      { label: restartLabel, onSelect: onRestart },
       { label: 'Quit to Title', onSelect: onQuitToTitle },
     ],
   })
@@ -369,9 +369,12 @@ export function showGameOver({ won, deepestLevel }, { onPlayAgain, onQuitToTitle
 // Change the current screen's subtitle in place (the death picker's live
 // "Back in N"): no re-render, so the buttons, the selection and the key
 // handler stay as they are. A screen without one gets it right under the
-// title. No screen up: nothing to do.
+// title (on the title's picture, low and centred: index.html CSS). Returns
+// the line's node, which is in the page until the screen goes; no screen up:
+// nothing to do, and null.
 export function setSubtitle(text) {
-  if (!currentTitle) return
+  if (!currentTitle) return null
+  registerPixelFont()   // the title asks for the font only when idle; the line is in it at once
   if (!currentSubtitle) {
     currentSubtitle = document.createElement('div')
     currentSubtitle.className = 'menu-subtitle'
@@ -379,6 +382,7 @@ export function setSubtitle(text) {
   }
   currentSubtitle.textContent = text
   snapToPixels(overlayEl(), SNAP_BOXES)   // the new line is centred afresh
+  return currentSubtitle
 }
 
 export function hide() {
@@ -438,8 +442,9 @@ export function showTextEntry({ title, subtitle, value = '', maxLength = 12, aut
 // A message with one button (connection lost, refused, web-only).
 // A choice put to the player in the middle of play (the Sampo's last home):
 // a title, a line or two, and a button for each answer. Escape is the last.
-export function showChoice({ title, lines = [], buttons }) {
-  renderScreen({ title, lines, buttons, onEscape: buttons.at(-1)?.onSelect })
+// `selected`: the answer the cursor begins on.
+export function showChoice({ title, lines = [], buttons, selected = 0 }) {
+  renderScreen({ title, lines, buttons, selected, onEscape: buttons.at(-1)?.onSelect })
 }
 
 // A vendor's menu (game.js openTrade): what they say, the purse, and a row for

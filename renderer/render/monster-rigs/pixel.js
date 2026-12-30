@@ -73,6 +73,35 @@ export function withPixelStage(ctx, artW, artH, angle, S, drawFn) {
   }
 }
 
+// A rig of many small rects that is calm is one of a few pictures, frame after frame: `rig.calm(p, pose)` names the one
+// of this moment, { key, flip (-1 mirrored), size (of an art px, beside the tile's own) }, or null while it is about
+// anything else. Such a one is drawn once at one px an art px, kept, and blitted from then on; of `type`, whose `p` does
+// not change. True when it was: else nothing is drawn, and the rig has to. (The pictures lie in the page's own memory: a
+// lost graphics process takes none of them.)
+const BOX = 64, MID = [32, 44]   // art px: a picture, and where in it the rig's origin is
+const KEPT = new Map()
+function ownCanvas(w, h) { return typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(w, h) }
+export function drawKept(ctx, type, rig, p, pose, S, { kept = KEPT, make = ownCanvas } = {}) {
+  const calm = rig.calm?.(p, pose)
+  if (!calm) return false
+  const { key, flip, size } = calm, name = `${type} ${key}`, k = S / TILE_ART_PX * size
+  let pic = kept.get(name)
+  if (!pic) {
+    pic = make(BOX, BOX)
+    if (!pic) return false
+    const to = pic.getContext('2d', { willReadFrequently: true })
+    to.translate(...MID)
+    rig.drawMonster(to, p, { ...pose, side: 1 }, TILE_ART_PX / size)
+    kept.set(name, pic)
+  }
+  ctx.save()
+  ctx.scale(flip * k, k)
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(pic, 0, 0, BOX, BOX, -MID[0], -MID[1], BOX, BOX)
+  ctx.restore()
+  return true
+}
+
 // Sprite-sheet rigs (serpent, wraith) blit one cell of a hand-drawn sheet
 // instead of drawing shapes. `tint` ({ color, alpha }) recolours the cell's
 // opaque pixels through a shared offscreen buffer — the hit flash (white, 1)

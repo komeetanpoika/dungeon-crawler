@@ -3,6 +3,7 @@
 // the same shape from data/scenery-pictures.json).
 import { PICTURES } from '../data/scenery.js'
 import { picturesOf, CELL, fitsBox } from './place.js'
+import { drawSprite } from '../render/sheet.js'
 
 // A picture drawn in the editor is kept as 16x16 pieces, one tile each.
 export const pieceTile = (name, col, row) => `sc_${name}_${col}_${row}`
@@ -58,8 +59,11 @@ export function pictureBox(def) {
 // `scale` is the size the canvases are made at, in screen pixels to the art
 // pixel (w, h and the foot stay in art pixels): made at the size they are
 // drawn, a bake copies them pixel for pixel, which on a software canvas
-// costs far less than stretching each one every time.
-export function buildPictures(sprites, createCanvas, defs = PICTURES, scale = 1) {
+// costs far less than stretching each one every time. `oneSheet`: all of them,
+// mirrors too, on one canvas, { canvas, sx, sy, sw, sh, ... } the part of it that
+// is theirs: for a map with hundreds (a canvas each is dear on a phone).
+export function buildPictures(sprites, createCanvas, defs = PICTURES, scale = 1, { oneSheet = false } = {}) {
+  if (oneSheet) return onOneSheet(sprites, createCanvas, defs, scale)
   const out = {}
   for (const [name, def] of Object.entries(defs)) {
     if (def.tiles.some(row => row.some(t => t && !sprites[t]))) continue
@@ -69,7 +73,7 @@ export function buildPictures(sprites, createCanvas, defs = PICTURES, scale = 1)
     canvas.height = box.h * scale
     const g = canvas.getContext('2d')
     g.imageSmoothingEnabled = false
-    def.tiles.forEach((row, r) => row.forEach((t, c) => { if (t) g.drawImage(sprites[t], c * q, r * q, q, q) }))
+    def.tiles.forEach((row, r) => row.forEach((t, c) => { if (t) drawSprite(g, sprites[t], c * q, r * q, q, q) }))
     const mirror = createCanvas()
     mirror.width = box.w * scale
     mirror.height = box.h * scale
@@ -82,6 +86,39 @@ export function buildPictures(sprites, createCanvas, defs = PICTURES, scale = 1)
     const cut = def.cut ? { cut: true } : null
     out[name] = { canvas, ...box, ...cut }
     out[`${name}#flip`] = { canvas: mirror, ...box, fx: box.w - 1 - box.fx, ...cut }
+  }
+  return out
+}
+
+// Side by side in rows, the tallest first: a picture, then its mirror image.
+const SHEET_COLS = 64
+function onOneSheet(sprites, createCanvas, defs, scale) {
+  const whole = Object.entries(defs).filter(([, def]) => def.tiles.every(row => row.every(t => !t || sprites[t])))
+    .map(([name, def]) => ({ name, def, box: pictureBox(def), cols: Math.max(...def.tiles.map(row => row.length)), rows: def.tiles.length }))
+    .sort((a, b) => b.rows - a.rows)
+  let col = 0, row = 0, tall = 0
+  for (const p of whole) {
+    if (col + 2 * p.cols > SHEET_COLS) { col = 0; row += tall; tall = 0 }
+    p.at = [col, row]
+    col += 2 * p.cols; tall = Math.max(tall, p.rows)
+  }
+  const out = {}, q = CELL * scale
+  if (!whole.length) return out
+  const canvas = createCanvas(), g = canvas.getContext('2d')
+  canvas.width = SHEET_COLS * q
+  canvas.height = (row + tall) * q
+  g.imageSmoothingEnabled = false
+  for (const { name, def, box, cols, at: [c0, r0] } of whole) {
+    const w = box.w * scale, part = { sx: c0 * q, sy: r0 * q, sw: w, sh: box.h * scale }, cut = def.cut ? { cut: true } : null
+    const draw = (x, y) => def.tiles.forEach((line, r) => line.forEach((t, c) => { if (t) drawSprite(g, sprites[t], x + c * q, y + r * q, q, q) }))
+    draw(part.sx, part.sy)
+    g.save()
+    g.translate((c0 + 2 * cols) * q, part.sy)
+    g.scale(-1, 1)
+    draw(0, 0)
+    g.restore()
+    out[name] = { canvas, ...part, ...box, ...cut }
+    out[`${name}#flip`] = { canvas, ...part, sx: part.sx + w, ...box, fx: box.w - 1 - box.fx, ...cut }
   }
   return out
 }

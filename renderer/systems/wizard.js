@@ -1,5 +1,5 @@
 import { hasLineOfSight, makeMonster } from './entities.js'
-import { updateBrain } from './brain.js'
+import { updateBrain, noticed } from './brain.js'
 import { act } from './act.js'
 import { LIGHTS } from '../data/light.js'
 
@@ -36,6 +36,9 @@ export function updateWizard(e, state, delta) {
 
   const toAngle = Math.atan2(player.py - e.py, player.px - e.px)
   act(e, state, delta, updateBrain(e, state, delta))
+  // One with a sight of his own (pocket/life.js) keeps his peace until he has
+  // seen somebody, and his rests begin then.
+  if (e.sight && !noticed(e)) { e.spellCooldown = SPELL_COOLDOWN; e.summonTimer = SUMMON_INTERVAL; return }
 
   // Spell rotation
   if (e.spellCooldown <= 0 && hasLineOfSight(map, e.y, e.x, player.y, player.x)) {

@@ -6,12 +6,14 @@ import { buildNavGrid, findPath, clearanceFor, passable } from './nav.js'
 import { isWarded } from './ward.js'
 import { getAIConfig } from '../data/enemy-ai.js'
 import { shadowMul } from './worn.js'
+import { onGround, ownGround, nearestOn, roundsOn } from './ground.js'
 import { CHAMPION } from '../data/champion.js'
 
 const S = 32
 export const HUNT_PAUSE = 1.5        // s spent looking around where the trail ends
 export const RETURN_STALL = 6  // s a champion's walk home may go without gaining half a tile before home is given up
 export const UNREACHABLE_GIVEUP = 3  // s steering at an unpathable target before quitting
+export const EDGE_WAIT = 2           // s one is held at its ground's edge, he still on it, before it turns home
 const DWELL = 1.2                    // s paused at each patrol point
 
 // Hysteresis multipliers (x sightRange). Every perception boundary needs a gap
@@ -75,17 +77,34 @@ export function generatePatrol(nav, map, x, y, cfg = {}, avoid = null) {
   return points
 }
 
+// a brain with nothing on its mind but these rounds
+const freshAI = patrolPoints => ({
+  mode: 'patrol', lastSeen: null, huntWait: 0, dwell: 0, giveUp: 0, patrolIdx: 0, fleeing: false,
+  patrolPoints, path: undefined, pathTarget: null, repath: 0,
+})
+
 export function ensureAI(e, state, cfg) {
   if (e.ai?.patrolPoints) return e.ai
   e.aiHalf = cfg.half
   e.ai = {
     ...(e.ai ?? {}),
-    mode: 'patrol', lastSeen: null, huntWait: 0, dwell: 0, giveUp: 0, patrolIdx: 0, fleeing: false,
-    patrolPoints: generatePatrol(buildNavGrid(state.map, { ward: isWarded(e) }), state.map, e.x, e.y,
-      e.wanderPatrol ? { ...cfg, patrolRadius: e.wanderPatrol } : cfg),
-    path: undefined, pathTarget: null, repath: 0,
+    ...freshAI(generatePatrol(buildNavGrid(state.map, { ward: isWarded(e) }), state.map, e.x, e.y,
+      e.wanderPatrol ? { ...cfg, patrolRadius: e.wanderPatrol } : cfg)),
   }
   return e.ai
+}
+
+// Gives a foe a ground to keep to (systems/ground.js), a post on it, which is
+// where it stands unless told, and rounds that lead at most `roam` steps from
+// the post. From then on it never leaves the ground of its own will (act.js),
+// and keepsGround below brings it home.
+export function settle(e, map, ground, roam = 0, post = e) {
+  e.ground = ownGround(ground)
+  e.home = onGround(ground, post.x, post.y) ? { x: post.x, y: post.y } : nearestOn(ground, post.x, post.y)
+  // (a body exactly a tile wide, the ogre's, would stick fast in a gap of one: it never stands in its middle to the last digit)
+  const { half } = getAIConfig(e)
+  e.aiHalf = half === S / 2 ? half - 0.1 : half
+  e.ai = { ...(e.ai ?? {}), ...freshAI(roundsOn(map, ground, e.home.x, e.home.y, roam)) }
 }
 
 // A champion with a camp (e.home, e.leash; systems/champion.js) keeps to it:
@@ -115,31 +134,63 @@ function reanchor(e, ai, state) {
   ai.patrolIdx = 0; ai.dwell = 0
 }
 
+const fromHome = e => Math.hypot(e.home.x * S + S / 2 - e.px, e.home.y * S + S / 2 - e.py) / S
+function turnHome(e, ai) {
+  ai.mode = 'return'; ai.lastSeen = null; ai.giveUp = 0
+  ai.path = undefined; ai.pathTarget = null
+  ai.homeBest = fromHome(e); ai.homeStall = 0
+}
+
 function walkHome(e, ai, delta, state) {
   if (!e.leash || !e.home) return null
-  const h = e.home
-  const tiles = Math.hypot(h.x * S + S / 2 - e.px, h.y * S + S / 2 - e.py) / S
   if (ai.mode !== 'return') {
-    if ((ai.mode === 'chase' || ai.mode === 'hunt') && tiles > e.leash) {
-      ai.mode = 'return'; ai.lastSeen = null; ai.giveUp = 0
-      ai.path = undefined; ai.pathTarget = null
-      ai.homeBest = tiles; ai.homeStall = 0
-    } else return null
+    if (!((ai.mode === 'chase' || ai.mode === 'hunt') && fromHome(e) > e.leash)) return null
+    turnHome(e, ai)
   }
+  return homeward(e, ai, delta, () => reanchor(e, ai, state))
+}
+
+// One with a ground: a chase or a hunt ends at its edge, at once when what it
+// is after is off the ground, after EDGE_WAIT when that still stands on it;
+// thrown over the edge it comes back; one that ran away, hurt, and has calmed
+// down goes home too (`routed`: npc.js flee_hurt). One that throws is not
+// turned by a chase: it stays inside and goes on throwing. Home and rounds
+// are never given up; one that finds no way back (`lost`) stays where it is.
+function keepsGround(e, ai, delta, state) {
+  const here = onGround(e.ground, e.x, e.y), { edged, routed } = ai
+  ai.edged = ai.routed = false
+  if (here) ai.lost = false
+  if (ai.mode !== 'return') {
+    const after = !edged || ai.fleeing ? null
+      : ai.mode === 'hunt' ? ai.lastSeen
+      : ai.mode === 'chase' && !getAIConfig(e).kiteBand ? state.player : null
+    ai.edgeT = after ? (ai.edgeT ?? 0) + delta : Math.max(0, (ai.edgeT ?? 0) - delta)
+    const turns = routed || (after && (ai.edgeT >= EDGE_WAIT || !onGround(e.ground, after.x, after.y))) || !(here || ai.lost)
+    if (!turns) return null
+    turnHome(e, ai)
+    ai.edgeT = 0
+  }
+  return homeward(e, ai, delta, () => { ai.lost = true })
+}
+
+// A step of the walk home; null once it is there and healed. `lost()` is
+// called when it does not get there.
+function homeward(e, ai, delta, lost) {
+  const h = e.home, tiles = fromHome(e)
   if (tiles <= CHAMPION.leashBack) { healAtHome(e, ai); return null }
   // A walk that gains no ground (a path the body cannot follow, wedged on a
   // wall) is given up like an unreachable home, whatever the path says.
   if (ai.homeBest === undefined || tiles < ai.homeBest - 0.5) { ai.homeBest = tiles; ai.homeStall = 0 }
   else if (!(e.rootTimer > 0 || e.stunTimer > 0)) ai.homeStall = (ai.homeStall ?? 0) + delta   // held in place is not a stalled walk
   if (ai.homeStall >= RETURN_STALL) {
-    reanchor(e, ai, state)
+    lost()
     healAtHome(e, ai)
     return { mode: 'hold' }
   }
   if (ai.path === null && ai.pathTarget && ai.pathTarget.x === h.x && ai.pathTarget.y === h.y) {
     ai.giveUp += delta
     if (ai.giveUp >= UNREACHABLE_GIVEUP) {
-      reanchor(e, ai, state)
+      lost()
       healAtHome(e, ai)
       return { mode: 'hold' }
     }
@@ -151,7 +202,7 @@ export function updateBrain(e, state, delta) {
   const cfg = getAIConfig(e)
   const ai = ensureAI(e, state, cfg)
   const { player, map } = state
-  const homeOut = walkHome(e, ai, delta, state)
+  const homeOut = e.ground ? keepsGround(e, ai, delta, state) : walkHome(e, ai, delta, state)
   if (homeOut) return homeOut
   const dist = Math.hypot(player.px - e.px, player.py - e.py)
   // acquisition needs the base sight range; an already-engaged chaser keeps
@@ -180,6 +231,7 @@ export function updateBrain(e, state, delta) {
     // points near the threat) and forget lastSeen — a routed enemy must not
     // turn around and hunt the thing it just escaped.
     ai.fleeing = false
+    if (e.ground) { ai.routed = true; return { mode: 'hold' } }   // (home from the next frame on)
     ai.mode = 'patrol'
     ai.lastSeen = null
     ai.path = undefined; ai.pathTarget = null

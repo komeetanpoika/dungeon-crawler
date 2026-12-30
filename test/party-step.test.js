@@ -46,6 +46,19 @@ test('a follower walks toward its slot through the real walk and settles there',
   assert.equal(state.shockwaves.length, puffs, 'they walked there: nobody was set down')
 })
 
+test('with the speed cheat on, a follower keeps pace with the driven member', () => {
+  const ground = strides => {
+    const { lead, state } = threeOn(4, 10)
+    const archer = state.party.members.ranged, from = { px: archer.px, py: archer.py }
+    lead.x += 10; lead.px += 10 * S
+    const hooks = { ...heroHookSpies().hooks, strides: () => strides }
+    for (let i = 0; i < 20; i++) stepFollowers(state, 1 / 60, hooks)
+    return Math.hypot(archer.px - from.px, archer.py - from.py)
+  }
+  const walked = ground(1), fast = ground(3)
+  assert.ok(fast > 2.5 * walked, `${fast.toFixed(0)} px against ${walked.toFixed(0)}`)
+})
+
 test('a follower\'s stamina comes back after a sprint', () => {
   const { state } = threeOn()
   const archer = state.party.members.ranged

@@ -56,12 +56,19 @@ const listOf = v => (Array.isArray(v) ? v : [v])
 export const tileOf = (map, x, y, offX, offY) => map[y]?.[x]?.place ?? { X: x + offX, Y: y + offY }
 
 // What a map's cells are called, for the recipes: f(x, y) is what stands on
-// the cell (its overlay), f.ground(x, y) what it is made of (its skin) and
-// f.deco(x, y) what is drawn on that ground (a road's verge, a rug).
-export function artOf(map) {
+// the cell (its overlay), f.ground(x, y) what it is made of (its skin),
+// f.deco(x, y) what is drawn on that ground (a road's verge, a rug),
+// f.lies(x, y) the square of a big picture that lies on it (render/sheet.js);
+// f.tone(x, y) the colours that ground is drawn in, null for its own (data/kaleva-tones.js).
+// f.bed(x, y) which ground it is painted as (data/strand-beds.js), null for none; f.bed itself
+// is null unless the map's ground is `painted` (else such a cell is what its skin says).
+export function artOf(map, painted = false) {
   const f = (x, y) => map[y]?.[x]?.overlay ?? null
   f.ground = (x, y) => map[y]?.[x]?.skin ?? null
   f.deco = (x, y) => map[y]?.[x]?.deco ?? null
+  f.lies = (x, y) => map[y]?.[x]?.lies ?? null
+  f.tone = (x, y) => map[y]?.[x]?.tone ?? null
+  f.bed = painted ? (x, y) => map[y]?.[x]?.bed ?? null : null
   return f
 }
 
@@ -70,6 +77,8 @@ export function nearOf(nameAt, x, y) {
   const near = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt(x + dx, y + dy) ?? null : null)
   near.ground = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.ground?.(x + dx, y + dy) ?? null : null)
   near.deco = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.deco?.(x + dx, y + dy) ?? null : null)
+  near.tone = (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.tone?.(x + dx, y + dy) ?? null : null)
+  near.bed = nameAt.bed ? (dx, dy) => (Math.abs(dx) <= REACH && Math.abs(dy) <= REACH ? nameAt.bed(x + dx, y + dy) ?? null : null) : null
   // The one thing read from farther off: the north-west corner of the block
   // of cells passing `is` that the cell at (dx, dy) is part of (a house, so
   // that all of it is dressed alike), as [dx, dy]: west along its row, then
@@ -163,7 +172,9 @@ const GROUND_SEED = 0x6A09E667
 
 // The scenery rooted at map cell (x, y), which is world tile (X, Y): what
 // stands in for the cell's overlay tile, and (`ground`: unless told not to)
-// what the look lays on the ground the cell is made of. Told not to, the
+// what the look lays on the ground the cell is made of; where a square of a big
+// picture lies on that ground (a landmark's paving, the foot of its wall) only
+// what lies under it, for nothing grows up through a floor. Told not to, the
 // look's rails are laid still (`look.rails(near, X, Y, seed)`: those of the
 // ground's specs that are `rail: true`, a low thing at the south edge of a
 // cell people walk that stands in front of them, and is drawn over them
@@ -175,7 +186,7 @@ export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0, ground = true) {
   if (ground && look.ground) {
     const skin = nameAt.ground?.(x, y)
     const on = skin ? look.ground(nearOf(nameAt, x, y), skin, X, Y, seed) : null
-    if (on?.length) lay(out, on, x, y, X, Y, seed ^ GROUND_SEED)
+    if (on?.length) lay(out, on, x, y, X, Y, seed ^ GROUND_SEED, !!nameAt.lies?.(x, y))
   } else if (!ground && look.rails) {
     const on = look.rails(nearOf(nameAt, x, y), X, Y, seed)
     if (on?.length) lay(out, on, x, y, X, Y, seed ^ GROUND_SEED)
@@ -183,7 +194,8 @@ export function sceneryOf(look, nameAt, x, y, X, Y, seed = 0, ground = true) {
   return out
 }
 
-function lay(out, specs, x, y, X, Y, seed) {
+// (`flat`: only the specs of what lies on the ground)
+function lay(out, specs, x, y, X, Y, seed, flat = false) {
   let base = 1
   for (const s of specs) {
     // Each spec its own run of numbers, however many it draws: by its place
@@ -192,6 +204,7 @@ function lay(out, specs, x, y, X, Y, seed) {
     // so felling one tree never moves the ones beside it.
     let salt = s.salt !== undefined ? 1 + s.salt * 256 : base
     base += 256
+    if (flat && !s.under) continue
     if (s.chance !== undefined && rnd(X, Y, seed, salt++) >= s.chance) continue
     const n = between(rnd(X, Y, seed, salt++), s.n ?? [1, 1])
     for (let i = 0; i < n; i++) {
@@ -214,12 +227,15 @@ export const backToFront = (a, b) => (b.under - a.under) || a.y - b.y || a.x - b
 // (offX, offY) is the world tile of map cell (0, 0). `rooted(x, y)`, when
 // given, says whether a cell's scenery is to be drawn (explored or not).
 // `ground: false` leaves out what lies on the ground (the cover of people
-// asks only for what stands, and for the look's rails).
-export function itemsIn(look, nameAt, x0, y0, x1, y1, offX = 0, offY = 0, seed = 0, rooted = null, ground = true) {
+// asks only for what stands, and for the look's rails). `offAt(x, y)`, when
+// given, answers { offX, offY } for a cell in place of the one offset: a
+// map whose parts lie in different places of the world (the pocket's inside).
+export function itemsIn(look, nameAt, x0, y0, x1, y1, offX = 0, offY = 0, seed = 0, rooted = null, ground = true, offAt = null) {
   const out = []
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     if (rooted && !rooted(x, y)) continue
-    const items = sceneryOf(look, nameAt, x, y, x + offX, y + offY, seed, ground)
+    const o = offAt ? offAt(x, y) : null
+    const items = sceneryOf(look, nameAt, x, y, x + (o ? o.offX : offX), y + (o ? o.offY : offY), seed, ground)
     for (const it of items) out.push(it)
   }
   return out.sort(backToFront)

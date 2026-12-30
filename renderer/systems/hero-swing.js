@@ -90,7 +90,7 @@ export function heroSwing(state, hero, mods, offBlade, hooks) {
   hero.attackFacing = hero.facing
   sfx(state, 'melee-swing', { px: hero.px, py: hero.py })
   if (driven) noteCitySwing(state, hooks.wildsWorld())
-  if (driven && hooks.wildsWorld() && state.wilds) noteSampoSwing(state, hooks.wildsWorld(), hooks.sampoHooks)   // a blow on the anvil in the giant's belly
+  if (driven) noteSampoSwing(state, hooks.wildsWorld(), hooks.sampoHooks)   // a blow on the anvil in the giant's belly
   hero.attackReachMul = mods.reachMul
   const fa = FACING_ANGLE[hero.facing] ?? 0
   const arc = getSwingArc(atk.style)

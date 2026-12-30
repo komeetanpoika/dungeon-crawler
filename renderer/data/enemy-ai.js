@@ -39,6 +39,7 @@ const VARIANTS = {
   mimic:  { taxon: 'beast', speed: 95, sightRange: 260 },   // hops after whoever woke it, and does not run
 }
 
+// (`e.sight`: one that sees less far, or farther, than its kind, in px)
 export function getAIConfig(e) {
   const base = BASE[e.type] ?? BASE.monster
   let merged = e.type === 'monster' ? { ...base, ...(VARIANTS[e.variant] ?? {}) } : { ...base }
@@ -47,6 +48,7 @@ export function getAIConfig(e) {
     if (sp) merged = { ...merged, speed: sp.speed, wanderSpeed: sp.wanderSpeed, fleeHp: sp.fleeHp,
                        taxon: sp.walker ? 'humanoid' : 'mammal' }
   }
+  if (e.sight) merged.sightRange = e.sight
   if (merged.fleeHp === undefined) merged.fleeHp = fleeDefault(merged.taxon)
   return merged
 }

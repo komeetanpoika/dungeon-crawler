@@ -336,6 +336,13 @@ describe('pose sequences', () => {
     assert.deepEqual(tr.get('leg_l'), [1, 0, 0, 1, 0, 0])
   })
 
+  it('a still pose can sit lower than the figure stands, head and all', () => {
+    const k = P.size * 32 / PARTS.figure.h, still = over => pose('idle', { t: 0, still: {}, ...over })
+    const feet = p => { const c = recordingCtx(); withImage().drawMonster(c, P, p, 32); return c.ops.find(o => o[0] === 'translate')[2] }
+    assert.equal(feet(still({ drop: 20 })) - feet(still()), Math.round(20 * k))
+    near(rigOf().anchor(P, still({ drop: 20 }), 32, 'head').y - rigOf().anchor(P, still(), 32, 'head').y, 20 * k, 1)
+  })
+
   it('a child rides a stretched parent rigidly', () => {
     const fr = pieceFrames(PARTS, P, { state: 'idle', t: 0, still: { torso: { turn: 10, stretch: 1.5 } } })
     const head = fr.get('head').world, torso = fr.get('torso').world, hp = byId('head').pivot

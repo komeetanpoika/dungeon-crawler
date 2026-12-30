@@ -72,6 +72,12 @@ export function tickBlueRest(state, delta) {
   while (p.blueRestT >= BLUE_REST_SECONDS && p.hp < p.maxHp) { p.blueRestT -= BLUE_REST_SECONDS; p.hp++ }
 }
 
+// A fire that says something flares up once: `flare` is the seconds left of it
+// (set to FLARE_SECONDS), and the flame is drawn flareScale times as big, at
+// most by half, soonest near the start.
+export const FLARE_SECONDS = 0.7
+export const flareScale = fire => (fire.flare > 0 ? 1 + 0.5 * Math.sin(Math.PI * Math.sqrt(1 - fire.flare / FLARE_SECONDS)) : 1)
+
 // Age every fire; those past their duration are dropped and returned. Eternal
 // and hearth fires still age (so campfireAlpha's t-based math stays sane)
 // but never expire.
@@ -80,6 +86,7 @@ export function tickCampfires(entities, delta) {
   const kept = entities.filter(e => {
     if (e.type !== 'campfire') return true
     e.t += delta
+    if (e.flare > 0) e.flare = Math.max(0, e.flare - delta)
     if (e.eternal || e.hearth || e.t < CAMPFIRE_DURATION) return true
     expired.push(e)
     return false

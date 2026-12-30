@@ -29,6 +29,8 @@ export function stampEdges(b, { base, inside, prefix, variants, plain }) {
   const isBase = i => baseOf[i] ??= !!base(b.palette[i])
   const same = (x, y) => { if (!b.in(x, y)) return true; const i = b.ground[y][x]; return insideOf[i] ??= !!inside(b.palette[i]) }
   const writes = []
+  // (the variant by common tile: see the builder's origin in lib.js)
+  const ox = b.origin?.x ?? 0, oy = b.origin?.y ?? 0
   for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
     if (!isBase(b.ground[y][x])) continue
     const g = b.palette[b.ground[y][x]]
@@ -38,7 +40,7 @@ export function stampEdges(b, { base, inside, prefix, variants, plain }) {
     if (!(M & 6) && !same(x + 1, y + 1)) D |= 2
     if (!(M & 12) && !same(x - 1, y + 1)) D |= 4
     if (!(M & 9) && !same(x - 1, y - 1)) D |= 8
-    const want = M || D ? edgeTileName(prefix, M, D, hash(x, y, 5) % variants) : g.startsWith(prefix) ? plain(x, y) : g
+    const want = M || D ? edgeTileName(prefix, M, D, hash(ox + x, oy + y, 5) % variants) : g.startsWith(prefix) ? plain(x, y) : g
     if (want !== g) writes.push([x, y, want])
   }
   for (const [x, y, skin] of writes) b.g(x, y, skin)

@@ -22,6 +22,7 @@
 import { speakFrom, think, sayDuration, queueToast } from '../../systems/feedback.js'
 import { isWalkable, weaponContents } from '../../systems/entities.js'
 import { sfx } from '../../systems/sfx.js'
+import { isHouseDoorArt } from '../../systems/houses.js'
 import { tellingFor, stageOf, questKey, PIECES, PIECE_KINDS, handover, JAW, JAW_LINE, LID_TILE, LID_REMARK, GIFT, GIFT_TOAST } from './sampo.js'
 import { linesFor } from './lines.js'
 import { moodOf } from './runtime.js'
@@ -166,7 +167,7 @@ function lid(state, world, hooks) {
 // ---- the smith's gift -----------------------------------------------------------------
 
 // When Seppo has said his last: a sword on the ground beside the player (the
-// nearest free cell), and the three places on a toast.
+// nearest free cell, and no doorway: he would walk into the house for it), and the three places on a toast.
 function gift(state, world, hooks) {
   const f = world.sampo.flags
   if (!f.smith || f.gift || state.telling) return
@@ -176,11 +177,11 @@ function gift(state, world, hooks) {
   for (let r = 1; r <= 3 && !spot; r++) for (let dy = -r; dy <= r && !spot; dy++) for (let dx = -r; dx <= r; dx++) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
     const x = player.x + dx, y = player.y + dy, cell = map[y]?.[x]
-    if (cell && isWalkable(cell.tile, cell) && !cell.over && !taken.has(`${x},${y}`)) { spot = { x, y }; break }
+    if (cell && isWalkable(cell.tile, cell) && !cell.over && !isHouseDoorArt(cell.overlay) && !taken.has(`${x},${y}`)) { spot = { x, y }; break }
   }
   if (!spot) return   // hemmed in: the next frame with room
   state.entities.push(...hooks.spawn([{ kind: 'floating_pickup', contents: { type: 'weapon', ...weaponContents(GIFT) }, ...spot }]))
   f.gift = true
-  queueToast(state, GIFT_TOAST)
+  queueToast(state, world.tale ? { ...GIFT_TOAST, lines: world.tale.note } : GIFT_TOAST)
   hooks.persist?.()
 }

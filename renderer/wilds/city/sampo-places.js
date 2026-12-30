@@ -100,12 +100,12 @@ export function admitSampo(world, pieces) {
 
 // ---- at the places --------------------------------------------------------------------
 
-const REMARK = {
+export const REMARK = {
   sea: 'The water here is thick with salt. Something out there is grinding.',
   mountain: 'Noon, and dark as a cellar. The sun has not been up here in a long time.',
   marsh: 'Something long and slow turns under the lilies. It looks hungry.',
 }
-const WON = {
+export const WON = {
   sea: 'He lets go. Something bright rolls up onto the planks.',
   mountain: 'The dark lifts off the hills like a lid. There is a stone where the beast stood.',
   marsh: 'The pike rolls over. There is more in its belly than fish.',
@@ -125,7 +125,7 @@ function openCell(state, at, r = 3) {
   }
   return null
 }
-function lay(state, hooks, kind, at) {
+export function lay(state, hooks, kind, at) {
   const spot = openCell(state, at)
   if (!spot) return false
   state.entities.push(...hooks.spawn([{ kind: 'floating_pickup', contents: { type: kind, count: 1 }, ...spot }]))

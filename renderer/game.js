@@ -14,7 +14,31 @@ import { updateHUD } from './render/hud.js'
 import { makePacer, ratioCapOf } from './render/frame-budget.js'
 import { shadeSprites } from './render/interior-shade.js'
 import { tickWalk } from './systems/walk.js'
-import { FINAL_DEPTH, DEPTH_THEMES, LEVEL_CONFIG, OVERWORLD_DEPTH, ADVENTURE_DEPTH, WILDS_DEPTH } from './data/levels.js'
+import { FINAL_DEPTH, DEPTH_THEMES, LEVEL_CONFIG, OVERWORLD_DEPTH, ADVENTURE_DEPTH, WILDS_DEPTH, MIRAGE_DEPTH, KALEVA_DEPTH, isPocketDepth } from './data/levels.js'
+import { makePocket, enterPocket, tickPocket, pocketWhere, sceneryAt } from './pocket/session.js'
+import { openKaleva } from './pocket/kaleva-session.js'
+import { makeTown, arriveTown, tickTown, landThings, onStop } from './pocket/kaleva-town.js'
+import { laidIndoors, surfaceOf } from './pocket/kaleva-indoors.js'
+import { nextScene, setScene } from './pocket/kaleva-story.js'
+import { COACH_LINE } from './data/kaleva-town.js'
+import { makeLife, tickLife, settleIn, wakeParty, goOn, nextPlace } from './pocket/life.js'
+import { freshSave, readLife, writeLife, askSave, saveDue as kalevaDue } from './pocket/life-save.js'
+import { loadKalevaArt } from './pocket/kaleva-art.js'
+import { tickBowl } from './pocket/kaleva-bowl.js'
+import { tickMarsh } from './pocket/kaleva-pike.js'
+import { tickShore } from './pocket/kaleva-shore.js'
+import { bedsOn, strandSight, workTide } from './pocket/kaleva-tide.js'
+import { tickStrand, startEbb, callEbb, eyeOf, moonlit, hurries } from './pocket/kaleva-ebb.js'
+import { readGrounds, makePainter, warmTables } from './render/beds.js'
+import { KALEVA_SCENERY, TONED_PICTURES } from './data/scenery-kaleva.js'
+import { tonedGround } from './data/kaleva-tones.js'
+import { addTones } from './render/tones.js'
+import { makeLandStore } from './pocket/land-store.js'
+import { exploreMaps, putParty } from './pocket/mouth-session.js'
+import { KALEVA_SKINS } from './pocket/kaleva-kit.js'
+import { drawPocketDebug } from './pocket/debug.js'
+import { POCKET_SEED } from './pocket/layout.js'
+import { SIGHT, BEACON_RANGE } from './wilds/desert.js'
 import { countBosses, spawnBossDrop } from './systems/progression.js'
 import { PHASE, canTransition } from './systems/phase.js'
 import * as menu from './ui/menu.js'
@@ -24,7 +48,7 @@ import { tryStartEnemyAttack, stepEnemyAttack } from './systems/enemy-attack.js'
 import { coreBlocks } from './systems/capsules.js'
 import { updateBrain, homing } from './systems/brain.js'
 import { act } from './systems/act.js'
-import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents, parseLightCheat, parseGroveCheat, parseCoveCheat } from './systems/cheats.js'
+import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents, parseLightCheat, parseSpeedCheat, SPEED_CHEAT_STRIDES, parsePocketFlag, parseGroveCheat, parseNextCheat, parsePlotCheat, parseCoveCheat, parseEbbCheat, lifeOff, townOff } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
 import { wantsPictures, lookAsked, nextLook } from './scenery/look.js'
 import { pictureTiles } from './data/scenery.js'
@@ -51,10 +75,12 @@ import { openGate, updateGates } from './systems/gates.js'
 import { itemFromContents, contentsFromItem, autoEquipOnPickup, addAmmo, removeItem, equipItem, equipGarb, unequipGarb, unequipMain, equipOffhand, unequipOffhand, equipBelt, unequipBelt, equipWorn, unequipWorn, resolveOffhand, offhand, garbOf, gearOf, equipFailMessage } from './systems/inventory.js'
 import { showInventory, hideInventory, refreshInventory } from './ui/inventory-panel.js'
 import { showMap, hideMap } from './ui/map-panel.js'
+import { showBark, hideBark } from './ui/bark-panel.js'
 import { watchViewSize } from './ui/view-fit.js'
 import { updateMinimap } from './render/minimap.js'
+import { updateBark, barkNow } from './render/bark.js'
 import { toWorld } from './wilds/window.js'
-import { tickStorm, calmStorm, sightHere, mapHero, mapHazed } from './wilds/storm.js'
+import { tickStorm, calmStorm, sightHere, sightNow, mapHero, mapHazed } from './wilds/storm.js'
 import { tickHeat } from './wilds/heat.js'
 import { curePoison } from './systems/poison.js'
 import { tickRamCooldowns } from './systems/ram.js'
@@ -65,7 +91,7 @@ import { buildCaveState, restoreSurface, tickCaveInstances, adventureRespawn, pr
 import { INTERIOR_DEPTH, doorAt } from './systems/houses.js'
 import { generateInterior, houseSpec, markVendors, INTERIOR_SKINS, VERSIONS } from './systems/interior.js'
 import { tickSunroom, storedSunroom } from './systems/sunroom-run.js'
-import { dungeonLabels, markCleared, isMapComplete, nextMapDepth, normalizeAdventureSave, npcRecordFor, recordNpcState, resetNpcs, recordVisit, waystoneDestinations } from './systems/adventure.js'
+import { dungeonLabels, markCleared, isMapComplete, nextMapDepth, normalizeAdventureSave, bodyRecord, npcRecordFor, recordNpcState, resetNpcs, recordVisit, waystoneDestinations } from './systems/adventure.js'
 import { modeForDepth } from './systems/mode.js'
 import { cpuCanvas } from './render/sprites.js'
 import { pieceSource } from './wilds/piece-source.js'
@@ -107,7 +133,7 @@ import { canBuildCampfire, spendLumber, buildSpot, makeCampfire, tickCampfires, 
 import { isEnemy, isHittable } from './systems/factions.js'
 import { hurtCreature, CREATURE_UPDATE, CREATURE_HIT } from './systems/creatures.js'
 import { registerMonsters, getMonsterDef, makeMonsterFromDef, updateMonsterPose, isStoryCreature, spellSpares } from './systems/monsters.js'
-import { deathDrop, carriedDrop } from './systems/drops.js'
+import { deathDrop, carriedDrop, foodDrop } from './systems/drops.js'
 import { cullDead, tickDying } from './systems/dying.js'
 import { NPC_SPECIES } from './data/npcs.js'
 import { castCone, GUST, GUST_TIERS } from './systems/magic.js'
@@ -123,8 +149,8 @@ import { learnHeld, learnQuietly } from './systems/teach.js'
 import { tickTribes, noteBlow, clearWrath, atPeace } from './systems/tribes.js'
 import { clearHex } from './systems/hex.js'
 import { tryBuy } from './systems/trade.js'
-import { coinsOf, addCoins, sell, stock, buy, offer, vendorOf, vendorName, vendorNear, greeting, purseOf } from './systems/coin.js'
-import { VENDORS, SAID } from './data/coin.js'
+import { tradeOf, coinsOf, addCoins, sell, stock, buy, offer, vendorOf, vendorName, vendorNear, greeting, purseOf } from './systems/coin.js'
+import { SAID } from './data/coin.js'
 import { order, fareCost, sleepItOff, sway } from './systems/tavern.js'
 import { RETIRED_TALENT_GARB, MAP_CLEAR_GARB, BOSS_DROP_GARB, BOSS_DROP_WORN, RUSH_START_GARB, RUSH_START_WORN, wearGarb, ownsGarb, garbToast } from './systems/garb.js'
 import { startTrance, tickTrance, riteConditionMet, RITE_DURATION, riteVisuals,
@@ -132,7 +158,7 @@ import { startTrance, tickTrance, riteConditionMet, RITE_DURATION, riteVisuals,
 import { signNearby } from './systems/signs.js'
 import { showSign, hideSign } from './ui/sign-panel.js'
 import { showToast, hideToast } from './ui/toast.js'
-import { computeBlastTiles, applyBurst, makeFireZone, updateFireZones, BURST_DAMAGE } from './systems/fire.js'
+import { blastFrom, computeBlastTiles, applyBurst, makeFireZone, updateFireZones, leaves, BURST_DAMAGE } from './systems/fire.js'
 import { makeSprintDetector } from './systems/stamina.js'
 import { purseMul, wornPower, dealtBonus, onDealt, onKill,
   sightBonus, mendAmount } from './systems/worn.js'
@@ -146,7 +172,7 @@ import { canMoveTo, PLAYER_HALF } from './systems/movement.js'
 import { applyLoadout, handPayload } from './systems/loadout.js'
 import { keyboardInput, keyboardRelease, makePulses, clearPulses, neutralInput } from './systems/hero-input.js'
 import { handsFree, heroPresses, heroMove, heroFight } from './systems/hero-step.js'
-import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, switchRefusal, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys } from './systems/party.js'
+import { partyBodies, eachBody, ensureParty, joinMember, makeParty, partyRecord, leadOf, isDriven, adoptLead, seatFollowers, trySwitch, switchRefusal, cameraPoint, tickGlide, parsePartyCheat, withHero, keyOf, memberOf, withMaker, stampFrom, followerKeys, holdUnderfoot } from './systems/party.js'
 import { joinParty, joinByGarb, riteJoin, startingParty, JOIN_GARB, settleCaptive, tickCaptive, holdsCaptive, joinNewsToast } from './systems/party-join.js'
 import { aimFor, helperSpares, pinHold, markLeadOnlyShots, openFoe, openOnShots } from './systems/party-aim.js'
 import { stepFollowers, settleBodies } from './systems/party-step.js'
@@ -162,7 +188,9 @@ import { PARTY } from './data/party.js'
 // what is it called" goes through mapDataFor, which answers for the Wilds
 // with this stand-in (no POIs: no quest, no episode, no waystone gate).
 const WILDS_MAP = { name: 'wilds', title: 'the Wilds', pois: [], wilds: true }
-const mapDataFor = depth => depth === WILDS_DEPTH ? WILDS_MAP : OPEN_MAPS[depth]
+// The pocket test map (renderer/pocket/): an open map with no data of its own.
+const POCKET_MAP = { name: 'pocket', title: 'the pocket', pois: [], pocket: true }
+const mapDataFor = depth => depth === WILDS_DEPTH ? WILDS_MAP : isPocketDepth(depth) ? POCKET_MAP : OPEN_MAPS[depth]
 const weatherForDepth = depth => mapDataFor(depth) ? makeWeather(mapDataFor(depth)) : null
 
 const TILE_SIZE = 32
@@ -292,7 +320,8 @@ window.addEventListener('keydown', e => {
   else if (inventoryOpen) closeInventory()
 })
 
-// M (and the touch map icon) opens and shuts the map of the Wilds; Tab
+// M (and the touch map icon) opens and shuts the map (the Wilds', the
+// Kalevanlinna map's bark); Tab
 // shows and hides the corner minimap. The arena and online rooms have no
 // map and no pause menu, so there the key still turns the sound on and off.
 window.addEventListener('keydown', e => {
@@ -301,7 +330,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'm' || e.key === 'M') {
     if (mapOpen) closeMap()
     else if (phase === PHASE.PLAYING && state && handsFree(state.player)) openMap()
-  } else if (e.key === 'Tab' && phase === PHASE.PLAYING && state && runMode === 'wilds') {
+  } else if (e.key === 'Tab' && phase === PHASE.PLAYING && state && (runMode === 'wilds' || barkIs())) {
     e.preventDefault()
     settings.minimap = !settings.minimap
     keepSettings()
@@ -375,6 +404,14 @@ window.addEventListener('keydown', e => {
   pulses.swap = true
 })
 
+// The strand's ebb (pocket/kaleva-ebb.js) goes faster after a fresh press of any key, or a
+// tap. One that opens or shuts a menu is no such press: it is heard before the game's own
+// keys (capture), so setPhase forgets the one, and the other comes while the game rests.
+let ebbPressed = false
+function hurryEbb(e) { if (phase === PHASE.PLAYING && state?.ebb && hurries(e)) ebbPressed = true }
+window.addEventListener('keydown', hurryEbb, true)
+window.addEventListener('pointerdown', hurryEbb, true)
+
 // F6: the next scenery look (scenery/look.js), in a game that was opened
 // with ?look= (a playtest comparing looks). Without it the key does nothing,
 // and the game draws its default look. The look's name shows for a moment.
@@ -441,10 +478,36 @@ window.addEventListener('keydown', e => {
     renderer.lightCostOn = true
     announce(state, `The light pass: ${lightMode}.`)
   }
+  // "speed": super speed for the whole party, on or off
+  if (parseSpeedCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    superSpeed = !superSpeed
+    announce(state, superSpeed ? 'Super speed is on. Type "speed" again to stop.' : 'Super speed is off.')
+  }
+  // "pocket" during a pocket run: the readout of where you are, on or off
+  if (pocketRun && state.pocket && /pocket$/.test(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    pocketRun.debug = !pocketRun.debug
+  }
   // "grove": to the thicket that leads into the endless wood (renderer/endless/mouth.js)
   if (parseGroveCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
     groveCheat()
+  }
+  // "ebb": on the Kalevanlinna map's strand, the next ebb (pocket/kaleva-ebb.js)
+  if (tideHere() && parseEbbCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    callEbb(state, tideHere())
+  }
+  // "next": on the Kalevanlinna map, to the next of its places (pocket/life.js), but not while the view is out over an ebb
+  if (pocketRun?.life && !state.ebb && parseNextCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    nextCheat()
+  }
+  // "plot": there too, to the next scene of the Sampo's story (pocket/kaleva-story.js)
+  if (pocketRun?.town && !state.ebb && parsePlotCheat(gameCheatBuffer)) {
+    gameCheatBuffer = ''
+    plotCheat()
   }
   // "cove": to the wood that is bent like a C (renderer/endless/cove.js)
   if (parseCoveCheat(gameCheatBuffer)) {
@@ -457,6 +520,44 @@ window.addEventListener('keydown', e => {
     championCheat()
   }
 })
+
+// Before a cheat of the Kalevanlinna map leads the party off: the game is kept as it is before the first one, and no more
+// after it; and out of whatever holds them.
+function offTheRecord() {
+  const { life } = pocketRun
+  if (!life.off) {
+    keepKaleva()
+    life.off = true
+    queueToast(state, { title: 'From here on nothing is saved.', lines: ['Your save is as it was.', 'Quit to the title and open the map again to go on with it.'] })
+  }
+  if (state.cave) exitCave()   // (out of the house it may be in, and out of the stocks)
+  clearCrime(state)
+}
+
+// The `next` cheat: to the next of the map's places.
+function nextCheat() {
+  offTheRecord()
+  const { region, at: [x, y], title, ebb } = nextPlace(pocketRun.life), { tide } = pocketRun.regions.strand
+  putParty(state, pocketRun, region, { x, y })
+  while (tide.level < ebb) startEbb(state, tide, { still: true })   // (the place may lie under the sea yet)
+  landThings(state, pocketRun)
+  announce(state, title)
+}
+
+// The `plot` cheat: to the next scene of the Sampo's story (pocket/kaleva-story.js), in the morning.
+function plotCheat() {
+  const scene = nextScene(pocketRun.town)
+  if (!scene) { think(state, 'That story is told.'); return }
+  offTheRecord()
+  const at = setScene(state, pocketRun, scene)
+  if (!at) { think(state, 'There is no room in the bag for it.'); return }
+  activeSave.clock = DAY_START
+  putParty(state, pocketRun, 'outside', at)
+  arriveTown(state, pocketRun, cityHooks)
+  landThings(state, pocketRun)
+  updateHUD(state)
+  announce(state, scene.title)
+}
 
 // The `party` cheat, in any run but the arena, online and a timewarp run (no
 // party there: the cheat thinks the switch key's line and does nothing):
@@ -537,11 +638,13 @@ let bench = null
 // full); the "lux" cheat steps it. The query (in init) and the cheat both put
 // the pass's cost in the corner.
 let lightMode = lightModeOf(new URLSearchParams(location.search).get('light'))
+// The "speed" cheat: whether the party walks at super speed (never saved).
+let superSpeed = false
 // Tooling hook (verify-npcs.mjs etc.): only wired up when launched with
 // --dcdebug (main.cjs passes it through as a ?dcdebug query param), so a
 // normal run never exposes internal state.
 if (new URLSearchParams(location.search).has('dcdebug')) {
-  window.__dc = { get state() { return state }, get save() { return activeSave }, get wilds() { return wildsWorld }, get sprites() { return renderer?.sprites }, get renderer() { return renderer },
+  window.__dc = { get state() { return state }, get save() { return activeSave }, get wilds() { return wildsWorld }, get pocket() { return pocketRun }, get sprites() { return renderer?.sprites }, get renderer() { return renderer },
     // place one npc the way the Wilds builds them (tile x, y); returns the entity
     spawn(species, x, y) { const [e] = buildEntities([{ kind: 'npc', species, id: `dbg${Math.random()}`, x, y }], state.map, state.depth); if (e) state.entities.push(e); return e },
     // place one monster from a Wilds-style spawn record (kind, variant...) at tile x, y; returns the entity
@@ -577,6 +680,8 @@ let activeSave = savedAdventure
 // is up — null in every other mode, which is what keeps its hooks quiet.
 let savedWilds = normalizeAdventureSave(null)
 let wildsWorld = null
+// The pocket test map's run (renderer/pocket/session.js), or null.
+let pocketRun = null
 const wildsBuild = (spawns, map, depth) => buildEntities(spawns, map, depth, state?.player ?? null)
 const wildsHooks = {
   buildEntities: wildsBuild,
@@ -598,13 +703,15 @@ const taleHooks = {
   isNight: () => isNight(activeSave.clock ?? DAY_START),
   grantTalent: id => grantTalent(state, id),
 }
+// Whose town it is: the Wilds' world, or on the Kalevanlinna map what stands in for one (pocket/kaleva-town.js).
+const townWorld = () => wildsWorld ?? pocketRun?.town ?? null
 // Kalevanlinna's townsfolk (wilds/city/runtime.js): the clock and the day run
 // their schedules, and the screen's size sets who is near enough to be a
 // real entity (the visible half-width + 6 tiles).
 const cityHooks = {
   spawn: spawns => buildEntities(spawns, state.map, 0),
   clock: () => activeSave.clock ?? DAY_START,
-  day: () => wildsWorld?.day ?? 0,
+  day: () => townWorld()?.day ?? 0,
   viewHalf: () => (renderer ? { w: renderer.viewW / (2 * TILE_SIZE), h: renderer.viewH / (2 * TILE_SIZE) } : { w: 20, h: 12 }),
   sfx: (name, pos) => sfx(state, name, pos),
   // a watchman's blow (npc.js defend) on a monster: the projectiles' hit path,
@@ -637,6 +744,8 @@ const sampoHooks = {
 }
 
 function persistRun() {
+  // (the Kalevanlinna map has a save of its own, written when no frame waits for it: keepKaleva)
+  if (runMode === 'pocket') { if (pocketRun?.life) askSave(pocketRun.life); return }
   if (runMode !== 'adventure' && runMode !== 'timewarp' && runMode !== 'wilds') return
   const surface = state?.cave ? state.cave.surface : state
   const mapName = surface ? mapDataFor(surface.level)?.name : null
@@ -658,24 +767,54 @@ function persistRun() {
   if (mapName && state.player) {
     activeSave.party = state.party ? partyRecord(state.party) : null
     activeSave.talents = [...(state.player.talents ?? [])]
-    activeSave.body = {
-      weapon: state.player.weapon ? { ...state.player.weapon } : null,
-      ranged: state.player.ranged ? { ...state.player.ranged } : null,
-      wand: state.player.wand ? { ...state.player.wand } : null,
-      // The quiver travels with the body, not with any one bow.
-      ammo: { ...emptyAmmo(), ...(state.player.ammo ?? {}) },
-      inventory: state.player.inventory.map(i => i.payload ? { ...i, payload: { ...i.payload } } : { ...i }),
-      // Per-loadout gear and the shared belt travel with the body too.
-      gear: structuredClone(state.player.gear ?? defaultGear()),
-      belt: state.player.belt ? { ...state.player.belt } : null,
-      // The purse (systems/coin.js): absent until the first coin is had.
-      ...(Number.isFinite(state.player.coins) ? { coins: coinsOf(state.player) } : {}),
-    }
+    activeSave.body = bodyRecord(state.player)
   }
   if (runMode === 'timewarp') window.saveAPI.saveTimewarp?.(savedTimewarp)
   else if (wilds) window.saveAPI.saveWilds?.(savedWilds)
   else window.saveAPI.saveCaves?.(savedAdventure)
 }
+
+// The Kalevanlinna map written down as it is now (pocket/life-save.js). `kalevaText` is what was written last, or read,
+// since the game was opened: where nothing can be kept, a private window or a full disk, which is said once a visit, it is
+// gone on with from there.
+let kalevaText = null, kalevaRefused = false, kalevaNews = null
+function keepKaleva() {
+  if (runMode !== 'pocket' || !pocketRun?.life || pocketRun.life.off) return
+  kalevaText = writeLife(state, pocketRun, pocketRun.life, activeSave)
+  window.saveAPI.saveKaleva(kalevaText).catch(() => {
+    if (kalevaRefused) return
+    kalevaRefused = true
+    queueToast(state, { title: 'This game cannot be kept here.', lines: ['You can play on. It is forgotten when you close it.'] })
+  })
+}
+// What there is of it to go on with, or a new game (`anew`: whatever there is). With `life=off` nobody lives there:
+// nothing is read, and nothing kept. What was wrong with it is said once the new game stands (`kalevaNews`: beginRun).
+const DAMAGED = { title: 'Your saved game was damaged.', lines: ['It has been put aside, and a new one begun.'] }
+const SHUT = { title: 'Your saved game cannot be read.', lines: ['It stays as it is, and nothing of this new one is saved.', 'Quit to the title and open the map again to try once more.'] }
+async function kalevaSave(anew) {
+  kalevaRefused = false
+  kalevaNews = null
+  if (!anew && !lifeOff(location.search)) try {
+    const { save, broken } = readLife(kalevaText ??= await loadKaleva())
+    if (save) return save
+    if (broken) {
+      kalevaText = null
+      await window.saveAPI.asideKaleva()
+      kalevaNews = DAMAGED
+    }
+  } catch { kalevaNews = SHUT }
+  return freshSave(randomSeed())
+}
+async function loadKaleva() {
+  for (let tries = 1; ; tries++) {
+    try { return await window.saveAPI.loadKaleva() } catch (e) {
+      if (tries === 5) throw e
+      for (let n = 12; n > 0; n--) await nextFrame()   // (another program may have the file open for a moment)
+    }
+  }
+}
+// Out of sight, the page may never come back: a phone's, a closed tab's, a closed window's.
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepKaleva() })
 
 // Progress only persists on the open maps (Adventure/Timewarp) — a
 // Dungeon Rush level, or a cave under one, saves nothing mid-run.
@@ -747,10 +886,14 @@ function noteHeroKill(e) {
 
 // Fire culls its own dead among the built-in kinds (systems/fire.js copies
 // and drops them), so cullEntities never meets them: count the living plain
-// foes before a blast or a burn and credit what is missing after. A registry
+// foes before a blast or a burn and credit what is missing after (those it
+// leaves for the cull are credited there: fire.js `leaves`). A registry
 // monster burns through hurtEntity and dies in cullEntities like any other.
-const plainFoes = () => state.entities.filter(e => e.hp > 0 && !e.champion && e.maxHp !== undefined && !getMonsterDef(e.type) && (e.type !== 'npc' || e.hostile)).length
+const plainFoes = () => state.entities.filter(e => e.hp > 0 && !leaves(e) && e.maxHp !== undefined && !getMonsterDef(e.type) && (e.type !== 'npc' || e.hostile)).length
 function creditBurned(before) { for (let n = plainFoes(); n < before; n++) noteHeroKill({}) }
+
+// Whether the dead leave coins: in the Wilds, and on the Kalevanlinna map with its life on it.
+const purses = () => runMode === 'wilds' || !!pocketRun?.life
 
 // What the dead drop is the driven member's (leadOf): the cull runs inside a
 // swing's or a shot's lens too, where state.player is the member who struck.
@@ -764,17 +907,18 @@ function cullEntities() {
     const drops = [
       e.dropped ? null : deathDrop(e, def, depth => rollChestLoot(depth, Math.random, leadOf(state))),
       def || e.loot ? carriedDrop(e) : null,
-      ...championDrops(e, { rollLoot: depth => rollChestLoot(depth, Math.random, leadOf(state)), wilds: runMode === 'wilds' }),
+      foodDrop(e, def),
+      ...championDrops(e, { rollLoot: depth => rollChestLoot(depth, Math.random, leadOf(state)), wilds: purses() }),
     ].filter(Boolean)
     // in a crypt the dead leave their bones, and get up from them (systems/dungeon-mechanics.js)
     const bones = leaveBones(state, e, d => d.type === 'guard' || d.type === 'monster' || !!getMonsterDef(d.type))
-    if (bones) state.entities.unshift(Object.assign(bones, clearOfTops(state.map, bones.x, bones.y)))
+    if (bones) state.entities.unshift(Object.assign(bones, clearOfTops(state.map, bones.x, bones.y, e)))
     // and in the Wilds, whoever carried a purse drops it (systems/coin.js purseOf)
     // (the Miser's Ring on the driven member makes it heavier: systems/worn.js)
-    const coins = runMode === 'wilds' ? Math.ceil(purseOf(e) * purseMul(leadOf(state))) : 0
+    const coins = purses() ? Math.ceil(purseOf(e) * purseMul(leadOf(state))) : 0
     if (coins > 0) drops.push({ kind: 'floating_pickup', contents: { type: 'coins', count: coins }, x: e.x, y: e.y })
     // (what falls behind a wall or under a roof's edge lands beside it, in sight: wilds/over.js)
-    for (const d of drops) if (Number.isInteger(d.x) && Number.isInteger(d.y)) Object.assign(d, clearOfTops(state.map, d.x, d.y))
+    for (const d of drops) if (Number.isInteger(d.x) && Number.isInteger(d.y)) Object.assign(d, clearOfTops(state.map, d.x, d.y, e))
     if (drops.length) state.entities.push(...buildEntities(drops, state.map, e.lootDepth ?? 1))
   }
   state.entities = cullDead(state.entities, isRegistryMonster)
@@ -819,7 +963,7 @@ function npcStruck(e, alive = e.hp > 0, source = 'player') {
   if (!alive) {
     const contents = rollNpcDrop(e)
     // (what falls under a roof's edge lands beside it, in sight: wilds/over.js)
-    const at = clearOfTops(state.map, e.x, e.y)
+    const at = clearOfTops(state.map, e.x, e.y, e)
     if (contents) pendingDrops.push({
       type: 'floating_item', contents, x: at.x, y: at.y,
       startPx: e.px, startPy: e.py, targetPx: at.x * TILE_SIZE + TILE_SIZE / 2, targetPy: at.y * TILE_SIZE + TILE_SIZE / 2,
@@ -835,7 +979,7 @@ function npcStruck(e, alive = e.hp > 0, source = 'player') {
   }
   const r = onNpcHit(e, state)
   if (r.wrath) { announce(state, 'The village turns on you!'); sfx(state, 'npc-wrath') }
-  if (e.cityKey !== undefined && wildsWorld) cityViolence(state, wildsWorld, e, { killed: !alive, source })
+  if (e.cityKey !== undefined && townWorld()) cityViolence(state, townWorld(), e, { killed: !alive, source })
 }
 
 // Animals die with their own small cue; villagers keep the human one.
@@ -864,8 +1008,8 @@ function npcsStruckSince(snap) {
 // stamped with their key: it burns them and nobody else (the fire-zone tick).
 // A helper's burst, as its patch, passes over all but the party's foe.
 function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
-  const tx = Math.floor(px / TILE_SIZE), ty = Math.floor(py / TILE_SIZE)
-  const tiles = computeBlastTiles(state.map, tx, ty, blastTiles)
+  const from = blastFrom(state.map, px, py)
+  const tiles = computeBlastTiles(state.map, from.x, from.y, blastTiles)
   if (!tiles.length) return
   sfx(state, 'fire-burst', { px, py })
   const by = keyOf(state, state.player)
@@ -894,7 +1038,7 @@ function detonateFireball(px, py, blastTiles, { fireOnly = false } = {}) {
   npcsStruckSince(npcSnap)
   if (burst.playerBurned && !wornPower(state.player, 'ember')) damagePlayer(state, BURST_DAMAGE, 'hit')   // (the Ember Boots: fire does not burn the wearer)
   state.fireZones.push(makeFireZone(tiles, by))
-  state.shockwaves.push({ px: tx * TILE_SIZE + TILE_SIZE / 2, py: ty * TILE_SIZE + TILE_SIZE / 2,
+  state.shockwaves.push({ px: from.x * TILE_SIZE + TILE_SIZE / 2, py: from.y * TILE_SIZE + TILE_SIZE / 2,
     t: 0, dur: 0.35, maxRadius: TILE_SIZE * 2.5, color: '#f97316', light: 'burst' })
 }
 
@@ -1015,11 +1159,13 @@ const projectileHooks = {
 const heroHooks = {
   useOffhand,
   darkNow,
+  strides: () => superSpeed ? SPEED_CHEAT_STRIDES : 1,
   // the fight's
   throttledThink,
   showCast,
-  // the swing's, and the shot's (wildsWorld is reassigned, so it is read at each call)
-  wildsWorld: () => wildsWorld,
+  // the swing's, and the shot's (it is reassigned, so it is read at each call; on the
+  // Kalevanlinna map it is what stands in for it)
+  wildsWorld: () => townWorld(),
   sampoHooks,
   npcStruck,
   deathCue,
@@ -1085,7 +1231,7 @@ function showCast(cast) {
   const player = state.player
   sfx(state, 'magic-cast', { px: player.px, py: player.py })
   // the townsfolk flinch at a spell cast near them: the driven member's, never a helper's
-  if (isDriven(state, player)) noteCitySwing(state, wildsWorld)
+  if (isDriven(state, player)) noteCitySwing(state, townWorld())
   // (via: what struck, for a creature's hit hook: see hurtEntity)
   if (cast.projectiles) state.projectiles.push(...cast.projectiles.map(p => ({ ...p, via: 'spell' })))
   if (cast.caught !== undefined) {
@@ -1227,6 +1373,7 @@ function buildEntities(spawns, map, depth, player = state?.player ?? null) {
         if (n && s.hears) n.hears = s.hears   // a traveller on the road names a town (wilds/world.js hear)
         if (n && s.coachman) n.coachman = true   // the coachman by a village's cart, who says why he will not drive (wilds/coach.js)
         if (n && s.vendor) { n.vendor = s.vendor; if (s.vendorName) n.vendorName = s.vendorName }   // someone who trades for coin (systems/coin.js)
+        if (n && s.safe) n.safe = true   // one whom nothing harms (systems/factions.js)
         return n ? [n] : []
       }
       // a Wilds camp's fire (wilds/sites.js): it never burns down, and cooks like any other
@@ -1340,10 +1487,11 @@ function startNewRun(depth = 1, arenaCfg = null) {
   const cfg = LEVEL_CONFIG.find(c => c.depth === depth) ?? LEVEL_CONFIG[0]
   // The Wilds builds its own map once `state` exists (enterWilds below).
   const wilds = depth === WILDS_DEPTH
+  const pocket = isPocketDepth(depth)   // builds its own maps too (enterPocket)
   const openMap = mapDataFor(depth)
-  const npcRecord = openMap && !wilds ? npcRecordFor(activeSave, openMap.name) : null
-  const felledRecord = openMap && !wilds ? activeSave.felled[openMap.name] ?? [] : null
-  const { map, entitySpawns, playerSpawn, caveEntrances, houseDoors, gates, mapExit, signs } = wilds
+  const npcRecord = openMap && !wilds && !pocket ? npcRecordFor(activeSave, openMap.name) : null
+  const felledRecord = openMap && !wilds && !pocket ? activeSave.felled[openMap.name] ?? [] : null
+  const { map, entitySpawns, playerSpawn, caveEntrances, houseDoors, gates, mapExit, signs } = wilds || pocket
     ? { map: [], entitySpawns: [], playerSpawn: { x: 0, y: 0 } }
     : generateLevel(depth, cfg.mapW, cfg.mapH, { skipProps: rulesetHasOverlays(rulesets[theme.ruleset]), structures, arena: arenaCfg,
       npcs: npcRecord, felled: felledRecord })
@@ -1359,13 +1507,13 @@ function startNewRun(depth = 1, arenaCfg = null) {
   // The test arena with no config of its own (always, on the web: the
   // desktop's arena-config.json is a dev file) starts as Dungeon Rush does:
   // its kit on all three, and the party with it (below)
-  const rushStart = runMode === 'rush' || (depth === 0 && !arenaCfg)
+  const rushStart = runMode === 'rush' || (depth === 0 && !arenaCfg) || pocket
   if (rushStart) {
     player.talents = [...RUSH_START_TALENTS]
     for (const ot of RUSH_START_GARB) { const { type, ...payload } = makeGarbContents(ot); wearGarb(player, payload) }
     applyLoadout(player, { worn: RUSH_START_WORN })
   }
-  if (openMap) {
+  if (openMap && (!pocket || activeSave.body)) {
     player.talents = [...activeSave.talents]
     if (activeSave.body) {
       // Hand payloads are re-derived from their tables rather than copied.
@@ -1409,7 +1557,7 @@ function startNewRun(depth = 1, arenaCfg = null) {
   // What the talents the body now has change on it (the walrus's two more
   // hearts): hp is never saved, so a loaded hero is made whole here.
   applyTalents(player)
-  if (!wilds) decorateMap(map, rulesets[theme.ruleset])
+  if (!wilds && !pocket) decorateMap(map, rulesets[theme.ruleset])
   // (a dungeon's walls and floors in the look's kit: dungeon/dress.js)
   if (!wilds && !openMap) theme = dressLevel(map, depth, theme, entitySpawns)
   state = {
@@ -1490,6 +1638,14 @@ function startNewRun(depth = 1, arenaCfg = null) {
     clearCrime(state)   // a load starts calm with Kalevanlinna's watch (never saved)
     if (fresh) persistRun()
   }
+  // (the Kalevanlinna map comes built from beginRun, made while its pictures loaded)
+  pocketRun = !pocket ? null : depth === KALEVA_DEPTH ? kalevaBuilt : makePocket({ variant: depth === MIRAGE_DEPTH ? 'mirage' : null })
+  kalevaBuilt = null
+  if (pocket) enterPocket(state, pocketRun)   // its outside up, the hero at its spawn
+  // (and who lives on the Kalevanlinna map)
+  if (depth === KALEVA_DEPTH) pocketRun.life = lifeOff(location.search) ? null
+    : makeLife(state, pocketRun, { record: activeSave.life, build: (spawns, map) => buildEntities(spawns, map, depth) })
+  if (pocketRun?.regions && !wildsFog) exploreMaps(pocketRun)   // (the Kalevanlinna map, on a phone)
   if (runMode === 'adventure' && OPEN_MAPS[depth]) recordVisit(activeSave.progress, OPEN_MAPS[depth].name)
   // Dungeon Rush starts with all three (the coat and the robe are already on
   // the shared gear), and so does the bare test arena; an arena's config may
@@ -1499,6 +1655,16 @@ function startNewRun(depth = 1, arenaCfg = null) {
   // the party made above, set down on the map the hero stands on (in the
   // Wilds enterWilds has just put him there; nothing below moves him)
   if (state.party) seatFollowers(state)
+  // (the Kalevanlinna map gone on with: they stand where they stood)
+  if (pocketRun?.life) goOn(state, pocketRun, pocketRun.life)
+  // (and the people of its city)
+  if (depth === KALEVA_DEPTH) pocketRun.town = pocketRun.life && !townOff(location.search) ? makeTown(pocketRun, activeSave.life) : null
+  if (pocketRun?.town) {
+    arriveTown(state, pocketRun, cityHooks)
+    holdUnderfoot(state)   // (gone on with on a doorstep: not in by it before a step)
+  }
+  // (the signs he can read and the doors he can enter: that map's outside has some, none in a deep)
+  if (pocket) landThings(state, pocketRun)
   if (openMap) arriveOnMap()
   // Gates opened on an earlier visit stay open: swap in the open art and
   // set their fountains flowing before the first frame.
@@ -1515,6 +1681,7 @@ function startNewRun(depth = 1, arenaCfg = null) {
 }
 
 function setPhase(to) {
+  ebbPressed = false
   if (canTransition(phase, to)) phase = to
 }
 
@@ -1523,13 +1690,15 @@ function goTitle() {
   // not carry into a real Adventure or Rush, so Quit to Title starts the
   // bench over (unsaved panel values survive the reload).
   if (bench) { location.reload(); return }
-  if (mapOpen) { mapOpen = false; hideMap() }
+  if (mapOpen) { mapOpen = false; hideMap(); hideBark() }
   updateMinimap(null, null, false)
+  updateBark(null, null, null, false)
   phase = PHASE.TITLE
   menu.showTitle(meta, {
-    // Adventure is the Wilds. The old Adventure chain and Timewarp have no
-    // title entry any more; the level<N> cheats (onCheat) still reach their maps.
-    onWilds: () => beginRun(WILDS_DEPTH, 'wilds'),
+    // Adventure is the Kalevanlinna map, a world with an end (renderer/pocket/).
+    // The Wilds, the old Adventure chain and Timewarp have no title entry any
+    // more; the cheats `wilds` and level<N> (onCheat) still reach them.
+    onAdventure: () => beginRun(KALEVA_DEPTH, 'pocket'),
     onRush: () => beginRun(1, 'rush'),
     onPvpArena: () => (window.saveAPI?.isWeb ? goOnline() : goPvpPicker()),
     onSettings: openSettings,
@@ -1625,6 +1794,7 @@ const clearSeat = () => { try { sessionStorage.removeItem(SEAT_KEY) } catch {} }
 
 const coarseQuery = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null   // (kept: asked every frame)
 const coarsePointer = () => !!coarseQuery?.matches
+const stillQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null   // (so is this, on the strand)
 
 // Checked before ever opening a socket, so a mistyped name/code shows the
 // same one-line refusal the server would give, without a round trip.
@@ -1795,13 +1965,72 @@ let wildsSprites = null
 const shadeInterior = () => { try { shadeSprites(renderer.sprites, { makeCanvas: cpuCanvas }) } catch (e) { console.warn('Furniture shading failed', e) } }
 // (the scenery's own tiles are loaded at the start, with the open maps'; named here too for a look switched to later)
 const loadWildsSprites = () => wildsSprites ??= renderer.addSprites([...WILDS_SKINS, ...INTERIOR_SKINS, ...(wantsPictures() ? pictureTiles() : [])]).then(shadeInterior)
+// The Kalevanlinna map's own pictures, on top of the Wilds': its tiles
+// (pocket/kaleva-kit.js) and its big ones (pocket/kaleva-art.js). Refused, they
+// are asked for again when the map is next opened.
+let kalevaSprites = null
+const loadKalevaSprites = () => kalevaSprites ??= Promise.all([loadKalevaArt(renderer.sprites), renderer.addSprites(KALEVA_SKINS)])
+  .then(([art]) => {
+    renderer.lockArt = art.lock
+    // (the strand's own grounds; none where the browser gives no true pixels, and the plain tiles are drawn)
+    const grounds = readGrounds(art.grounds, cpuCanvas)
+    paintBeds = grounds && makePainter(grounds)
+    return art
+  }, e => { kalevaSprites = null; throw e })
+let paintBeds = null
+const WARM_MS = 2
+// Its ground in other colours, peat, moss and dark water, is made of the loaded
+// tiles: what the map has of it, and what its look may ask for (render/tones.js).
+const toneKaleva = pocket => addTones(renderer.sprites, [...pictureTiles(TONED_PICTURES), ...tonedGround([pocket.outside, ...Object.values(pocket.regions)].map(m => m.map))], cpuCanvas)
+// The Kalevanlinna map's regions, fetched the first time it is opened and kept.
+const kalevaLand = makeLandStore(name => window.saveAPI.loadPocketLand(name))
+// It is built from them while the pictures load, behind the loading line
+// (pocket/kaleva-session.js openKaleva): the line painted first (a line set in
+// the same task as the build is never drawn), then a step at a time with a
+// frame let through between them, so the screen is never held more than a step
+// (under a second). Handed to startNewRun.
+let kalevaBuilt = null, kalevaSaved = null   // (and what it is gone on with from: kalevaSave)
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)))
+// The build in flight, at most one. It is wanted while nobody dropped it and
+// the screen it was started from is still up (its loading line still in the
+// page): Resume, Quit to Title or any other screen leaves it behind, and it
+// stops at its next step and starts nothing. A run picked on another screen,
+// or any run once its screen is gone, drops it at once (beginRun).
+let kalevaLoad = null
+function startKalevaLoad() {
+  const line = menu.setSubtitle('Loading the world\u2026')
+  const load = { dropped: false, alive: () => !load.dropped && kalevaLoad === load && (!line || line.isConnected) }
+  return kalevaLoad = load
+}
+function dropKalevaLoad() {
+  kalevaLoad.dropped = true
+  kalevaLoad = null
+  kalevaBuilt = null
+  beginning = false
+}
 let interiorSprites = null
 const loadInteriorSprites = () => interiorSprites ??= renderer.addSprites(INTERIOR_SKINS).then(shadeInterior)
 let beginning = false
 
-async function beginRun(depth = 1, mode = modeForDepth(depth), arenaOverride = null) {
-  if (beginning) return   // a second press while the Wilds' tiles are still coming in
-  if (mode === 'wilds') {
+async function beginRun(depth = 1, mode = modeForDepth(depth), arenaOverride = null, { anew = false } = {}) {
+  if (beginning) {
+    // a second press while the Wilds' tiles are still coming in; but a build of
+    // the Kalevanlinna map gives way to another run, or to any once it is left behind
+    if (!kalevaLoad || (kalevaLoad.alive() && depth === KALEVA_DEPTH)) return
+    dropKalevaLoad()
+  }
+  if (mode === 'pocket' && depth === KALEVA_DEPTH) {
+    // the loading line painted, the pictures asked for, the map built while they come in, then waited for
+    beginning = true
+    const load = startKalevaLoad()
+    try {
+      await nextFrame(); await nextFrame()   // (on the web the pictures hold the page for seconds: the line first)
+      const save = await kalevaSave(anew)
+      const built = await openKaleva({ store: kalevaLand, pictures: () => loadWildsSprites().then(loadKalevaSprites), colour: toneKaleva, alive: load.alive, between: nextFrame, say: menu.setSubtitle, sea: save.life.sea })
+      if (!built) return   // left behind, or something of it could not be had (the title says so): nothing starts
+      kalevaBuilt = built; kalevaSaved = save
+    } finally { if (kalevaLoad === load) { kalevaLoad = null; beginning = false } }
+  } else if (mode === 'wilds' || mode === 'pocket') {
     beginning = true
     if (!wildsSprites) menu.setSubtitle('Loading the world\u2026')
     try { await loadWildsSprites() } finally { beginning = false }
@@ -1810,7 +2039,9 @@ async function beginRun(depth = 1, mode = modeForDepth(depth), arenaOverride = n
     try { await loadInteriorSprites() } finally { beginning = false }
   }
   runMode = mode
-  activeSave = mode === 'timewarp' ? enterEpisode(savedTimewarp, depth).save : mode === 'wilds' ? savedWilds : savedAdventure
+  // (the pocket test maps read no save and write none: a blank one, thrown away; the Kalevanlinna map has its own)
+  activeSave = mode === 'timewarp' ? enterEpisode(savedTimewarp, depth).save : mode === 'wilds' ? savedWilds
+    : depth === KALEVA_DEPTH ? kalevaSaved : mode === 'pocket' ? normalizeAdventureSave(null) : savedAdventure
   // The bench builds its arena in memory, so a Restart stays on the bench.
   let arenaCfg = depth === 0 ? arenaOverride ?? bench?.arenaConfig() ?? null : null
   if (depth === 0 && !arenaCfg && window.saveAPI?.loadArenaConfig) {
@@ -1823,6 +2054,11 @@ async function beginRun(depth = 1, mode = modeForDepth(depth), arenaOverride = n
   keys[' '] = false   // swallow the confirming Space so update() can't read it as an attack
   clearPulses(pulses)   // and no press from the run before acts in this one
   startNewRun(depth, arenaCfg)
+  if (kalevaNews && pocketRun?.life) {
+    pocketRun.life.off = kalevaNews === SHUT   // (nothing is written over a save that may be a good one)
+    queueToast(state, kalevaNews)
+  }
+  if (anew) keepKaleva()   // (in the place of the game that was left for it, and not before it stands)
 }
 
 function resumeGame() {
@@ -1836,17 +2072,27 @@ function pauseGame() {
   // The Wilds saves where you stand whenever you pause: there is no map
   // change or waystone hop to do it for you.
   if (runMode === 'wilds' && state && !state.gameOver) persistRun()
+  keepKaleva()
   setPhase(PHASE.PAUSED)
   showPauseMenu()
 }
 function showPauseMenu() {
   const restartDepth = state?.cave ? state.cave.surface.level : state?.level ?? 1
+  const kept = runMode === 'pocket' && !!pocketRun?.life
   menu.showPause({
     onResume: resumeGame,
     onSound: () => openSound(showPauseMenu),
     onControls: coarsePointer() ? null : () => openControls(showPauseMenu),
-    onRestart: () => beginRun(restartDepth, runMode), onQuitToTitle: goTitle,
+    onRestart: kept ? askStartOver : () => beginRun(restartDepth, runMode), onQuitToTitle: goTitle,
+    ...(kept && { restartLabel: 'Start over' }),
   })
+}
+// The Kalevanlinna map begun anew: its save goes, so it is asked. (The cursor begins on the answer that costs nothing.)
+function askStartOver() {
+  menu.showChoice({ title: 'Start over?', lines: ['Everything won on this map is lost.'], selected: 1, buttons: [
+    { label: 'Start over', onSelect: () => beginRun(KALEVA_DEPTH, 'pocket', null, { anew: true }) },
+    { label: 'Keep playing', onSelect: resumeGame },
+  ] })
 }
 
 // The title's Settings; Sound and Controls come back here.
@@ -1979,7 +2225,7 @@ function tradeRows(npc) {
   const guests = roomGuests(npc)
   const short = price => coinsOf(player) < price ? 'short' : ''
   const rows = []
-  for (const fare of VENDORS[kind].fare ?? []) {
+  for (const fare of tradeOf(kind).fare ?? []) {
     const price = fareCost(fare, guests.length), i = rows.length
     rows.push({ label: fare.name, price, className: short(price), onSelect: () => serveFare(npc, fare, guests, i) })
   }
@@ -2060,10 +2306,21 @@ function heroOnMap() {
   return toWorld(wildsWorld.origin, surface.player.x, surface.player.y)
 }
 
+// Whether the map of this run is the Kalevanlinna map's birch bark (pocket/bark.js), which says where they are in the
+// city, and of a region only what they have come to and which way it goes on.
+const barkIs = () => runMode === 'pocket' && !!pocketRun?.life && !!state
+
 // The full map: pauses like the bag; its own key handler pans and zooms.
 // While a sandstorm has taken the map (wilds/storm.js) it has no mark for
 // the hero and opens where it last knew him.
 function openMap() {
+  if (barkIs()) {
+    setPhase(PHASE.PAUSED)
+    mapOpen = true
+    sfx(state, 'ui-open')
+    showBark(t => barkNow(pocketRun, pocketRun.life, surfaceOf(state).player, t), { onClose: closeMap, still: !!stillQuery?.matches })
+    return
+  }
   const hero = heroOnMap()
   if (!hero) { think(state, 'I have no map of this place.'); return }
   setPhase(PHASE.PAUSED)
@@ -2087,6 +2344,7 @@ function closeMap() {
   sfx(state, 'ui-close')
   mapOpen = false
   hideMap()
+  hideBark()
   setPhase(PHASE.PLAYING)
   for (const k of [' ', 'q', 'Q', 'f', 'F', 'Shift']) keys[k] = false
 }
@@ -2279,8 +2537,8 @@ function answerTheCall() {
 // (wilds/city/law.js). Where the square is beyond the window, the window is
 // built round the stocks first, the tales and the town anew.
 function seatInStocks() {
-  if (!wildsWorld) return
-  toStocks(state, wildsWorld, at => {
+  if (!townWorld()) return
+  toStocks(state, townWorld(), at => {   // (never asked for on the Kalevanlinna map, where the square always is)
     enterWilds(state, wildsWorld, at, wildsHooks)
     arriveTales(state, wildsWorld, taleHooks, { fresh: true })
     arriveCity(state, wildsWorld, cityHooks, { fresh: true })
@@ -2288,6 +2546,26 @@ function seatInStocks() {
   // the party stands by the stocks (across the square, or in a window built
   // anew round them, where the followers' old places mean nothing)
   seatFollowers(state)
+}
+
+// Kalevanlinna's watch took the player alive (damagePlayer spared the last
+// blow): the screen fades, and at its darkest they sit in the stocks. Once a
+// surface frame, after the town's.
+function tickArrest(delta) {
+  if (state.arrest) arrest(state)
+  const st = state.player.stocks
+  if (st && st.fade < ARREST_FADE) {
+    const was = st.fade
+    st.fade = Math.min(ARREST_FADE, st.fade + delta)
+    if (was < ARREST_FADE / 2 && st.fade >= ARREST_FADE / 2) seatInStocks()
+  }
+}
+
+// The Sampo's story on the Kalevanlinna map, told in the street and under a
+// roof alike. (It may take the driven one onto another floor: sampoHooks.travel.)
+function tickStory(delta) {
+  tickSampo(state, pocketRun.town, delta, sampoHooks)
+  tickSampoEnd(state, pocketRun.town, delta, sampoHooks)
 }
 
 // ---- the coach (wilds/coach.js) ------------------------------------------------
@@ -2349,6 +2627,9 @@ function arriveByCoach(town) {
   releaseAllKeys()   // nothing pressed on the way acts on arriving
 }
 
+// the tide of the strand he stands on, or null
+const tideHere = () => (state?.pocket && !state.cave && pocketRun?.where === 'strand' ? pocketRun.regions.strand.tide : null)
+
 function update(delta) {
   if (!state) return
   // A driven member rebuilt since the last frame (by a menu's choice or a
@@ -2362,6 +2643,19 @@ function update(delta) {
   // The hero's input this frame (systems/hero-input.js): the keys held, and
   // the presses since the last frame, read once.
   const input = keyboardInput(keys, pulses, sprintDetector.sprinting())
+  // The sea draws back from the strand of the Kalevanlinna map (pocket/kaleva-ebb.js):
+  // before anything acts, and while it does the world holds its breath. What was
+  // pressed under it is read, and forgotten.
+  const tide = tideHere(), pressed = ebbPressed
+  ebbPressed = false
+  if (!tide) renderer.ebbView?.drop()
+  else {
+    const how = { pressed, ready: renderer.readyEbb(tide, state.ebb), still: !!stillQuery?.matches }
+    if (tickStrand(state, tide, delta, how)) {
+      tickFeedback(state.feedback, delta)
+      return
+    }
+  }
   // The presses act first (systems/hero-step.js), and a rite or a trip-pull
   // does not stop them: the off hand, each struggle, Shift's thought.
   heroPresses(state, state.player, input, heroHooks)
@@ -2415,6 +2709,38 @@ function update(delta) {
   // The Wilds: when the player has walked into a neighbouring piece the
   // window re-centres on it — before anything this frame reads the map. The
   // tile cache moves along so the chunks on screen are not baked again.
+  // (The pocket: crossing a gate's gap swaps the outside and inside maps,
+  // renderer/pocket/session.js, before anything this frame reads the map.)
+  if (pocketRun && state.pocket && !state.cave) {
+    const before = state.map
+    const crossed = tickPocket(state, pocketRun, { w: renderer.viewW, h: renderer.viewH })
+    if (crossed.switched) landThings(state, pocketRun)
+    // (the mirage: the chunks on screen go with the cells that were carried across)
+    if (crossed.keep) renderer.rekeyTiles(before, state.map, crossed.dx, crossed.dy, { keep: crossed.keep })
+    // (the Kalevanlinna map: dark at noon by the copper bowl, and its three fires)
+    tickBowl(state, pocketRun.where === 'mountain' ? pocketRun.regions.mountain.place : null, delta)
+    // (and who lives on that map)
+    if (pocketRun.life) tickLife(state, pocketRun, pocketRun.life, delta, { clock: activeSave.clock ?? DAY_START })
+    // (and the people of its city, while the party is by it)
+    if (pocketRun.town) {
+      tickTown(state, pocketRun, delta, cityHooks)
+      tickArrest(delta)
+    }
+    // (and in its marsh the pike's shadow in the pond, and the church's bell)
+    tickMarsh(state, pocketRun.where === 'marsh' ? pocketRun.regions.marsh.place : null, delta)
+    // (and on its strand the gulls, the seals, the whirl and the fires)
+    tickShore(state, pocketRun.where === 'strand' ? pocketRun.regions.strand.tide : null, delta)
+    if (pocketRun.regions) {
+      // (the ways an ebb opened, where it left them to be found: nav.js)
+      tickNav(pocketRun.regions.strand.map)
+      // (what its strand is drawn by is worked out from now on, a little a frame: the map opens without)
+      if (!paintBeds || warmTables(WARM_MS)) workTide(pocketRun.regions.strand.tide, WARM_MS)
+      // (how far he sees: further on its strand, a tile at a time)
+      const { x, y } = state.player
+      pocketRun.sight = strandSight(pocketRun.sight ?? SIGHT.base, ...(pocketRun.where === 'strand' ? [state.map[y]?.[x], y] : [null, 0]), delta)
+    }
+  }
+  if (pocketRun?.town) tickStory(delta)
   if (wildsWorld && state.wilds) {
     tickNav(state.map)
     const before = state.map
@@ -2430,15 +2756,7 @@ function update(delta) {
       tickTales(state, wildsWorld, delta, taleHooks)
       tickCity(state, wildsWorld, delta, cityHooks)
       tickSampoPlaces(state, wildsWorld, delta, sampoHooks)
-      // Kalevanlinna's watch took the player alive (damagePlayer spared the
-      // last blow): the screen fades, and at its darkest they sit in the stocks
-      if (state.arrest) arrest(state)
-      const st = state.player.stocks
-      if (st && st.fade < ARREST_FADE) {
-        const was = st.fade
-        st.fade = Math.min(ARREST_FADE, st.fade + delta)
-        if (was < ARREST_FADE / 2 && st.fade >= ARREST_FADE / 2) seatInStocks()
-      }
+      tickArrest(delta)
     }
     // the Sampo's story is told in the street and under a roof alike
     tickSampo(state, wildsWorld, delta, sampoHooks)
@@ -2500,7 +2818,9 @@ function update(delta) {
     // a keep's mimic: it bites whoever lifts its lid and gets up, carrying what it held
     const chest = state.entities[chestIdx]
     state.entities = state.entities.filter((_, i) => i !== chestIdx)
-    state.entities.push(...buildEntities([wakeMimic(chest)], map, state.level))
+    const [woken] = buildEntities([wakeMimic(chest)], map, state.level)
+    if (chest.lifeKey) settleIn(pocketRun.life, woken, chest.lifeKey)
+    state.entities.push(woken)
     damagePlayer(state, MIMIC_BITE, 'hit')
     sfx(state, 'mimic', { px: player.px, py: player.py })
     throttledThink('mimic', DUNGEON_LINES.mimic, 20)
@@ -2654,7 +2974,7 @@ function update(delta) {
     else if (!state.cave.stairHold) {
       state.cave.stairHold = true
       // the Sampo's story opens a shut way (the crypt's crack, the battlements' door) and waves a guard aside
-      const world = wildsWorld && state.wilds ? wildsWorld : null
+      const world = townWorld()
       const through = shut ? passageFor(world, shut.line) : null
       const held = shut ? shut.line : blockedBy(building, stair, state.entities)
       const line = held !== null && !shut && guardWaves(world, stair.guard) ? null : held
@@ -2704,6 +3024,7 @@ function update(delta) {
     const stop = tickCoach(state)
     if (stop) { boardCoach(stop.town); if (phase !== PHASE.PLAYING) return }
   }
+  if (pocketRun?.town && !state.cave && onStop(state, pocketRun)) coachSays(null, COACH_LINE)
 
   // Key pickup — walk onto the key the boss dropped
   const keyIdx = !onFoot ? -1 : state.entities.findIndex(e => e.type === 'key' && e.x === player.x && e.y === player.y)
@@ -2761,7 +3082,7 @@ function update(delta) {
     // (and a traveller who names a town has the map pencil it in)
     if (npc?.hears && state.wilds && wildsWorld && hear(wildsWorld, npc.hears)) persistRun()
     // (and someone who trades opens their menu: systems/coin.js)
-    if (npc) { if (!(wildsWorld && state.wilds && startTelling(state, npc, wildsWorld)) && !openTrade(npc)) interactNpc(state, npc); return }
+    if (npc) { if (!startTelling(state, npc, townWorld()) && !openTrade(npc)) interactNpc(state, npc); return }
     if (sign) { openSign(sign); return }
     if (basin) {
       basin.flowing = !basin.flowing
@@ -2861,7 +3182,8 @@ function update(delta) {
     tickStatus(e, delta)
     // The Wilds: whatever is far from the player sleeps — nine pieces of
     // monsters and villagers thinking at once is more than the frame affords.
-    if (wildsWorld && (!state.cave || state.cave.land) && e.maxHp !== undefined && asleep(e, player)) continue
+    // (and so on the Kalevanlinna map)
+    if ((wildsWorld || pocketRun?.life) && (!state.cave || state.cave.land) && e.maxHp !== undefined && asleep(e, player)) continue
     // Ukonvasara's shock: a stroke a second, drawn as a short bolt onto the
     // enemy. Kills are culled with the rest of the frame's dead below. It and
     // the afflictions tick as the member who struck the foe last (`struckBy`).
@@ -2970,7 +3292,21 @@ function update(delta) {
       queueToast(state, { title: `You awaken in ${village?.name ?? 'the village'}…`, lines: ['The dark took its toll — but you are alive.'] })
       return
     }
-    if (mapData) {
+    if (pocketRun?.life) {
+      // The Kalevanlinna map: wake by the last blue fire they stood at.
+      const laid = laidIndoors(state)
+      state = adventureRespawn(state, { x: state.player.x, y: state.player.y })
+      reviveParty(state)
+      adoptLead(state)   // (before they are set down: the one who wakes is the member they follow)
+      layBefore(laid)   // (while the party is on the city's map still)
+      const line = wakeParty(state, pocketRun, pocketRun.life)
+      if (pocketRun.town) arriveTown(state, pocketRun, cityHooks)
+      landThings(state, pocketRun)
+      releaseAllKeys()   // nothing pressed as they fell acts as they wake
+      queueToast(state, { title: line, lines: [] })
+      return
+    }
+    if (mapData && !mapData.pocket) {
       resetNpcs(activeSave)
       npcDirty = false
       state = adventureRespawn(state, mapData.playerSpawn)
@@ -3059,8 +3395,9 @@ function update(delta) {
   // Flush NPC deaths and wrath. It has to sit after the cull above, because
   // recordNpcState reads `dead` as "declared id with no entity left".
   // (The Wilds keeps no per-map npc record — its dead are in the piece
-  // records — so there a struck animal is no reason to write the save.)
-  if (npcDirty && !state.cave && mapDataFor(state.level)) { npcDirty = false; if (runMode !== 'wilds') persistRun() }
+  // records — so there a struck animal is no reason to write the save; nor
+  // is it on the Kalevanlinna map, where life.js sees who is gone.)
+  if (npcDirty && !state.cave && mapDataFor(state.level)) { npcDirty = false; if (runMode !== 'wilds' && runMode !== 'pocket') persistRun() }
   if (pendingDrops.length) { state.entities.push(...pendingDrops); pendingDrops = [] }
   if (pendingOut) {
     const out = pendingOut; pendingOut = null
@@ -3082,6 +3419,9 @@ function update(delta) {
     if (moved) renderer.rekeyTiles(moved.was, state.map, moved.dx, moved.dy)
     if (saveDue(state, delta)) persistRun()
   }
+
+  // The Kalevanlinna map is written down when something was won or lost for good, and now and then (pocket/life-save.js).
+  if (pocketRun?.life && kalevaDue(pocketRun.life, delta)) keepKaleva()
 
   // Hit flashes fade out over their HIT_LIFE (they used to be wiped here,
   // before the render ever drew them)
@@ -3111,7 +3451,8 @@ function stepFoe(e, delta) {
   if (e.peaceful && getMonsterDef(e.type)) { CREATURE_UPDATE[e.type]?.(e, state, delta); updateMonsterPose(e, delta); return }
   if (!isEnemy(e)) return
 
-  if (e.stunTimer > 0) { e.stunTimer -= delta; return }
+  // (a shore crab's claws open: systems/monsters/rantarapu.js)
+  if (e.stunTimer > 0) { e.stunTimer -= delta; if (e.claws) e.grabState = null; return }
   if (e.type === 'cyclops')    { updateCyclops(e, state, delta);    return }
   if (e.type === 'wizard')     { updateWizard(e, state, delta);     return }
   // (a holder names the member it caught in this step: systems/party-aim.js pinHold)
@@ -3239,22 +3580,30 @@ function heroLand() {
 }
 // How far the hero sees out of doors in the Wilds now (wilds/storm.js).
 const wildsSight = () => sightHere(state, heroLand())
-// The fog of war in the Wilds out of doors: off on a phone (a coarse pointer),
-// the user's call 2026-12-14; dungeons, caves and houses keep theirs.
+// The fog of war in the Wilds out of doors, and on the Kalevanlinna map: off on
+// a phone (a coarse pointer), the user's call 2026-12-14; dungeons, caves and
+// houses keep theirs.
 // `?fog=on|off` decides it on any device. Set in init().
 let wildsFog = true
 const landFog = () => wildsFog || !holdsStill(renderer.viewW, renderer.viewH)   // (in an endless land: endless/session.js)
 // cells past the screen's edge counted in sight with no fog (the camera lags
 // the hero a little, and a tall creature stands below its top)
 const OPEN_SIGHT_MARGIN = 4
+// sight with no fog: the whole map explored, the screen with a margin in sight
+const seeOpen = () => maybeComputeOpenSight(state.map, state.player, Math.ceil(renderer.viewW / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN,
+  Math.ceil(renderer.viewH / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN)
 
 // Where the map lies in the world, for the scenery (scenery/place.js): out of
 // doors in the Wilds a tree stands by its world tile, so it stays put when the
-// window re-centres; and in an endless land by that land's own.
+// window re-centres; in an endless land by that land's own; and in the pocket a
+// cell of a gate's box stands where its outside cell does (`offAt`), so a tree
+// carried over is the same tree on both maps.
 function sceneryPlace() {
   if (state.cave?.land) return { offX: state.cave.land.ox, offY: state.cave.land.oy, seed: state.cave.land.scenery }
-  if (state.cave || !state.wilds || !wildsWorld?.origin || !mapDataFor(state.level)) return null
-  return { offX: wildsWorld.origin.wx * PIECE, offY: wildsWorld.origin.wy * PIECE, seed: wildsWorld.seed }
+  if (state.cave || !mapDataFor(state.level)) return null
+  if (state.wilds && wildsWorld?.origin) return { offX: wildsWorld.origin.wx * PIECE, offY: wildsWorld.origin.wy * PIECE, seed: wildsWorld.seed }
+  if (state.pocket && pocketRun) return { offX: 0, offY: 0, seed: pocketRun.seed ?? POCKET_SEED, offAt: sceneryAt(pocketRun) }
+  return null
 }
 
 function render() {
@@ -3264,23 +3613,45 @@ function render() {
   // keep line of sight.
   const surface = !state.cave && !!mapDataFor(state.level)
   renderer.sceneryWorld = sceneryPlace()
+  // (the Kalevanlinna map's own dead trees and copper, on its four maps alone)
+  renderer.mapScenery = renderer.sceneryWorld && state.pocket && state.level === KALEVA_DEPTH ? KALEVA_SCENERY : null
+  // (and the ground of its strand, as the sea stands)
+  if (renderer.mapScenery) {
+    pocketRun.bedsOn ??= bedsOn(pocketRun)
+    renderer.beds = { paint: paintBeds, field: pocketRun.bedsOn, key: pocketRun.regions.strand.tide.level }
+  } else renderer.beds = null
   if (surface && !bench && state.wilds && wildsWorld?.origin) {
     // The Wilds out of doors see by the dune rule: the whole radius but what
     // lies behind a dune crest, further in desert country, and the landmarks
     // out to BEACON_RANGE (wilds/desert.js); a sandstorm closes both in
     // (wilds/storm.js).
-    // On a phone there is no fog of war out of doors (wildsFog): the whole
-    // window is explored and the screen with a margin in sight.
-    if (!wildsFog) maybeComputeOpenSight(state.map, state.player, Math.ceil(renderer.viewW / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN,
-      Math.ceil(renderer.viewH / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN)
+    // On a phone there is no fog of war out of doors (wildsFog).
+    if (!wildsFog) seeOpen()
     else {
       const { radius, far } = wildsSight()
       // (the Owl-feather Hood sees further in the dark: systems/worn.js)
       maybeComputeFOV(state.map, state.player, radius + sightBonus(state.player, darkNow()), { los: 'dunes', far })
     }
+  } else if (surface && !bench && state.pocket && state.level === KALEVA_DEPTH && pocketRun) {
+    // The Kalevanlinna map sees as the Wilds does in the country he stands in
+    // (wilds/storm.js sightNow, its rule), which differs for desert alone: none
+    // of its countries is desert (pocket/kaleva-session.js landAt), so never.
+    // But on its strand he sees further (pocket/kaleva-tide.js strandSight).
+    // And with no fog on a phone, as there.
+    if (!wildsFog) seeOpen()
+    else {
+      const { far } = sightNow(state, false), radius = Math.floor(pocketRun.sight ?? SIGHT.base)
+      maybeComputeFOV(state.map, state.player, radius + sightBonus(state.player, darkNow()), { los: 'dunes', far })
+    }
+  } else if (surface && !bench && state.pocket) {
+    // The pocket sees by the dune rule too: 20 tiles standing on desert
+    // ground, 14 elsewhere. It reads the cell, so a gate's copy answers as
+    // the outside did.
+    const skin = state.map[state.player.y]?.[state.player.x]?.skin ?? ''
+    const radius = /^ow_(sand|hardpan|dune|pave_sand)/.test(skin) ? SIGHT.desert : SIGHT.base
+    maybeComputeFOV(state.map, state.player, radius + sightBonus(state.player, darkNow()), { los: 'dunes', far: BEACON_RANGE })
   } else if (state.cave?.land && !landFog()) {
-    maybeComputeOpenSight(state.map, state.player, Math.ceil(renderer.viewW / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN,
-      Math.ceil(renderer.viewH / (2 * TILE_SIZE)) + OPEN_SIGHT_MARGIN)
+    seeOpen()
   } else if (state.cave?.land) {
     // (an endless land is out of doors: one sees over the trees)
     maybeComputeFOV(state.map, state.player, landSight(sightBonus(state.player, darkNow())), { los: 'dunes' })
@@ -3292,7 +3663,7 @@ function render() {
   const fx = riteVisuals(state)
   // the clock the frame's own motion runs on (the drift, the flicker)
   const now = performance.now() / 1000
-  if (state.weather) state.weather.look = underRoof(state) ? null : weatherLook(state, activeSave)
+  if (state.weather) state.weather.look = underRoof(state) ? null : moonlit(weatherLook(state, activeSave), state.ebb)
   // What the light pass lights (systems/light.js). For this frame only: it
   // holds the hero himself (his light's carrier), so it goes again once drawn,
   // and no copy of the state (a cave's kept surface, a new level, a save) carries it.
@@ -3300,11 +3671,13 @@ function render() {
   // a house is framed whole in the window when it fits
   const frame = state.cave?.label?.startsWith('house:') ? { w: state.map[0].length * TILE_SIZE, h: state.map.length * TILE_SIZE } : null
   // the driven member, or on the way to them after a switch (systems/party.js)
-  renderer.updateCamera(cameraPoint(state), state.shake ?? 0, fx, frame)
+  // (or out over the sea, while it draws back)
+  renderer.updateCamera(state.ebb ? eyeOf(state.ebb) : cameraPoint(state), state.shake ?? 0, fx, frame)
   // and the view of a hero in his cups drifts (systems/tavern.js)
   const drift = sway(state.player, now)
   renderer.camX += drift.dx; renderer.camY += drift.dy
   renderer.render(state, fx)
+  if (pocketRun?.debug && state.pocket) drawPocketDebug(renderer.ctx, pocketWhere(state, pocketRun), pocketRun.topology)
   state.light = null
   bench?.drawOverlay(renderer.ctx, state, renderer)
   updateHUD(state)
@@ -3314,6 +3687,8 @@ function render() {
   const hero = underRoof(state) ? null : heroOnMap()
   updateMinimap(wildsWorld, hero, settings.minimap && !coarsePointer(), { haze: mapHazed(state) })
   if (hero && mapHero(state, hero)) lastOnMap = hero
+  // the bark, on a phone too
+  updateBark(pocketRun, pocketRun?.life, barkIs() && !underRoof(state) ? state.player : null, settings.minimap, now / 1000, { still: !!stillQuery?.matches })
 }
 
 function enterCave(entrance) {
@@ -3393,6 +3768,11 @@ function coveCheat() {
   state.entities.push(...buildEntities([hatchetAt(...at)], map, 1))
 }
 
+// what the houses of this map are rolled from: the world's seed, or that of the Kalevanlinna map's town
+const houseSeed = () => (wildsWorld && state.wilds ? wildsWorld : pocketRun?.town)?.seed ?? 0
+// things laid down in a house of the Kalevanlinna map, before its door (pocket/kaleva-indoors.js laidIndoors)
+const layBefore = laid => state.entities.push(...cityHooks.spawn(laid.map(thing => ({ kind: 'floating_pickup', ...thing }))))
+
 // House doors reuse the cave transition wholesale — a stored instance means
 // killed vermin stay dead and taken pickups stay taken; missing here means
 // build the house behind the door (renderer/interior/): the same house every
@@ -3407,7 +3787,7 @@ function enterHouse(door) {
   // the crossroads inn (not the city's) is where a fall wakes from now on
   if (door.kind === 'inn' && !door.city && wildsWorld && state.wilds) wildsWorld.lastVillage = innWake(wildsWorld.origin, door)
   if (door.building) {
-    const spec = cityBuildingSpec(state, door, wildsWorld && state.wilds ? wildsWorld.seed : 0)
+    const spec = cityBuildingSpec(state, door, houseSeed())
     enterBuilding(door, buildBuilding(spec.kind, { ...spec, strict: false }))
     return
   }
@@ -3417,7 +3797,7 @@ function enterHouse(door) {
   const world = wildsWorld && state.wilds ? wildsWorld : null
   // a story house's things come from the map's episode, or in the Wilds from the tale whose place this is
   const storyEp = wildsWorld && state.wilds ? storyEpisode(wildsWorld, door) : state.episode
-  const worldSeed = world ? world.seed : 0
+  const worldSeed = houseSeed()
   const story = storyEp?.houses?.[door.story] ?? null
   const owed = inst?.exit && inst.spawn ? storedSunroom(inst.map, inst.entities, { solved: !!world?.solved.has(door.label), looted: !!world?.looted.has(door.label) }) : null
   if (owed?.rebuild) inst = null
@@ -3499,7 +3879,9 @@ function exitCave() {
   // releaseHolds): the holder stays behind in the stored cave, which the save
   // must still be able to write
   for (const k of followerKeys(state)) releaseHolds(state.party.members[k])
+  const laid = pocketRun?.town ? laidIndoors(state) : []
   state = restoreSurface(state)
+  layBefore(laid)
   if (city || land) delete state.caveInstances[label]
   persistRun()
   if (land) announce(state, land)
@@ -3664,9 +4046,15 @@ async function init() {
   // typed on the title does: for a phone, which has no keys to type it on.
   const startDepth = Number(new URLSearchParams(location.search).get('depth'))
   if (!bench && Number.isInteger(startDepth) && startDepth >= 1 && startDepth <= FINAL_DEPTH) beginRun(startDepth)
-  // ?grove: Adventure, and at once to the thicket before the endless wood.
-  if (!bench && new URLSearchParams(location.search).has('grove')) beginRun(WILDS_DEPTH, 'wilds').then(groveCheat)
-  // ?cove: Adventure, and at once to the wood that is bent like a C.
+  // ?pocket: the pocket test map, as its cheat does; ?pocket=debug with the readout on
+  // (?mirage, ?mirage=debug: its second test map; ?kaleva: the Kalevanlinna map)
+  const pocketAsk = parsePocketFlag(location.search)
+  if (!bench && pocketAsk) beginRun(pocketAsk.depth).then(() => { if (pocketRun) pocketRun.debug = pocketAsk.debug })
+  // ?wilds: the Wilds, as the cheat typed on the title does.
+  else if (!bench && new URLSearchParams(location.search).has('wilds')) beginRun(WILDS_DEPTH, 'wilds')
+  // ?grove: the Wilds, and at once to the thicket before the endless wood.
+  else if (!bench && new URLSearchParams(location.search).has('grove')) beginRun(WILDS_DEPTH, 'wilds').then(groveCheat)
+  // ?cove: the Wilds, and at once to the wood that is bent like a C.
   else if (!bench && new URLSearchParams(location.search).has('cove')) beginRun(WILDS_DEPTH, 'wilds').then(coveCheat)
   // A tab reloaded mid-match goes straight back to its hero (4b spec §2).
   const seat = window.saveAPI?.isWeb ? loadSeat() : null

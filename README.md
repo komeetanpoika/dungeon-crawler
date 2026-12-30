@@ -4,15 +4,17 @@ A tile-based action RPG built with Electron and vanilla JavaScript: no
 framework, and no build step while you work on it (only the web image bundles
 its JS). It has three modes, picked on the title screen:
 
-- **Adventure**: a chain of open forest, mountain, desert and sea maps with
-  villages, caves, house interiors, quests and a day/night cycle.
+- **Adventure**: the walled city of Kalevanlinna and the copper mountain, the
+  marsh and the strand around it, with a day/night cycle, townsfolk who keep
+  their hours, and one long story, the Sampo's, with two endings.
 - **Dungeon Rush**: the classic crawl through five procedural dungeon levels,
   with a boss lair.
-- **Timewarp**: three short story episodes, each about putting right what a
-  missing villager left broken.
+- **PvP arena**: a free-for-all, against bots or, in the browser build, online.
 
-There is also a free-for-all PvP arena, against bots or, in the browser
-build, online.
+Earlier adventures are still in the game and start by a word typed on the
+title: `wilds` is an endless world of villages, roads, caves and tales
+(`?wilds` in the address does the same), and `level7` to `level18` are the
+hand-made maps and story episodes before it.
 
 Play it in a browser: <https://dungeon-crawler-254496209424.europe-west4.run.app>
 

@@ -58,6 +58,15 @@ function bucket(store, ruleset) {
   return store[ruleset]
 }
 
+// A cell in words: its numbers (a command that refuses a painted map names
+// cells by them), its ground, what stands on it and its way if set by hand;
+// nothing off the map.
+export function cellText({ base, overlay, props }, x, y) {
+  if (base[y]?.[x] === undefined) return ''
+  const way = props[y][x]?.collision
+  return `${x}, ${y}: ${[base[y][x], overlay[y][x]].filter(Boolean).join(', ') || 'empty'}${way ? ` (${way})` : ''}`
+}
+
 export function applyMap(store, ruleset, name, serialized) {
   const b = bucket(store, ruleset)
   b.maps[name] = serialized
@@ -116,7 +125,7 @@ export function caseFromPiece(cells, x, y, w, h) {
 }
 
 // What a map record carries beside the layers serializeGrid writes (a
-// case's note, look, spot and world): the painter keeps it and saves it
+// case's note, look, spot, world and start): the painter keeps it and saves it
 // back with the map. A plain painted map carries nothing.
 const LAYER_KEYS = new Set(['w', 'h', 'base', 'overlay', 'props', 'scenery'])
 export function extraOf(map) {

@@ -48,6 +48,10 @@ describe('registerMonsterAI', () => {
     assert.equal(cfg.fleeHp, 0)          // beast default: fights to the death
     assert.equal(cfg.half, 8)            // default half when row omits it
   })
+  it('one with a sight of its own sees that far, and nothing else of it changes', () => {
+    const { sightRange, ...rest } = getAIConfig({ type: 'wizard', sight: 320 }), { sightRange: usual, ...usually } = getAIConfig({ type: 'wizard' })
+    assert.deepEqual([sightRange, usual, rest], [320, 300, usually])
+  })
   it('an unregistered type still falls back to BASE.monster', () => {
     assert.equal(getAIConfig({ type: 'nosuch' }).speed, 80)
   })

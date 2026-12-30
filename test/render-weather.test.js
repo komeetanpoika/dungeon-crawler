@@ -182,6 +182,52 @@ describe('drawNight', () => {
     assert.deepEqual(glow[0].a, [100 - 32, 100 - 32, 64, 64], 'a glow of one tile round it')
   })
 
+  // The door of the copper bowl (render/lock.js): the light on it is a circle
+  // as any, and a picture of what of it shines through the night whole. The
+  // picture's pixel (30, 50) lies on the light's middle; it shows in the box
+  // 60 x 40 at (10, 20) and reaches 2 tiles from there.
+  const SHINE = { img: { name: 'shine' }, sx: 10, sy: 20, sw: 60, sh: 40, x: 30, y: 50, r: 2 }
+  const door = { px: 200, py: 160, r: 1.5, strength: 0.92, glow: 0, shine: 'door' }
+  const shining = layer => Object.assign(layer, { shines: { door: SHINE } })
+  const cuts = c => c.ops.filter(o => o.name === 'drawImage' && o.img === SHINE.img).map(o => [o.gco, o.alpha, o.smooth, o.a])
+  // half a layer pixel an art pixel, for a layer whose corner is at (x0, y0)
+  const cutAt = (x0, y0) => [['destination-out', 1, true, [10, 20, 60, 40, (200 - x0) / 4 - 10, (160 - y0) / 4 - 15, 30, 20]]]
+
+  it('a picture that shines is cut out of the night whole, in the kept mask and drawn straight on', () => {
+    const straight = shining(directLayer()), ctx = recordingCtx()
+    drawNight(ctx, straight, look({ lights: [door] }), { camX: 8, camY: 4 }, view, S)
+    assert.deepEqual(cuts(straight.ctx), cutAt(8, 4))
+    // it shows further out than the light reaches: the layer is laid there too
+    assert.ok(washCountOf(ctx, straight).every(v => v === 1))
+    const blitted = (x, y) => ctx.ops.some(o => o.name === 'drawImage' && x >= o.a[4] && x < o.a[4] + o.a[6] && y >= o.a[5] && y < o.a[5] + o.a[7])
+    assert.ok(blitted(200 - 8 + 63, 160 - 4) && blitted(200 - 8, 160 - 4 + 63))
+    // kept, and not built anew while the look's clock runs and he walks. Its
+    // corner is on a layer pixel, so that the picture is cut alike at every build
+    const kept = shining(layerWith())
+    for (let i = 0; i < 30; i++) drawNight(recordingCtx(), kept, look({ lights: [{ ...door }], t: i }), { camX: 10.5 + i, camY: 21 }, view, S)
+    const N = kept.night
+    assert.equal(N.builds, 1)
+    assert.deepEqual([N.x0, N.y0], [8 - 160, 20 - 160])
+    assert.deepEqual(cuts(N.q.ctx), cutAt(N.x0, N.y0))
+    // no picture of that name: the circle alone
+    const bare = layerWith()
+    drawNight(recordingCtx(), bare, look({ lights: [door] }), cam, view, S)
+    assert.equal(cuts(bare.night.q.ctx).length, 0)
+  })
+
+  it('a picture that shines into the view is cut out while its light\'s circle is still outside', () => {
+    // the light 55 px off the left edge: its circle reaches 48 px, the picture 64
+    const near = { camX: 255, camY: 0 }
+    for (const layer of [shining(directLayer()), shining(layerWith())]) {
+      drawNight(recordingCtx(), layer, look({ lights: [door] }), near, view, S)
+      assert.equal(cuts(layer.night?.q?.ctx ?? layer.ctx).length, 1)
+    }
+    // and further off than that nothing is
+    const layer = shining(directLayer()), ctx = recordingCtx()
+    drawNight(ctx, layer, look({ lights: [door] }), { camX: 266, camY: 0 }, view, S)
+    assert.equal(ctx.ops.filter(o => o.name === 'drawImage').length, 0)
+  })
+
   it('lights all over the frame still wash every pixel once', () => {
     const ctx = recordingCtx(), layer = directLayer()
     const lights = []

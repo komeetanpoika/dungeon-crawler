@@ -15,6 +15,7 @@ import { gateState } from './gates.js'
 import { route, reachOver } from './ways.js'
 import { roadSides } from './roads.js'
 import { inBay } from './city/geometry.js'
+import { occupantOf, treeProps, KITS } from './growth.js'
 import { hash, hashInt, noise2, mulberry32 } from './rand.js'
 import { WATER_RULE, WATER_FIELD, MUD_FIELD } from './water-field.js'
 import { MapBuilder, shoreline, WATER_SKINS, isWaterSkin, isSandySkin, RIM_TILES, TREE_PAIRS } from '../terrain/lib.js'
@@ -43,10 +44,6 @@ const FIELD_LO = -MARGIN - 4, FIELD_HI = PIECE + MARGIN + 4
 const EXT = Math.max(MARGIN + 2 * REACH + 1, -FIELD_LO + DUNE_LOOK, FIELD_HI - PIECE + DUNE_LOOK)
 const ESIZE = PIECE + 2 * EXT
 
-const PINES = { tall: ['ow_tree_pine_top', 'ow_tree_pine_trunk'], small: ['ow_tree_small', 'ow_tree_small', 'ow_bush_round'] }
-const AUTUMN = { tall: ['ow_tree_autumn_top', 'ow_tree_autumn_trunk'], small: ['ow_tree_small_autumn', 'ow_tree_autumn_top'] }
-const DEAD = ['ow_deadtree_0', 'ow_deadtree_1']
-const BUSHES = ['ow_bush_0', 'ow_bush_1']
 // What grows in the desert (tools/make-wilds-desert-tiles.mjs draws what the
 // packs lack): the palm, two cells tall where the cell above it is free as a
 // pine is, else the walled well's one-cell date palm; cacti, the pack's and
@@ -121,9 +118,8 @@ export const OUTCROP_SKINS = Array.from({ length: 16 }, (_, m) => outcropSkin(m)
 export const isOutcropSkin = n => typeof n === 'string' && n.startsWith('ow_outcrop_')
 // an outcrop cell before finish() gives it its rim
 const OUTCROP_LAID = outcropSkin(0)
-const ROCKS_MOSS = ['ow_rock_gray_moss_0', 'ow_rock_gray_moss_1', 'ow_rock_gray_moss_2']
+const { PINES, AUTUMN, DEAD, BUSHES, ROCKS_MOSS, ROCKS_GRAY } = KITS
 const ROCKS_BROWN = ['ow_rock_brown_0', 'ow_rock_brown_1', 'ow_rock_brown_2']
-const ROCKS_GRAY = ['ow_rock_gray_0', 'ow_rock_gray_1', 'ow_rock_gray_2']
 const SKERRY = ['ow_rock_water_gray_0', 'ow_rock_water_gray_1', 'ow_rock_water_gray_2']
 const GRASS = ['ow_grass_0', 'ow_grass_1', 'ow_grass_2']
 const DIRT = ['ow_dirt_0', 'ow_dirt_1', 'ow_dirt_2', 'ow_dirt_3']
@@ -188,14 +184,21 @@ const smooth = t => t * t * (3 - 2 * t)
 // without working out what grows there. Kalevanlinna passes the inside of its
 // wall, which it lays itself: those cells lie over a dozen tiles from any
 // piece edge it keeps, further than any rule or art pass looks.
-export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
+//
+// `plan`: what the land is told instead of what it would work out for itself
+// (planned-piece.js says what a plan answers): its countries, rock, water and
+// gates, how much wood grows and where the mountain's floor shows. Such land has
+// no roads, no deal of its own and no desert; its noise is the world tile's
+// alone, so a range runs on from piece to piece. With no plan nothing below
+// differs from the Wilds.
+export function makeTerrain(seed, wx, wy, deal = 0, { blank = null, plan = null } = {}) {
   const X0 = wx * PIECE, Y0 = wy * PIECE
   const dealSeed = hashInt(seed, wx, wy, 9000 + deal)
 
   // Edge distance of a cell inside this piece; -1 for a neighbour's cell
   // (always within that neighbour's frame, so never dealt).
   const depth = (x, y) => (x < 0 || y < 0 || x >= PIECE || y >= PIECE) ? -1 : Math.min(x, y, PIECE - 1 - x, PIECE - 1 - y)
-  const mix = (x, y) => { const d = depth(x, y); return d < FRAME ? 0 : smooth(Math.min(1, (d - FRAME) / BLEND)) }
+  const mix = plan ? () => 0 : (x, y) => { const d = depth(x, y); return d < FRAME ? 0 : smooth(Math.min(1, (d - FRAME) / BLEND)) }
   // A terrain field: the world's own in the frame, blending to this deal's
   // inside. The blend keeps the field's spread, so features do not thin out
   // in the ring where the two meet.
@@ -219,13 +222,16 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
       return v
     }
   }
-  const country = biomeSampler(seed, X0 - EXT, Y0 - EXT, X0 + PIECE + EXT, Y0 + PIECE + EXT)
+  const country = plan ? plan.country : biomeSampler(seed, X0 - EXT, Y0 - EXT, X0 + PIECE + EXT, Y0 + PIECE + EXT)
   const biome = memo((x, y) => country(X0 + x, Y0 + y))
   const fWater = memo((x, y) => field(WATER_FIELD.salt, x, y, WATER_FIELD))
   const fMass = memo((x, y) => field(12, x, y, { freq: 1 / 18, octaves: 3 }))
   const fMud = memo((x, y) => field(MUD_FIELD.salt, x, y, MUD_FIELD))
   const fHard = memo((x, y) => field(14, x, y, { freq: 1 / 16, octaves: 2 }))
-  const fTree = memo((x, y) => field(15, x, y, { freq: 0.07, octaves: 3 }))
+  const fTree = memo((x, y) => {
+    const f = field(15, x, y, { freq: 0.07, octaves: 3 })
+    return plan ? f + plan.trees(X0 + x, Y0 + y) : f
+  })
   // how far a desert cell lies from a dry wash's middle line (desert-art.js washAt); Infinity off the desert.
   // (Laid whatever the dress: the dress is art, and where things stand must not turn on it.)
   const wash = memo((x, y) => biome(x, y) === 'desert' ? washAt(seed, X0 + x, Y0 + y) : Infinity)
@@ -317,6 +323,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
 
   // What the land is before gates, paths and features: 'land', 'water', 'mass'.
   const rawKind = memo((x, y) => {
+    if (plan) return plan.kind(X0 + x, Y0 + y, biome(x, y), fMass(x, y), fWater(x, y), fMud(x, y))
     if (inBay(X0 + x, Y0 + y)) return 'water'   // pure in the world tile, so neighbours agree
     // (the wet countries by water-field.js's table, which worldWet reads too: in the frame the two agree)
     const bm = biome(x, y), rule = WATER_RULE[bm]
@@ -337,12 +344,13 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   // cell the rules ask of lies in one of them)
   const SIDE_IX = { N: 0, E: 1, S: 2, W: 3 }
   const gateCache = new Map(), gateNear = new Array(36)
+  const askGate = plan ? plan.gate : (pwx, pwy, side) => gateState(seed, pwx, pwy, side)
   const stateOf = (pwx, pwy, side) => {
     const dx = pwx - wx, dy = pwy - wy, s = SIDE_IX[side]
-    if (s !== undefined && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) return gateNear[((dy + 1) * 3 + dx + 1) * 4 + s] ??= gateState(seed, pwx, pwy, side)
+    if (s !== undefined && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) return gateNear[((dy + 1) * 3 + dx + 1) * 4 + s] ??= askGate(pwx, pwy, side)
     const k = `${pwx},${pwy},${side}`
     let g = gateCache.get(k)
-    if (g === undefined) gateCache.set(k, g = gateState(seed, pwx, pwy, side))
+    if (g === undefined) gateCache.set(k, g = askGate(pwx, pwy, side))
     return g
   }
   const gateOf = (pwx, pwy, side) => stateOf(pwx, pwy, side).at
@@ -360,7 +368,9 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   // Which sides of the piece a cell belongs to carry a road: the edge's, so
   // the neighbour asks the same; never the deal's.
   const sidesCache = new Map()
+  const NO_ROADS = { N: false, E: false, S: false, W: false }
   const sidesOf = (pwx, pwy) => {
+    if (plan) return NO_ROADS
     const k = `${pwx},${pwy}`
     let s = sidesCache.get(k)
     if (s === undefined) sidesCache.set(k, s = roadSides(seed, pwx, pwy))
@@ -379,7 +389,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
       case 'marsh': return fMud(x, y) > 0.53 ? dirtSkin(x, y) : grassSkin(x, y)
       case 'desert': return fHard(x, y) > 0.68 || wash(x, y) < WASH.bed ? HARDPAN : sandSkin(x, y)
       case 'sea': return nearWater(x, y, REACH) ? SAND[0] : grassSkin(x, y)
-      case 'mountain': return !nearSandy(x, y) && fMass(x, y) > 0.46 ? floorSkin(x, y) : grassSkin(x, y)
+      case 'mountain': return (plan ? plan.bare(X0 + x, Y0 + y, fMass(x, y)) : !nearSandy(x, y) && fMass(x, y) > 0.46) ? floorSkin(x, y) : grassSkin(x, y)
       default: return grassSkin(x, y)
     }
   })
@@ -392,28 +402,8 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   const occupant = memo((x, y) => {
     if (rawKind(x, y) !== 'land' || corridor(x, y)) return null
     const g = landGround(x, y), b = biome(x, y)
-    const r = rnd(x, y, 20), r2 = rnd(x, y, 21)
-    if (isFloor(g)) return r < 0.035 ? { skin: pickBy(MTN.rock, x, y, 22) } : null
-    const t = fTree(x, y)
-    if (b === 'forest' || b === 'autumn') {
-      if (r < Math.max(0.012, Math.min(0.8, (t - 0.45) * 4.5))) {
-        if (r2 > 0.92) return { skin: pickBy(BUSHES, x, y, 22) }
-        return { kit: b === 'forest' ? PINES : AUTUMN }
-      }
-      return rnd(x, y, 23) < 0.005 ? { skin: pickBy(ROCKS_MOSS, x, y, 22) } : null
-    }
-    if (b === 'mountain') {
-      if (r < Math.max(0.02, Math.min(0.6, (t - 0.5) * 3))) return { kit: PINES }
-      return rnd(x, y, 23) < 0.01 ? { skin: pickBy(ROCKS_GRAY, x, y, 22) } : null
-    }
-    if (b === 'marsh') {
-      if (r < Math.max(0.03, Math.min(0.45, (t - 0.48) * 2.5))) {
-        if (r2 < 0.5) return { skin: pickBy(DEAD, x, y, 22) }
-        if (r2 < 0.7) return { skin: pickBy(BUSHES, x, y, 22) }
-        return { kit: AUTUMN }
-      }
-      return null
-    }
+    if (b !== 'desert' || isFloor(g)) return occupantOf(b, g, fTree(x, y), salt => rnd(x, y, salt), (a, salt) => pickBy(a, x, y, salt))
+    const r = rnd(x, y, 20), t = fTree(x, y)
     if (b === 'desert') {
       // nothing grows or lies on a dune's crest: it would leave a gap in it to see through
       if (onCrest(x, y)) return null
@@ -451,26 +441,12 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
       if (!within(d, G.debris + (t < 0.4 ? G.rocky : G.rock))) return null
       return d < G.debris * (dunes ? G.dunes : 1) ? { skin: pickBy(DEBRIS, x, y, 29) } : { skin: pickBy(ROCKS_BROWN, x, y, 22) }
     }
-    // sea: woods inland, the odd rock on the beach
-    if (isGrass(g)) return r < Math.max(0.03, Math.min(0.5, (t - 0.47) * 3)) ? { kit: PINES } : null
-    return r < 0.012 ? { skin: pickBy(ROCKS_GRAY, x, y, 22) } : null
   }, () => new Array(ESIZE * ESIZE).fill(undefined))
   // A cell a canopy may sit on: open land with nothing of its own; in the
   // desert, neither a dune's crest nor beside an outcrop, nor a wash's bed.
   const canopyFree = (x, y) => rawKind(x, y) === 'land' && !corridor(x, y) && !isFloor(landGround(x, y)) && !occupant(x, y) &&
     (biome(x, y) !== 'desert' || (!onCrest(x, y) && !outcropAt(x, y) && !(wash(x, y) < WASH.bed)))
-  const wantsTall = (x, y) => { const o = occupant(x, y); return !!o?.kit && rnd(x, y, 24) < 0.6 }
-  const propAt = (x, y) => {
-    const o = occupant(x, y)
-    if (o) {
-      if (!o.kit) return o.skin
-      if (wantsTall(x, y)) return canopyFree(x, y - 1) ? o.kit.tall[1] : o.kit.small[0]
-      return pickBy(o.kit.small, x, y, 25)
-    }
-    // (the cheaper test first: few cells have a tall tree below them)
-    if (wantsTall(x, y + 1) && canopyFree(x, y)) return occupant(x, y + 1).kit.tall[0]
-    return null
-  }
+  const propAt = treeProps({ occupant, draw: (x, y, salt) => rnd(x, y, salt), pick: pickBy, canopyFree })
 
   const pathGround = (ground, x, y) =>
     isGrass(ground) || ground.startsWith('ow_dirt') ? dirtSkin(x, y)
@@ -608,7 +584,11 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   // `add` lays the cell between.)
   // (`shy`: a routed footpath's cell lays no plank to join a corner: it takes
   // the dry cell of the two between, and leaves the corner where both are water)
-  const openWater = (x, y) => inside(x, y) && isWaterSkin(skinAt(b.ground, x, y)) && !isPierSkin(skinAt(b.prop, x, y))
+  // (what a plan has standing on a cell, planned-piece.js `built`, no way goes
+  // through: a line that comes to it goes round it as it goes round water, but
+  // winds as ever until it is close)
+  const standsAt = plan ? (x, y) => plan.built(X0 + x, Y0 + y) === 2 : () => false
+  const openWater = (x, y) => inside(x, y) && (standsAt(x, y) || (isWaterSkin(skinAt(b.ground, x, y)) && !isPierSkin(skinAt(b.prop, x, y))))
   const joinCorners = (has, x, y, pier, add, shy = false) => {
     for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
       if (!has(x + dx, y + dy) || has(x + dx, y) || has(x, y + dy)) continue
@@ -652,10 +632,30 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   // water by land, or over it by one straight span where it is narrow; a
   // road, which always arrives, in straight legs. A footpath with no such way
   // is not laid at all, and wander says so (false).
+  const CLOSE = 3   // (how near a line winds to what a plan has standing)
   const wander = (x0, y0, x1, y1, width, lo, road, cell = pathCell) => {
     const hold = road ? v => Math.max(FRAME - lo, Math.min(PIECE - FRAME - width - lo, v)) : clampIn
     const dx = x1 - x0, dy = y1 - y0
     const len = Math.hypot(dx, dy)
+    const nx = -dy / len, ny = dx / len
+    const s1 = (hash(dealSeed, x0 * 131 + x1, y0 * 131 + y1, 60) - 0.5) * 2
+    const s2 = (hash(dealSeed, x0 * 131 + x1, y0 * 131 + y1, 61) - 0.5) * 2
+    const amp = Math.min(7, len * 0.2)
+    const pier = Math.abs(dx) >= Math.abs(dy) ? PIER.h : PIER.v
+    const n = Math.ceil(len * 2)
+    // where the line is at step i of n. A bulge that would leave the interior
+    // slides along its edge instead, so the path never breaks
+    const step = i => {
+      const t = i / n
+      const off = amp * (s1 * Math.sin(Math.PI * t) + 0.5 * s2 * Math.sin(2 * Math.PI * t))
+      return [hold(Math.round(x0 + dx * t + nx * off)), hold(Math.round(y0 + dy * t + ny * off))]
+    }
+    const lay = last => {
+      for (let i = 0; i <= last; i++) {
+        const [px, py] = step(i)
+        for (let a = 0; a < width; a++) for (let c = 0; c < width; c++) cell(px + lo + a, py + lo + c, pier, road)
+      }
+    }
     if (cell === pathCell && len >= 1) {
       // (traced first, corner joints and all, as it would be laid on the paths already here)
       const traced = new Set()
@@ -669,7 +669,8 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
       }
       wander(x0, y0, x1, y1, width, lo, road, note)
       if (wet) {
-        if (routed(x0, y0, x1, y1, width, lo, road, hold)) return true
+        const last = plan ? stepsClear(step, n, width, lo) : 0
+        if (last ? routed(...step(last), x1, y1, width, lo, road, hold, () => lay(last)) : routed(x0, y0, x1, y1, width, lo, road, hold)) return true
         if (!road) return false
       }
     }
@@ -678,21 +679,21 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
       for (let a = 0; a < width; a++) for (let c = 0; c < width; c++) cell(sx + lo + a, sy + lo + c, PIER.h, road)
       return true
     }
-    const nx = -dy / len, ny = dx / len
-    const s1 = (hash(dealSeed, x0 * 131 + x1, y0 * 131 + y1, 60) - 0.5) * 2
-    const s2 = (hash(dealSeed, x0 * 131 + x1, y0 * 131 + y1, 61) - 0.5) * 2
-    const amp = Math.min(7, len * 0.2)
-    const pier = Math.abs(dx) >= Math.abs(dy) ? PIER.h : PIER.v
-    const n = Math.ceil(len * 2)
-    for (let i = 0; i <= n; i++) {
-      const t = i / n
-      const off = amp * (s1 * Math.sin(Math.PI * t) + 0.5 * s2 * Math.sin(2 * Math.PI * t))
-      // a bulge that would leave the interior slides along its edge instead,
-      // so the path never breaks
-      const px = hold(Math.round(x0 + dx * t + nx * off)), py = hold(Math.round(y0 + dy * t + ny * off))
-      for (let a = 0; a < width; a++) for (let c = 0; c < width; c++) cell(px + lo + a, py + lo + c, pier, road)
-    }
+    lay(n)
     return true
+  }
+  // The last step of a line of n (wander's `step`) before something a plan has
+  // standing comes within CLOSE of it; 0 if the line gets wet before that.
+  const stepsClear = (step, n, width, lo) => {
+    for (let i = 0; i <= n; i++) {
+      const [px, py] = step(i)
+      for (let v = -CLOSE; v < width + CLOSE; v++) for (let u = -CLOSE; u < width + CLOSE; u++) {
+        const x = px + lo + u, y = py + lo + v
+        if (standsAt(x, y)) return Math.max(0, i - 1)
+        if (u >= 0 && v >= 0 && u < width && v < width && openWater(x, y)) return 0
+      }
+    }
+    return 0
   }
   // The piece as ways.js reads it, in local cells and as it lies now (made
   // anew once the ground has changed: ways.js keeps what it read of a grid,
@@ -702,7 +703,7 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   const waysGrid = () => grid ??= ({
     w: PIECE, h: PIECE,
     at: (x, y) => {
-      if (x < 0 || y < 0 || x >= PIECE || y >= PIECE) return 'out'
+      if (x < 0 || y < 0 || x >= PIECE || y >= PIECE || standsAt(x, y)) return 'out'
       const p = skinAt(b.prop, x, y), wet = isWaterSkin(skinAt(b.ground, x, y))
       if (!inside(x, y)) return !corridor(x, y) || !laneOf(x, y) ? 'out' : !wet ? 'land' : isPierSkin(p) ? 'deck' : 'out'
       if (wet) return isPierSkin(p) ? 'deck' : 'water'
@@ -725,13 +726,15 @@ export function makeTerrain(seed, wx, wy, deal = 0, { blank = null } = {}) {
   }
   // Lay the way ways.js finds between the two points (true), or nothing
   // where it finds none (false). Its ends are wander's own first and last
-  // squares, moved in where a square would stand in the frame.
-  const routed = (x0, y0, x1, y1, width, lo, road, hold) => {
+  // squares, moved in where a square would stand in the frame. `before`: what
+  // is laid first when there is a way.
+  const routed = (x0, y0, x1, y1, width, lo, road, hold, before = null) => {
     const fit = v => Math.max(FRAME, Math.min(PIECE - FRAME - width, hold(v) + lo))
     const gate = gateIn(x0, y0, width, lo)
     const from = gate ?? { x: fit(x0), y: fit(y0) }
     const r = route(waysGrid(), from, { x: fit(x1), y: fit(y1) }, { width, road, leave: gate?.leave ?? null })
     if (!r) return false
+    before?.()
     for (const c of r.cells) pathCell(c.x, c.y, c.dir === 'h' ? PIER.h : PIER.v, road, !road)
     return true
   }

@@ -1,0 +1,64 @@
+; The stone maze the fishers laid and walked before they went to sea: rings of small stones, a boulder, a post.
+; What the letters mean: renderer/pocket/monuments.js.
+floor land
+                
+###             
+###             
+                
+                
+                
+                
+                
+                
+                
+                
+          #     
+[things]
+
+
+  1111111
+ 1111111111
+11111111111
+111111111111
+111111111111
+111111111111
+111111111111
+11111111111
+ 111111111
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                         22
+                                         22
+                                         22
+                                         22
+                                         22
+                                         22
+

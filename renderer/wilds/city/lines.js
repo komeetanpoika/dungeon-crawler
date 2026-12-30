@@ -10,7 +10,9 @@
 //     with `quest` (the Sampo's stage, sampo.js; the runtime passes it) the
 //     named say what the story has them say, the Count answers, and by day
 //     every grown townsperson has a word about the dim Sampo
-//   moodKey({ night, crime, quest })   what of the mood the lines depend on (the
+//     with `local(person)` (a map's own words: data/kaleva-town.js) a line of
+//     its is added to a person's own, by day and in peace
+//   moodKey({ night, crime, quest, tale })  what of the mood the lines depend on (the
 //                                      runtime asks anew when it changes)
 //   talkFor(a, b, { night, k })        an exchange, a first: by a's temperament,
 //                                      b's trade, or the town's; at night the
@@ -115,9 +117,10 @@ const WATCH_WARY = ['One more and it is the stocks.', 'Sheathe it. Now.']
 const WATCH_WANTED = ['You are wanted, stranger. Come quietly.']
 
 const wary = crime => crime === 'warned' || crime === 'wanted'
-export const moodKey = ({ night = false, crime = 'calm', quest = null } = {}) => (night ? 'n' : 'd') + (wary(crime) ? crime : '') + (quest ? `|${quest}` : '')
+export const moodKey = ({ night = false, crime = 'calm', quest = null, tale = null } = {}) =>
+  (night ? 'n' : 'd') + (wary(crime) ? crime : '') + (quest ? `|${quest}` : '') + (tale ? `|${tale.name}` : '')
 
-function build(person, night, crime, quest) {
+function build(person, night, crime, quest, tale) {
   const id = person.id?.startsWith('named:') ? person.id.slice(6) : null
   if (person.job === 'count') return (quest && namedLines('count', quest)) || NAMED_LINES.count
   const t = TEMPERS.includes(person.temperament) ? person.temperament : 'cheerful'
@@ -128,7 +131,7 @@ function build(person, night, crime, quest) {
     if (child) return CHILD_WARY
     return crime === 'wanted' ? [...WARY_LINES[t], WANTED_LINE] : WARY_LINES[t]
   }
-  if (id && NAMED_LINES[id]) return (quest && namedLines(id, quest)) || NAMED_LINES[id]
+  if (id && NAMED_LINES[id]) return (quest && namedLines(id, quest, tale)) || NAMED_LINES[id]
   if (night) return person.job === 'watch' ? WATCH_NIGHT : child ? CHILD_NIGHT : NIGHT_LINES[t]
   const own = JOB_LINES[person.job] ?? ANYONE
   if (person.job === 'watch') return [...own, ...(WATCH_TEMPER[t] ?? WATCH_TEMPER.gruff)]
@@ -139,12 +142,13 @@ function build(person, night, crime, quest) {
 
 const memo = new Map()
 export function linesFor(person, mood = {}) {
-  const night = !!mood.night, crime = mood.crime ?? 'calm', quest = mood.quest ?? null
+  const night = !!mood.night, crime = mood.crime ?? 'calm', quest = mood.quest ?? null, tale = mood.tale ?? null
   const named = person.id?.startsWith('named:') ? person.id : ''
-  const key = `${named || person.job}|${person.age}|${person.temperament}|${moodKey({ night, crime, quest })}`
+  const key = `${named || person.job}|${person.age}|${person.temperament}|${moodKey({ night, crime, quest, tale })}`
   let lines = memo.get(key)
-  if (!lines) memo.set(key, lines = freeze(build(person, night, crime, quest).slice()))
-  return lines
+  if (!lines) memo.set(key, lines = freeze(build(person, night, crime, quest, tale).slice()))
+  const word = !night && crime === 'calm' ? mood.local?.(person) : null
+  return word ? freeze([...lines, word]) : lines
 }
 
 // ---- street talk ------------------------------------------------------------------

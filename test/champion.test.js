@@ -210,6 +210,12 @@ test('a dead champion leaves one chest roll a rung up and, in the Wilds, 10 to 2
   assert.ok(cave.length === 1)
 })
 
+test('a champion that rolls nothing (the Kalevanlinna map\'s: what they guard lies in chests) leaves its purse alone', () => {
+  const rollLoot = () => { throw new Error('rolled') }
+  const drops = championDrops({ champion: true, noRoll: true, hp: 0, x: 4, y: 5 }, { rollLoot, wilds: true, rng: () => 0 })
+  assert.deepEqual(drops.map(d => d.contents), [{ type: 'coins', count: 10 }])
+})
+
 test('it drops once', () => {
   const e = { champion: true, hp: 0, x: 0, y: 0 }
   const rollLoot = () => ({ type: 'potion' })
@@ -233,11 +239,11 @@ test('fire leaves a dead champion for the frame\'s cull, still marked', () => {
 
 test('cullEntities adds a champion\'s drops', () => {
   const body = fn('cullEntities')
-  assert.match(body, /championDrops\(e, \{ rollLoot: depth => rollChestLoot\(depth, Math\.random, leadOf\(state\)\), wilds: runMode === 'wilds' \}\)/)
+  assert.match(body, /championDrops\(e, \{ rollLoot: depth => rollChestLoot\(depth, Math\.random, leadOf\(state\)\), wilds: purses\(\) \}\)/)
 })
 
 test('plainFoes counts no champion, so fire credits a champion\'s kill once', () => {
-  assert.match(SRC, /const plainFoes = \(\) => state\.entities\.filter\(e => e\.hp > 0 && !e\.champion/)
+  assert.match(SRC, /const plainFoes = \(\) => state\.entities\.filter\(e => e\.hp > 0 && !leaves\(e\)/)
 })
 
 test('both fire sites cull right after crediting, so a burned champion cannot act', () => {

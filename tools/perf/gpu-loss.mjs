@@ -29,7 +29,7 @@ const cdp = await browser.newBrowserCDPSession()
 console.log('canvas:', (await cdp.send('SystemInfo.getInfo')).gpu.featureStatus?.['2d_canvas'])
 await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 20_000 })
 await sleep(500)
-await page.keyboard.press('Enter')
+await page.keyboard.type('wilds', { delay: 60 })
 await page.waitForFunction(() => window.__dc?.state?.player && window.__dc.wilds?.origin, null, { timeout: 40_000, polling: 200 })
 await sleep(4000)
 // how much of the picture is not black, and how many colours it holds

@@ -1,7 +1,14 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { SIZE, idx, wrapIndex, sanitizeTileName, floodFill, rgbaToHex, hexToRgba }
+import { fileURLToPath } from 'node:url'
+import { SIZE, idx, wrapIndex, sanitizeTileName, floodFill, rgbaToHex, hexToRgba, toneTile }
   from '../tools/tile-editor/lib.js'
+import { namesOf } from '../tools/tile-editor/redraw.js'
+import { sceneryOf } from '../renderer/scenery/place.js'
+import { LOOKS, DEFAULT_LOOK } from '../renderer/data/scenery.js'
+import { coloursOf } from '../renderer/data/kaleva-tones.js'
+import { readPng } from '../tools/png-read.mjs'
+import { pixelCanvas } from './helpers/pixel-canvas.js'
 
 describe('wrapIndex', () => {
   it('wraps negatives', () => assert.equal(wrapIndex(-1), 15))
@@ -56,4 +63,36 @@ describe('hex/rgba conversion', () => {
   })
   it('hexToRgba defaults alpha to 255 for 6-digit hex', () =>
     assert.deepEqual(hexToRgba('#5a5a72'), [90, 90, 114, 255]))
+})
+
+describe('ground in other colours (moss, peat)', () => {
+  const tile = name => { const { width, height, pixels } = readPng(fileURLToPath(new URL(`../renderer/assets/tiles/${name}.png`, import.meta.url))); return { width, height, data: pixels } }
+  it('is drawn by a picture of its own: the plain tile in the tone\'s colours', () => {
+    for (const [name, skin, tone] of [['ow_dirt_2~p', 'ow_dirt_2', 'p'], ['ow_grass_0~m', 'ow_grass_0', 'm']]) {
+      const plain = tile(skin), is = toneTile(plain, name, pixelCanvas), to = coloursOf(tone)
+      assert.deepEqual([is.width, is.height], [SIZE, SIZE])
+      let changed = 0
+      for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+        const [r, g, b] = plain.data.subarray(idx(x, y) * 4, idx(x, y) * 4 + 3), want = to.get(r << 16 | g << 8 | b) ?? [r, g, b]
+        if (to.has(r << 16 | g << 8 | b)) changed++
+        assert.deepEqual(is.pixel(x, y).slice(0, 3), want, `${name} ${x},${y}`)
+      }
+      assert.ok(changed > 200, `${name}: ${changed} of its pixels`)
+    }
+  })
+  it('has no edge of a trail, nor any lawn, laid on it or against it', () => {
+    // a trail between lawn above and `below` it
+    const laid = below => {
+      const base = Array.from({ length: 24 }, (_, y) => Array.from({ length: 24 }, () => (y < 10 ? 'ow_grass_0' : y < 12 ? 'ow_dirt_0' : below)))
+      const nameAt = namesOf({ base, overlay: base.map(row => row.map(() => null)) }), row = y => Array.from({ length: 8 }, (_, i) => sceneryOf(LOOKS[DEFAULT_LOOK], nameAt, 8 + i, y, 80000 + i, 80000 + y, 7)).flat().map(i => i.pic)
+      return { trail: row(11), below: [...row(12), ...row(13), ...row(17)] }
+    }
+    const edges = pics => pics.filter(p => /^gr_(nw|ne|sw|se)_/.test(p)).length
+    assert.ok(edges(laid('ow_grass_0').trail) > 0, 'against lawn it has one')
+    for (const ground of ['ow_grass_0~m', 'ow_dirt_1~p']) {
+      const { trail, below } = laid(ground)
+      assert.equal(edges(trail), 0, `the trail beside ${ground}`)
+      assert.deepEqual(below, [], `on ${ground}`)
+    }
+  })
 })

@@ -234,11 +234,14 @@ function frameOf(parts, p, pose, S) {
     k: p.size * S * grow * breath / parts.figure.h,
     flip: mirrored(parts, pose.facing),
     lean: walking ? LEAN[i] * p.wobble * RAD : 0,
-    bob: walking ? R(BOB[i] * p.bob * S * 0.1) : 0,
+    bob: walking ? R(BOB[i] * p.bob * S * 0.1) : R(dropOf(parts, p, pose, S)),
     lunge: curve !== null ? R(Math.cos(pose.facing ?? 0) * p.lunge * S * curve)
       : state === 'attack' ? R(Math.cos(pose.facing ?? 0) * p.lunge * S) : 0,
   }
 }
+
+// How much lower than it stands a figure held in a pose is drawn, in px: `pose.drop` figure px (one that sits).
+const dropOf = (parts, p, pose, S) => pose.still && pose.drop ? pose.drop * p.size * S / parts.figure.h : 0
 
 const valid = r => r && r[2] > 0 && r[3] > 0
 const imageReady = img => !!img && img.complete !== false && (img.naturalWidth || img.width) > 0
@@ -269,7 +272,7 @@ export function makeCutoutRig({ id, parts, imageUrl, extend = null }) {
     const pt = pointOf(name, pieceTransforms(parts, p, pose))
     const k = p.size * S / figure.h
     const x = (pt.x - figure.w / 2) * k
-    return { x: R(mirrored(parts, pose.facing) ? -x : x), y: R(R(FOOT * S) - figure.h * k + pt.y * k) }
+    return { x: R(mirrored(parts, pose.facing) ? -x : x), y: R(R(FOOT * S) - figure.h * k + pt.y * k + dropOf(parts, p, pose, S)) }
   }
 
   // The top of the drawing at its tallest living pose, in px from the entity

@@ -13,6 +13,7 @@ import { makeFeedback } from '../renderer/systems/feedback.js'
 import { makeSfx } from '../renderer/systems/sfx.js'
 import { TILE, makePlayer } from '../renderer/systems/entities.js'
 import { TRIBES } from '../renderer/data/tribes.js'
+import { groundOf, onGround } from '../renderer/systems/ground.js'
 
 const S = 32
 const FAKE_RIG = {
@@ -287,6 +288,14 @@ describe('tribes', () => {
     assert.ok(s.entities.length > 10)
   })
 
+  it('summonNear keeps to the ground of one who has a ground (the Kalevanlinna map)', () => {
+    const s = world({ w: 16, h: 16, hero: [1, 1] }), ground = groundOf(s.map, 8, 8, 2), king = spawn(s, 'mohkale', 7, 8, { ground })
+    for (let n = 0; n < 40; n++) {
+      const m = summonNear(s, king, 'testboar', { min: 1, max: 5, rng: () => n / 40 })
+      assert.ok(onGround(ground, m.x, m.y), `${m.x},${m.y}`)
+      s.entities = [king]
+    }
+  })
   it('summonNear keeps off walls, the hero and the taken; null with no cell or no such monster', () => {
     const s = world({ w: 5, h: 5, hero: [3, 2] })
     for (const row of s.map) for (const c of row) c.tile = TILE.WALL

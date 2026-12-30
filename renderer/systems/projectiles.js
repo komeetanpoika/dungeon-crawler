@@ -7,7 +7,7 @@
 // is the faction rule chaining obeys (isSpellTarget), and the one a tribe's
 // own shot obeys: a friendly projectile with `tribe` (a seal guard's harpoon,
 // systems/tribes.js) lands on enemies only, and never on that tribe's people.
-import { isWalkable } from './entities.js'
+import { stopsAt } from './fine.js'
 import { isSpellTarget, isEnemy } from './factions.js'
 import { tribeOf } from './tribes.js'
 import { startKnockback } from './knockback.js'
@@ -98,10 +98,7 @@ export const BOUNCE_RANGE = 7 * TILE_SIZE
 // round a corner); with nobody about it glances off the way a ball would.
 // Returns false when there is nowhere to go (the arrow breaks).
 export function bounceOff(p, map, delta, candidates = []) {
-  const open = (px, py) => {
-    const t = map?.[Math.floor(py / TILE_SIZE)]?.[Math.floor(px / TILE_SIZE)]
-    return !!t && isWalkable(t.tile, t)
-  }
+  const open = (px, py) => !stopsAt(map, px, py)
   const bx = p.px - p.dx * delta, by = p.py - p.dy * delta
   if (!open(bx, by)) return false
   const speed = Math.hypot(p.dx, p.dy)
@@ -171,8 +168,7 @@ export function stepProjectiles(state, delta, hooks) {
       continue // culled: ran out of range
     }
 
-    const tile = map?.[Math.floor(p.py / TILE_SIZE)]?.[Math.floor(p.px / TILE_SIZE)]
-    if (!tile || !isWalkable(tile.tile, tile)) {
+    if (stopsAt(map, p.px, p.py)) {
       if (p.friendly && p.bounce > 0) {
         const seen = state.entities.filter(e => isSpellTarget(e) && e.type !== 'dragon_boss' && hooks.isHittable(e) && !spares(p, e))
         if (bounceOff(p, map, delta, seen)) { live.push(p); continue }

@@ -231,8 +231,9 @@ export function hopTiles(state, p, tiles, { settle = true } = {}) {
   }
   // (`settle`: with no room at all the hopper is still set on the middle of
   // his own tile, as the blink always did; the boots' bound passes false and
-  // then moves nothing)
-  if (n > 0 || settle) {
+  // then moves nothing. Nor is he set on the middle of a tile with a finer
+  // line, fine.js: it may lie in the wall he is pressed against)
+  if (n > 0 || (settle && state.map?.[ty]?.[tx]?.edge === undefined)) {
     p.px = tx * TILE_SIZE + TILE_SIZE / 2
     p.py = ty * TILE_SIZE + TILE_SIZE / 2
     p.x = tx; p.y = ty

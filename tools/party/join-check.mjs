@@ -1,5 +1,5 @@
 // A live check of the two who join, in the real game: Electron on this display
-// with a throwaway profile, Adventure on a fresh profile (no party), a Wilds
+// with a throwaway profile, the Wilds on a fresh profile (no party), a Wilds
 // cave whose boss room holds a bound captive, the captive refusing to go while
 // the boss lives, the Archer joining in the coat once the boss is dead, the
 // Mage joining in the robe at a rite's end on the surface, a reload that brings
@@ -65,10 +65,15 @@ try {
     return !!el && el.style.display !== 'none' && btns.some(b => b.textContent === 'Adventure')
   })
   const selectedLabel = () => ev(() => document.querySelector('#menu-overlay .menu-btn.selected')?.textContent ?? null)
+  // (The Wilds have no button: `label` null types their cheat.)
   const startFromTitle = async (label, ready) => {
     if (!(await waitFor(titleUp, 30_000, 200))) return 'no title after 30 s'
     await page.bringToFront()
     await sleep(300)
+    if (!label) {
+      await page.keyboard.type('wilds', { delay: 60 })
+      return (await waitFor(ready, 60_000, 250)) ? null : 'the Wilds: no run after 60 s'
+    }
     for (let i = 0; i < 6 && (await selectedLabel()) !== label; i++) { await page.keyboard.press('ArrowDown'); await sleep(120) }
     const sel = await selectedLabel()
     if (sel !== label) return `the title would not select ${label} (selected: ${sel})`
@@ -122,9 +127,9 @@ try {
 
   await sleep(3000)
 
-  // 1. Adventure on a fresh profile: the Wilds, and no party
-  let why = await startFromTitle('Adventure', wildsReady)
-  check(!why, 'Adventure on a fresh profile: the Wilds started', why ?? '')
+  // 1. the Wilds on a fresh profile, and no party
+  let why = await startFromTitle(null, wildsReady)
+  check(!why, 'the Wilds started on a fresh profile', why ?? '')
   if (why) throw STOP
   await sleep(800)
   let r = await roster()
@@ -306,10 +311,10 @@ try {
   // 6. A reload: the party of three comes back from the save
   await sleep(800)
   await page.reload()
-  why = await startFromTitle('Adventure', wildsReady)
+  why = await startFromTitle(null, wildsReady)
   if (!why) await sleep(800)
   r = why ? { keys: [] } : await roster()
-  check(!why && r.keys.length === 3 && r.coat === 'ranger' && r.robe === 'robe', 'a reload and Adventure again: the party of three is back, the coat and the robe on',
+  check(!why && r.keys.length === 3 && r.coat === 'ranger' && r.robe === 'robe', 'a reload and the Wilds again: the party of three is back, the coat and the robe on',
     why ?? fmtRoster(r))
   await shot('8-reloaded')
 

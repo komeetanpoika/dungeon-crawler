@@ -3,7 +3,9 @@
 //
 // arts[r][c] = { ground, deco?, prop, marks } for the piece in row r, column
 // c: PIECE x PIECE tile names (null for none) and marks { x, y, c, label }
-// in piece tiles.
+// in piece tiles. `crop` { w, h }: draw only that many tiles from the top left.
+// `squareAt(name)`: { file, sx, sy } for a name that is a square of a big picture
+// (tools/pocket/monuments.mjs), null for a plain tile's.
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runPixels } from '../static-overworld/px.mjs'
@@ -12,7 +14,7 @@ import { PIECE } from '../../renderer/wilds/layout.js'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const TILES = path.resolve(HERE, '../../renderer/assets/tiles')
 
-export async function drawPieces(arts, { scale = 8, grid = false, marks = false, out = 'wilds.png' } = {}) {
+export async function drawPieces(arts, { scale = 8, grid = false, marks = false, out = 'wilds.png', crop = null, squareAt = () => null } = {}) {
   const rows = arts.length, cols = arts[0].length
   const palette = [], index = new Map()
   const idx = n => { if (n == null) return -1; if (!index.has(n)) { index.set(n, palette.length); palette.push(n) } return index.get(n) }
@@ -26,18 +28,22 @@ export async function drawPieces(arts, { scale = 8, grid = false, marks = false,
       for (const k of Object.keys(layers)) layers[k][r * PIECE + y][c * PIECE + x] = idx(art[k]?.[y]?.[x] ?? null)
     for (const m of art.marks ?? []) markList.push({ ...m, x: m.x + c * PIECE, y: m.y + r * PIECE })
   }
-  const images = Object.fromEntries(palette.map(n => [n, path.join(TILES, n + '.png')]))
+  const from = palette.map(n => squareAt(n) ?? { file: path.join(TILES, n + '.png') })
+  const images = Object.fromEntries(from.map(({ file }) => [file, file]))
   const file = path.resolve(out)
   await runPixels(images, (images, m) => {
     const T = m.scale
     const c = document.createElement('canvas')
-    c.width = m.W * T; c.height = m.H * T
+    c.width = (m.crop?.w ?? m.W) * T; c.height = (m.crop?.h ?? m.H) * T
     const g = c.getContext('2d')
     g.fillStyle = '#101018'; g.fillRect(0, 0, c.width, c.height)
     g.imageSmoothingEnabled = T < 16
     for (let y = 0; y < m.H; y++) for (let x = 0; x < m.W; x++) for (const layer of [m.ground, m.deco, m.prop]) {
       const i = layer[y][x]
-      if (i >= 0) g.drawImage(images[m.palette[i]], x * T, y * T, T, T)
+      if (i < 0) continue
+      const { file, sx, sy } = m.from[i]
+      if (sx === undefined) g.drawImage(images[file], x * T, y * T, T, T)
+      else g.drawImage(images[file], sx, sy, 16, 16, x * T, y * T, T, T)
     }
     if (m.grid) {
       g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1; g.setLineDash([6, 5])
@@ -57,7 +63,7 @@ export async function drawPieces(arts, { scale = 8, grid = false, marks = false,
       }
     }
     return { files: { [m.name]: c.toDataURL() } }
-  }, { W, H, PIECE, scale, grid, marks, markList, palette, ground: layers.ground, deco: layers.deco, prop: layers.prop, name: path.basename(file) }, path.dirname(file))
+  }, { W, H, PIECE, crop, scale, grid, marks, markList, from, ground: layers.ground, deco: layers.deco, prop: layers.prop, name: path.basename(file) }, path.dirname(file))
   return file
 }
 

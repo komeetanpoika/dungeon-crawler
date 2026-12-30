@@ -78,12 +78,13 @@ export function lootDepthUp(depth) {
   return [1, 3, 4, 5][Math.min(rung, 3)]
 }
 
-// What a fallen champion leaves, once: a chest roll a rung up and, in the
-// Wilds, a purse. `rollLoot` is game.js's roll, passed in to keep this pure.
+// What a fallen champion leaves, once: a chest roll a rung up (not one marked
+// `noRoll`: pocket/life.js) and, in the Wilds, a purse. `rollLoot` is game.js's
+// roll, passed in to keep this pure.
 export function championDrops(e, { rollLoot, wilds, rng = Math.random }) {
   if (!e.champion || !(e.hp <= 0) || e.crownDropped) return []
   e.crownDropped = true
-  const drops = [{ kind: 'floating_pickup', contents: rollLoot(lootDepthUp(e.lootDepth ?? 1)), x: e.x, y: e.y }]
+  const drops = e.noRoll ? [] : [{ kind: 'floating_pickup', contents: rollLoot(lootDepthUp(e.lootDepth ?? 1)), x: e.x, y: e.y }]
   if (wilds) {
     const [lo, hi] = CHAMPION.purse
     const count = lo + Math.floor(rng() * (hi - lo + 1))

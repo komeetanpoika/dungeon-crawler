@@ -1,5 +1,5 @@
 // Checks the playtest's door (playtest.mjs) the way a visitor uses it: put
-// the hero in the deep wood, open the game under a look, start Adventure,
+// the hero in the deep wood, open the game under a look, start the Wilds,
 // press F6 once; a screenshot before and after the key.
 //
 //   node tools/scenery-lab/door-check.mjs <outDir> [--port 5194] [--look deepwood] [--spot deep] [--size 1280x720]
@@ -29,7 +29,7 @@ try {
   await page.click(look === 'play' ? 'a[href="index.html"]' : `a[href="index.html?look=${look}"]`)
   await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
   await page.waitForTimeout(800)
-  await page.keyboard.press('Enter')
+  await page.keyboard.type('wilds', { delay: 60 })
   await page.waitForTimeout(7000)
   await page.screenshot({ path: path.join(out, `door-${spot}-${look}.png`) })
   await page.keyboard.press('F6')

@@ -29,7 +29,9 @@ test('a rebuild made inside the Wilds tick (the giant\'s belly) is taken in befo
   const again = update.indexOf('adoptLead(state)', wilds)
   const read = update.indexOf('const { player, map } = state')
   assert.ok(wilds > 0 && again > wilds && read > again, `tickWilds at ${wilds}, adoptLead at ${again}, the read at ${read}`)
-  assert.equal(update.split('adoptLead(').length - 1, 2)
+  // (a third where all three have fallen on the Kalevanlinna map: they are set down round the one who wakes)
+  assert.equal(update.split('adoptLead(').length - 1, 3)
+  assert.match(deathBlock(), /reviveParty\(state\)\n\s*adoptLead\(state\)[^\n]*\n\s*layBefore\(laid\)[^\n]*\n\s*const line = wakeParty\(state, /)
 })
 
 test('the followers step after the driver\'s walk and the gate and mirror lines, before anything underfoot', () => {
@@ -58,8 +60,8 @@ test('put in the stocks, the followers are set down beside them', () => {
   assert.match(fn('seatInStocks'), /toStocks\([\s\S]*\n {2}\}\)\n(\s*\/\/[^\n]*\n)*\s*seatFollowers\(state\)\n\}/)
 })
 
-test('the camera looks where the party says', () => {
-  assert.match(fn('render'), /renderer\.updateCamera\(cameraPoint\(state\), state\.shake \?\? 0, fx, frame\)/)
+test('the camera looks where the party says, and along the sea\'s edge while an ebb runs', () => {
+  assert.match(fn('render'), /renderer\.updateCamera\(state\.ebb \? eyeOf\(state\.ebb\) : cameraPoint\(state\), state\.shake \?\? 0, fx, frame\)/)
 })
 
 test('the bag\'s yellow button hands control on', () => {
@@ -242,7 +244,7 @@ test('the lingering flames say a foe\'s zone (the dragon\'s, hostile) burns ever
 test('reviveParty(state) follows each adventureRespawn( in it', () => {
   const block = deathBlock()
   const calls = block.split('adventureRespawn(').length - 1
-  assert.equal(calls, 2, 'the Wilds branch and the map branch')
+  assert.equal(calls, 3, 'the Wilds branch, the Kalevanlinna map\'s and the map branch')
   assert.equal(block.match(/state = adventureRespawn\([^\n]*\)\n\s*reviveParty\(state\)\n/g)?.length, calls)
 })
 

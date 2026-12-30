@@ -25,7 +25,7 @@ async function shim(webData) {
   return { api: globalThis.window.saveAPI, fetched }
 }
 
-afterEach(() => { for (const k of ['window', 'document', 'fetch', '__webData']) delete globalThis[k] })
+afterEach(() => { for (const k of ['window', 'document', 'fetch', '__webData', 'localStorage']) delete globalThis[k] })
 
 describe('web-shim with the data inside the bundle', () => {
   const baked = () => ({ rulesets: JSON.stringify(RULES), structures: JSON.stringify(STRUCT), monsters: [JSON.stringify(A), JSON.stringify(B)] })
@@ -68,5 +68,63 @@ describe('web-shim without a bundle (npm run web, or the bundle\'s fallback to t
     assert.deepEqual(await api.loadStructures(), STRUCT)
     assert.deepEqual(await api.loadMonsters(), [A, B])
     assert.deepEqual(fetched.sort(), Object.keys(FILES).sort())
+  })
+})
+
+describe('web-shim: the Kalevanlinna map\'s stored land', () => {
+  it('fetches a region\'s file and gives its bytes; one that is not there is an error, not an empty land', async () => {
+    const { api } = await shim()
+    const asked = []
+    globalThis.fetch = async url => {
+      asked.push(url)
+      return url.endsWith('marsh.land') ? { ok: true, arrayBuffer: async () => new Uint8Array([31, 139, 8]).buffer } : { ok: false, status: 404 }
+    }
+    const bytes = await api.loadPocketLand('marsh')
+    assert.ok(bytes instanceof Uint8Array)
+    assert.deepEqual([...bytes], [31, 139, 8])
+    await assert.rejects(api.loadPocketLand('strand'), /404/)
+    assert.deepEqual(asked, ['./data/pocket/marsh.land', './data/pocket/strand.land'])
+  })
+
+  // (the browser holds a second request for a file back while a first is still
+  // out, 20 s in Chromium: seen with a server that never answered the first)
+  it('asked for again, it lets go of a request for the same file that is still out', async () => {
+    const { api } = await shim(), signals = []
+    globalThis.fetch = (url, { signal } = {}) => new Promise((_, no) => { signals.push(signal); signal?.addEventListener('abort', () => no(signal.reason)) })
+    const first = api.loadPocketLand('marsh')
+    api.loadPocketLand('strand')
+    api.loadPocketLand('marsh')
+    assert.deepEqual(signals.map(s => s?.aborted), [true, false, false])
+    await assert.rejects(first, { name: 'AbortError' })
+  })
+})
+
+describe('the Kalevanlinna map\'s save in a browser', () => {
+  const KEY = 'dungeon-crawler-kaleva'
+  const storage = (over = {}) => { const kept = {}; return { kept, getItem: k => kept[k] ?? null, setItem (k, v) { kept[k] = String(v) }, removeItem (k) { delete kept[k] }, ...over } }
+  const page = async s => { const { api } = await shim(); Object.defineProperty(globalThis, 'localStorage', { configurable: true, ...(typeof s === 'function' ? { get: s } : { value: s }) }); return api }
+
+  it('is kept as it is, a text, under a name of its own', async () => {
+    const s = storage(), api = await page(s)
+    assert.equal(await api.loadKaleva(), null)
+    await api.saveKaleva('{"half":')
+    assert.deepEqual([s.kept, await api.loadKaleva()], [{ [KEY]: '{"half":' }, '{"half":'])
+  })
+
+  it('says so when the browser keeps nothing', async () => {
+    const full = await page(storage({ setItem () { throw new Error('QuotaExceededError') } }))
+    await assert.rejects(full.saveKaleva('{}'), /Quota/)
+    assert.equal(await full.loadKaleva(), null)
+    const shut = await page(() => { throw new Error('SecurityError') })
+    await assert.rejects(shut.saveKaleva('{}'), /Security/)
+    assert.equal(await shut.loadKaleva(), null)
+  })
+
+  it('is put aside under a second name', async () => {
+    const s = storage(), api = await page(s)
+    await api.asideKaleva()
+    assert.deepEqual(s.kept, {}, 'there was none')
+    await api.saveKaleva('broken'); await api.asideKaleva()
+    assert.deepEqual(s.kept, { [`${KEY}-broken`]: 'broken' })
   })
 })

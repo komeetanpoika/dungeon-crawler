@@ -3,7 +3,7 @@
 // number on the player, `coins`: absent until the first coin is had, so the
 // HUD shows no purse to someone who has never met money.
 //
-// A vendor is an npc with a trade: `e.vendor` (a kind in VENDORS, set where
+// A vendor is an npc with a trade: `e.vendor` (a kind tradeOf knows, set where
 // the npc is built: a village householder, an innkeeper, a Kalevanlinna
 // resident at home), or one of Kalevanlinna's people in the street while at
 // work (cityVendor). The interact key on one opens the trade menu (game.js
@@ -16,7 +16,7 @@ import { itemFromContents } from './inventory.js'
 import { givesNothing } from './trade.js'
 import { weaponContents, makeRangedContents, makeWandContents, makeShieldContents, makeWornContents } from './entities.js'
 import { hashStr } from '../interior/rng.js'
-import { VALUES, MARKUP, PAYS, SELL_REACH, VENDORS, CITY_VENDORS, CITY_STALLS, TRADING_ACTS, PURSES } from '../data/coin.js'
+import { VALUES, MARKUP, PAYS, SELL_REACH, VENDORS, VENDORS_APART, CITY_VENDORS, CITY_STALLS, TRADING_ACTS, PURSES } from '../data/coin.js'
 
 // ---- the purse ---------------------------------------------------------------
 
@@ -36,6 +36,9 @@ export function spend(player, n) {
   return true
 }
 
+// What a kind of vendor trades in, or undefined: a row of VENDORS, or of those kept apart from it.
+export const tradeOf = kind => VENDORS[kind] ?? VENDORS_APART[kind]
+
 // ---- selling -------------------------------------------------------------------
 
 const keyOf = item => item?.payload?.gearType ?? item?.payload?.weaponType
@@ -49,7 +52,7 @@ export function worth(item) {
 // What this kind of vendor pays for it: its worth times their share, never
 // under one coin. 0: not bought.
 export function offer(kind, item) {
-  const v = VENDORS[kind], full = worth(item)
+  const v = tradeOf(kind), full = worth(item)
   if (!v || full <= 0) return 0
   return Math.max(1, Math.floor(full * (v.pays ?? PAYS)))
 }
@@ -84,7 +87,7 @@ function rowOf(entry) {
 
 // What a vendor of this kind sells: [{ id, label, price, contents }].
 export function stock(kind) {
-  return (VENDORS[kind]?.goods ?? []).map(rowOf).filter(r => r.label && r.price > 0)
+  return (tradeOf(kind)?.goods ?? []).map(rowOf).filter(r => r.label && r.price > 0)
 }
 
 // The hero buys a row of a vendor's stock. `grant(contents)` is game.js's own
@@ -117,14 +120,14 @@ export function cityVendor(person, { act = null, indoors = false, inn = false } 
   return kind === 'stall' ? CITY_STALLS[hashStr(String(person.id)) % CITY_STALLS.length] : kind
 }
 
-// The trade of this npc, or null: a kind in VENDORS.
+// The trade of this npc, or null: a kind tradeOf knows.
 export function vendorOf(e) {
   if (!e || e.type !== 'npc' || e.hostile || !(e.hp > 0)) return null
   const kind = e.vendor ?? (e.city?.person ? cityVendor(e.city.person, { act: e.city.entry?.act }) : null)
-  return VENDORS[kind] ? kind : null
+  return tradeOf(kind) ? kind : null
 }
 
-export const vendorName = e => e?.vendorName ?? e?.city?.person?.name ?? VENDORS[vendorOf(e)]?.title ?? ''
+export const vendorName = e => e?.vendorName ?? e?.city?.person?.name ?? tradeOf(vendorOf(e))?.title ?? ''
 
 // The nearest vendor within `reach` px of the hero, or null.
 export function vendorNear(state, reach = SELL_REACH) {
@@ -139,7 +142,7 @@ export function vendorNear(state, reach = SELL_REACH) {
 }
 
 export function greeting(kind, rng = Math.random) {
-  const lines = VENDORS[kind]?.greet ?? []
+  const lines = tradeOf(kind)?.greet ?? []
   return lines.length ? lines[Math.min(lines.length - 1, Math.floor(rng() * lines.length))] : ''
 }
 

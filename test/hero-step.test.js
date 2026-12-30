@@ -7,8 +7,8 @@ import { heroMove, heroPresses, heroFight, PROJECTILE_SPEED } from '../renderer/
 import { makeParty, joinMember, switchLead, handTo, withHero } from '../renderer/systems/party.js'
 import { neutralInput, keyboardRelease, brainRelease } from '../renderer/systems/hero-input.js'
 import { PARTY } from '../renderer/data/party.js'
-import { makeShieldContents, weaponContents, makeRangedContents, makeWornContents, makeMonster } from '../renderer/systems/entities.js'
-import { PLAYER_SPEED } from '../renderer/systems/movement.js'
+import { TILE, makeShieldContents, weaponContents, makeRangedContents, makeWornContents, makeMonster } from '../renderer/systems/entities.js'
+import { PLAYER_SPEED, PLAYER_HALF, TILE_SIZE } from '../renderer/systems/movement.js'
 import { sprintProfile, GUST_COSTS } from '../renderer/systems/stamina.js'
 import { grabPlayer } from '../renderer/systems/player-bind.js'
 import { getAttack, resolveCharge, shouldAutoRelease, CHARGE } from '../renderer/systems/melee.js'
@@ -58,6 +58,24 @@ test('a step east walks the hero it is handed, and state.player stays where it w
   assert.equal(hero.facing, 'east')
   assert.ok(state.player === decoy)
   assert.deepEqual(changedFields(decoy, before), [])
+})
+
+// the `speed` cheat (systems/cheats.js): game.js says how many strides a frame takes
+test('with the speed cheat on, a frame walks as many strides as it says', () => {
+  const hero = mkHero()
+  heroMove(mkState(hero), hero, record({ move: { x: 1, y: 0 }, facing: 'east' }), DT, { ...spies().hooks, strides: () => 3 })
+  assert.equal(hero.px, 80 + 3 * PLAYER_SPEED * DT)
+  assert.equal(hero.py, 80)
+})
+
+test('the speed cheat never carries a sprinting hero through a wall one tile thick', () => {
+  const hero = mkHero()
+  const state = mkState(hero)
+  for (const row of state.map) row[3] = { tile: TILE.WALL }
+  const stride = PLAYER_SPEED * sprintProfile(hero.attackMode).speedMul * DT
+  assert.ok(80 + 3 * stride - PLAYER_HALF > 4 * TILE_SIZE, 'three strides taken in one leap would land beyond it')
+  heroMove(state, hero, record({ move: { x: 1, y: 0 }, facing: 'east', sprint: true }), DT, { ...spies().hooks, strides: () => 3 })
+  assert.ok(hero.px + PLAYER_HALF <= 3 * TILE_SIZE, `he stands at ${hero.px}`)
 })
 
 test('facing follows the record even with no net move', () => {

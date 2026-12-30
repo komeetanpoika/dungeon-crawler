@@ -6,6 +6,7 @@
 //   useOffhand      use whatever the active offhand holds (a potion, the offhand wand)
 //   darkNow         whether it is dark on the level (a cave, not an open map, or night):
 //                   the level's answer, not where a hero stands
+//   strides         () => how many strides the walk takes this frame: 1, more with the `speed` cheat
 //   throttledThink  a thought on its key's cooldown, so a held key does not spam it
 //   showCast        the feedback of a cast that went off (what it spawned, ringed, moved)
 //   wildsWorld      () => the live Wilds world, or null (read at each call: game.js reassigns it)
@@ -115,7 +116,9 @@ export function heroMove(state, hero, input, dt, hooks) {
   const speed = PLAYER_SPEED * chargeFactor * rainSlow(hero) * sandSlowMul(hero) * frogSpeedMul(hero) * tavernSpeedMul(hero) * rushMul(hero) * (blocking ? blockSpeedMul(hero) : 1) * (sprinting ? profile.speedMul : walkMul(hero))
   if (sprinting) spendStamina(hero, profile.drain * dt)
   const walkedFrom = { px: hero.px, py: hero.py }
-  if (!wasGrabbed) moveEntity(hero, vx * speed * dt, vy * speed * dt, map, PLAYER_HALF, boss)
+  // (the `speed` cheat walks several strides a frame, each as long as ever: one
+  // long leap would pass through a thin wall and miss a narrow gap)
+  if (!wasGrabbed) for (let i = hooks.strides(); i > 0; i--) moveEntity(hero, vx * speed * dt, vy * speed * dt, map, PLAYER_HALF, boss)
   // What a sprint does with gear is the driven member's alone: a follower
   // runs, but its helm rams nothing and its boots neither bound, burn nor
   // stomp (a body in no party is the driven one). The rams' cooldowns run

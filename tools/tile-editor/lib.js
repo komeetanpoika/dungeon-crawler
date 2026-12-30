@@ -1,11 +1,23 @@
 // Pure helpers for the tile editor. No DOM — unit-tested with node --test.
 
 import { pieceTile } from '../../renderer/scenery/pictures.js'
+import { splitTone } from '../../renderer/data/kaleva-tones.js'
+import { addTones } from '../../renderer/render/tones.js'
+import { drawSprite } from '../../renderer/render/sheet.js'
 
 export const SIZE = 16
 // A scenery picture is a whole number of tiles: up to three wide, four tall.
 export const MAX_W = 48
 export const MAX_H = 64
+
+// The picture of ground in other colours ('ow_dirt_2~p', data/kaleva-tones.js), on a
+// canvas of its own: `plain` is the tile it is made from. `makeCanvas(w, h)` an empty one.
+export function toneTile(plain, name, makeCanvas) {
+  const sprites = { [splitTone(name).skin]: plain }, canvas = makeCanvas(SIZE, SIZE)
+  addTones(sprites, [name], makeCanvas)
+  drawSprite(canvas.getContext('2d'), sprites[name], 0, 0, SIZE, SIZE)
+  return canvas
+}
 
 // `w` is the width of the grid the pixel is in (a tile's unless given).
 export function idx(x, y, w = SIZE) { return y * w + x }

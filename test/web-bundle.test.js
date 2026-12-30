@@ -202,8 +202,10 @@ describe('bundleWeb on the game', () => {
   })
 
   const RENDERER = path.resolve('renderer')
+  let whole = null
+  const theGame = () => whole ??= bundleWeb(RENDERER)
   it('bundles without a warning, with every monster rig and hook, and pictures found from the bundle', async () => {
-    const { files, warnings, inputs } = await bundleWeb(RENDERER)
+    const { files, warnings, inputs } = await theGame()
     assert.deepEqual(warnings, [])
     const name = bundleName(files)
     const js = String(files[name])
@@ -222,6 +224,17 @@ describe('bundleWeb on the game', () => {
     assert.ok(js.includes('"../tools/monster-bench/bench.js"'), 'the Electron-only bench stays outside')
     assert.ok(js.includes('globalThis.__webData='), 'the data rides inside')
     assert.equal(String(files['index.html']).match(/<script type="module"/g).length, 1)
+  })
+
+  // The game runs from Safari 15.4 and Chrome 98 on (`structuredClone`,
+  // `Object.hasOwn`, `.at`). The modules run before the title comes up, whatever
+  // map they are for: one call there of something newer, and on an older phone
+  // the page stays empty. The bundler does not rewrite such calls.
+  it('calls nothing that an older phone\'s browser does not have', async () => {
+    const NEWER = /\.(?:toSorted|toReversed|toSpliced|groupBy|withResolvers|fromAsync|isWellFormed|toWellFormed)\(/
+    const { inputs } = await theGame()
+    const calls = inputs.flatMap(f => fs.readFileSync(path.join(RENDERER, f), 'utf8').split('\n').flatMap((line, i) => NEWER.test(line) ? [`${f}:${i + 1}`] : []))
+    assert.deepEqual(calls, [])
   })
 })
 

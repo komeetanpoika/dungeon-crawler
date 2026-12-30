@@ -1,7 +1,7 @@
 // Frame-cost tracer for the Electron game on this WSLg machine (software
 // canvas: `app.disableHardwareAcceleration()` in main.cjs). Launches the
 // game, enters a depth with the `level<N>` cheat (or opens the monster
-// bench on one monster with `bench:<name>`, or starts Adventure, the Wilds,
+// bench on one monster with `bench:<name>`, or starts the Wilds,
 // from the title with `wilds`), walks in a square for a few seconds under a
 // Chromium trace, and prints the per-frame main-thread cost split into JS
 // (FunctionCall), canvas rasterisation (Canvas2DLayerBridge::flushRecording
@@ -109,12 +109,12 @@ const launch = profile => electron.launch({
   env: { ...process.env, DISPLAY: process.env.DISPLAY || ':0' }, timeout: 45_000,
 })
 const gameWindow = async app => app.windows().find(w => !w.url().startsWith('devtools://')) ?? await app.firstWindow()
-// Adventure from the title, waiting for the Wilds to be up (window.__dc)
+// The Wilds from the title, waited for (window.__dc)
 async function startWilds(page) {
-  // (the title's picture lies over its buttons: the sign is chosen with the keys, Adventure being the first)
+  // (they have no entry there: their cheat is typed on it, once it is up)
   await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
   await sleep(500)
-  await page.keyboard.press('Enter')
+  await page.keyboard.type('wilds', { delay: 60 })
   for (const until = Date.now() + 60_000; Date.now() < until; await sleep(250))
     if (await page.evaluate(() => !!(window.__dc?.state && window.__dc.wilds))) return true
   return false

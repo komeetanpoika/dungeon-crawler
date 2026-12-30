@@ -41,6 +41,11 @@ export function hitShape(p) {
 export function hitHalf(p) { return Math.max(8, Math.min(16, R(11 * p.scale))) }
 export function drawnTop(p, S) { return R((TOP - 3) * p.scale * S / TILE_ART_PX) }
 
+// It is one picture while nobody strikes it (pixel.js drawKept).
+export function calm(p, pose) {
+  return pose.state === 'hit' || pose.state === 'death' || pose.flicker > 0 ? null : { key: 'still', flip: 1, size: p.scale }
+}
+
 export function drawMonster(ctx, p, pose, S) {
   const k = S / TILE_ART_PX * p.scale
   const hit = pose.state === 'hit'

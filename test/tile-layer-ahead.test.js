@@ -10,6 +10,7 @@ import { TILE } from '../renderer/systems/entities.js'
 import { LOOKS } from '../renderer/data/scenery.js'
 import { generatePiece } from '../renderer/wilds/piece.js'
 import { mulberry32 } from '../renderer/wilds/rand.js'
+import { createHash } from 'node:crypto'
 
 const S = 32, CS = CHUNK * S
 function recordingCtx() {
@@ -207,4 +208,89 @@ test('two trees that stand on one spot keep their order when a cell by them chan
   const look = { cover: 'front', recipes: { ow_tree_small: { items: [{ pics: ['pine_b'], flip: true }, { pics: ['pine_b'], dx: [16, 16], flip: true }] } } }
   const map = field(32, 32, () => 'ow_tree_small')
   assert.equal(changedAsAnew(look, map, () => [[5, 5], [20, 9], [15, 16], [30, 30]]), null)
+})
+
+// The Kalevanlinna map's side of it (pocket/mouth-session.js): two maps that hold the
+// same cells in one box, each told by `offAt` where in the world its cells lie.
+const SHIFT = 2 * CHUNK
+function twoMaps() {
+  const outside = land((x, y) => x >= 14 && x < 66 && y >= 12 && y < 60)
+  const deep = land(() => false, [7, 1, 0]).map(row => [...row, ...row.map(c => ({ ...c }))])
+  const keep = { x0: 20 + SHIFT, y0: 8, x1: 59 + SHIFT, y1: 55 }
+  for (let y = keep.y0; y <= keep.y1; y++) for (let x = keep.x0; x <= keep.x1; x++) deep[y][x] = outside[y][x - SHIFT]
+  for (let y = 40; y < 70; y++) for (let x = keep.x1 + 1; x < keep.x1 + 12; x++) deep[y][x].explored = true   // (seen in there on an earlier visit)
+  return { outside, deep, keep }
+}
+test('carried over a switch, a chunk keeps its picture, and what one is owed is baked one a frame', () => {
+  const { outside, deep, keep } = twoMaps()
+  let on = outside
+  const offAt = () => (on === outside ? { offX: 0, offY: 0 } : { offX: -SHIFT, offY: 0 })
+  const placed = clock => { const l = makeTileLayer(canvas); l.clock = clock; l.setScenery({ look: LOOK, pictures, seed: 7, offAt }); return l }
+  const l = placed(spent())
+  for (let i = 0; i < 4; i++) draw(l, outside, 1, 1, 3, 2)
+  const was = new Map([...l.chunks].map(([k, c]) => [k, c]))
+  on = deep
+  l.rekey(outside, deep, SHIFT / CHUNK, 0, { keep })
+  const inside = l.chunks.get('4,1'), rim = l.chunks.get('5,2')
+  assert.ok(inside && inside === was.get('2,1') && !inside.owed)
+  assert.ok(rim && rim === was.get('3,2') && rim.owed && rim.scene === null, 'seen past the box on the other map')
+  const before = JSON.stringify(rim.ctx.calls), scene = inside.scene
+  draw(l, deep, 3, 1, 3, 2)
+  assert.ok(l.chunks.get('4,1') === inside && inside.scene === scene, 'nothing of it worked out again')
+  for (let i = 0; i < 6; i++) draw(l, deep, 3, 1, 3, 2)
+  assert.ok([...l.chunks.values()].every(c => !c.owed))
+  assert.notEqual(JSON.stringify(rim.ctx.calls), before)
+  const anew = placed(spent())
+  draw(anew, deep, 3, 1, 3, 2)
+  for (const [cx, cy] of [[3, 1], [4, 1], [5, 1], [3, 2], [4, 2], [5, 2]]) assert.ok(image(l, cx, cy) === image(anew, cx, cy), `${cx},${cy}`)
+})
+
+test('what stands on a cell is found by its place in the world: offAt before the map\'s own offset', () => {
+  const map = land(), flat = makeTileLayer(canvas), told = makeTileLayer(canvas)
+  flat.clock = told.clock = spent()
+  flat.setScenery({ look: LOOK, pictures, seed: 7, offX: 160, offY: -80 })
+  told.setScenery({ look: LOOK, pictures, seed: 7, offX: 3, offY: 5, offAt: () => ({ offX: 160, offY: -80 }) })
+  draw(flat, map, 1, 1); draw(told, map, 1, 1)
+  assert.ok(image(flat, 1, 1) === image(told, 1, 1))
+  const items = l => JSON.stringify(l.standing(map, 16, 16, 32, 32))
+  assert.ok(items(flat) === items(told) && items(flat).length > 200)
+  const own = makeTileLayer(canvas)
+  own.clock = spent()
+  own.setScenery({ look: LOOK, pictures, seed: 7, offX: 0, offY: 0 })
+  draw(own, map, 1, 1)
+  assert.ok(items(own) !== items(flat), 'elsewhere in the world they stand otherwise')
+})
+
+test('a square of a big picture lies over the ground and under all that stands, laid at once or in steps', () => {
+  const map = land(), slow = layerFor(spent()), once = layerFor(spent())
+  for (const [x, y] of [[33, 18], [34, 18], [40, 27]]) map[y][x].lies = 'square'
+  let frames = 0
+  while (!(slow.chunks.get('2,1')?.marks >= 0)) { draw(slow, map, 1, 1); assert.ok(frames++ < 2000) }
+  draw(once, map, 2, 1)
+  assert.ok(image(slow, 2, 1) === image(once, 2, 1))
+  const names = JSON.parse(image(once, 2, 1)).map(c => String(c[0])), under = once.chunks.get('2,1').scene.items.filter(it => it.under).length
+  const pics = names.flatMap((n, i) => (n.startsWith('pic:') ? [i] : [])), squares = names.flatMap((n, i) => (n === 'tile:square' ? [i] : []))
+  assert.equal(squares.length, 3)
+  assert.ok(under > 0 && pics.length > under)
+  assert.ok(squares.every(i => i > pics[under - 1] && i < pics[under]), 'after the last on the ground, before the first that stands')
+})
+
+test('painted ground: a chunk baked ahead in steps, others baked for the screen between them, is the one baked at once', () => {
+  const map = land((x, y) => x < 47 || y > 60), bed = (x, y) => ((x >> 2) + (y >> 2)) % 3 ? 'dry' : null
+  // each dot painted says which cell it is of
+  const beds = { key: 1, field: () => ({ bed }), paint(field, x0, y0, w, h, out) { for (let i = 0; i < out.length; i++) out[i] = 1 + x0 + (i % (w * 16) >> 4) + 1000 * (y0 + (Math.floor(i / (w * 16)) >> 4)); return true } }
+  const paper = () => {
+    const c = canvas(), { drawImage } = c.ctx
+    c.ctx.createImageData = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+    c.ctx.putImageData = img => { c.holds = createHash('sha1').update(img.data).digest('hex') }
+    c.ctx.drawImage = (img, ...a) => drawImage(img?.holds ?? img, ...a)
+    return c
+  }
+  const layerWith = clock => { const l = makeTileLayer(paper); l.clock = clock; l.setScenery({ look: LOOK, pictures, offX: 0, offY: 0, seed: 7 }); l.setBeds(beds); return l }
+  const slow = layerWith(spent()), once = layerWith(spent())
+  let frames = 0
+  for (; !(slow.chunks.get('2,1')?.marks >= 0); frames++) { map[16 + frames % 16][47].explored = true; draw(slow, map, 1, 1, 1, 1); assert.ok(frames < 2000) }
+  draw(once, map, 2, 1); draw(slow, map, 2, 1)
+  assert.ok(frames > 20 && image(slow, 2, 1) === image(once, 2, 1))
+  assert.equal(new Set(JSON.parse(image(once, 2, 1)).map(c => c[0]).filter(n => /^[0-9a-f]{40}$/.test(n))).size, 4)
 })

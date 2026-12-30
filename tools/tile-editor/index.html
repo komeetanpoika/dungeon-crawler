@@ -91,7 +91,9 @@
                        cursor:pointer; margin:2px; }
   #paint-palette img.active { border-color:#7fd; }
   #paint-palette .erase { display:block; width:100%; margin-bottom:4px; }
-  #paint-canvas { image-rendering:pixelated; border:1px solid #444; }
+  /* In the middle of the stage; larger than it, from its corner on (centred by
+     the stage, the left and top of a big map could not be scrolled to). */
+  #paint-canvas { image-rendering:pixelated; border:1px solid #444; flex:none; margin:auto; }
   #paint-layers button { padding: 3px 2px; min-width: 0; font-size: 11px; }
   #paint-map-picker select { min-width: 0; text-overflow: ellipsis; overflow: hidden; }
 </style>
@@ -189,7 +191,7 @@
 
   <main id="build-view" style="display:none">
     <div id="paint-palette" class="panel" style="width:170px; overflow-y:auto"></div>
-    <div id="paint-stage" class="panel" style="flex:1; display:flex; align-items:center; justify-content:center; overflow:auto">
+    <div id="paint-stage" class="panel" style="flex:1; display:flex; overflow:auto">
       <canvas id="paint-canvas"></canvas>
     </div>
     <div id="paint-sidebar" class="panel" style="width:240px; display:flex; flex-direction:column; overflow-y:auto">
@@ -201,6 +203,10 @@
         <span>×</span>
         <input id="paint-h" class="small" type="number" min="2" max="40" value="12" style="width:44px">
         <button id="paint-resize">resize</button>
+      </div>
+      <div class="row" title="The cell under the pointer: across, down, its ground and what stands on it">
+        <span class="rlab">cell</span>
+        <span id="paint-cell" style="flex:1; min-width:0; min-height:28px; color:#9a9; font-size:11px; overflow-wrap:anywhere"></span>
       </div>
       <div class="row" id="paint-history">
         <span class="rlab">history</span>
