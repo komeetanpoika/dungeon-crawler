@@ -7,7 +7,7 @@
 //     rolled from the seed and the day), then what the player has done: every
 //     finished tale (world.tales, one item per kind, in the tale's own words:
 //     its newsWord, else its landWord; none, no item), Päivölä solved
-//     (world.solved), and the day after the stocks (world.stocksDay, set by
+//     (world.solved), what a map of its own has to tell (world.news), and the day after the stocks (world.stocksDay, set by
 //     law.js seat) the ruffian who sat in them.
 //   datedNews(world, day) -> string[]
 //     the items good for that day only (the stocks): the crier's first calls
@@ -112,7 +112,7 @@ export function crierNews(world, seed, day) {
     if (word) out.push(taleNews(word))
   }
   if (world.solved?.size) out.push(SUN_NEWS)
-  out.push(...crierDeeds(world))
+  out.push(...crierDeeds(world), ...(world.news?.() ?? []))
   out.push(...stocksNews(world, day))
   return out
 }

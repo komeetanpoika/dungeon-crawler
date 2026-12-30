@@ -16,7 +16,7 @@
 import { PARTY } from '../data/party.js'
 import { makePlayer, HERO_START } from './entities.js'
 import { classOf } from './inventory.js'
-import { buildNavGrid, buildFlowField } from './nav.js'
+import { buildNavGrid, buildFlowField, passable, footing } from './nav.js'
 import { TILE_SIZE } from './movement.js'
 import { slotTile, slotFieldFor } from './party-follow.js'
 import { applyTalents } from './talents.js'
@@ -193,13 +193,33 @@ export function eachBody(state, fn) {
 // since the surface stashed under a cave (`state.cave.surface`) still holds
 // the old field and would find it overwritten on the way out. Not act.js's
 // getPlayerField: off the Wilds it searches the whole map each time its
-// target changes tile.
+// target changes tile. Driven onto a cell with a finer line of its own
+// (fine.js), a wall to the grid, he is come to by the nearest tile on his own
+// side of it (nav.js footing).
 export function partyField(state) {
   const lead = leadOf(state), nav = buildNavGrid(state.map)
   const c = state._partyField
   if (c && c.nav === nav && c.x === lead.x && c.y === lead.y) return c
-  const field = buildFlowField(nav, lead.x, lead.y, 1, PARTY.fieldReach, c?.nav === nav ? c.field : null)
+  const to = (!passable(nav, lead.x, lead.y) && footing(state.map, lead.px, lead.py, (x, y) => passable(nav, x, y))) || lead
+  const field = buildFlowField(nav, to.x, to.y, 1, PARTY.fieldReach, c?.nav === nav ? c.field : null)
   return (state._partyField = { x: lead.x, y: lead.y, nav, field })
+}
+
+// A set of the followers' fields for `map`, made before the party stands on
+// it (the pocket's mirage swaps two maps under the party, and a field of
+// its far bigger one is megabytes to make on the frame of the swap): `at`
+// is any tile one can stand on. takePartyFields hands a set to the game and
+// gives back the one it held.
+export function warmPartyFields(map, at) {
+  const nav = buildNavGrid(map)
+  const slot = () => ({ nav, x: -1, y: -1, field: slotFieldFor(nav, at, null) })
+  return { party: { x: -1, y: -1, nav, field: buildFlowField(nav, at.x, at.y, 1, PARTY.fieldReach, null) }, slots: [slot(), slot()] }
+}
+export function takePartyFields(state, set) {
+  const old = { party: state._partyField, slots: state._slotFields }
+  if (set?.party) state._partyField = set.party; else delete state._partyField
+  if (set?.slots) state._slotFields = set.slots; else delete state._slotFields
+  return old
 }
 
 // The field round follower `i`'s slot (party-follow.js slotFieldFor), cached

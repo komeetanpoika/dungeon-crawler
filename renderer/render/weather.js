@@ -6,6 +6,7 @@
 // and the pier fog (drifting blobs masked to the water cells, drawn after
 // flames and over everything on the water). Phases come from look.t — the
 // surface animation timer — never the wall clock.
+import { SQUARE } from './sheet.js'
 
 const LAYER_SCALE = 0.25   // quarter logical resolution — an eighth of device pixels at 2x DPR; softer punched holes on HiDPI are accepted
 const BLOB_COUNT = 16
@@ -28,11 +29,16 @@ const STRENGTH_STEPS = 32    // a light's strength as the kept mask is keyed and
 // Two offscreen canvases: `canvas` receives the paint, `mask` the blurred
 // cell weights that clip the fog. `createCanvas` is injected so the renderer
 // can pass document.createElement and tests a stub.
+// `shines`: the pictures a light may name (`shine`) that show through the night
+// whole, their colours as by day (the copper bowl's door, render/lock.js): by
+// name { img, sx, sy, sw, sh, x, y, r }, art px but for `r`: the box of `img`
+// that shows, the pixel of it that lies on the light's middle, and how many
+// tiles it reaches from there.
 export function makeWeatherLayer(createCanvas) {
   const canvas = createCanvas(), mask = createCanvas()
   const layer = {
     canvas, ctx: canvas.getContext('2d'), mask, maskCtx: mask.getContext('2d'),
-    w: 0, h: 0, k: LAYER_SCALE, createCanvas, night: null,
+    w: 0, h: 0, k: LAYER_SCALE, createCanvas, night: null, shines: null,
     resize(viewW, viewH) {
       layer.w = Math.ceil(viewW * LAYER_SCALE)
       layer.h = Math.ceil(viewH * LAYER_SCALE)
@@ -119,14 +125,30 @@ export function nightBands(holes, W, H, dpr = 1) {
   return bands
 }
 
+// how far a light opens the night (tiles): its circle, or its picture if that shows further out
+const reachOf = (l, shines) => l.shine && shines?.[l.shine] ? Math.max(l.r, shines[l.shine].r) : l.r
+
+// A light's hole in the night layer `L`, its middle at (x, y) on it and its
+// circle `rad` wide, at strength `a`; and the picture it names, cut out whole.
+// (`px`: layer px an art px.)
+function punch(L, l, x, y, rad, a, shines, px) {
+  L.fillStyle = radial(L, x, y, rad, `rgba(0,0,0,${a})`, 'rgba(0,0,0,0)')
+  L.fillRect(x - rad, y - rad, 2 * rad, 2 * rad)
+  const p = l.shine && shines?.[l.shine]
+  if (!p) return
+  L.imageSmoothingEnabled = true
+  L.drawImage(p.img, p.sx, p.sy, p.sw, p.sh, x - (p.x - p.sx) * px, y - (p.y - p.sy) * px, p.sw * px, p.sh * px)
+}
+
 // The lights a kept mask over the window-px rect (x0, y0, w, h) holds, as a
 // key: what it must be built anew for when it changes.
-function nightKey(lights, x0, y0, w, h, S, ambient) {
+function nightKey(lights, x0, y0, w, h, S, ambient, shines) {
   let key = ambient
   for (const l of lights) {
-    const rad = l.r * S
+    const rad = reachOf(l, shines) * S
     if (l.px + rad < x0 || l.py + rad < y0 || l.px - rad > x0 + w || l.py - rad > y0 + h) continue
     key += `|${l.px},${l.py},${l.r},${Math.round(l.strength * STRENGTH_STEPS)}`
+    if (l.shine && shines?.[l.shine]) key += l.shine
   }
   return key
 }
@@ -142,11 +164,13 @@ function nightKey(lights, x0, y0, w, h, S, ambient) {
 // and less often while each build is undone within a few frames by a light
 // that changes every frame (a fire burning down): between builds the layer is
 // drawn straight onto the frame, as before.
-function buildNightMask(N, createCanvas, lights, ambient, camX, camY, W, H, S) {
+function buildNightMask(N, { createCanvas, shines }, lights, ambient, camX, camY, W, H, S) {
   const k = LAYER_SCALE
   // a whole number of layer pixels, so the scale-up is exactly 1/k
   const w = Math.ceil((W + 2 * NIGHT_PAD) * k) / k, h = Math.ceil((H + 2 * NIGHT_PAD) * k) / k
-  const x0 = Math.floor(camX) - NIGHT_PAD, y0 = Math.floor(camY) - NIGHT_PAD
+  // (with a picture to cut out, its corner on a whole layer pixel: cut alike at every build)
+  const step = shines && lights.some(l => shines[l.shine]) ? 1 / k : 1
+  const x0 = Math.floor(camX / step) * step - NIGHT_PAD, y0 = Math.floor(camY / step) * step - NIGHT_PAD
   N.q ??= createCanvas(); N.full ??= createCanvas()
   if (N.q.width !== w * k || N.q.height !== h * k) { N.q.width = w * k; N.q.height = h * k }
   if (N.full.width !== w || N.full.height !== h) { N.full.width = w; N.full.height = h }
@@ -156,18 +180,16 @@ function buildNightMask(N, createCanvas, lights, ambient, camX, camY, W, H, S) {
   Q.fillRect(0, 0, w * k, h * k)
   Q.globalCompositeOperation = 'destination-out'
   for (const l of lights) {
-    const x = (l.px - x0) * k, y = (l.py - y0) * k, rad = l.r * S * k
-    if (x + rad < 0 || y + rad < 0 || x - rad > w * k || y - rad > h * k) continue
-    const a = Math.round(l.strength * STRENGTH_STEPS) / STRENGTH_STEPS
-    Q.fillStyle = radial(Q, x, y, rad, `rgba(0,0,0,${a})`, 'rgba(0,0,0,0)')
-    Q.fillRect(x - rad, y - rad, 2 * rad, 2 * rad)
+    const x = (l.px - x0) * k, y = (l.py - y0) * k, far = reachOf(l, shines) * S * k
+    if (x + far < 0 || y + far < 0 || x - far > w * k || y - far > h * k) continue
+    punch(Q, l, x, y, l.r * S * k, Math.round(l.strength * STRENGTH_STEPS) / STRENGTH_STEPS, shines, S * k / SQUARE)
   }
   Q.globalCompositeOperation = 'source-over'
   prep(F, w, h)
   F.imageSmoothingEnabled = true
   F.drawImage(N.q, 0, 0, w * k, h * k, 0, 0, w, h)
   N.x0 = x0; N.y0 = y0; N.w = w; N.h = h
-  N.key = nightKey(lights, x0, y0, w, h, S, ambient)
+  N.key = nightKey(lights, x0, y0, w, h, S, ambient, shines)
   N.since = 0; N.uses = 0; N.stale = false
   N.builds = (N.builds ?? 0) + 1
 }
@@ -186,7 +208,7 @@ export function drawNight(ctx, layer, look, { camX, camY }, { W, H }, S) {
   const ambient = `rgb(${r},${g},${b})`
   const visible = []
   for (const l of look.lights) {
-    if (onLayer((l.px - camX) * k, (l.py - camY) * k, l.r * S * k, layer)) visible.push(l)
+    if (onLayer((l.px - camX) * k, (l.py - camY) * k, reachOf(l, layer.shines) * S * k, layer)) visible.push(l)
   }
   // (a fire's own glow is drawn by day too)
   if (!washSeen(look)) { if (visible.length) drawGlows(ctx, look, visible, camX, camY, S); return }
@@ -206,14 +228,14 @@ export function drawNight(ctx, layer, look, { camX, camY }, { W, H }, S) {
   const N = layer.night ??= { since: Infinity, key: null, gap: NIGHT_REBUILD_GAP }
   N.since++
   const inside = N.key !== null && camX >= N.x0 && camY >= N.y0 && camX + W <= N.x0 + N.w && camY + H <= N.y0 + N.h
-  const kept = inside && nightKey(look.lights, N.x0, N.y0, N.w, N.h, S, ambient) === N.key
+  const kept = inside && nightKey(look.lights, N.x0, N.y0, N.w, N.h, S, ambient, layer.shines) === N.key
   if (kept) N.uses++
   else if (N.key !== null && !N.stale) {
     // undone: by its lights within a few frames of the build (wait longer next time), or by use
     N.stale = true
     N.gap = inside && N.uses < 3 ? Math.min(NIGHT_GAP_MAX, N.gap * 2) : NIGHT_REBUILD_GAP
   }
-  if (!kept && N.since >= N.gap && layer.createCanvas) buildNightMask(N, layer.createCanvas, look.lights, ambient, camX, camY, W, H, S)
+  if (!kept && N.since >= N.gap && layer.createCanvas) buildNightMask(N, layer, look.lights, ambient, camX, camY, W, H, S)
   if (kept || N.since === 0) {
     ctx.save()
     ctx.globalCompositeOperation = 'multiply'
@@ -238,14 +260,10 @@ function drawLayer(ctx, layer, look, visible, ambient, camX, camY, W, H, S) {
   L.fillStyle = ambient
   L.fillRect(0, 0, layer.w, layer.h)
   L.globalCompositeOperation = 'destination-out'
-  for (const l of visible) {
-    const x = (l.px - camX) * k, y = (l.py - camY) * k, rad = l.r * S * k
-    L.fillStyle = radial(L, x, y, rad, `rgba(0,0,0,${l.strength})`, 'rgba(0,0,0,0)')
-    L.fillRect(x - rad, y - rad, 2 * rad, 2 * rad)
-  }
+  for (const l of visible) punch(L, l, (l.px - camX) * k, (l.py - camY) * k, l.r * S * k, l.strength, layer.shines, S * k / SQUARE)
   L.globalCompositeOperation = 'source-over'
   // the layer where a light reaches, the flat colour everywhere else
-  const holes = visible.map(l => ({ x: l.px - camX, y: l.py - camY, r: l.r * S }))
+  const holes = visible.map(l => ({ x: l.px - camX, y: l.py - camY, r: reachOf(l, layer.shines) * S }))
   const dpr = ctx.getTransform?.()?.a || 1
   const sx = layer.w / W, sy = layer.h / H
   ctx.save()

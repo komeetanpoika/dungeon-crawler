@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   CAMPFIRE_COST, CAMPFIRE_DURATION, canBuildCampfire, buildSpot, makeCampfire, spendLumber,
-  tickCampfires, campfireAlpha, cookMeat, isDeadwoodFire,
+  tickCampfires, campfireAlpha, cookMeat, isDeadwoodFire, FLARE_SECONDS, flareScale,
 } from '../renderer/systems/campfire.js'
 import { makeItem } from '../renderer/systems/inventory.js'
 import { TILE } from '../renderer/systems/entities.js'
@@ -176,5 +176,23 @@ describe('sinituli and death', () => {
     const state = { entities: [fire], player: { x: 10, y: 11, hp: 0, maxHp: 7, blueRestT: 2.9 } }
     tickBlueRest(state, 5)
     assert.equal(state.player.hp, 0)
+  })
+})
+
+// a fire that says something (the Kalevanlinna map's blue ones: pocket/life.js) flares up once
+describe('a flare', () => {
+  it('is over in 0.7 s: up to half as big again within the first third, and back', () => {
+    const fire = Object.assign(makeCampfire(2, 3, { eternal: true }), { flare: FLARE_SECONDS }), sizes = [flareScale(fire)]
+    for (let n = 0; n < 24; n++) { tickCampfires([fire], 1 / 30); sizes.push(flareScale(fire)) }
+    const most = Math.max(...sizes)
+    assert.equal(FLARE_SECONDS, 0.7)
+    assert.deepEqual([sizes[0], sizes.at(-1), fire.flare], [1, 1, 0])
+    assert.ok(most > 1.45 && most <= 1.5 && sizes.indexOf(most) <= 7, sizes.map(s => s.toFixed(2)).join(' '))
+    assert.ok(sizes.every((s, i) => i === 0 || (i <= sizes.indexOf(most) ? s > sizes[i - 1] : s <= sizes[i - 1])), 'one swell')
+  })
+  it('is on no other fire', () => {
+    const fire = makeCampfire(2, 3)
+    tickCampfires([fire], 1 / 30)
+    assert.deepEqual([flareScale(fire), 'flare' in fire], [1, false])
   })
 })

@@ -1,4 +1,4 @@
-import { LEVEL_CONFIG } from '../data/levels.js'
+import { LEVEL_CONFIG, WILDS_DEPTH, POCKET_DEPTH, MIRAGE_DEPTH, KALEVA_DEPTH } from '../data/levels.js'
 import { WORN_TYPES, makeWornContents, WEAPON_TYPES, weaponContents, SHIELD_TYPES, makeShieldContents,
   RANGED_WEAPON_TYPES, makeRangedContents, WAND_TYPES, makeWandContents } from './entities.js'
 
@@ -6,12 +6,37 @@ import { WORN_TYPES, makeWornContents, WEAPON_TYPES, weaponContents, SHIELD_TYPE
 // (N must have a LEVEL_CONFIG entry — currently 0..6), otherwise null.
 // Matches on the suffix so stray earlier keystrokes don't block a later
 // valid code. Case-insensitive.
+// "wilds" is the Wilds' own name for level20, "pocket" the pocket test map's
+// for level21, "mirage" its second test map's for level22, "kaleva" that of
+// the title's Adventure, the Kalevanlinna map, for level23.
 export function parseLevelCheat(buffer) {
+  if (/wilds$/.test(String(buffer).toLowerCase())) return WILDS_DEPTH
+  if (/pocket$/.test(String(buffer).toLowerCase())) return POCKET_DEPTH
+  if (/mirage$/.test(String(buffer).toLowerCase())) return MIRAGE_DEPTH
+  if (/kaleva$/.test(String(buffer).toLowerCase())) return KALEVA_DEPTH
   const m = /level(\d+)$/.exec(String(buffer).toLowerCase())
   if (!m) return null
   const depth = Number(m[1])
   return LEVEL_CONFIG.some(c => c.depth === depth) ? depth : null
 }
+
+// ?pocket in the page's address starts the pocket test map, as the cheat
+// typed on the title does, and ?pocket=debug starts it with its readout on:
+// for a phone, which has no keys to type it on. ?mirage and ?mirage=debug
+// start its second test map the same way, ?kaleva and ?kaleva=debug its
+// third (asked first: it wins if several are given). Null without a flag.
+export function parsePocketFlag(search) {
+  const q = new URLSearchParams(search)
+  if (q.has('kaleva')) return { debug: q.get('kaleva') === 'debug', depth: KALEVA_DEPTH }
+  if (q.has('mirage')) return { debug: q.get('mirage') === 'debug', depth: MIRAGE_DEPTH }
+  return q.has('pocket') ? { debug: q.get('pocket') === 'debug', depth: POCKET_DEPTH } : null
+}
+
+// ?life=off beside ?kaleva leaves the map to itself: nobody on it, and nothing
+// saved (pocket/life.js). For looking at the land, and for the tools that walk it.
+export const lifeOff = search => new URLSearchParams(search).get('life') === 'off'
+// ?town=off leaves the city alone without its people, its doors shut (pocket/kaleva-town.js).
+export const townOff = search => new URLSearchParams(search).get('town') === 'off'
 
 // In-game weapon cheat: typing "mauno" equips the Maunonmiekka. Suffix-matched
 // like the level cheat so stray earlier keystrokes don't block it.
@@ -26,6 +51,14 @@ export function parseLightCheat(buffer) {
   return /lux$/.test(String(buffer).toLowerCase())
 }
 
+// In-game speed cheat: typing "speed" turns super speed on, and off again:
+// everyone in the party walks this many strides a frame (game.js's `strides`
+// hook, systems/hero-step.js), for crossing a big map quickly.
+export const SPEED_CHEAT_STRIDES = 3
+export function parseSpeedCheat(buffer) {
+  return /speed$/.test(String(buffer).toLowerCase())
+}
+
 // In-game cheat: typing "grove" puts one before the thicket that leads into the endless
 // wood (renderer/endless/mouth.js); `?grove` in the address does it on a phone.
 export function parseGroveCheat(buffer) {
@@ -36,6 +69,24 @@ export function parseGroveCheat(buffer) {
 // is bent like a C (renderer/endless/cove.js); `?cove` in the address does it on a phone.
 export function parseCoveCheat(buffer) {
   return /cove$/.test(String(buffer).toLowerCase())
+}
+
+// In-game cheat on the strand of the Kalevanlinna map: typing "ebb" calls the next
+// ebb wherever one stands there (renderer/pocket/kaleva-ebb.js).
+export function parseEbbCheat(buffer) {
+  return /ebb$/.test(String(buffer).toLowerCase())
+}
+
+// In-game cheat on the Kalevanlinna map: typing "next" leads the party to the next
+// place somebody lives at or something lies (renderer/pocket/life.js nextPlace).
+export function parseNextCheat(buffer) {
+  return /next$/.test(String(buffer).toLowerCase())
+}
+
+// In-game cheat on the Kalevanlinna map: typing "plot" leads the party to the next scene of the
+// Sampo's story, with all that comes before it done (renderer/pocket/kaleva-story.js).
+export function parsePlotCheat(buffer) {
+  return /plot$/.test(String(buffer).toLowerCase())
 }
 
 // In-game wardrobe cheat: typing "gear" opens all three characters and puts

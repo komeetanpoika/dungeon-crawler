@@ -1,4 +1,4 @@
-// Boots the game, starts Adventure, and asserts NPCs exist, move, and speak.
+// Boots the game, starts the Wilds, and asserts NPCs exist, move, and speak.
 // Usage: DISPLAY=:0 node tools/verify-npcs.mjs   (≈15 s)
 //
 // Requires --dcdebug so game.js wires up window.__dc = { get state() {...} }
@@ -11,10 +11,9 @@ try {
   page.on('pageerror', e => console.log('PAGEERROR', e.message))
 
   await page.waitForFunction(() => window.__dc?.state || document.querySelector('canvas'))
-  // Start Adventure through the title menu (Adventure is the first item;
-  // Enter both selects and confirms it — see renderer/ui/menu.js showTitle).
+  // the Wilds have no entry on the title: their cheat is typed on it
   await page.waitForTimeout(500)
-  await page.keyboard.press('Enter')
+  await page.keyboard.type('wilds', { delay: 60 })
   await page.waitForTimeout(1500)
 
   const snap = () => page.evaluate(() => {

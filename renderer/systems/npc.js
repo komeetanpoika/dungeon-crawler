@@ -144,7 +144,11 @@ export const GOALS = {
     when: (e, ctx) => e.ai.fleeTimer > 0 ||
       (e.hp < e.maxHp && ctx.hpFrac <= ctx.def.fleeHp && ctx.playerDist < THREAT_RANGE),
     enter: e => { e.ai.fleeTimer = Math.max(e.ai.fleeTimer, FLEE_TIME) },
-    run: (e, ctx, dt) => { e.ai.fleeTimer = Math.max(0, e.ai.fleeTimer - dt); return { mode: 'flee', speed: ctx.cfg.speed } },
+    run: (e, ctx, dt) => {
+      e.ai.fleeTimer = Math.max(0, e.ai.fleeTimer - dt)
+      if (e.ground) e.ai.routed = true   // (it goes home when it has calmed down: brain.js keepsGround)
+      return { mode: 'flee', speed: ctx.cfg.speed }
+    },
   },
   hunt_prey: {
     when: (e, ctx) => !!findPrey(e, ctx),

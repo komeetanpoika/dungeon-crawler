@@ -565,6 +565,15 @@ export function maybeComputeFOV(map, player, radius = 8, opts = {}) {
   return true
 }
 
+// The whole map explored, once for a map. (The pocket map calls it for all its
+// maps when the run starts, so that no switch between them pays for it.)
+const allSeen = new WeakSet()
+export function exploreAll(map) {
+  if (allSeen.has(map)) return
+  for (const row of map) for (const tile of row) tile.explored = true
+  allSeen.add(map)
+}
+
 // Sight with no fog of war: the Wilds out of doors on a phone (the user's
 // call, 2026-12-14: the fog "doesn't add that much"; game.js). Every cell of
 // the map is explored the first time it is seen here (a re-centred window is
@@ -574,17 +583,13 @@ export function maybeComputeFOV(map, player, radius = 8, opts = {}) {
 // screen is drawn. No ray is cast and nothing is hidden by a wall or a dune.
 // Like computePlayerFOV it lists what it lit on the player, so the next pass
 // of either kind clears only that.
-const allSeen = new WeakSet()
 export function computeOpenSight(map, player, hw, hh) {
   if (player._fovLitMap === map && player._fovLit) {
     for (const t of player._fovLit) t.visible = false
   } else {
     for (const row of map) for (const tile of row) tile.visible = false
   }
-  if (!allSeen.has(map)) {
-    for (const row of map) for (const tile of row) tile.explored = true
-    allSeen.add(map)
-  }
+  exploreAll(map)
   const lit = []
   for (let y = Math.max(0, player.y - hh); y <= player.y + hh && y < map.length; y++) {
     const row = map[y]

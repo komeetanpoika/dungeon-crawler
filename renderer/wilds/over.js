@@ -18,6 +18,8 @@
 // An opened cell is walkable floor with its art left where it was (`deco`,
 // `overlay`), so whatever reads tile names sees the same cell.
 import { TILE } from '../systems/entities.js'
+import { TILE_SIZE } from '../systems/movement.js'
+import { footing } from '../systems/nav.js'
 
 const STRUCTURE = ['ow_city_', 'ow_roof_', 'ow_house_', 'ow_castle_parapet_']
 const NOT_STRUCTURE = ['ow_city_pave_', 'ow_city_stall_']
@@ -128,18 +130,24 @@ export function openTops(cells, { ward = null } = {}) {
 // Where something that falls at (x, y) should lie so that no top hides it:
 // the cell itself unless it is `over`, else the nearest cell on foot from
 // there that is walkable and not `over` (north first: that is the way in),
-// else the cell itself.
+// else the cell itself. A cell with a finer line (systems/fine.js) is a wall
+// but for the part whoever dropped it stands on: from there, `at` ({ px, py },
+// the cell's middle unless told), the way on foot is looked for by small steps,
+// or the thing could lie beyond the very wall it fell beside.
 const WAYS = [[0, -1], [-1, 0], [1, 0], [0, 1]]
-export function clearOfTops(map, x, y) {
+export function clearOfTops(map, x, y, at = { px: (x + 0.5) * TILE_SIZE, py: (y + 0.5) * TILE_SIZE }) {
+  const walked = c => c?.tile === TILE.FLOOR || c?.tile === TILE.SAND   // (sand: a dungeon's sand halls, dungeon/dress.js)
+  const clear = (nx, ny) => { const c = map[ny]?.[nx]; return walked(c) && !c.over }
+  if (map[y]?.[x]?.edge !== undefined) return footing(map, at.px, at.py, clear, { reach: 8, half: 0 }) ?? { x, y }
   if (!map[y]?.[x]?.over) return { x, y }
   const seen = new Set([`${x},${y}`]), queue = [{ x, y, d: 0 }]
   for (let i = 0; i < queue.length; i++) {
     const q = queue[i]
     if (q.d >= 8) break
     for (const [dx, dy] of WAYS) {
-      const nx = q.x + dx, ny = q.y + dy, k = `${nx},${ny}`, c = map[ny]?.[nx]
-      if (seen.has(k) || !c || (c.tile !== TILE.FLOOR && c.tile !== TILE.SAND)) continue   // (sand: a dungeon's sand halls, dungeon/dress.js)
-      if (!c.over) return { x: nx, y: ny }
+      const nx = q.x + dx, ny = q.y + dy, k = `${nx},${ny}`
+      if (seen.has(k) || !walked(map[ny]?.[nx])) continue
+      if (clear(nx, ny)) return { x: nx, y: ny }
       seen.add(k)
       queue.push({ x: nx, y: ny, d: q.d + 1 })
     }

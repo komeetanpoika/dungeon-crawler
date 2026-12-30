@@ -115,9 +115,9 @@ fs.writeFileSync(path.join(out, 'renderer/scenery.html'), `<!doctype html>
 <p><a class="plain" id="lab3" href="#">The dungeons side by side</a>: eight views of the five depths, before and now.</p>
 <h2>1. Stand somewhere</h2>
 <p>${spots.map((s, i) => `<button class="put" data-id="${s.id}" data-spot='${JSON.stringify({ wx: s.wx, wy: s.wy, x: s.x, y: s.y })}'>${s.title}</button>`).join(' ')} <span id="said"></span><br>
-<small>Writes a new Adventure save for this address (seed ${SEED}), standing where that spot's gallery picture was taken. Skip it to walk from the village.</small></p>
+<small>Writes a new save of the Wilds for this address (seed ${SEED}), standing where that spot's gallery picture was taken. Skip it to walk from the village.</small></p>
 <h2>2. Walk it</h2>
-<p><a href="index.html">Play</a> The game as it now is: its look is <b>${DEFAULT_LOOK}</b>. Choose Adventure on the title.</p>
+<p><a href="index.html">Play</a> The game as it now is: its look is <b>${DEFAULT_LOOK}</b>. Type <code>wilds</code> on the title, or open <a href="index.html?wilds">the Wilds</a> at once.</p>
 <h2>To compare: the same game under each look</h2>
 ${looks.filter(n => !LOOKS[n].dungeon).map(n => `<p><a href="index.html?look=${n}">${n}</a> ${LOOKS[n].about ?? ''}</p>`).join('\n')}
 <p><small>Opened from one of these, <b>F6</b> goes to the next look while you play.</small></p>

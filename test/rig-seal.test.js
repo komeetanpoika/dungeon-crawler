@@ -4,6 +4,10 @@ import * as seal from '../renderer/render/monster-rigs/seal.js'
 import * as gong from '../renderer/render/monster-rigs/gong.js'
 import { defaultParams } from '../renderer/render/monster-rigs/schema.js'
 import { makeSoftCanvas } from '../tools/monster-cutter/soft-canvas.js'
+import { readFileSync } from 'node:fs'
+import { drawGeneratedMonster, registerMonsters } from '../renderer/systems/monsters.js'
+import { DEATH_TIME } from '../renderer/systems/dying.js'
+import { drawKept } from '../renderer/render/monster-rigs/pixel.js'
 import { rigContract, recordingCtx, STATES, poseOf, inked } from './helpers/rig-contract.js'
 
 const CHANNELS = [{}, { eyeGlow: 0.6 }, { eyeGlow: 1 }, { sing: 1 }, { doze: 1 }, { winded: 1 }, { air: 0.7 },
@@ -147,5 +151,53 @@ describe('the gong drawn', () => {
     assert.ok(h.r >= 10 && h.r <= 20)
     assert.ok(gong.hitHalf(G) >= 8 && gong.hitHalf(G) <= 16)
     assert.ok(gong.drawnTop(G, 32) < 0)
+  })
+})
+
+// (renderer/systems/monsters.js drawGeneratedMonster: while they are calm those of the Kalevanlinna map are drawn from
+// a picture kept of each of their few frames)
+describe('the kept pictures of the calm', () => {
+  const CAST = [...Object.entries(ROLE).map(([name, p]) => [name, seal, p]), ['gong', gong, defaultParams(gong.PARAM_SCHEMA)]]
+  const CALM = [['idle', {}], ['walk', { speed01: 1 }], ['idle', { sing: 1 }], ['attack', {}]]
+  const make = (w, h) => { const { ctx, img } = makeSoftCanvas(w, h); return Object.assign(img, { getContext: () => ctx }) }
+  const drawn = draw => { const { ctx, img } = makeSoftCanvas(256, 256); ctx.translate(128, 128); draw(ctx); return img.rgba }
+
+  it('are the very same drawing, at any moment, whichever way they look', () => {
+    for (const [name, rig, p] of CAST) {
+      const kept = new Map()
+      let n = 0
+      for (const [state, more] of CALM) for (let i = 0; i < 24; i++) for (const side of [1, -1]) {
+        const pose = { ...poseOf(state, more), t: i * 0.173 + (i % 3) * 3.4, seed: i % 5, side }
+        const one = drawn(ctx => rig.drawMonster(ctx, p, pose, 32)), two = drawn(ctx => { n += drawKept(ctx, name, rig, p, pose, 32, { kept, make }) ? 1 : 0 })
+        let most = 0
+        for (let k = 0; k < one.length; k++) most = Math.max(most, Math.abs(one[k] - two[k]))
+        assert.ok(most <= 2, `${name} ${state} at ${pose.t}: ${most}`)   // (a shadow's edge, rounded twice)
+      }
+      assert.equal(n, CALM.length * 48, name)
+      assert.ok(kept.size <= 20, `${name}: ${kept.size} pictures`)
+    }
+  })
+
+  it('are what the seal folk of the Kalevanlinna map are drawn from, and nobody else', async () => {
+    const TYPES = ['norppakauppias', 'norppalaulaja', 'norppavahti', 'mursu', 'kumistin']
+    await registerMonsters(TYPES.map(n => JSON.parse(readFileSync(`renderer/data/monsters/${n}.json`, 'utf8'))), { warn: m => { throw new Error(m) } })
+    const was = globalThis.OffscreenCanvas
+    globalThis.OffscreenCanvas = function (w, h) { return make(w, h) }
+    try {
+      for (const type of TYPES) for (const [lifeKey, fade, blits] of [['strand/court/x-1', undefined, 1], [undefined, undefined, 0], ['strand/court/x-1', 0.5, 0]]) {
+        const ctx = recordingCtx(), e = { type, x: 1, y: 1, px: 48, py: 48, hp: 5, maxHp: 5, lifeKey, pose: poseOf('idle'), ...(fade && { dying: DEATH_TIME * 0.4 * fade }) }
+        ctx.globalAlpha = 1
+        drawGeneratedMonster(ctx, e, 0, 0, 32, { entities: [e], player: { px: 0, py: 0 } })
+        const n = name => ctx.ops.filter(o => o[0] === name).length
+        assert.deepEqual([n('drawImage'), n('fillRect') > 20], [blits, !blits], `${type} ${lifeKey} ${fade}`)
+      }
+    } finally { if (was) globalThis.OffscreenCanvas = was; else delete globalThis.OffscreenCanvas }
+  })
+
+  it('there are none of one that is struck, dead, or about anything else', () => {
+    for (const [name, rig, p] of CAST) for (const pose of [poseOf('hit'), poseOf('death'), ...CHANNELS.filter(c => rig === gong ? c.flicker : Object.keys(c).some(k => k !== 'sing' && k !== 'flicker')).map(c => poseOf('idle', c))]) {
+      const ctx = recordingCtx()
+      assert.ok(!drawKept(ctx, name, rig, p, pose, 32, { kept: new Map(), make }) && !ctx.ops.length, `${name} ${JSON.stringify(pose)}`)
+    }
   })
 })

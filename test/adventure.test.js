@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   dungeonLabels, markCleared, isMapComplete, nextMapDepth,
-  normalizeAdventureSave, normalizeBody, freshProgress, npcRecordFor, recordNpcState, resetNpcs,
+  normalizeAdventureSave, normalizeBody, bodyRecord, freshProgress, npcRecordFor, recordNpcState, resetNpcs,
   recordVisit, waystoneDestinations,
 } from '../renderer/systems/adventure.js'
 import { OPEN_MAPS } from '../renderer/data/open-maps.js'
@@ -296,6 +296,25 @@ describe('waystoneDestinations', () => {
     for (const d of [11, 12, 13, 14, 15, 16, 17, 18]) recordVisit(s.progress, OPEN_MAPS[d].name)
     for (const label of dungeonLabels(OPEN_MAPS[18])) markCleared(s.progress, OPEN_MAPS[18].name, label)
     assert.deepEqual(waystoneDestinations(s).map(d => d.depth), [7, 11, 12, 13, 14, 15, 16, 17, 18])
+  })
+})
+
+describe('bodyRecord', () => {
+  const body = () => ({ hp: 7, weapon: weaponContents('maul'), ranged: null, inventory: [{ kind: 'potion', count: 2 }, { kind: 'weapon', payload: weaponContents('dagger') }], gear: defaultGear(), belt: { kind: 'potion' }, ammo: { arrow: 5 } })
+
+  it('keeps what the body carries, and that alone', () => {
+    const r = bodyRecord({ ...body(), coins: 12 })
+    assert.deepEqual(Object.keys(r).sort(), ['ammo', 'belt', 'coins', 'gear', 'inventory', 'ranged', 'wand', 'weapon'])
+    assert.deepEqual([r.weapon.weaponType, r.ranged, r.wand, r.ammo.arrow, r.belt, r.coins], ['maul', null, null, 5, { kind: 'potion' }, 12])
+    assert.deepEqual(r.inventory.map(i => i.payload?.weaponType ?? i.count), [2, 'dagger'])
+  })
+
+  it('has a purse only once there was a coin', () => assert.ok(!('coins' in bodyRecord(body()))))
+
+  it('is a copy: nothing the body does afterwards changes it', () => {
+    const p = body(), r = bodyRecord(p), was = JSON.stringify(r)
+    p.weapon.damage = 99; p.inventory[1].payload.damage = 99; p.inventory[0].count = 9; p.inventory.pop(); p.gear.melee.garb = {}; p.belt.kind = 'x'; p.ammo.arrow = 0
+    assert.equal(JSON.stringify(r), was)
   })
 })
 

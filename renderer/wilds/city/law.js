@@ -21,8 +21,7 @@ import { cityFor } from './build.js'
 import { fromCity } from './geometry.js'
 import { reachable, CITY_OX as OX, CITY_OY as OY } from './walkers.js'
 import { backToDay, endScenes } from './scenes.js'
-import { PIECE } from '../layout.js'
-import { WIN_TILES } from '../window.js'
+import { groundOf } from './ground.js'
 import { speakFrom } from '../../systems/feedback.js'
 import { FLEE_TIME } from '../../systems/npc.js'
 
@@ -103,7 +102,7 @@ function nearest(run, px, py, species) {
 // foes and before people turn near or far).
 export function tickLaw(state, world, run, delta) {
   const crime = run.crime, p = state.player
-  const ox = world.origin.wx * PIECE, oy = world.origin.wy * PIECE
+  const { ox, oy } = groundOf(world)
   const was = crime.level
   if (tickCrime(crime, delta, { inside: !!state.map[p.y]?.[p.x]?.ward }) === 'cleared') {
     if (was === 'wanted') calmAll(run)
@@ -256,11 +255,11 @@ export function arrest(state) {
 // (game.js then builds the window round it first). The world remembers the
 // day (world.stocksDay, saved): crime is never saved, but the town's talk is.
 export function seat(state, world) {
-  const p = state.player
-  if (!p.stocks || !world.origin) return false
+  const p = state.player, ground = groundOf(world)
+  if (!p.stocks || !ground) return false
   const { X, Y } = stocksWorld(world)
-  const x = X - world.origin.wx * PIECE, y = Y - world.origin.wy * PIECE
-  if (x < 0 || y < 0 || x >= WIN_TILES || y >= WIN_TILES) return false
+  const x = X - ground.ox, y = Y - ground.oy
+  if (!ground.holds(x, y)) return false
   p.x = x; p.y = y; p.px = x * S + S / 2; p.py = y * S + S / 2
   p.facing = 'south'
   p.stocks.seated = true

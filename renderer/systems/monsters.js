@@ -6,7 +6,7 @@
 // leap-episode story creatures) hands its whole per-frame update to that
 // module instead — see isStoryCreature below.
 import { clampParams, schemaErrors } from '../render/monster-rigs/schema.js'
-import { TILE_ART_PX, snapFacing, palette } from '../render/monster-rigs/pixel.js'
+import { TILE_ART_PX, snapFacing, palette, drawKept } from '../render/monster-rigs/pixel.js'
 import { cleanAnims, attackTiming, animOf } from '../render/monster-rigs/anims.js'
 import { registerMonsterAI } from '../data/enemy-ai.js'
 import { creatureAlpha } from './creatures.js'
@@ -133,7 +133,7 @@ export function isStoryCreature(e) {
 // Stuns still pass over every story creature. A member of a tribe at peace
 // (`peaceful`, systems/tribes.js) is passed over whatever drives it: no gust
 // shoves a seal about its own camp.
-export function spellSpares(e) { return !!e.peaceful || (isStoryCreature(e) && !e.spellOpen) }
+export function spellSpares(e) { return !!e.peaceful || !!e.safe || (isStoryCreature(e) && !e.spellOpen) }
 export function monsterNames() { return Object.keys(REGISTRY) }
 
 export function monstersForDepth(depth) {
@@ -267,8 +267,16 @@ export function entityPose(e) {
 // size S — null unless its rig says (`drawnTop(params, S)`, monsteri's 3-tile
 // drawing), in which case the health bar goes above that head.
 export function drawnTop(e, S) {
-  const d = REGISTRY[e.type]
+  const d = REGISTRY[e.type], head = posedHead(e, S)
+  if (head) return head.y - S * 0.4
   return typeof d?.rig.drawnTop === 'function' ? d.rig.drawnTop(d.params, S) : null
+}
+
+// Where the head is of a figure that is held in a pose (`channels.still`: the ogre asleep by his fire), in px from its
+// centre; null for all the others.
+export function posedHead(e, S) {
+  const d = e.channels?.still && REGISTRY[e.type]
+  return d ? d.rig.anchor(d.params, entityPose(e), S, 'head') : null
 }
 
 // How opaque a registry monster is drawn: creatureAlpha honors any registered
@@ -293,7 +301,9 @@ export function drawGeneratedMonster(ctx, e, cx, cy, S, state) {
   ctx.save()
   ctx.globalAlpha *= alpha
   ctx.translate(cx, cy)
-  d.rig.drawMonster(ctx, d.params, entityPose(e), S)
+  // (those of the Kalevanlinna map, wherever their rig has kept pictures; in the Wilds they are drawn as they always were)
+  const pose = entityPose(e)
+  if (!e.lifeKey || alpha < 1 || !drawKept(ctx, e.type, d.rig, d.params, pose, S)) d.rig.drawMonster(ctx, d.params, pose, S)
   drawLasers(ctx, e, d, S)
   drawTentacles(ctx, e, d, S)
   ctx.restore()

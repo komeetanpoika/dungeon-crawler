@@ -320,9 +320,18 @@ export function carveDirtToGrass(b, { maxSize = 7, grass = 'ow_grass_0', diagona
   return n
 }
 
+// A builder's origin is the common tile of its cell (0, 0): the edge passes
+// pick a variant or a lattice phase by origin + cell, so one land laid in two
+// builders placed differently is drawn alike where they overlap. A builder
+// left at NO_ORIGIN draws as it always has (the Wilds, the static maps), and
+// its rim pass keeps drawing its ridge pieces from its generator; one given
+// an origin, (0, 0) included, picks them by tile.
+export const NO_ORIGIN = Object.freeze({ x: 0, y: 0 })
+
 export class MapBuilder {
   constructor(name, biome, technique, w, h) {
     Object.assign(this, { name, biome, technique, w, h, notes: '' })
+    this.origin = NO_ORIGIN
     this.palette = []
     this.pidx = new Map()
     this.ground = Array.from({ length: h }, () => new Array(w).fill(0))

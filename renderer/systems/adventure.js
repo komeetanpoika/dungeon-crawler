@@ -12,6 +12,7 @@ import { itemFromContents, OFFHAND_KINDS, offhandItem, wornItem, misfitsToBag } 
 import { migrateTalentsToGarb, migrateToWorn, wearBaggedGarb, joinedFromGarb } from './garb.js'
 import { taughtBy } from './teach.js'
 import { normalizeParty } from './party.js'
+import { coinsOf } from './coin.js'
 
 // Item offhands are table data like the hands: rebuilt by kind, dropped when
 // the table has never heard of them. A consumable pointer is copied as-is.
@@ -26,6 +27,21 @@ function normalizeOffhand(off) {
   const payload = OFFHAND_REBUILD[off.kind]?.(off.weaponType) ?? null
   return payload ? { kind: off.kind, ...payload } : null
 }
+
+// What a save keeps of the body that is played, as copies (game.js persistRun; pocket/life-save.js).
+export const bodyRecord = player => ({
+  weapon: player.weapon ? { ...player.weapon } : null,
+  ranged: player.ranged ? { ...player.ranged } : null,
+  wand: player.wand ? { ...player.wand } : null,
+  // The quiver travels with the body, not with any one bow.
+  ammo: { ...emptyAmmo(), ...(player.ammo ?? {}) },
+  inventory: player.inventory.map(i => i.payload ? { ...i, payload: { ...i.payload } } : { ...i }),
+  // Per-loadout gear and the shared belt travel with the body too.
+  gear: structuredClone(player.gear ?? defaultGear()),
+  belt: player.belt ? { ...player.belt } : null,
+  // The purse (systems/coin.js): absent until the first coin is had.
+  ...(Number.isFinite(player.coins) ? { coins: coinsOf(player) } : {}),
+})
 
 // The traveling body's wands-and-bows redesign (Task 1): the ranged hand
 // gains a `wand` sibling and ammo moves off the weapon into a shared

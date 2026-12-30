@@ -156,13 +156,17 @@ function viewOf(state, run, ox, oy) {
   return v
 }
 
+// The map's cell there, if it is the town's (ground.js): on a map where another country lies about the city (a region of
+// the Kalevanlinna map, over its mouth's line) the same tile may be that country's own ground.
+const townCell = (state, run, x, y) => (!run.ground || run.ground.holds(x, y) ? state.map[y]?.[x] : undefined)
+
 // The tiles: lamps lit or not, washing out or in, the moving things off the bake.
 export function syncCityTiles(state, run, ox, oy) {
   const map = state.map
   if (!map || state.cave) return
   const city = run.cc.city, lit = run.lights.lit
   const swap = (x, y, want, names) => {
-    const cell = map[y]?.[x]
+    const cell = townCell(state, run, x, y)
     if (!cell || cell.overlay === want || !names.has(cell.overlay)) return
     cell.overlay = want
     markTileDirty(map, x, y)
@@ -176,7 +180,7 @@ export function syncCityTiles(state, run, ox, oy) {
     for (let k = 0; k < 2; k++) swap(line.X + k - ox, line.Y - oy, names[k], LINE_NAMES[k])
   }
   for (const a of fxThingsOf(city).anim) {
-    const x = a.X - ox, y = a.Y - oy, cell = map[y]?.[x]
+    const x = a.X - ox, y = a.Y - oy, cell = townCell(state, run, x, y)
     if (!cell || !cell.overlay || !a.frames.includes(cell.overlay)) continue
     cell.overlay = null
     markTileDirty(map, x, y)
@@ -237,7 +241,7 @@ function townInCastle(state, dx, dy) {
 // down onto anyone (it waits a frame and asks again).
 function syncGate(state, run, ox, oy) {
   const map = state.map, dx = OX - ox, dy = OY - oy
-  const cellAt = c => map[c.y + dy]?.[c.x + dx]
+  const cellAt = c => townCell(state, run, c.x + dx, c.y + dy)
   if (!GATE_CELLS.every(cellAt)) return   // not in the window
   const p = state.player
   const down = gateShut(run.frac, { x: p.x - dx, y: p.y - dy }) && !townInCastle(state, dx, dy)
@@ -251,7 +255,7 @@ function syncGate(state, run, ox, oy) {
     markTileDirty(map, c.x + dx, c.y + dy)
   }
   // the way changed: the nav grids cached on the map are stale
-  dropNav(map)
+  if (!run.ground?.mends) dropNav(map)
 }
 
 // Who is home: the doors someone is inside of (not those struck down).

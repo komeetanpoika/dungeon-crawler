@@ -9,6 +9,7 @@ import { makeCase, freeName, parseSize } from '../tools/scenery-lab/handover.mjs
 import { readPatch } from '../tools/scenery-lab/read-patch.mjs'
 import { SEED, spotById } from '../tools/scenery-lab/spots.mjs'
 import { PIECE } from '../renderer/wilds/layout.js'
+import { breaksOff } from './helpers/breaks-off.js'
 
 const { makeMapFiles, caseNameFrom, caseAsked } = createRequire(import.meta.url)('../tools/tile-editor/map-files.cjs')
 
@@ -112,6 +113,43 @@ test('without --case the painter\'s maps are read and written as before', () => 
     // a file that is not JSON reads as no maps, as before
     fs.writeFileSync(f.painterFile, 'not json')
     assert.deepEqual(files.loadPainterMaps(), {})
+  } finally { f.done() }
+})
+
+test('a save that breaks off leaves what was saved before', () => {
+  const f = fixture()
+  try {
+    const own = makeMapFiles({ painterFile: f.painterFile, casesFile: f.casesFile }), deep = makeMapFiles({ painterFile: f.painterFile, casesFile: f.casesFile, caseName: 'deep' })
+    breaksOff(f.painterFile, () => assert.throws(() => own.savePainterMaps({ catacombs: { active: null, maps: {} } }), /ENOSPC/))
+    assert.ok(fs.readFileSync(f.painterFile).equals(f.bytes), 'the painter\'s maps')
+    const cases = { deep: caseFromPiece(cells, 0, 0, 2, 2) }
+    deep.saveCases(cases)
+    breaksOff(f.casesFile, () => assert.throws(() => deep.saveCases({ deep: caseFromPiece(cells, 0, 0, 1, 1) }), /ENOSPC/))
+    assert.deepEqual(deep.loadCases(), cases, 'the cases')
+    assert.deepEqual(fs.readdirSync(f.dir).sort(), ['painter-maps.json', 'scenery-cases.json'], 'and no half of either is left')
+  } finally { f.done() }
+})
+
+// (a region's entrance, tools/pocket/strip.mjs: a case whose name begins strip-)
+test('an entrance is painted in a file of its own: the handover cases and the painter\'s maps are neither read nor written', () => {
+  const f = fixture(), stripsFile = path.join(f.dir, 'strip-cases.generated.json')
+  try {
+    const own = Buffer.from('{ "deep":\t{} }\n')   // (a layout no program would write)
+    fs.writeFileSync(f.casesFile, own)
+    const files = makeMapFiles({ painterFile: f.painterFile, casesFile: f.casesFile, stripsFile, caseName: 'strip-mountain' })
+    assert.deepEqual(files.loadCases(), {}, 'not the handover cases')
+    const cases = { 'strip-mountain': caseFromPiece(cells, 0, 0, 2, 2) }
+    files.saveCases(cases)
+    assert.deepEqual(files.loadCases(), cases)
+    assert.throws(() => files.loadPainterMaps(), /case session/)
+    assert.throws(() => files.savePainterMaps({}), /case session/)
+    assert.ok(fs.readFileSync(f.casesFile).equals(own) && fs.readFileSync(f.painterFile).equals(f.bytes))
+    // and any other case keeps out of it
+    const deep = makeMapFiles({ painterFile: f.painterFile, casesFile: f.casesFile, stripsFile, caseName: 'deep' })
+    assert.deepEqual(deep.loadCases(), { deep: {} })
+    const was = fs.readFileSync(stripsFile)
+    deep.saveCases({ deep: cases['strip-mountain'] })
+    assert.ok(fs.readFileSync(stripsFile).equals(was))
   } finally { f.done() }
 })
 

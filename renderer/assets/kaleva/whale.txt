@@ -1,0 +1,59 @@
+; The whale one walks through: its jaws a gate, the skull, two rows of ribs, what is left of its tail.
+; What the letters mean: renderer/pocket/monuments.js.
+floor land
+                     
+                     
+                     
+                     
+                     
+   ###               
+  #   # ### ###      
+                     
+                ##   
+  #   # ### ###      
+                     
+[things]
+
+
+
+
+
+
+
+              11
+            1111
+          111111
+         111111
+        11111
+        1111                          55   666
+       1111                     444  555   66          8
+       1111      222       33   444  55   666         888
+       111     22222222   333  444  555   66         888   999
+       111    2222222222 333   444  555  666         888   99
+       111   22222222222 333  444  555   666        888   999
+       111   22222222222233   444  555   666        888  999
+       111  222222222222233   444  555   66     777 88   999
+       111  2hhh22222222333   444  555   666   7777 88   99
+       1111hhhh222222222333   444  555   666   777  888  99
+       111hhhh2222222222333   444  555   666  777   888  999
+       11hhhh            333  4444  555  666dd777   888  999
+        hhhh             333   44bb 555   66dd 777  8888 9999
+       hhh11             333a  44bb 555   6dd  777   88ff 999
+       hhh11              3aa  bbb   55   dd6   77   8ff  99g
+       hhh                aaa  bbb       ddd         fff   ggg
+       hhh               aaa  bbb        ddd        fff   ggg
+       hhh               aaa  bbb        ddd        fff   gg    ii
+       hhh              aaa   bbb        dd      ee fff  ggg    ii jj kk
+       hhh              aaa   bbb    ccc dd     eee ff   ggg   iiiijjjkk ll mm  n
+       hhh              aaa   bbb   cccc ddd   eee  ff   gg   iiiijjjkkkklllmmmnnn
+       hhhh             aaa   bbb   ccc  ddd   ee   fff  gg   iiiijjjkkkllllmmmnnn
+       hhhh             aaa   bbb  ccc   ddd  eee   fff  ggg   iiijjjjkk ll mm nnn
+       hhhh              aaa  bbbb ccc   ddd  eee   fff  ggg
+        hhhh             aaa   bbb cccc   ddd  eee   fff gggg
+        hhhh             aaaa  bbb  ccc   ddd  eee   fff  ggg
+        hhhh              aa   bbb   cc   ddd   ee   fff  ggg
+
+
+
+
+

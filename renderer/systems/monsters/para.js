@@ -12,6 +12,12 @@
 // one), else `e.home` (tiles: the camp's fire, where the Wilds dealt it or
 // where its witch made it), else where it first stood.
 //
+// One with a ground (`e.ground`, systems/ground.js: only the Kalevanlinna map
+// gives one) starts for nobody who stands off it and turns home once he steps
+// off, or once it has been held at the edge for EDGE_WAIT seconds. And one
+// with a den (`e.den`, tiles) has two places: what it takes it takes there,
+// however far, and with empty hands it goes back to its post, `e.home`.
+//
 // What it took rides on its back as `e.loot`, a floating item's contents:
 // game.js lays that where it dies (systems/drops.js carriedDrop), so killing
 // it anywhere gives the thing back, and following it home finds the coven.
@@ -23,13 +29,17 @@
 // line while he is in sight, the flow field round walls, a path home). Open
 // to spells all the while (`spellOpen`). Pure: no browser imports.
 //
-//   e.para      { state: 'wait' | 'come' | 'go' | 'cower', t, rest, rasp, stuck, side, den }
+//   e.para      { state: 'wait' | 'come' | 'go' | 'cower', t, rest, rasp, stuck, side, den, held, way, at }
+//               (`held`: s at its ground's edge; `way`, `at`: the tiles to a far den, and which of them it is at)
 //   e.loot      what it carries
 //   e.channels  { carry, cower, raspberry } for its rig
 import { CREATURE_UPDATE } from '../creatures.js'
 import { tuningOf, getMonsterDef } from '../monsters.js'
 import { hasLineOfSight } from '../entities.js'
 import { act } from '../act.js'
+import { EDGE_WAIT } from '../brain.js'
+import { onGround } from '../ground.js'
+import { buildNavGrid, findPath } from '../nav.js'
 import { removeItem, contentsFromItem } from '../inventory.js'
 import { isFrog } from '../hex.js'
 import { addFloat } from '../feedback.js'
@@ -39,6 +49,7 @@ const S = 32
 const RASP_SHOW = 0.7        // s the tongue stays out
 const STUCK_AFTER = 3        // s with no way home before it cowers where it is
 const FOLLOW = 2.5           // tiles its home (a witch) must move before a cowering one gets up to follow
+const STRETCH = 8            // tiles of the way to a den it runs at a time
 
 // What it will take, most wanted first: one unit, of a stack.
 export const WANTS = ['cooked_meat', 'potion', 'meat', 'herring', 'mushroom', 'lumber']
@@ -62,11 +73,13 @@ function ensure(e) {
   e.aiHalf = def?.stats.half ?? 6
   e.home ??= { x: e.x, y: e.y }
   e.channels = { carry: e.loot ? 1 : 0, cower: 0, raspberry: 0 }
-  return e.para = { state: 'wait', t: 0, rest: 0, rasp: 0, stuck: 0, side: (e.x + e.y) % 2 ? 1 : -1, den: null }
+  return e.para = { state: 'wait', t: 0, rest: 0, rasp: 0, stuck: 0, side: (e.x + e.y) % 2 ? 1 : -1, den: null, held: 0, way: null, at: 0 }
 }
 
-// Where home is now: its witch, while she lives; else the spot it was given.
+// Where home is now: its den, for what it has taken; its witch, while she
+// lives; else the spot it was given.
 function homeOf(e, state) {
+  if (e.den && e.loot) return e.den
   if (e.madeBy != null) {
     const w = state.entities?.find(o => o.id === e.madeBy && o.hp > 0 && !(o.dying > 0))
     if (w) return { x: w.x, y: w.y }
@@ -93,8 +106,22 @@ export function snatch(e, state) {
 }
 
 function goHome(e, m) {
-  m.state = 'go'; m.stuck = 0
+  m.state = 'go'; m.stuck = 0; m.held = 0; m.way = null; m.at = 0
   if (e.ai) { e.ai.path = undefined; e.ai.pathTarget = null }
+}
+
+// Whether he may be robbed where he stands.
+const within = (e, player) => !e.ground || onGround(e.ground, player.x, player.y)
+
+// Where it runs to next: home; but to a den a stretch at a time, along a way
+// worked out once (act.js looks for its own anew twice a second, and the den
+// may be two hundred tiles off).
+function ahead(e, m, home, map) {
+  if (home !== e.den) return home
+  m.way ??= findPath(buildNavGrid(map), e.x, e.y, home.x, home.y, 1, e.ground) ?? []
+  const off = i => Math.hypot(m.way[i].x - e.x, m.way[i].y - e.y)
+  while (m.at + 1 < m.way.length && off(m.at + 1) <= off(m.at)) m.at++
+  return m.way[(Math.floor(m.at / STRETCH) + 1) * STRETCH] ?? home
 }
 
 export function update(e, state, delta) {
@@ -111,7 +138,7 @@ export function update(e, state, delta) {
   if (m.state === 'wait') {
     m.rest = Math.max(0, m.rest - delta)
     if (e.loot) { m.state = 'cower'; return }
-    if (m.rest <= 0 && ok && d <= T.notice * S && (e.inCombat || hasLineOfSight(map, e.y, e.x, player.y, player.x))) {
+    if (m.rest <= 0 && ok && d <= T.notice * S && within(e, player) && (e.inCombat || hasLineOfSight(map, e.y, e.x, player.y, player.x))) {
       m.state = 'come'; m.t = 0
       e.inCombat = true
       sfx(state, 'para-skitter', { px: e.px, py: e.py })
@@ -120,14 +147,18 @@ export function update(e, state, delta) {
   }
 
   if (m.state === 'come') {
-    if (!ok || d > T.leash * S) { goHome(e, m); return }
+    if (!ok || d > T.leash * S || !within(e, player)) { goHome(e, m); return }
     if (d <= (isFrog(player) ? T.snatchFrog : T.snatch) * S) { snatch(e, state); goHome(e, m); return }
     // at him, weaving; round whatever is in the way by the flow field
     const speed = getMonsterDef(e.type)?.stats.speed ?? 135
     const weave = Math.cos(m.t * T.zigFreq) * m.side * T.zig * Math.min(1, d / (3 * S))
     const angle = Math.atan2(player.py - e.py, player.px - e.px) + weave
     const seen = hasLineOfSight(map, e.y, e.x, player.y, player.x)
-    if (!(seen && act(e, state, delta, { mode: 'charge', angle, speed }))) act(e, state, delta, { mode: 'approach', speed })
+    const moved = (seen && act(e, state, delta, { mode: 'charge', angle, speed })) || act(e, state, delta, { mode: 'approach', speed })
+    if (!e.ground) return
+    m.held = e.ai.edged || !moved ? m.held + delta : Math.max(0, m.held - delta)
+    e.ai.edged = false
+    if (m.held >= EDGE_WAIT) goHome(e, m)
     return
   }
 
@@ -142,7 +173,8 @@ export function update(e, state, delta) {
       e.inCombat = false
       return
     }
-    act(e, state, delta, { mode: 'approach', target: { x: home.x, y: home.y }, speed: T.goSpeed })
+    const { x, y } = ahead(e, m, home, map)
+    act(e, state, delta, { mode: 'approach', target: { x, y }, speed: T.goSpeed })
     return
   }
 

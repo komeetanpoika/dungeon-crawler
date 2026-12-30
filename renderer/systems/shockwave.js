@@ -20,7 +20,7 @@ const SPLASHABLE = new Set(['guard', 'monster', 'dragon', 'cyclops', 'wizard', '
 export function applyShockwave(entities, cx, cy, exclude = new Set(), spares = null, opens = false) {
   let hitCount = 0
   const updated = entities.map(e => {
-    if (!SPLASHABLE.has(e.type) || exclude.has(e) || spares?.(e)) return e
+    if (!SPLASHABLE.has(e.type) || e.safe || exclude.has(e) || spares?.(e)) return e
     if (e.type === 'wizard' && e.shieldTimer > 0) return e
     if (e.px === undefined) return e
     const n = nearestPoint(e, cx, cy)   // the wave reaches a body by its rim (systems/hitbox.js)

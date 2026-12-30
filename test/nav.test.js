@@ -2,7 +2,8 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMap } from '../renderer/systems/map.js'
 import { TILE } from '../renderer/systems/entities.js'
-import { buildNavGrid, passable, clearanceFor, nearestPassable, canMoveTo, findPath, buildFlowField, fieldStep } from '../renderer/systems/nav.js'
+import { buildNavGrid, passable, clearanceFor, nearestPassable, canMoveTo, findPath, buildFlowField, fieldStep, patchNavCell } from '../renderer/systems/nav.js'
+import { loadMonuments } from '../tools/pocket/monuments.mjs'
 
 // 12x9 map: solid wall border, floor interior, one column at (x=6, y=4)
 function columnMap() {
@@ -82,6 +83,48 @@ describe('canMoveTo', () => {
     const cx = 5 * 32 + 16, cy = 4 * 32 + 16   // the tile west of it: the body's east edge is exactly the column's west edge
     assert.equal(canMoveTo(map, cx, cy, 16), true)
     assert.equal(canMoveTo(map, cx + 1, cy, 16), false, 'a pixel further is overlap')
+  })
+})
+
+// The copper bowl's ring stops one by small squares, sixteen to the tile (`edge`,
+// systems/fine.js). canMoveTo asks for no arrays since the phones' round; it has to
+// answer as before for every such tile, whichever corner of the body is on it.
+describe('canMoveTo by a line finer than a tile', () => {
+  const S = 32, edges = [...new Set(loadMonuments(['lock']).lock.cells.map(c => c.edge))].filter(e => e !== undefined)
+  const room = edge => { const map = createMap(9, 9); for (let y = 1; y < 8; y++) for (let x = 1; x < 8; x++) map[y][x].tile = TILE.FLOOR; Object.assign(map[4][4], { tile: TILE.WALL, edge }); return map }
+  // by hand: every px of a square four px wider than the body, is it on one that stops?
+  const free = (map, px, py, half) => {
+    const corner = (x, y) => map[Math.floor(y / S)][Math.floor(x / S)], hi = half - 1e-6
+    const under = [corner(px - half, py - half), corner(px + hi, py - half), corner(px - half, py + hi), corner(px + hi, py + hi)]
+    if (under.some(t => t.edge === undefined && t.tile !== TILE.FLOOR)) return false
+    if (under.every(t => t.edge === undefined)) return true
+    let on = 0, all = 0
+    for (let y = py - half - 4; y < py + half + 4; y++) for (let x = px - half - 4; x < px + half + 4; x++) {
+      const t = corner(x, y)
+      all++
+      if (t.edge !== undefined && (t.edge >> ((Math.floor(y / 8) & 3) * 4 + (Math.floor(x / 8) & 3)) & 1)) on++
+    }
+    return on < all / 2
+  }
+  it('every tile of the ring, from all sides', () => {
+    assert.ok(edges.length > 20, `${edges.length} kinds`)
+    let stopped = 0, passed = 0
+    for (const edge of edges) {
+      const map = room(edge)
+      for (const half of [4, 6, 12]) for (let py = 4 * S - 12; py <= 5 * S + 12; py += 7) for (let px = 4 * S - 12; px <= 5 * S + 12; px += 7) {
+        const is = canMoveTo(map, px, py, half)
+        assert.equal(is, free(map, px, py, half), `edge ${edge}, body ${half} at ${px},${py}`)
+        is ? passed++ : stopped++
+      }
+    }
+    assert.ok(stopped > 1000 && passed > 1000, `${stopped} stopped, ${passed} passed`)
+  })
+  it('a warded one stops whoever wards count for', () => {
+    const map = room(0)
+    assert.equal(canMoveTo(map, 4.5 * S, 4.5 * S, 6, true), true)
+    map[4][4].ward = true
+    assert.equal(canMoveTo(map, 4.5 * S, 4.5 * S, 6, true), false)
+    assert.equal(canMoveTo(map, 4.5 * S, 4.5 * S, 6), true)
   })
 })
 
@@ -200,5 +243,56 @@ describe('fieldStep', () => {
     const up = fieldStep(f, nav, 3, 4, 1, 'up')
     assert.deepEqual(up, { x: 2, y: 4 })       // away from the player
     assert.equal(fieldStep(f, nav, 1, 4, 1, 'up'), null)  // closed end: cornered
+  })
+})
+
+describe('patchNavCell', () => {
+  it('after any run of cells opening and closing, the grids are what a fresh build gives', () => {
+    let seed = 7
+    const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n }
+    const w = 48, h = 30, map = createMap(w, h)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      map[y][x].tile = rnd(9) === 0 ? TILE.WALL : TILE.FLOOR
+      if (rnd(40) === 0) map[y][x].ward = true
+    }
+    buildNavGrid(map); buildNavGrid(map, { ward: true })
+    assert.ok(map._navWard !== map._nav)
+    for (let k = 0; k < 150; k++) {
+      const x = rnd(w), y = rnd(h)
+      map[y][x].tile = map[y][x].tile === TILE.WALL ? TILE.FLOOR : TILE.WALL
+      if (rnd(5) === 0) map[y][x].ward = !map[y][x].ward
+      patchNavCell(map, x, y)
+    }
+    const kept = [map._nav, map._navWard]
+    delete map._nav; delete map._navWard
+    const fresh = [buildNavGrid(map), buildNavGrid(map, { ward: true })]
+    for (let g = 0; g < 2; g++) for (let i = 0; i < w * h; i++) {
+      if (kept[g].walk[i] !== fresh[g].walk[i] || kept[g].clear[i] !== fresh[g].clear[i]) assert.fail(`grid ${g} cell ${i}: ${kept[g].clear[i]} vs ${fresh[g].clear[i]}`)
+    }
+  })
+  it('a tree felled in a wall joins what lay on either side of it, and one that shuts the way parts them, though a way was asked for before', () => {
+    const w = 40, h = 20, map = createMap(w, h)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) map[y][x].tile = x === 20 ? TILE.WALL : TILE.FLOOR
+    map[9][5].ward = true   // (so that the grid for those a ward keeps out is one of its own)
+    const nav = buildNavGrid(map), warded = buildNavGrid(map, { ward: true })
+    assert.ok(nav !== warded)
+    for (const grid of [nav, warded]) assert.equal(findPath(grid, 10, 9, 30, 9, 1), null)
+    map[9][20].tile = TILE.FLOOR
+    patchNavCell(map, 20, 9)
+    for (const grid of [nav, warded]) assert.ok(findPath(grid, 10, 9, 30, 9, 1)?.some(p => p.x === 20 && p.y === 9))
+    map[9][20].tile = TILE.WALL
+    patchNavCell(map, 20, 9)
+    for (const grid of [nav, warded]) assert.equal(findPath(grid, 10, 9, 30, 9, 1), null)
+  })
+  it('an open meadow with one rock: clearing it raises the clearance round it, to the edge', () => {
+    const w = 60, h = 60, map = createMap(w, h)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) map[y][x].tile = TILE.FLOOR
+    map[30][30].tile = TILE.WALL
+    buildNavGrid(map)
+    map[30][30].tile = TILE.FLOOR
+    patchNavCell(map, 30, 30)
+    const kept = map._nav; delete map._nav
+    const fresh = buildNavGrid(map)
+    for (let i = 0; i < w * h; i++) if (kept.clear[i] !== fresh.clear[i]) assert.fail(`cell ${i}`)
   })
 })

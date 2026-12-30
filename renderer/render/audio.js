@@ -94,12 +94,71 @@ export const RECIPES = {
   'campfire-out':   { kind: 'blip',   wave: 'triangle', f0: 400,  f1: 150,  dur: 0.30, vol: 0.4 },
   'sizzle':         { kind: 'burst',  freq: 2400, q: 0.5,  dur: 0.35, vol: 0.5 },
   'grey-fire':      { kind: 'swoosh', f0: 200, f1: 900, dur: 0.45, vol: 0.5 },
+  // a blue fire of the Kalevanlinna map flaring up (pocket/life.js): the flame's
+  // breath, and three notes going up out of it, soft
+  'fire-flare':     { kind: 'seq', dur: 1.3, vol: 0.6, parts: [
+    { at: 0,    kind: 'swoosh', f0: 220, f1: 1100, dur: 0.45, vol: 0.9 },
+    { at: 0.12, kind: 'blip', wave: 'triangle', f0: 392, f1: 392, dur: 0.50, vol: 0.5 },
+    { at: 0.26, kind: 'blip', wave: 'triangle', f0: 587, f1: 587, dur: 0.55, vol: 0.5 },
+    { at: 0.40, kind: 'blip', wave: 'triangle', f0: 784, f1: 784, dur: 0.90, vol: 0.45 }] },
   // Call Lightning: the strike is a long low roll, the mark a short fizz.
   'thunder':        { kind: 'rumble', freq: 50,  dur: 0.60, vol: 1.0 },
   'crackle':        { kind: 'burst',  freq: 3000, q: 0.6,  dur: 0.10, vol: 0.5 },
   'leap':           { kind: 'swoosh', f0: 200,  f1: 1800, dur: 0.60, vol: 0.7 },
   'echo':           { kind: 'blip',   wave: 'triangle', f0: 880, f1: 660, dur: 0.12, vol: 0.35 },
   'bell':           { kind: 'blip',   wave: 'triangle', f0: 1320, f1: 1300, dur: 0.90, vol: 0.7 },
+  // the drowned church's bell in the pike's marsh (pocket/kaleva-pike.js): the
+  // clapper's knock, a low note that takes its time to die, and two over it, which are
+  // what a phone can sound of it. It tolls from farther off than anything else is
+  // heard, so it carries (`far`).
+  'marsh-bell': { kind: 'seq', dur: 3.5, vol: 0.7, far: TILE_SIZE * 40, parts: [
+    { at: 0, kind: 'burst', freq: 620, q: 3, dur: 0.06, vol: 0.3 },
+    { at: 0, kind: 'blip', wave: 'triangle', f0: 165, f1: 164, dur: 3.5, vol: 1 },
+    { at: 0, kind: 'blip', wave: 'triangle', f0: 396, f1: 394, dur: 2.4, vol: 0.45 },
+    { at: 0, kind: 'blip', wave: 'triangle', f0: 660, f1: 657, dur: 1.4, vol: 0.22 } ] },
+  // the walrus's gong on the strand, stirred by the wind (pocket/life-strand.js): the notes of a stroke, with none of its
+  // knock, and slow to die
+  'gong-hum': { kind: 'seq', dur: 3, vol: 0.6, far: TILE_SIZE * 60, parts: [
+    { at: 0, kind: 'blip', wave: 'triangle', f0: 190, f1: 188, dur: 3, vol: 0.8 },
+    { at: 0.15, kind: 'blip', wave: 'triangle', f0: 378, f1: 375, dur: 2, vol: 0.35 },
+    { at: 0.3, kind: 'blip', wave: 'sine', f0: 566, f1: 562, dur: 1.2, vol: 0.18 } ] },
+  // and the drowned captain's bell there: one stroke, small and clear, with a little of the sea in it
+  'ship-bell': { kind: 'seq', dur: 2.2, vol: 0.55, far: TILE_SIZE * 50, parts: [
+    { at: 0, kind: 'burst', freq: 2100, q: 5, dur: 0.03, vol: 0.35 },
+    { at: 0, kind: 'blip', wave: 'sine', f0: 784, f1: 781, dur: 2.2, vol: 0.8 },
+    { at: 0, kind: 'blip', wave: 'sine', f0: 1570, f1: 1564, dur: 1.2, vol: 0.4 },
+    { at: 0, kind: 'blip', wave: 'triangle', f0: 393, f1: 391, dur: 1.6, vol: 0.3 } ] },
+  // the ogre's hammer at his smelter (pocket/life-mountain.js): a heavy knock and the iron ringing after it; and the
+  // drum in the Mountain King's hall, a skin as wide as a room, with two notes over the low one, which are what a phone
+  // can sound of it. One is meant to follow either, so they carry (`far`).
+  'ogre-hammer': { kind: 'seq', dur: 0.9, vol: 0.85, far: TILE_SIZE * 40, parts: [
+    { at: 0, kind: 'burst', freq: 480, q: 1.3, dur: 0.08, vol: 1 },
+    { at: 0, kind: 'rumble', freq: 75, dur: 0.22, vol: 0.5 },
+    { at: 0.01, kind: 'blip', wave: 'triangle', f0: 1175, f1: 1165, dur: 0.85, vol: 0.4 },
+    { at: 0.01, kind: 'blip', wave: 'triangle', f0: 1870, f1: 1850, dur: 0.45, vol: 0.22 } ] },
+  'king-drum': { kind: 'seq', dur: 0.6, vol: 0.9, far: TILE_SIZE * 190, parts: [
+    { at: 0, kind: 'blip', wave: 'triangle', f0: 118, f1: 52, dur: 0.6, vol: 1 },
+    { at: 0, kind: 'blip', wave: 'triangle', f0: 236, f1: 120, dur: 0.3, vol: 0.5 },
+    { at: 0, kind: 'burst', freq: 380, q: 1.2, dur: 0.05, vol: 0.45 } ] },
+  // the strand's sea as it draws back (pocket/kaleva-ebb.js): a hiss that goes away over four
+  // seconds (one sweep dies too soon: each further one is lower and softer), stones rolling after
+  // it, and a gull that cries over it, twice
+  'sea-ebbs': { kind: 'seq', dur: 4.2, vol: 0.8, parts: [
+    { at: 0, kind: 'swoosh', f0: 2400, f1: 420, dur: 4, vol: 1 },
+    { at: 0.7, kind: 'swoosh', f0: 2000, f1: 400, dur: 3.2, vol: 0.75 },
+    { at: 1.5, kind: 'swoosh', f0: 1600, f1: 360, dur: 2.6, vol: 0.5 },
+    { at: 2.4, kind: 'swoosh', f0: 1200, f1: 320, dur: 1.8, vol: 0.3 },
+    { at: 0.1, kind: 'rumble', freq: 70, dur: 2.2, vol: 0.45 },
+    { at: 0.8, kind: 'blip', wave: 'triangle', f0: 1500, f1: 1000, dur: 0.35, vol: 0.3 },
+    { at: 2.2, kind: 'blip', wave: 'triangle', f0: 1500, f1: 1000, dur: 0.35, vol: 0.2 } ] },
+  // the whirl off the pier's end (pocket/kaleva-shore.js), one murmur after another while he is
+  // near: water going round, low, and lost not far beyond where the last of them begins (`far`)
+  'whirl-murmur': { kind: 'seq', dur: 2.4, vol: 0.75, far: TILE_SIZE * 11, parts: [
+    { at: 0, kind: 'swoosh', f0: 260, f1: 620, dur: 1.3, vol: 0.5 },
+    { at: 0.5, kind: 'swoosh', f0: 480, f1: 640, dur: 1.2, vol: 0.5 },
+    { at: 1, kind: 'swoosh', f0: 640, f1: 240, dur: 1.4, vol: 0.5 },
+    { at: 0, kind: 'rumble', freq: 58, dur: 2.2, vol: 0.3 },
+    { at: 0.8, kind: 'rumble', freq: 52, dur: 1.6, vol: 0.3 } ] },
   'drag':           { kind: 'rumble', freq: 60,  dur: 0.30, vol: 0.8 },
   'sink':           { kind: 'swoosh', f0: 500, f1: 120, dur: 0.45, vol: 0.5 },
   // the piper's flute: four pitches (D5 G5 A5 B5) a tune is strung from (systems/tune.js)
@@ -238,6 +297,18 @@ export const RECIPES = {
   'walrus-snort': { kind: 'seq', dur: 0.4, vol: 0.6, parts: [
     { at: 0, kind: 'burst', freq: 210, q: 0.8, dur: 0.24, vol: 1 },
     { at: 0.06, kind: 'blip', wave: 'square', f0: 115, f1: 72, dur: 0.32, vol: 0.5 } ] },
+  // The shore crab. Its claws knock together while they stand up, faster and faster, for the half second one has to
+  // step aside; they close with a clap and a scrape; its shell cracks as it dies.
+  'crab-click': { kind: 'seq', dur: 0.5, vol: 0.6, parts: [0, 0.14, 0.26, 0.35, 0.42].map((at, i) =>
+    ({ at, kind: 'burst', freq: 2300 + i * 220, q: 7, dur: 0.035, vol: 0.7 + i * 0.07 })) },
+  'crab-snap': { kind: 'seq', dur: 0.2, vol: 0.85, parts: [
+    { at: 0, kind: 'burst', freq: 1500, q: 2.5, dur: 0.05, vol: 1 },
+    { at: 0.02, kind: 'burst', freq: 480, q: 1.2, dur: 0.1, vol: 0.8 },
+    { at: 0.06, kind: 'swoosh', f0: 1900, f1: 700, dur: 0.12, vol: 0.35 } ] },
+  'crab-crack': { kind: 'seq', dur: 0.3, vol: 0.8, parts: [
+    { at: 0, kind: 'burst', freq: 900, q: 1.5, dur: 0.06, vol: 1 },
+    { at: 0.05, kind: 'burst', freq: 1700, q: 4, dur: 0.05, vol: 0.7 },
+    { at: 0.12, kind: 'burst', freq: 600, q: 1.2, dur: 0.12, vol: 0.6 } ] },
   // What the kinds of dungeon do (systems/dungeon-mechanics.js). A band of
   // spike plates standing up: iron through stone. A mimic's bite: a snap, then
   // its growl. A tomb's lid dragged aside. Bones kicked apart, and bones
@@ -284,10 +355,11 @@ export const RECIPES = {
   ] },
 }
 
-export function falloffGain(distPx) {
+// `far`: where it is lost, for a cue that carries farther than the others (its recipe's)
+export function falloffGain(distPx, far = FAR_PX) {
   if (distPx <= NEAR_PX) return 1
-  if (distPx >= FAR_PX) return 0
-  return (FAR_PX - distPx) / (FAR_PX - NEAR_PX)
+  if (distPx >= far) return 0
+  return (far - distPx) / (far - NEAR_PX)
 }
 
 export function panFor(dxPx) {
@@ -382,7 +454,7 @@ function playCue(audio, cue, player) {
   let gain = 1, pan = 0
   if (cue.px !== undefined && player) {
     const dx = cue.px - player.px, dy = cue.py - player.py
-    gain = falloffGain(Math.hypot(dx, dy))
+    gain = falloffGain(Math.hypot(dx, dy), recipe.far)
     if (gain <= 0) return
     pan = panFor(dx)
   }

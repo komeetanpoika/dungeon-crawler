@@ -40,8 +40,8 @@ import { isWalkable } from '../../systems/entities.js'
 import { makeItem, addItem } from '../../systems/inventory.js'
 import { makeCampfire } from '../../systems/campfire.js'
 import { markTileDirty } from '../../systems/tile-dirty.js'
-import { PIECE } from '../layout.js'
 import { fromCity } from './geometry.js'
+import { groundOf } from './ground.js'
 import { PLAN } from './plan.js'
 import { PROPS } from './kit.js'
 import { residentOf } from './indoors.js'
@@ -61,7 +61,16 @@ const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 const floorOf = state => state.cave?.building?.at ?? null
 const runOf = state => state.cityRun ?? state.cave?.surface?.cityRun ?? null
 const carrying = (player, kind) => !!player.inventory?.some(i => i.kind === kind)
-const lying = (state, kind) => state.entities.some(e => e.type === 'floating_item' && e.contents?.type === kind)
+// Lying here, so that no other is given: on this floor or map. A world that can tell of everything lying about (a fixed
+// map's: pocket/kaleva-town.js `elsewhere`) counts out of doors only what the party sees; the rest is taken up from
+// wherever it was left as it is given anew (`takeUp`), so that there is one and it can always be had.
+const SEEN = 12
+const isLying = (e, kind) => e.type === 'floating_item' && e.contents?.type === kind
+const lyingHere = (state, world, kind) => state.entities.some(e => isLying(e, kind) && (!world.elsewhere || state.cave || cheb(e, state.player) <= SEEN))
+function takeUp(state, world, kind) {
+  if (!world.elsewhere) return
+  for (const list of [state.entities, ...world.elsewhere(state)]) for (let i = list.length - 1; i >= 0; i--) if (isLying(list[i], kind)) list.splice(i, 1)
+}
 function takeAll(player, kind) {
   for (let i = (player.inventory?.length ?? 0) - 1; i >= 0; i--) if (player.inventory[i].kind === kind) player.inventory.splice(i, 1)
 }
@@ -141,8 +150,9 @@ function belly(state, world, delta, hooks) {
   }
   if (f.words) return false
   if (forgeLit(state, anvil)) {
-    // beside the anvil with empty hands: once a visit
-    if (!cave.bellyBare && !player.weapon && cheb(anvil, player) <= 1 && !state.feedback?.bubble) { cave.bellyBare = true; think(state, BELLY.unarmed) }
+    // beside the anvil with empty hands, or as one of a party who strikes no blows: once a visit
+    const bare = state.party && player.attackMode !== 'melee' ? BELLY.blade : player.weapon ? null : BELLY.unarmed
+    if (bare && !cave.bellyBare && cheb(anvil, player) <= 1 && !state.feedback?.bubble) { cave.bellyBare = true; think(state, bare) }
     return false
   }
   const forge = forgeOf(anvil)
@@ -200,7 +210,8 @@ function hall(state, world, hooks) {
   if (!f.flood) {
     // what is in the Count's heart, all over his floor
     const spots = openCells(state, { x: lid.x, y: lid.y + 3 }, FLOOD, 6)
-    state.entities.push(...hooks.spawn(spots.map(at => ({ kind: 'floating_pickup', contents: { type: HERRING, count: 1 }, ...at }))))
+    // (`stays`: they are the hall's, and nobody's who leaves it: pocket/kaleva-indoors.js)
+    for (const e of hooks.spawn(spots.map(at => ({ kind: 'floating_pickup', contents: { type: HERRING, count: 1 }, ...at })))) state.entities.push(Object.assign(e, { stays: true }))
     f.flood = true
     sfx(state, 'sink', { px: player.px, py: player.py })
     hooks.persist?.()
@@ -253,18 +264,21 @@ function battlements(state, world, hooks) {
     return
   }
   // lost on the way down: it is up here again, once a visit
-  if (!cave.sampoLaid && !carrying(state.player, SAMPO) && !lying(state, SAMPO)) lay(state, hooks, { type: SAMPO, count: 1 }, mid, 5)
+  if (!cave.sampoLaid && !carrying(state.player, SAMPO) && !lyingHere(state, world, SAMPO)) {
+    takeUp(state, world, SAMPO)
+    lay(state, hooks, { type: SAMPO, count: 1 }, mid, 5)
+  }
   cave.sampoLaid = true
 }
 
 // ---- the choice, and after ------------------------------------------------------------
 
-// the fountain's cell in the window, or null when the square is not in it
+// the fountain's cell on the map, or null when the square is not on it
 function fountainAt(state, world) {
-  if (state.cave || !world.origin) return null
-  const { X, Y } = fromCity(PLAN.places.fountain.x, PLAN.places.fountain.y)
-  const x = X - world.origin.wx * PIECE, y = Y - world.origin.wy * PIECE
-  return state.map[y]?.[x] ? { x, y } : null
+  const ground = state.cave ? null : groundOf(world)
+  if (!ground) return null
+  const { X, Y } = fromCity(PLAN.places.fountain.x, PLAN.places.fountain.y), x = X - ground.ox, y = Y - ground.oy
+  return state.map[y]?.[x] && ground.holds(x, y) ? { x, y } : null
 }
 
 function settle(state, world, hooks, kind) {
@@ -323,9 +337,10 @@ export function tickSampoEnd(state, world, delta, hooks) {
     hooks.persist?.()
   }
   // made, handed over and lost before it reached its lid: Seppo makes good, at his elbow
-  if (f.forged && !f.set && !state.telling && !state.feedback?.bubble && !carrying(state.player, SAMPO) && !lying(state, SAMPO)) {
+  if (f.forged && !f.set && !state.telling && !state.feedback?.bubble && !carrying(state.player, SAMPO)) {
     const seppo = npc(state, 'named:seppo')
-    if (seppo && cheb(seppo, state.player) <= 1) {
+    if (seppo && cheb(seppo, state.player) <= 1 && !lyingHere(state, world, SAMPO)) {
+      takeUp(state, world, SAMPO)
       hand(state, hooks, SAMPO)
       speakFrom(state, seppo, SAMPO_AGAIN, sayDuration(SAMPO_AGAIN))
     }

@@ -13,3 +13,5 @@
 !/tools/png-read.mjs
 !/tools/png-write.mjs
 !/tools/web-bundle.mjs
+# (an entrance half painted: npm run entrance)
+/renderer/data/*.generated.*

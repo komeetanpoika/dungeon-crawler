@@ -18,7 +18,9 @@
     "bake": "node tools/bake-dragon-parts.mjs",
     "monster-lab": "node tools/monster-lab/server.mjs",
     "studio": "node tools/monster-studio/start.mjs",
-    "bench": "electron . --bench"
+    "bench": "electron . --bench",
+    "lay-land": "node tools/pocket/lay-land.mjs",
+    "entrance": "node tools/pocket/strip.mjs"
   },
   "devDependencies": {
     "electron": "^30.0.0",

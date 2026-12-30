@@ -159,19 +159,21 @@ for (const who of Object.values(NAMED)) for (const k of Object.keys(who)) Object
 const VAINO_JAW = Object.freeze(['Listen. Five strings on a pike\'s jaw. It has the tune already.', 'A kantele wants words as a mill does. I had them once.'])
 const VAINO_CRACK = Object.freeze(['Down in the crypt, through the crack. Wake him. Make him sing. I will be listening.', 'He swallowed a smith once, and has hated hammers ever since.'])
 
-// `quest` is questKey's: the stage, and after a slash what is in hand.
+// `quest` is questKey's: the stage, and after a slash what is in hand. `tale`: a map's own words for where the pieces
+// are (world.tale, data/kaleva-town.js TALE), else the Wilds'.
 const madeLines = new Map()
-export function namedLines(id, quest) {
+export function namedLines(id, quest, tale = null) {
   if (!quest) return null
   const [stage, more = ''] = quest.split('/')
   const had = more ? more.split(',') : []
   if (id === 'seppo' && stage === 'pieces') {
-    let lines = madeLines.get(quest)
+    const where = tale?.where ?? WHERE, key = `${tale?.name ?? ''}|${quest}`
+    let lines = madeLines.get(key)
     if (!lines) {
       const left = PIECE_KINDS.filter(k => !had.includes(k))
-      const still = left.length === 3 ? `${cap(WHERE.sea)}. ${cap(WHERE.mountain)}. ${cap(WHERE.marsh)}. Three pieces.`
-        : left.length ? `Still wanted: the one in ${left.map(k => WHERE[k]).join(', and the one in ')}.` : 'All three. Give me a moment with them.'
-      madeLines.set(quest, lines = Object.freeze([still, 'Bring them here. Not to the castle. Here.', 'I don\'t make jewellery. I made that. Once.']))
+      const still = left.length === 3 ? `${cap(where.sea)}. ${cap(where.mountain)}. ${cap(where.marsh)}. Three pieces.`
+        : left.length ? `Still wanted: the one in ${left.map(k => where[k]).join(', and the one in ')}.` : 'All three. Give me a moment with them.'
+      madeLines.set(key, lines = Object.freeze([still, 'Bring them here. Not to the castle. Here.', 'I don\'t make jewellery. I made that. Once.']))
     }
     return lines
   }
@@ -214,6 +216,7 @@ export function luckLine(temperament, quest = null) {
 
 // ---- the tellings ---------------------------------------------------------------------
 
+const PLACES = 'One piece went into the sea, south of here. One into the copper mountain, north. One into the marsh, west.'
 const TELLINGS = {
   'named:count': {
     when: f => !f.heard, sets: 'heard',
@@ -232,7 +235,7 @@ const TELLINGS = {
       'Yes. I made it. Long ago, in the north, for a woman who paid badly.',
       'It is a mill, not a lid. Flour, salt and coin, as much as anyone could carry off.',
       'It broke the day it was stolen. A lid is no use without the rest.',
-      'One piece went into the sea, south of here. One into the copper mountain, north. One into the marsh, west.',
+      PLACES,
       'Bring me the three and I will make it whole. Take this. You will want iron out there.',
     ],
   },
@@ -293,7 +296,8 @@ export function tellingFor(id, world) {
   if (!f) return null
   const more = { 'named:seppo': [THREE, FORGE], 'named:count': [TURN], 'named:pohjanen': [THANKS] }[id] ?? []
   const t = [TELLINGS[id], ...more].find(t => t?.when(f))
-  return t ? { lines: t.lines, sets: t.sets } : null
+  if (!t) return null
+  return { lines: world.tale && t.lines.includes(PLACES) ? t.lines.flatMap(l => (l === PLACES ? world.tale.pieces : l)) : t.lines, sets: t.sets }
 }
 
 // ---- the pieces change hands ----------------------------------------------------------
@@ -357,6 +361,7 @@ export const VIPUNEN = [
 export const BELLY = {
   cold: 'An anvil, of all things, and a cold forge beside it. Somebody was here before.',
   unarmed: 'It wants hitting, and you have nothing to hit it with.',
+  blade: 'It wants hitting, and hard. That is the Warrior\'s kind of work.',
   lit: 'The forge catches. Far overhead, something enormous stops snoring.',
   words: 'Every word of it. A kantele answers from far above, string for string.',
   out: 'He coughs.',

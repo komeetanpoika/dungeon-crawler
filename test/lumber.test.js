@@ -30,6 +30,14 @@ describe('tree table', () => {
   })
 })
 
+describe('the marsh of the Kalevanlinna map', () => {
+  it('its trees are felled, and what stands in water is not', () => {
+    for (const [n, hp, lumber] of [['ow_tree_birch', 3, 1], ['ow_tree_bogpine', 3, 1], ['ow_tree_spruce', 4, 2]]) assert.deepEqual(TREES[n], { hp, yield: lumber, cells: 1 }, n)
+    assert.deepEqual(TREES.ow_deadtree_mire, { hp: 2, yield: 1, cells: 1, drop: 'deadwood' })
+    for (const n of ['ow_deadtree_wet', 'ow_deco_tallreed', 'ow_boards']) assert.ok(!HARVEST[n], n)
+  })
+})
+
 describe('resolveTree', () => {
   it('a trunk resolves to itself', () => {
     const m = grass(); tree(m, 3, 3, 'ow_tree_small')

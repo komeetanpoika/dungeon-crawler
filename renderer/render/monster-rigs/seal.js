@@ -89,6 +89,22 @@ export function drawnTop(p, S) {
   return -R((R(heightOf(p)) - footOf(p.scale) + over * Math.max(1, p.scale * 0.8)) * S / TILE_ART_PX)
 }
 
+const walksIn = pose => pose.state === 'walk' || (pose.speed01 ?? 0) > 0.05
+const sideOf = pose => ((pose.side ? pose.side : Math.cos(pose.facing ?? 0)) < 0 ? -1 : 1)
+// (its frames: a hump's four, a breath's two, the song's two, and the one in which it blinks)
+const humpAt = (p, t) => frameOf(t, p.humpFreq * (isWalrus(p) ? 0.7 : 1) * 4, 4)
+const breathAt = (t, seed = 0) => frameOf(t + seed * 0.37, 0.8, 2)
+const songAt = t => frameOf(t, 2.5, 2)
+const blinksAt = t => frameOf(t + 1.3, 10, 34) === 0
+
+// Which of its pictures it is while it sits, goes about or sings (pixel.js drawKept); null while it does anything else.
+const BUSY = ['eyeGlow', 'charge', 'air', 'winded', 'bellow', 'laugh', 'doze']
+export function calm(p, pose) {
+  if (pose.state === 'hit' || pose.state === 'death' || BUSY.some(channel => pose[channel] > 0)) return null
+  const t = pose.t ?? 0
+  return { key: `${walksIn(pose) ? `hump ${humpAt(p, t)}` : `breath ${breathAt(t, pose.seed)}`} ${pose.sing > 0 ? `song ${songAt(t)}` : blinksAt(t) ? 'blink' : ''}`, flip: sideOf(pose), size: 1 }
+}
+
 // Everything the pose decides about the body before a rect is drawn.
 function figure(p, pose) {
   const sc = p.scale, walrus = isWalrus(p)
@@ -96,16 +112,15 @@ function figure(p, pose) {
   const air = clamp01(pose.air), winded = clamp01(pose.winded), bellow = clamp01(pose.bellow), laugh = clamp01(pose.laugh)
   const sing = clamp01(pose.sing)
   const t = pose.t ?? 0
-  const walking = pose.state === 'walk' || (pose.speed01 ?? 0) > 0.05
-  const flip = (pose.side ? pose.side : Math.cos(pose.facing ?? 0)) < 0 ? -1 : 1
+  const walking = walksIn(pose), flip = sideOf(pose)
   let stretch = 1, wide = 1, lift = 0, lean = 0, tail = 0
   if (air > 0) { stretch = 0.84; wide = 1.14; lift = air * LIFT * sc }
   else if (walking && !winded && !laugh) {
     // gathered, pushing off, thrown forward, landing
-    const fr = frameOf(t, p.humpFreq * (walrus ? 0.7 : 1) * 4, 4)
+    const fr = humpAt(p, t)
     ;[stretch, wide, lean, lift, tail] = [[0.88, 1.08, 0, 0, 0], [1, 1, 1, 0, 0], [1.1, 0.94, 2, 1.5, 2], [0.95, 1.04, 1, 0, 1]][fr]
     lean *= sc; lift *= sc; tail *= sc
-  } else if (frameOf(t + (pose.seed ?? 0) * 0.37, 0.8, 2)) wide = 1.03   // a breath
+  } else if (breathAt(t, pose.seed)) wide = 1.03   // a breath
   if (walrus) {
     const rear = glow * (1 - charge)
     stretch += 0.2 * rear - 0.3 * charge - 0.2 * winded + 0.05 * bellow - 0.08 * laugh
@@ -113,7 +128,7 @@ function figure(p, pose) {
     lift += rear * 1.2 * sc + (laugh && frameOf(t, 9, 2) ? 0.6 * sc : 0)
     lean += (3.5 * charge + 1.2 * bellow) * sc
   } else {
-    if (sing) { stretch += 0.06; lean += (frameOf(t, 2.5, 2) ? 1 : -1) * sc }
+    if (sing) { stretch += 0.06; lean += (songAt(t) ? 1 : -1) * sc }
     if (p.role === 2 && glow > 0) lean += (glow >= 1 ? 1.6 : -1.4 * glow) * sc
   }
   const H = Math.max(4, R(heightOf(p) * stretch))
@@ -305,7 +320,7 @@ function seal(ctx, rect, p, pose, f, body, belly) {
       flipper(rect, f, body, 1, 'fore', R(3 * u), thick)
     }
   } else if (f.sing > 0) {
-    const wave = frameOf(f.t, 2.5, 2)
+    const wave = songAt(f.t)
     flipper(rect, f, body, -1, wave ? 'out' : 'up', len, thick); flipper(rect, f, body, 1, wave ? 'up' : 'out', len, thick)
   } else if (f.walking && f.lift > 0) { flipper(rect, f, body, -1, 'out', len, thick); flipper(rect, f, body, 1, 'out', len, thick) }
   else { flipper(rect, f, body, -1, 'down', len, thick); flipper(rect, f, body, 1, 'down', len, thick) }
@@ -339,7 +354,7 @@ function wreath(rect, p, x0, x1, y, u) {
 function sealFace(rect, f, body, belly, mood) {
   const u = f.sc, fx = f.fx, fy = f.fy
   const es = Math.max(2, R(2 * u)), eh = Math.max(2, R(3 * u))
-  const blink = mood === 'calm' && frameOf(f.t + 1.3, 10, 34) === 0
+  const blink = mood === 'calm' && blinksAt(f.t)
   for (const [x, side] of [[R(fx - 2 * u) - es, -1], [R(fx + 2 * u), 1]]) {
     if (mood === 'sing') { rect(x, fy + 1, es, 1, EYE); rect(side < 0 ? x - 1 : x + es, fy + 2, 1, 1, EYE) }
     else if (blink) rect(x, fy + eh - 1, es, 1, EYE)

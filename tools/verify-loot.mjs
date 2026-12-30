@@ -1,4 +1,4 @@
-// Boots the game, starts Adventure, and reports what the surface chests hold
+// Boots the game, starts the Wilds, and reports what the surface chests hold
 // against what the player can actually use.
 // Usage: DISPLAY=:0 node tools/verify-loot.mjs [runs]   (≈19 s per run)
 //
@@ -33,9 +33,9 @@ for (let run = 0; run < runs; run++) {
     const page = await app.firstWindow()
     page.on('pageerror', e => console.log('PAGEERROR', e.message))
     await page.waitForFunction(() => window.__dc?.state || document.querySelector('canvas'))
-    // Adventure is the first title-menu item; Enter selects and confirms it.
+    // the Wilds have no entry on the title: their cheat is typed on it
     await page.waitForTimeout(500)
-    await page.keyboard.press('Enter')
+    await page.keyboard.type('wilds', { delay: 60 })
     // the Wilds takes about 8 s to start: wait for the state, up to 20 s
     await page.waitForFunction(() => window.__dc?.state?.player, null, { timeout: 20_000 }).catch(() => {})
 

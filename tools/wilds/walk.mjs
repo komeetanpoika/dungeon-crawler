@@ -46,13 +46,12 @@ try {
   const noErrors = what => { check(errors.length === 0, `no errors ${what}`, errors.slice(0, 3).join(' | ')); errors.length = 0 }
 
   // ---- enter ---------------------------------------------------------------
-  // through the title, as a player does: Adventure is the Wilds
+  // through the title: the Wilds have no entry there, their cheat is typed on it
   const titles = await page.locator('button').allTextContents()
   check(JSON.stringify(titles.slice(0, 3)) === JSON.stringify(['Adventure', 'Dungeon Rush', 'PvP arena']), 'the title offers Adventure, Dungeon Rush, PvP arena', titles.join(' | '))
-  // (the title's scene is a canvas over its menu: Adventure is the menu's first line, taken with Enter)
   await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
   await page.waitForTimeout(800)
-  await page.keyboard.press('Enter')
+  await page.keyboard.type('wilds', { delay: 60 })
   // the Wilds takes some seconds to start (about 8 here): wait for it, every 250 ms for up to 20 s
   for (const until = Date.now() + 20_000; Date.now() < until; await sleep(250))
     if (await ev(() => !!(window.__dc.state && window.__dc.wilds))) break
@@ -147,7 +146,8 @@ try {
     const inside = await ev(() => { const s = window.__dc.state; return { cave: s.cave?.label ?? null, level: s.level } })
     check(inside.cave === door.label && inside.level === 19, `a ${door.tier} door opens into an interior`, JSON.stringify(inside))
     await shot('4-house')
-    await ev(() => { window.__dc.state.cave.offStairs = true })
+    // (whoever comes in stands beside the door, not on it)
+    await ev(() => { const { cave, player } = window.__dc.state, { x, y } = cave.stairs; Object.assign(player, { x, y, px: x * 32 + 16, py: y * 32 + 16 }) })
     await sleep(300)
     check(await ev(() => !window.__dc.state.cave && window.__dc.state.map.length === 240), 'and back out')
     noErrors('through the house')

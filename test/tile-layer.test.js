@@ -15,6 +15,7 @@ function recordingCtx() {
     drawImage: (img, ...a) => calls.push({ name: 'drawImage', img, a }),
     fillRect: (...a) => calls.push({ name: 'fillRect', a, fillStyle }),
     clearRect: (...a) => calls.push({ name: 'clearRect', a }),
+    createImageData: (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
     get fillStyle() { return fillStyle }, set fillStyle(v) { fillStyle = v },
     imageSmoothingEnabled: false,
   }
@@ -401,6 +402,49 @@ describe('the direct tile layer', () => {
   })
 })
 
+// ---- a square of a big picture lying on a tile (`lies`, render/sheet.js) ----------
+describe('what lies on a tile', () => {
+  // one tree with a floor of its own under it, drawn as scenery
+  const LOOK = { cover: 'front', recipes: { tree: { items: [{ pics: ['patch'], under: true }, { pics: ['crown'] }] } } }
+  const picture = canvas => ({ canvas, w: 16, h: 16, fx: 8, fy: 15 })
+  const PICS = { patch: picture('PATCH'), 'patch#flip': picture('PATCH'), crown: picture('CROWN'), 'crown#flip': picture('CROWN') }
+  const LIES = { grass: 'GRASS', tree: 'TREE', square: 'SQUARE', arch: 'ARCH', stone: 'STONE' }
+  const LAYERS = [['cached', () => makeTileLayer(fakeCanvas)], ['direct', makeDirectTileLayer]]
+  // a 3 x 3 map of grass, all of it seen, and what was drawn of it under the people and over them
+  function drawn(make, dress, look = null) {
+    const map = createMap(3, 3)
+    for (const row of map) for (const t of row) { t.tile = TILE.FLOOR; t.skin = 'grass'; t.explored = true; t.visible = true }
+    dress(map)
+    const layer = make()
+    if (look) layer.setScenery({ look, pictures: PICS })
+    const under = recordingCtx(), over = recordingCtx()
+    layer.draw(under, map, LIES, S, 0, 0, 3 * S, 3 * S, 0.65)
+    layer.drawOver(over, map, LIES, S, 0, 0, 3 * S, 3 * S, 0.65)
+    const chunk = layer.chunks?.get('0,0')
+    const of = ctx => imgs(ctx).filter(i => i !== 'GRASS')
+    return chunk ? { under: of(chunk.ctx), over: chunk.top ? of(chunk.top.ctx) : [] } : { under: of(under), over: of(over) }
+  }
+
+  for (const [name, make] of LAYERS) {
+    it(`covers its ground and the wood's floor on it, and nothing that stands (${name})`, () => {
+      const dress = map => { map[1][1].overlay = 'tree'; map[1][1].lies = 'square'; map[1][2].overlay = 'stone' }
+      assert.deepEqual(drawn(make, dress, LOOK).under, ['PATCH', 'SQUARE', 'STONE', 'CROWN'])
+      const plain = map => { map[1][1].lies = 'square' }
+      assert.deepEqual(drawn(make, plain).under, ['SQUARE'], 'without scenery: on the ground, once')
+      assert.deepEqual(drawn(make, map => { plain(map); map[1][1].explored = false }).under, [], 'not on a tile nobody has seen')
+    })
+
+    it(`is in the layer under the people, the overlay in the one over them (${name})`, () => {
+      const dress = map => { Object.assign(map[1][1], { lies: 'square', overlay: 'arch', over: true }) }
+      for (const look of [null, LOOK]) assert.deepEqual(drawn(make, dress, look), { under: ['SQUARE'], over: ['ARCH'] })
+    })
+
+    it(`a square nobody has loaded is left out (${name})`, () => {
+      assert.deepEqual(drawn(make, map => { map[1][1].lies = 'nowhere' }).under, [])
+    })
+  }
+})
+
 // ---- land guessed behind a dune (systems/entities.js computePlayerFOV) ----------
 import { guessSkin, GUESS_SAND } from '../renderer/render/tiles.js'
 
@@ -544,4 +588,165 @@ describe('tile layer: no sight fog', () => {
       assert.deepEqual(frame(make(), setup(), true), today)
     })
   }
+})
+
+// ---- ground in other colours (data/kaleva-tones.js) --------------------------------
+describe('tile layer: a cell with a tone', () => {
+  const spr = { floor: 'FLOOR', ow_dirt_0: 'EARTH', 'ow_dirt_0~p': 'PEAT', ow_grass_0: 'GRASS', roof: 'ROOF' }
+  const setup = () => {
+    const map = floorMap()
+    explore(map, 0, 0, 4, 1)
+    Object.assign(map[0][0], { skin: 'ow_dirt_0' })
+    Object.assign(map[0][1], { skin: 'ow_dirt_0', tone: 'p' })
+    Object.assign(map[0][2], { skin: 'ow_grass_0', tone: 'm' })                    // (no square of it: its plain tile)
+    Object.assign(map[0][3], { skin: 'ow_dirt_0', tone: 'p', overlay: 'roof', over: true })
+    return map
+  }
+  for (const [name, make] of [['the cached layer', () => makeTileLayer(fakeCanvas)], ['the direct layer', () => makeDirectTileLayer()]]) {
+    it(`${name}: is drawn from its own square, and by its plain tile while there is none`, () => {
+      const layer = make(), ctx = recordingCtx()
+      layer.draw(ctx, setup(), spr, S, 0, 0, 640, 480, 0.65)
+      const drawn = layer.chunks ? blits(blits(ctx)[0].img.ctx) : blits(ctx)
+      assert.deepEqual(drawn.map(c => c.img).filter(i => typeof i === 'string'), ['EARTH', 'PEAT', 'GRASS', 'PEAT'])
+    })
+  }
+})
+
+// Ground that is painted (setBeds; render/beds.js). The painter here says of every cell it
+// is asked for its own number; the canvases keep what is put on them.
+describe('tile layer: painted ground', () => {
+  const numberOf = (x, y) => 1 + x + 100 * y
+  function canvas() {
+    const c = fakeCanvas(), { drawImage } = c.ctx
+    c.ctx.createImageData = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+    c.ctx.putImageData = img => { c.holds = new Uint32Array(img.data.slice().buffer) }
+    c.ctx.drawImage = (img, ...a) => { drawImage(img, ...a); c.ctx.calls.at(-1).dots = img?.holds }
+    return c
+  }
+  // odd columns have a bed
+  const bed = (x, y) => (x % 2 && y < 20 ? 'dry' : null)
+  const beds = (key = 'a', more = {}) => ({ key, field: () => ({ bed }), paint(field, x0, y0, w, h, out) { for (let i = 0; i < out.length; i++) out[i] = numberOf(x0 + (i % (w * 16) >> 4), y0 + (Math.floor(i / (w * 16)) >> 4)); return true }, ...more })
+  const strips = chunk => blits(chunk.ctx).filter(c => c.dots)
+  // what the cell (c, r) of a chunk was painted with: its number if whole, 0 if clear, else null
+  function on(chunk, c, r) {
+    const { dots, a } = strips(chunk).find(s => s.a[1] === (r >> 2) * 4 * S), seen = new Set()
+    assert.deepEqual(a, [0, (r >> 2) * 4 * S, CHUNK * S, 4 * S])
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) seen.add(dots[((r % 4) * 16 + y) * 256 + c * 16 + x])
+    return seen.size === 1 ? [...seen][0] : null
+  }
+
+  it('paints the cells that were seen and no other, the ones with a bed without their tile', () => {
+    const layer = makeTileLayer(canvas), map = floorMap()
+    explore(map, 0, 0, 5, 3)
+    layer.setBeds(beds())
+    layer.draw(recordingCtx(), map, SPR, S, 0, 0, 512, 512, 0.65)
+    const chunk = layer.chunks.get('0,0')
+    assert.deepEqual(blits(chunk.ctx).filter(c => c.img === 'FLOOR').map(c => [c.a[0] / S, c.a[1] / S]), [0, 1, 2].flatMap(y => [[0, y], [2, y], [4, y]]))
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) assert.equal(on(chunk, c, r), c < 5 && r < 3 ? numberOf(c, r) : 0, `${c},${r}`)
+    assert.equal(chunk.ctx.imageSmoothingEnabled, false)
+  })
+
+  it('paints the last rows of a map that is no whole number of chunks high', () => {
+    const layer = makeTileLayer(canvas), map = floorMap()   // (20 high: 4 rows into its second chunk)
+    map.length = 18
+    explore(map, 0, 16, 5, 18)
+    layer.setBeds(beds())
+    layer.draw(recordingCtx(), map, SPR, S, 0, CHUNK * S, 512, 512, 0.65)
+    assert.equal(on(layer.chunks.get('0,1'), 3, 1), numberOf(3, 17))
+  })
+
+  it('lays the tiles and the look\'s own ground on them, the painted ground over both, what lies on that, squares of big pictures, and what stands', () => {
+    const picture = n => ({ canvas: n, w: 16, h: 16, fx: 8, fy: 15 })
+    const look = { recipes: { tree: { items: [{ pics: ['crown'] }] } }, ground: near => [{ pics: [near.bed?.(0, 0) ? 'shell' : 'moss'], under: true }], pictures: ['crown', 'moss', 'shell'] }
+    const map = floorMap(), sprites = { ...SPR, square: 'SQUARE', rock: 'ROCK', earth: 'FLOOR' }
+    explore(map, 0, 0, 16, 16)
+    map.forEach((row, y) => row.forEach((t, x) => Object.assign(t, { skin: 'earth', bed: bed(x, y) })))
+    map[2][3].overlay = 'tree'; map[2][5].overlay = 'rock'; map[2][4].lies = 'square'
+    const order = scenery => {
+      const layer = makeTileLayer(canvas)
+      if (scenery) layer.setScenery({ look, pictures: Object.fromEntries(look.pictures.flatMap(n => [[n, picture(n)], [`${n}#flip`, picture(n)]])) })
+      layer.setBeds(beds())
+      layer.draw(recordingCtx(), map, sprites, S, 0, 0, 512, 512, 0.65)
+      const names = blits(layer.chunks.get('0,0').ctx).map(c => (c.dots ? 'painted' : c.img))
+      return names.filter((n, i) => n !== names[i - 1])
+    }
+    assert.deepEqual(order(true), ['FLOOR', 'moss', 'painted', 'shell', 'SQUARE', 'ROCK', 'crown'])
+    assert.deepEqual(order(false), ['FLOOR', 'painted', 'SQUARE', 'ROCK'])
+  })
+
+  it('lays every picture anew when the ground is another (`key`), and none when the map is', () => {
+    const layer = makeTileLayer(canvas), map = floorMap(), other = map.map(row => [...row])
+    explore(map, 0, 0, 40, 20)
+    const draw = m => { layer.draw(recordingCtx(), m, SPR, S, 0, 0, 512, 512, 0.65); return layer.chunks.get('0,0').canvas }
+    const { paint } = beds(), set = (key, more) => layer.setBeds({ ...beds(key), paint, ...more })
+    set('level 0')
+    const was = draw(map)
+    set('level 0', { field: m => (m === other ? { bed } : null) })
+    layer.rekey(map, other, 0, 0)
+    assert.ok(draw(other) === was)
+    const laid = strips({ ctx: was.ctx }).length
+    set('level 1')
+    assert.ok(draw(other) === was && strips({ ctx: was.ctx }).length === laid + 4)
+    // (a map with no such ground, and none at all: the tiles alone)
+    set('level 1', { field: () => null })
+    layer.drop()
+    assert.equal(strips({ ctx: draw(other).ctx }).length, 0)
+    set('level 1')
+    layer.drop()
+    draw(other)
+    layer.setBeds(null)
+    assert.deepEqual([layer.chunks.size, strips({ ctx: draw(other).ctx }).length], [0, 0])
+  })
+})
+
+describe('tile layer laid ahead', () => {
+  const box = { x0: 0, y0: 0, x1: 39, y1: 19 }
+  it('warm lays the pieces of a box, some ms a call; then draw lays none', () => {
+    const layer = makeTileLayer(fakeCanvas), map = floorMap(), ctx = recordingCtx()
+    explore(map, 0, 0, 40, 20)
+    let clock = 0, calls = 1
+    layer.clock = () => clock++
+    layer.setBeds({ paint: () => false, field: () => ({ rank: () => -1, bed: () => null }), key: 0 })   // (laid in steps)
+    while (!layer.warm(map, S, SPR, box, 2)) { calls++; assert.ok(calls < 500) }
+    assert.ok(calls > 5, `${calls} calls`)
+    assert.equal(layer.chunks.size, 6)
+    const laid = [...layer.chunks.values()].map(c => c.ctx.calls.length)
+    assert.ok(layer.warm(map, S, SPR, box, 0), 'nothing left to do')
+    layer.draw(ctx, map, SPR, S, 0, 0, 1280, 640, 0.65)
+    assert.deepEqual([...layer.chunks.values()].map(c => c.ctx.calls.length), laid)
+    // more of it seen: that piece again
+    const fresh = floorMap(); explore(fresh, 0, 0, 30, 20)
+    layer.draw(ctx, fresh, SPR, S, 0, 0, 1280, 640, 0.65)
+    explore(fresh, 30, 0, 40, 20)
+    assert.ok(!layer.warm(fresh, S, SPR, box, 0))
+  })
+  it('with `all` what he has not seen is laid too, and seeing it lays nothing anew', () => {
+    const layer = makeTileLayer(fakeCanvas, { all: true }), map = floorMap()
+    assert.ok(layer.warm(map, S, SPR, { x0: 0, y0: 0, x1: 15, y1: 15 }, Infinity))
+    const [chunk] = layer.chunks.values()
+    assert.equal(blits(chunk.ctx).length, 256)
+    explore(map, 0, 0, 9, 9)
+    const n = chunk.ctx.calls.length
+    assert.ok(layer.warm(map, S, SPR, { x0: 0, y0: 0, x1: 15, y1: 15 }, 0))
+    assert.equal(chunk.ctx.calls.length, n)
+  })
+})
+
+describe('the ground of a map is another', () => {
+  it('drops the bakes when the key is another, with a painter or without', () => {
+    for (const paint of [null, () => false]) {
+      const layer = makeTileLayer(fakeCanvas), map = floorMap(), field = () => ({ rank: () => -1, bed: () => null })
+      explore(map, 0, 0, 16, 16)
+      const at = key => { layer.setBeds({ paint, field, key }); layer.draw(recordingCtx(), map, SPR, S, 0, 0, 512, 512, 0.65); return layer.chunks.get('0,0') }
+      const first = at(0), n = first.ctx.calls.length
+      assert.ok(at(0) === first && first.ctx.calls.length === n)
+      // laid anew on the canvas it has (another would be a megabyte to make, and one to throw away, for each)
+      const next = at(1)
+      assert.ok(next.canvas === first.canvas && next.ctx.calls.length > 1.9 * n)
+      const m = next.ctx.calls.length
+      assert.ok(at(1).ctx.calls.length === m)
+      layer.setBeds(null)
+      assert.equal(layer.chunks.size, 0)
+    }
+  })
 })

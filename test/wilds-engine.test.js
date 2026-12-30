@@ -33,7 +33,7 @@ test('a flow field stops at its limit', () => {
   assert.equal(at(full, 59, 50), at(limited, 59, 50))
 })
 
-test('the player field is limited in the Wilds and whole everywhere else', () => {
+test('the player field is limited in the Wilds and on the pocket\'s maps, and whole everywhere else', () => {
   const wilds = { map: openMap(240, 240), player: { x: 120, y: 120 }, wilds: true }
   const f = getPlayerField(wilds)
   assert.ok(Number.isFinite(f.dist[120 * 240 + 160]), '40 tiles away is covered')
@@ -43,6 +43,9 @@ test('the player field is limited in the Wilds and whole everywhere else', () =>
   // the depth-6 sandbox is bigger than a Wilds piece but is not the Wilds
   const sandbox = { map: openMap(180, 116), player: { x: 10, y: 10 } }
   assert.ok(Number.isFinite(getPlayerField(sandbox).dist[100 * 180 + 170]), 'another mode keeps its whole field')
+  // the pocket's maps are as big as the Wilds' window, or far bigger: the same limit
+  const pocket = { map: openMap(180, 180), player: { x: 20, y: 100 }, pocket: {} }
+  assert.equal(getPlayerField(pocket).dist[100 * 180 + 170], Infinity)
 })
 
 test('findPath gives the same path again, and after a map of another size', () => {

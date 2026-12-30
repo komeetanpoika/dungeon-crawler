@@ -18,6 +18,7 @@ import { TILE, makeShieldContents, weaponContents } from '../renderer/systems/en
 import { MEMBERS } from '../renderer/data/tribes.js'
 import { register, world, spawn, moveHero, run, cues, tilesApart, S } from './helpers/desert-bench.js'
 import { recordingCtx } from './helpers/rig-contract.js'
+import { groundOf, groundAlong, onGround } from '../renderer/systems/ground.js'
 
 const HOOKS = { para, noita, kuppari, kyy, syojatar }
 const NAMES = Object.keys(HOOKS)
@@ -205,6 +206,66 @@ describe('para', () => {
     run(s, e, para.update, 8, () => assert.notEqual(s.map[e.y][e.x].tile, TILE.WALL))
     assert.equal(e.para.state, 'cower')
     assert.ok(e.y < 16, 'and went home through it')
+  })
+
+  // (on the Kalevanlinna map everybody has a ground, and the thieves of the path a den: pocket/life.js)
+  describe('one with a ground', () => {
+    const LONG = 100
+    it('starts for nobody who stands off it, and turns home as soon as he steps off', () => {
+      const s = world(), e = thing(s, 20, 12, { ground: groundOf(world().map, 20, 12, 5) })
+      give(s.player, 'meat', 3)
+      moveHero(s, 20, 18)
+      e.inCombat = true
+      run(s, e, para.update, 3)
+      assert.deepEqual([e.para.state, e.x, e.y], ['wait', 20, 12])
+      moveHero(s, 20, 17)
+      run(s, e, para.update, 0.6)
+      assert.equal(e.para.state, 'come')
+      moveHero(s, 20, 18)
+      run(s, e, para.update, 0.1, () => assert.ok(onGround(e.ground, e.x, e.y)))
+      assert.equal(e.para.state, 'go')
+      run(s, e, para.update, 3)
+      assert.ok(e.para.state === 'cower' && Math.hypot(e.x - 20, e.y - 12) <= P().homeR + 0.5, `${e.x},${e.y}`)
+      assert.equal(count(s.player, 'meat'), 3)
+    })
+
+    it('held at its edge it gives him up after two seconds, though he stands on it', () => {
+      // two stretches of it with a gap of three tiles, and he is on the other one
+      const s = world(), e = thing(s, 20, 10, { ground: groundAlong(s.map, [[20, 10, 2], [20, 17, 1]]) })
+      give(s.player, 'meat', 1)
+      moveHero(s, 20, 16)
+      const states = []
+      run(s, e, para.update, 4, () => { states.push(e.para?.state); assert.ok(onGround(e.ground, e.x, e.y), `${e.x},${e.y}`) })
+      const came = states.filter(m => m === 'come').length / 60
+      assert.ok(came > 1.9 && came < 2.8, `it wanted at him for ${came} s`)
+      assert.ok(states.includes('go') && states.at(-1) === 'cower')
+      assert.equal(count(s.player, 'meat'), 1)
+    })
+
+    it('one with a den takes there what it has, and with empty hands goes back to its post', () => {
+      const post = { x: 20, y: 12 }, den = { x: 33, y: 30 }, near = (e, at) => Math.hypot(e.x - at.x, e.y - at.y) <= P().homeR + 0.5
+      const s = world(), e = thing(s, 20, 12, { home: post, den })
+      give(s.player, 'meat', 1)
+      run(s, e, para.update, 12)
+      assert.ok(e.loot && e.para.state === 'cower' && near(e, den), `${e.x},${e.y}, ${e.para.state}`)
+      moveHero(s, 5, 5)
+      run(s, e, para.update, 8)
+      assert.ok(near(e, den), 'it stays there')
+      const t = world(), f = thing(t, 20, 12, { home: post, den })
+      run(t, f, para.update, 2.5, () => { if (f.para?.state === 'go') moveHero(t, 5, 35) })
+      run(t, f, para.update, 4)
+      assert.ok(!f.loot && near(f, post), `${f.x},${f.y}`)
+    })
+
+    it('works out a long way there once, and runs it a stretch at a time', () => {
+      const s = world({ w: LONG, hero: [6, 20] }), e = thing(s, 6, 14, { home: { x: 6, y: 14 }, den: { x: 94, y: 20 } })
+      for (let x = 20; x < 90; x += 10) for (let y = 0; y < 40; y++) if (y !== (x % 20 ? 4 : 35)) wall(s, x, y)   // (a way up and down)
+      give(s.player, 'meat', 1)
+      let longest = 0
+      run(s, e, para.update, 75, () => { if (e.para?.state === 'go') longest = Math.max(longest, e.ai?.path?.length ?? 0) })
+      assert.ok(e.para.state === 'cower' && Math.hypot(e.x - 94, e.y - 20) <= P().homeR + 0.5, `${e.x},${e.y}, ${e.para.state}`)
+      assert.ok(longest > 0 && longest <= 20, `a way of ${longest} tiles at a time`)
+    })
   })
 
   it('a knitted one runs home to its witch, wherever she is by then', () => {

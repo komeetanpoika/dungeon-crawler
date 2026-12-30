@@ -38,18 +38,17 @@ try {
   await sleep(4000)
   const ev = (fn, arg) => page.evaluate(fn, arg)
   const shot = name => page.screenshot({ path: path.join(SHOTS, `balance-${name}.png`) })
-  const startAdventure = async () => {
-    // the title by the keyboard: its signpost canvas lies over the buttons and
-    // takes a click; Enter confirms the entry selected first, Adventure
+  const startWilds = async () => {
+    // the Wilds have no entry on the title: their cheat is typed on it, once it is up
     for (const until = Date.now() + 30_000; Date.now() < until; await sleep(200))
       if (await ev(() => document.querySelector('#menu-overlay .menu-btn.selected')?.textContent === 'Adventure')) break
-    await page.keyboard.press('Enter')
+    await page.keyboard.type('wilds', { delay: 60 })
     for (const until = Date.now() + 60_000; Date.now() < until; await sleep(250))
       if (await ev(() => !!(window.__dc?.state && window.__dc.wilds))) return true
     return false
   }
 
-  const started = await startAdventure()
+  const started = await startWilds()
   check(started, 'the Wilds started', started ? '' : 'no run after 60 s: nothing else is checked')
   if (!started) throw STOP
   await page.bringToFront()

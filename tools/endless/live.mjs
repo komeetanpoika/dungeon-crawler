@@ -35,13 +35,13 @@ export async function live({ port, shots = null, prefix }, checks) {
     // (a picture taken loses the page its focus, and the keys with it)
     const shot = async name => { if (shots) { await page.screenshot({ path: path.join(shots, `${prefix}-${name}.png`) }); await page.bringToFront(); await ev(() => window.focus()) } }
     const started = async () => { await page.waitForFunction(() => window.__dc?.state && window.__dc.wilds, null, { timeout: 30_000 }); await sleep(500) }
-    // into Adventure: by the title, or as `query` has it (`cove`: at the foot of its gap)
+    // into the Wilds: by their cheat on the title, or as `query` has it (`cove`: at the foot of its gap)
     const adventure = async (query = null) => {
       await page.goto(query ? `${url}&${query}` : url)
       if (!query) {
         await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
         await sleep(800)
-        await page.keyboard.press('Enter')
+        await page.keyboard.type('wilds', { delay: 60 })
       }
       await started()
       console.log(`     (world ${await ev(() => window.__dc.wilds.seed)})`)

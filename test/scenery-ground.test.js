@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LOOKS, PICTURES } from '../renderer/data/scenery.js'
+import { LOOKS, PICTURES, DEFAULT_LOOK } from '../renderer/data/scenery.js'
 import { GROUNDS, GROUND_PICTURES, QUARTERS, EDGE_STATES, quarterState } from '../renderer/data/scenery-ground.js'
 import { sceneryOf, itemsIn, hidesOverlay, artOf, drift, CELL } from '../renderer/scenery/place.js'
 import { pictureBox } from '../renderer/scenery/pictures.js'
@@ -211,4 +211,15 @@ test('drift: the same for a tile whoever asks, between 0 and 1, and slow over th
   assert.ok(step < 0.16, `one tile on it moves by at most ${step}`)
   assert.notEqual(drift(3, 4, SEED, 1, 10), drift(3, 4, SEED, 2, 10), 'another salt, another land')
   assert.notEqual(drift(3, 4, SEED, 1, 10), drift(3, 4, SEED + 1, 1, 10), 'another world, another land')
+})
+
+// (a landmark kept as one picture, render/sheet.js: its paving, the foot of its wall)
+test('where a square of a big picture lies nothing grows up through it; what lies under it is as ever', () => {
+  const N = 40, field = lies => Array.from({ length: N }, () => Array.from({ length: N }, (_, x) => ({ skin: x % 9 ? 'ow_grass_0' : 'ow_dirt_0', ...(lies && { lies }) })))
+  const of = (look, map) => itemsIn(look, artOf(map), 0, 0, N, N, 0, 0, SEED)
+  for (const [name, look] of Object.entries(LOOKS)) {
+    const open = of(look, field()), covered = of(look, field('mn_keep_g_3_8'))
+    if (name === DEFAULT_LOOK) assert.ok(open.filter(i => !i.under).length > 50, 'flowers and tufts on the open grass')
+    assert.deepEqual(covered, open.filter(i => i.under), name)
+  }
 })

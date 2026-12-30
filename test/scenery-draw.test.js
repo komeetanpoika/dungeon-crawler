@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { pictureBox, buildPictures, ready } from '../renderer/scenery/pictures.js'
 import { drawItems, itemBox } from '../renderer/scenery/draw.js'
 import { PICTURES, LOOKS } from '../renderer/data/scenery.js'
+import { pixelCanvas } from './helpers/pixel-canvas.js'
 
 // a canvas that writes down what is drawn on it
 export function fakeCanvas() {
@@ -70,4 +71,27 @@ test('an item with a clip is drawn on its cells only, and a picture made to be c
   // a cell is 16 art pixels: cell (2, 3) at two screen pixels to one, less the offset
   assert.deepEqual(calls[2], ['rect', 2 * 32 - 10, 3 * 32 - 20, 32, 32])
   assert.deepEqual(calls[3], ['rect', 3 * 32 - 10, 3 * 32 - 20, 32, 32])
+})
+
+test('many pictures on one sheet are drawn to the same screen pixels as each on its own', () => {
+  // tiles of pixels all of their own, some with holes
+  const tiles = {}
+  let ink = 1
+  for (const t of ['a0', 'a1', 'b0', 'b1', 'b2', 'b3', 'c0']) {
+    const c = tiles[t] = pixelCanvas(16, 16)
+    for (let i = 0; i < 256; i++) if ((i * 7 + ink) % 5) { ink++; c.data.set([ink & 255, ink >> 8 & 255, 9, 255], i * 4) }
+  }
+  const defs = { tall: { tiles: [['a0'], ['a1']], foot: [8, 31] }, wide: { tiles: [['b0', 'b1'], ['b2', null]], foot: [16, 23], cut: true }, one: { tiles: [['c0']], foot: [3, 15] }, gone: { tiles: [['nowhere']], foot: [8, 15] } }
+  const made = [], canvas = () => { const c = pixelCanvas(); made.push(c); return c }
+  const each = buildPictures(tiles, canvas, defs, 2), before = made.length
+  const all = buildPictures(tiles, canvas, defs, 2, { oneSheet: true })
+  assert.equal(made.length - before, 1, 'one canvas')
+  assert.deepEqual(Object.keys(all).sort(), Object.keys(each).sort())
+  for (const [n, p] of Object.entries(all)) assert.deepEqual([p.w, p.h, p.fx, p.fy, p.cut], ['w', 'h', 'fx', 'fy', 'cut'].map(k => each[n][k]), n)
+  const items = Object.keys(defs).flatMap((pic, i) => [false, true].map(flip => ({ pic, x: 24 + 30 * i, y: 40 + (flip ? 38 : 0), flip })))
+  for (const k of [2, 1]) {
+    const [a, b] = [each, all].map(pictures => { const c = pixelCanvas(260, 180); drawItems(c.getContext(), items, pictures, k, 5, 3); return c })
+    assert.ok(a.data.some(v => v), 'something is drawn')
+    assert.ok(Buffer.compare(Buffer.from(a.data), Buffer.from(b.data)) === 0, `at ${k} screen pixels to one`)
+  }
 })

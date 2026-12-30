@@ -16,10 +16,10 @@ import { houseDoorsForMap } from './houses.js'
 import { monstersForOpenMap } from './monsters.js'
 
 // Vision classes for blocking cells, keyed off the art that blocks: open
-// water never impedes sight (losClear); foliage is shallow cover — a ray
-// crosses up to LOS_TREE_BUDGET such cells (losSoft). Rocks, buildings and
-// ruins stay fully opaque. See hasLineOfSight in entities.js.
-export const LOS_CLEAR_PREFIXES = ['ow_water_', 'ow_pond_', 'ow_shore_', 'ow_mud_']
+// water never impedes sight, nor reeds standing in it (losClear); foliage is
+// shallow cover — a ray crosses up to LOS_TREE_BUDGET such cells (losSoft).
+// Rocks, buildings and ruins stay fully opaque. See hasLineOfSight in entities.js.
+export const LOS_CLEAR_PREFIXES = ['ow_water_', 'ow_pond_', 'ow_shore_', 'ow_mud_', 'ow_deco_tallreed']
 export const LOS_SOFT_PREFIXES = ['ow_tree_', 'ow_deadtree_', 'ow_greytree_', 'ow_bush_', 'ow_shrub_', 'ow_mushroom', 'ow_cactus']
 // Mountains (peak fill and cliff rims): a sight line to one may cross other
 // mountain cells — the range is seen whole from a distance — but nothing

@@ -20,7 +20,10 @@ export function drawItems(ctx, items, pictures, k, ox = 0, oy = 0) {
       for (const [cx, cy] of it.clip) ctx.rect(cx * CELL_PX * k - ox, cy * CELL_PX * k - oy, CELL_PX * k, CELL_PX * k)
       ctx.clip()
     }
-    ctx.drawImage(p.canvas, (it.x - p.fx) * k - ox, (it.y - p.fy) * k - oy, p.w * k, p.h * k)
+    const x = (it.x - p.fx) * k - ox, y = (it.y - p.fy) * k - oy
+    // (a picture that shares its canvas with others has its own part of it)
+    if (p.sw) ctx.drawImage(p.canvas, p.sx, p.sy, p.sw, p.sh, x, y, p.w * k, p.h * k)
+    else ctx.drawImage(p.canvas, x, y, p.w * k, p.h * k)
     if (it.clip) ctx.restore()
     n++
   }

@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   serializeGrid, applyMap, renameMap, deleteMap,
-  listMaps, getActive, getMap,
+  listMaps, getActive, getMap, cellText,
 } from '../tools/tile-editor/painter-maps.js'
 
 const grid = (rows) => rows.map(r => r.slice())
@@ -100,6 +100,17 @@ describe('listMaps / getActive / getMap', () => {
     const store = { c: { active: 'gone', maps: { real: serializeGrid([['a']], [[null]]) } } }
     assert.equal(getActive(store, 'c'), 'real')
   })
+})
+
+describe('cellText', () => {
+  const g = { base: [['ow_grass_0', null], ['ow_water_0', 'ow_dirt_0']], overlay: [['ow_tree_small', null], [null, null]], props: [[null, null], [null, { collision: 'wall' }]] }
+  it('says which cell it is, its ground and what stands on it', () => {
+    assert.equal(cellText(g, 0, 0), '0, 0: ow_grass_0, ow_tree_small')
+    assert.equal(cellText(g, 0, 1), '0, 1: ow_water_0')
+    assert.equal(cellText(g, 1, 0), '1, 0: empty')
+  })
+  it('and the way set by hand', () => assert.equal(cellText(g, 1, 1), '1, 1: ow_dirt_0 (wall)'))
+  it('says nothing off the map', () => { for (const [x, y] of [[2, 0], [0, 2], [-1, 0]]) assert.equal(cellText(g, x, y), '') })
 })
 
 describe('serializeGrid — properties layer', () => {

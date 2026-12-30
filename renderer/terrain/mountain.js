@@ -11,6 +11,7 @@
 // (`ow_mtn_shade_N`), as in the sheet's example strips; rocks are keyed
 // scatters on the prop layer.
 import { hash, EDGE_SHAPES, edgeTileName, edgeTileNames, stampEdges } from './edges.js'
+import { NO_ORIGIN } from './lib.js'
 export { EDGE_SHAPES }
 const seq = (p, n) => Array.from({ length: n }, (_, i) => `${p}_${i}`)
 export const LAT_PX = 4, LAT_PY = 3   // lattice period in cells
@@ -48,8 +49,10 @@ export function stampMass(b, rng, x, y) {
   if (!isMountainGround(b.palette[b.ground[y][x]])) stampFloor(b, x, y)
 }
 // Plain mountain floor picked by position — no rng draw, so passes that run
-// after the tree planter can lay it without moving a tree.
-export function stampFloor(b, x, y) { if (b.in(x, y)) b.g(x, y, MTN.ground[hash(x, y, 3) % 7]) }
+// after the tree planter can lay it without moving a tree. (By common tile:
+// the builder's origin, lib.js.)
+const floorSkin = (b, x, y) => MTN.ground[hash((b.origin?.x ?? 0) + x, (b.origin?.y ?? 0) + y, 3) % 7]
+export function stampFloor(b, x, y) { if (b.in(x, y)) b.g(x, y, floorSkin(b, x, y)) }
 // A boulder: a keyed rock scatter on the prop layer, blocked.
 export function stampRock(b, rng, x, y) {
   if (!b.in(x, y)) return
@@ -148,7 +151,7 @@ export function fillGrassPockets(b, { maxSize = 12 } = {}) {
 // A Wilds road (ow_road_*) is no grass: the floor meets it with no fringe.
 const besideFloor = n => isMountainGround(n) || (!!n && n.startsWith('ow_road_'))
 export function stampGroundEdge(b) {
-  return stampEdges(b, { base: isMountainGround, inside: besideFloor, prefix: 'ow_mtn_edge', variants: EDGE_VARIANTS, plain: (x, y) => MTN.ground[hash(x, y, 3) % 7] })
+  return stampEdges(b, { base: isMountainGround, inside: besideFloor, prefix: 'ow_mtn_edge', variants: EDGE_VARIANTS, plain: (x, y) => floorSkin(b, x, y) })
 }
 
 // Shape for a mass cell from its neighbourhood: f = which of the four sides
@@ -174,12 +177,18 @@ export function rimShape(f, d, { walls = 'ridge' } = {}) {
 //          and a corner cell joining two such walls turns with them;
 //          'lattice' — they are a thin lattice
 export function stampMountainRim(b, rng, { apron = false, walls = 'ridge' } = {}) {
-  const pick = a => a[Math.floor(rng() * a.length)]
-  // avoid repeating the piece to the W or N
+  // A builder given an origin (lib.js) picks by common tile and draws nothing
+  // from `rng`: a stream's picks hang on the order and count of the cells
+  // before, which differ between two builders of one land.
+  const byTile = !!b.origin && b.origin !== NO_ORIGIN
+  const ox = b.origin?.x ?? 0, oy = b.origin?.y ?? 0
+  const pick = (a, x, y) => a[byTile ? hash(ox + x, oy + y, 45) % a.length : Math.floor(rng() * a.length)]
+  // avoid repeating the piece to the W or N (a ridge piece's W and N
+  // neighbours are of the other set, by zig, so this never narrows the pick)
   const pickFresh = (a, x, y) => {
     const used = new Set([b.palette[b.prop[y]?.[x - 1]], b.palette[b.prop[y - 1]?.[x]]])
     const free = a.filter(n => !used.has(n))
-    return pick(free.length ? free : a)
+    return pick(free.length ? free : a, x, y)
   }
   const paint = []
   for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
@@ -199,10 +208,11 @@ export function stampMountainRim(b, rng, { apron = false, walls = 'ridge' } = {}
       if (closed.every(([dx, dy]) => shapeAt.get(`${x + dx},${y + dy}`) === 'wall')) cell[2] = 'wall'
     }
   }
-  const zig = (x, y) => ((x + y) & 1) === 0 ? MTN.ridge.dr : MTN.ridge.dl
+  const zig = (x, y) => ((ox + x + oy + y) & 1) === 0 ? MTN.ridge.dr : MTN.ridge.dl
   for (const [x, y, shape] of paint) {
+    const X = ox + x, Y = oy + y
     const skin = shape === 'wall' ? pickFresh(zig(x, y), x, y)
-      : MTN.lat[shape][((x % LAT_PX) + LAT_PX) % LAT_PX + LAT_PX * (((y % LAT_PY) + LAT_PY) % LAT_PY)]
+      : MTN.lat[shape][((X % LAT_PX) + LAT_PX) % LAT_PX + LAT_PX * (((Y % LAT_PY) + LAT_PY) % LAT_PY)]
     b.p(x, y, skin)
   }
   // shadow apron: mountain ground directly south of a mass wears the

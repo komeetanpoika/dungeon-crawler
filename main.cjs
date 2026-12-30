@@ -7,6 +7,7 @@ const { shouldReload } = require('./tools/monster-bench/watch-filter.cjs')
 const { watchTree } = require('./tools/monster-bench/watcher.cjs')
 const { tilePng } = require('./tools/tile-editor/tile-files.cjs')
 const { caseNameFrom, caseAsked, makeMapFiles } = require('./tools/tile-editor/map-files.cjs')
+const { writeSafely, readSaved } = require('./safe-write.cjs')
 
 // WSL2/WSLg: the hardware GPU process fails to initialize and can hang the
 // app before any window appears — always use software rendering.
@@ -18,11 +19,17 @@ const META_FILE = path.join(SAVE_DIR, 'meta.json')
 const CAVES_FILE = path.join(SAVE_DIR, 'caves.json')
 const TIMEWARP_FILE = path.join(SAVE_DIR, 'timewarp.json')
 const WILDS_FILE = path.join(SAVE_DIR, 'wilds.json')
+// The Kalevanlinna map's save, and where one that cannot be read is put aside.
+const KALEVA_FILE = path.join(SAVE_DIR, 'kaleva.json')
+const KALEVA_ASIDE = path.join(SAVE_DIR, 'kaleva-broken.json')
 const RULESETS_FILE = path.join(__dirname, 'renderer', 'data', 'rulesets.json')
 const PAINTER_MAPS_FILE = path.join(__dirname, 'renderer', 'data', 'painter-maps.json')
 const STRUCTURES_FILE = path.join(__dirname, 'renderer', 'data', 'structures.json')
 const SCENERY_PICTURES_FILE = path.join(__dirname, 'renderer', 'data', 'scenery-pictures.json')
 const SCENERY_CASES_FILE = path.join(__dirname, 'renderer', 'data', 'scenery-cases.json')
+// ... and an entrance being painted (npm run entrance), which is not kept in the repository.
+const STRIP_CASES_FILE = path.join(__dirname, 'renderer', 'data', 'strip-cases.generated.json')
+const POCKET_LAND_DIR = path.join(__dirname, 'renderer', 'data', 'pocket')
 // `--editor --case <name>`: the editor opened on a handover case
 // (tools/scenery-lab/handover.mjs). In that session painter-maps.json is
 // neither read nor written (tools/tile-editor/map-files.cjs).
@@ -33,7 +40,7 @@ if (caseAsked(process.argv) && !CASE) {
   console.error('--case needs a name of small letters, digits, - and _ (see tools/scenery-lab/handover.mjs)')
   app.exit(2)
 }
-const mapFiles = makeMapFiles({ painterFile: PAINTER_MAPS_FILE, casesFile: SCENERY_CASES_FILE, caseName: CASE })
+const mapFiles = makeMapFiles({ painterFile: PAINTER_MAPS_FILE, casesFile: SCENERY_CASES_FILE, stripsFile: STRIP_CASES_FILE, caseName: CASE })
 const ARENA_CONFIG_FILE = path.join(__dirname, 'arena-config.json')
 const TILES_DIR = path.join(__dirname, 'renderer', 'assets', 'tiles')
 const MONSTERS_DIR = path.join(__dirname, 'renderer', 'data', 'monsters')
@@ -107,6 +114,10 @@ ipcMain.handle('save-wilds', (_e, data) => fs.writeFileSync(WILDS_FILE, JSON.str
 ipcMain.handle('load-wilds', () => {
   try { return JSON.parse(fs.readFileSync(WILDS_FILE, 'utf8')) } catch { return null }
 })
+// (a text, read and judged by renderer/pocket/life-save.js. What goes wrong here is told: only a file that is not there is none.)
+ipcMain.handle('save-kaleva', (_e, text) => writeSafely(KALEVA_FILE, text))
+ipcMain.handle('load-kaleva', () => readSaved(KALEVA_FILE))
+ipcMain.handle('aside-kaleva', () => fs.renameSync(KALEVA_FILE, KALEVA_ASIDE))
 ipcMain.handle('open-editor', () => createEditorWindow())
 ipcMain.handle('quit-app', () => app.quit())
 ipcMain.handle('load-rulesets', () => {
@@ -139,6 +150,14 @@ ipcMain.handle('load-scenery-pictures', () => {
 })
 ipcMain.handle('save-scenery-pictures', (_e, data) =>
   fs.writeFileSync(SCENERY_PICTURES_FILE, JSON.stringify(data, null, 2)))
+
+// A region of the Kalevanlinna map as stored, gzipped (tools/pocket/lay-land.mjs
+// writes it), asked for when that map is opened; only a region's name is a file.
+ipcMain.handle('load-pocket-land', async (_e, name) => {
+  const { REGIONS } = await import('./renderer/pocket/kaleva.js')
+  if (!REGIONS.includes(name)) throw new Error(`no stored land "${name}"`)
+  return fs.promises.readFile(path.join(POCKET_LAND_DIR, `${name}.land`))
+})
 
 ipcMain.handle('bench-save-monster', (_e, name, patch) => {
   if (!BENCH || name !== BENCH) throw new Error(`bench: refusing to save "${name}"`)

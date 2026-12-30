@@ -32,6 +32,7 @@ import { addFloat, speakFrom, sayDuration, announce } from './feedback.js'
 import { sfx } from './sfx.js'
 import { isWalkable, hasLineOfSight } from './entities.js'
 import { canMoveTo } from './nav.js'
+import { onGround } from './ground.js'
 
 const S = 32
 export const WRATH_TIME = 240   // s of play a wronged tribe holds its grudge
@@ -180,7 +181,7 @@ export function summonNear(state, e, name, { min = 1, max = 2, extra = {}, rng =
       if (d < min || d > max) continue
       const x = e.x + dx, y = e.y + dy
       const c = map[y]?.[x]
-      if (!c || !isWalkable(c.tile, c) || c.over || taken.has(`${x},${y}`)) continue
+      if (!c || !isWalkable(c.tile, c) || c.over || taken.has(`${x},${y}`) || (e.ground && !onGround(e.ground, x, y))) continue
       if (!canMoveTo(map, x * S + S / 2, y * S + S / 2, half)) continue
       ;(hasLineOfSight(map, e.y, e.x, y, x) ? seen : unseen).push({ x, y })
     }

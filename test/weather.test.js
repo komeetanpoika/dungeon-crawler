@@ -189,6 +189,13 @@ describe('lightSources', () => {
     assert.ok(Math.abs(ls[0].strength - 0.5) < 1e-9)
     assert.equal(ls[1].px, 32 + 16)
   })
+
+  it('leaves a fire on a stand to the place it is part of, whose lights come as they are', () => {
+    const own = { px: 80, py: 50, r: 7.6, strength: 1, glow: 0 }
+    const state = { entities: [{ ...makeCampfire(2, 2), stand: 'lock' }], lock: { lights: [own] } }
+    assert.deepEqual(lightSources(state), [own])
+    assert.deepEqual(lightSources({ ...state, lock: null }), [], 'with no dark round the bowl its fires light nothing')
+  })
 })
 
 describe('weatherLook', () => {
@@ -240,9 +247,11 @@ describe('day cycle on every open map', () => {
       assert.equal(cfg?.dayCycle, true, `${data.name} has no day cycle`)
       assert.equal(!!cfg.fog, data.name === 'lake-1-ferry', `${data.name} fog`)
     }
-    // one entry per open map, plus the Wilds (renderer/wilds/), which has no OPEN_MAPS entry
+    // one entry per open map, plus the Wilds (renderer/wilds/) and the pocket
+    // test map (renderer/pocket/), which have no OPEN_MAPS entry
     assert.equal(weatherFor({ name: 'wilds' })?.dayCycle, true)
-    assert.equal(Object.keys(WEATHER).length, Object.keys(OPEN_MAPS).length + 1)
+    assert.equal(weatherFor({ name: 'pocket' })?.dayCycle, true)
+    assert.equal(Object.keys(WEATHER).length, Object.keys(OPEN_MAPS).length + 2)
   })
 })
 

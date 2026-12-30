@@ -50,6 +50,8 @@
 //
 //   e.duel      in the ring: a bout under way (`e.walrus.live`), or just over
 //   e.paid      this walrus has given his chest's roll
+//   e.prize     what he gives, where it is settled beforehand (pocket/life-strand.js); none: a roll
+//   e.ground    where he has one (systems/ground.js) no leap and no rush of his ends beyond it
 //   e.walrus    { state, t, live, grace, gap, cd: { flop, charge, bellow }, rest, out, say, last,
 //                 to { px, py }, from { px, py }, aim, len, struck, pay }
 //               state: 'sit' | 'home' | 'yield' at peace; 'enter' | 'stalk' |
@@ -60,6 +62,7 @@ import { CREATURE_HIT, CREATURE_UPDATE } from '../creatures.js'
 import { tuningOf, getMonsterDef, entityPose } from '../monsters.js'
 import { hasLineOfSight, isWalkable } from '../entities.js'
 import { canMoveTo } from '../nav.js'
+import { onGround } from '../ground.js'
 import { act } from '../act.js'
 import { damagePlayer } from '../player-damage.js'
 import { startKnockback } from '../knockback.js'
@@ -156,6 +159,7 @@ function ensure(e) {
 // The ring: its middle in px and its radius in tiles.
 const homeOf = e => (e.home ? { px: e.home.x * S + S / 2, py: e.home.y * S + S / 2 } : postOf(e))
 const ringOf = (e, T) => (Number.isFinite(e.ring) ? e.ring : T.ring)
+const onHis = (e, px, py) => !e.ground || onGround(e.ground, Math.floor(px / S), Math.floor(py / S))
 const fromHome = (e, px, py) => { const h = homeOf(e); return Math.hypot(px - h.px, py - h.py) / S }
 
 function say(e, m, state, line, must = false) {
@@ -256,7 +260,7 @@ function layPrize(e, state) {
     if (d < best) { best = d; at = { x, y } }
   }
   state.entities.push({
-    type: 'floating_item', contents: rollChestLoot(e.lootDepth ?? 1, Math.random, player), x: at.x, y: at.y,
+    type: 'floating_item', contents: e.prize ?? rollChestLoot(e.lootDepth ?? 1, Math.random, player), x: at.x, y: at.y,
     startPx: e.px, startPy: e.py, targetPx: at.x * S + S / 2, targetPy: at.y * S + S / 2,
     px: e.px, py: e.py, progress: 0, duration: 0.35,
   })
@@ -336,7 +340,7 @@ function landing(e, state, T) {
   const dx = px - e.px, dy = py - e.py, len = Math.hypot(dx, dy)
   for (let back = 0; back < len; back += 8) {
     const x = px - dx / len * back, y = py - dy / len * back
-    if (canMoveTo(map, x, y, half(e))) return { px: x, py: y }
+    if (canMoveTo(map, x, y, half(e)) && onHis(e, x, y)) return { px: x, py: y }
   }
   return { px: e.px, py: e.py }
 }
@@ -379,9 +383,10 @@ function reachOf(e, m, state, T) {
   for (let s = 8; s <= most; s += 8) if (blocked(e, state, T, e.px + dx * s, e.py + dy * s, e.px + dx * (s - 8), e.py + dy * (s - 8))) return s - 8
   return most
 }
-// What ends a rush on the way from (x0, y0) to (px, py): 'rock', 'edge' (the ring's, in a bout) or null.
+// What ends a rush on the way from (x0, y0) to (px, py): 'rock', 'edge' (the ring's, in a bout, or his ground's) or null.
 function blocked(e, state, T, px, py, x0, y0) {
   if (!canMoveTo(state.map, px, py, half(e))) return 'rock'
+  if (!onHis(e, px, py)) return 'edge'
   if (e.duel && fromHome(e, px, py) > ringOf(e, T) - T.rim && fromHome(e, px, py) > fromHome(e, x0, y0)) return 'edge'
   return null
 }

@@ -1,5 +1,6 @@
 // The scenery lab's server: the repository as plain files, so the gallery
 // page imports the game's own modules (renderer/) and the lab's side by side.
+// tools/pocket/render.mjs --look draws its page over it too.
 //
 //   node tools/scenery-lab/serve.mjs        ->  http://localhost:5199/  (PORT=… for another)
 //
@@ -20,8 +21,8 @@ http.createServer((req, res) => {
   try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname) } catch { res.writeHead(400); res.end(); return }
   if (p === '/') { res.writeHead(302, { location: LAB }); res.end(); return }
   if (p === LAB) p += 'index.html'
-  // the game loads its tiles from ./assets/ beside the page
-  if (p.startsWith(`${LAB}assets/`)) p = `/renderer/assets/${p.slice(LAB.length + 'assets/'.length)}`
+  // the game loads its tiles from ./assets/ beside the page, whichever tool's it is
+  p = p.replace(/^\/tools\/[\w-]+\/assets\//, '/renderer/assets/')
   const file = path.join(ROOT, p)
   if (!file.startsWith(ROOT + path.sep) || p.includes('/node_modules/') || p.includes('/.')) { res.writeHead(403); res.end(); return }
   fs.readFile(file, (err, body) => {

@@ -38,6 +38,9 @@ the project holds in them are offered under the MIT licence.
   (`assets/cuts/monsteri.png`), and `renderer/assets/tiles/weapon_maunonmiekka.png`
   was pixelized from a hand drawing. Both drawings were supplied by the project
   owner, and their authors agreed to release them under the MIT licence.
+- `renderer/assets/kaleva/*.png`, the ruins, the copper bowl and its lights on the
+  Kalevanlinna map, were drawn for the project. They may be repainted in any editor; the
+  text plan beside each says where one can walk.
 - Sprites drawn by the project's scripts: items, props and floors
   (`tools/npc-placeholders.mjs`), bows, wands and ammo (`tools/make-ranged-tiles.mjs`,
   `make-firewand-tile.mjs`, `make-ukonvasara-tile.mjs`), the dragon boss sheet

@@ -1,5 +1,5 @@
 // A live check of the party in the real game: Electron on this display with a
-// throwaway profile, Adventure, the `party` cheat, following, switching, a cave
+// throwaway profile, the Wilds, the `party` cheat, following, switching, a cave
 // and back (the purse must survive), and a reload that brings the party back.
 // One ok/FAIL line per check, non-zero exit on any failure. One to two
 // minutes on this machine (56 s idle, about 2 min under load: the Wilds start
@@ -38,12 +38,11 @@ try {
   await sleep(4000)
   const ev = (fn, arg) => page.evaluate(fn, arg)
   const shot = name => page.screenshot({ path: path.join(SHOTS, `party-${name}.png`) })
-  const startAdventure = async () => {
-    // the title by the keyboard: its signpost canvas lies over the buttons and
-    // takes a click; Enter confirms the entry selected first, Adventure
+  const startWilds = async () => {
+    // the Wilds have no entry on the title: their cheat is typed on it, once it is up
     for (const until = Date.now() + 30_000; Date.now() < until; await sleep(200))
       if (await ev(() => document.querySelector('#menu-overlay .menu-btn.selected')?.textContent === 'Adventure')) break
-    await page.keyboard.press('Enter')
+    await page.keyboard.type('wilds', { delay: 60 })
     for (const until = Date.now() + 60_000; Date.now() < until; await sleep(250))
       if (await ev(() => !!(window.__dc?.state && window.__dc.wilds))) return true
     return false
@@ -58,7 +57,7 @@ try {
   const near = (sp, max) => !!sp && sp.n === 3 && sp.ds.length === 2 && sp.ds.every(d => d <= max)
   const fmt = sp => sp ? `members ${sp.n}, distances ${sp.ds.map(d => d.toFixed(1)).join('/')}` : 'no party'
 
-  const started = await startAdventure()
+  const started = await startWilds()
   check(started, 'the Wilds started', started ? '' : 'no run after 60 s: nothing else is checked')
   if (!started) throw STOP
   await page.bringToFront()
@@ -152,7 +151,7 @@ try {
   await sleep(500)
   await page.reload()
   await sleep(3000)
-  const ok2 = await startAdventure()
+  const ok2 = await startWilds()
   await sleep(800)
   sp = ok2 ? await spread() : null
   check(ok2 && !!sp && sp.n === 3, 'reload and start again: the party has three members', fmt(sp))

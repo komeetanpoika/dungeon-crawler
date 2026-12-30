@@ -138,3 +138,25 @@ describe('png-write round trip', () => {
     assert.deepEqual([...img.pixels], [...rgba])
   })
 })
+
+describe('encodePng for pictures of few colours', () => {
+  // `n` colours, some clear and some half clear, scattered over 64 x 40
+  const picture = n => {
+    const pixels = new Uint8Array(64 * 40 * 4)
+    for (let i = 0; i < 64 * 40; i++) { const c = i < n ? i : (Math.imul(i, 2654435761) >>> 16) % n; pixels.set([c & 255, c >> 4, (c * 31) & 255, c % 5 === 0 ? 0 : c % 5 === 1 ? 90 : 255], i * 4) }
+    return pixels
+  }
+  it('has a palette where there are 256 colours at most, and is the same dot for dot', () => {
+    for (const n of [1, 60, 256]) {
+      const pixels = picture(n), png = encodePng(64, 40, pixels, { few: true }), back = decodePng(png)
+      assert.equal(png[25], 3, 'a palette')
+      assert.deepEqual([back.width, back.height], [64, 40])
+      assert.ok(Buffer.compare(back.pixels, pixels) === 0, `${n} colours`)
+    }
+  })
+  it('has every dot in full where there are more', () => {
+    const pixels = picture(257), png = encodePng(64, 40, pixels, { few: true })
+    assert.equal(png[25], 6)
+    assert.ok(Buffer.compare(decodePng(png).pixels, pixels) === 0)
+  })
+})

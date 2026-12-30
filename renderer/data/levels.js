@@ -206,6 +206,15 @@ export const LEVEL_CONFIG = [
   // played through a 240x240 window. Densities are moot (the pieces carry
   // their own spawns); the row enables the level20 cheat.
   { depth: 20, mapW: 240, mapH: 240, staircaseWidth: 1, guardCount: 0, monsterDensity: 0, trapDensity: 0, puzzleDensity: 0, weaponDensity: 0, potionDensity: 0, landmark: null, weapons: ['dagger'] },
+  // Depth 21 — the pocket test map (renderer/pocket/): a small outside whose
+  // desert opens into a far bigger inside. The row enables the level21 cheat.
+  { depth: 21, mapW: 240, mapH: 240, staircaseWidth: 1, guardCount: 0, monsterDensity: 0, trapDensity: 0, puzzleDensity: 0, weaponDensity: 0, potionDensity: 0, landmark: null, weapons: ['dagger'] },
+  // Depth 22 — the mirage, the pocket's second test map (renderer/pocket/mirage.js):
+  // a desert with an open edge and a far bigger deep. The row enables level22.
+  { depth: 22, mapW: 240, mapH: 240, staircaseWidth: 1, guardCount: 0, monsterDensity: 0, trapDensity: 0, puzzleDensity: 0, weaponDensity: 0, potionDensity: 0, landmark: null, weapons: ['dagger'] },
+  // Depth 23 — the Kalevanlinna map, the pocket's third test map (renderer/pocket/kaleva.js):
+  // the walled city with three regions round it, each opening onto a deep. The row enables level23.
+  { depth: 23, mapW: 240, mapH: 240, staircaseWidth: 1, guardCount: 0, monsterDensity: 0, trapDensity: 0, puzzleDensity: 0, weaponDensity: 0, potionDensity: 0, landmark: null, weapons: ['dagger'] },
 ].map(c => ({ ...c, lootTier: LOOT_TIERS[c.depth] ?? 1 }))
 
 export const DEPTH_THEMES = [
@@ -255,7 +264,7 @@ export const DEPTH_THEMES = [
   // backgrounds follow the biome: forest 7-12 (Clearings, the three leap
   // maps, River Split, Mountain Pass), desert 13-15, sea 16-18.
   {
-    depths: [7, 8, 9, 10, 11, 12, 20],   // 20: the Wilds
+    depths: [7, 8, 9, 10, 11, 12, 20, 21, 22, 23],   // 20: the Wilds, 21 to 23: the pocket test maps
     floorTile: 'floor',
     bgColor:  '#0a1208',
     tint:     null,
@@ -305,3 +314,13 @@ export const ADVENTURE_DEPTH = 7
 // The Wilds — the endless generated world (renderer/wilds/). Depth 19 is the
 // house interiors.
 export const WILDS_DEPTH = 20
+
+// The pocket test map (renderer/pocket/): cheat-only (pocket, level21), never saved.
+export const POCKET_DEPTH = 21
+// Its second test map, the mirage (renderer/pocket/mirage.js): cheat-only
+// (mirage, level22), never saved. Both are run mode 'pocket'.
+export const MIRAGE_DEPTH = 22
+// Its third, the Kalevanlinna map (renderer/pocket/kaleva.js): cheat-only
+// (kaleva, level23), never saved.
+export const KALEVA_DEPTH = 23
+export const isPocketDepth = depth => depth === POCKET_DEPTH || depth === MIRAGE_DEPTH || depth === KALEVA_DEPTH

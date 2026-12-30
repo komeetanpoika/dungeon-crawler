@@ -277,16 +277,16 @@ const inputOf = overlay => overlay.children[0].children.find(c => c.tag === 'inp
 const META = { deepestReached: 0, runsCompleted: 0, treasureStolen: false }
 
 describe('the Online menu', () => {
-  // 2026-11-15: the title is Adventure (the Wilds), Dungeon Rush and PvP arena;
-  // the old map-by-map Adventure and Timewarp left it (their maps answer to the level cheats).
+  // The title is Adventure, Dungeon Rush and PvP arena. Adventure is the Kalevanlinna map (game.js); the Wilds, the old
+  // map-by-map Adventure and Timewarp left it (they answer to cheats).
   it('the web title is Adventure, Dungeon Rush, PvP arena', () => {
     const d = stubDomFull({ isWeb: true })
     try {
       const got = []
-      showTitle(META, { onWilds: () => got.push('wilds'), onRush: () => got.push('rush'), onPvpArena: () => got.push('pvp') })
+      showTitle(META, { onAdventure: () => got.push('adventure'), onRush: () => got.push('rush'), onPvpArena: () => got.push('pvp') })
       assert.deepEqual(labelsOf(d.overlay), ['Adventure', 'Dungeon Rush', 'PvP arena'])
       for (const b of buttonsOf(d.overlay)) b.listeners.click()
-      assert.deepEqual(got, ['wilds', 'rush', 'pvp'])
+      assert.deepEqual(got, ['adventure', 'rush', 'pvp'])
     } finally { d.cleanup() }
   })
   it('the desktop title adds the editor and Quit, and has no Timewarp or Wilds entry', () => {
@@ -305,15 +305,6 @@ describe('the Online menu', () => {
       assert.equal(titleOf(d.overlay), 'DUNGEON CRAWLER')
       assert.deepEqual(labelsOf(d.overlay), ['Adventure', 'Dungeon Rush', 'PvP arena', 'Settings', 'Open Editor', 'Quit'])
       assert.ok(!panel.children.some(c => /Deepest|Runs|Treasure/.test(c.textContent)), 'the old Adventure stats line is still under the title')
-    } finally { d.cleanup() }
-  })
-  it('Adventure starts the Wilds', () => {
-    const d = stubDomFull({ isWeb: false })
-    try {
-      let wilds = false, old = false
-      showTitle(META, { onWilds: () => { wilds = true }, onAdventure: () => { old = true } })
-      buttonsOf(d.overlay)[0].listeners.click()
-      assert.deepEqual([wilds, old], [true, false])
     } finally { d.cleanup() }
   })
   it('Online: Quick match, Play with friends, Back — and Escape goes back', () => {
@@ -467,6 +458,22 @@ describe('setSubtitle', () => {
       delete globalThis.window
     }
   })
+  it('hands back the line it wrote (the Kalevanlinna build watches it), and nothing with no screen up', () => {
+    const { overlay } = stubDomWithKeys()
+    try {
+      showMessage({ title: 'Paused', lines: ['a line'] })
+      const line = setSubtitle('Loading the world…')
+      const panel = overlay.children[0]
+      assert.ok(line === panel.children[1], 'the node right under the title')
+      assert.equal(line.textContent, 'Loading the world…')
+      assert.ok(setSubtitle('again') === line, 'the same node when it is set again')
+      hide()
+      assert.equal(setSubtitle('z'), null)
+    } finally {
+      delete globalThis.document
+      delete globalThis.window
+    }
+  })
 })
 
 describe('class picker hints (2a)', () => {
@@ -487,7 +494,7 @@ describe('class picker hints (2a)', () => {
   })
 })
 
-import { showPause, showSound, showControls, showSettings, volumeLabel } from '../renderer/ui/menu.js'
+import { showPause, showSound, showControls, showSettings, showChoice, volumeLabel } from '../renderer/ui/menu.js'
 
 // the stub keeps every screen ever shown: the last panel is the one on show
 const latest = overlay => overlay.children.at(-1).children.filter(c => c.tag === 'button')
@@ -503,6 +510,25 @@ describe('the settings screens', () => {
       assert.deepEqual(latest(overlay).map(b => b.textContent), ['Resume', 'Sound', 'Restart', 'Quit to Title'])
       showSettings({ onSound: f, onControls: null, onBack: f })
       assert.deepEqual(latest(overlay).map(b => b.textContent), ['Sound', 'Back'])
+    } finally { hide(); delete globalThis.document; delete globalThis.window }
+  })
+
+  it('has Start over in the place of Restart when told to', () => {
+    const overlay = stubDom()
+    try {
+      const f = () => {}
+      showPause({ onResume: f, onSound: f, onControls: f, onRestart: f, onQuitToTitle: f, restartLabel: 'Start over' })
+      assert.deepEqual(latest(overlay).map(b => b.textContent), ['Resume', 'Sound', 'Controls', 'Start over', 'Quit to Title'])
+    } finally { hide(); delete globalThis.document; delete globalThis.window }
+  })
+
+  it('a choice begins on its first answer, or on the one it is told to', () => {
+    const { press } = stubDomWithKeys()
+    try {
+      const got = [], buttons = ['yes', 'no'].map(label => ({ label, onSelect: () => got.push(label) }))
+      showChoice({ title: 'Sure?', buttons }); press('Enter')
+      showChoice({ title: 'Sure?', buttons, selected: 1 }); press('Enter')
+      assert.deepEqual(got, ['yes', 'no'])
     } finally { hide(); delete globalThis.document; delete globalThis.window }
   })
 

@@ -3,9 +3,10 @@ import { dataURLToImageData, extractPalette } from './palette.js'
 import { buildLibrary } from './library.js'
 import {
   SIZE, sanitizeTileName, tileNameHint, canWrap, validSize, imageDataToGrid,
-  splitPieces, joinPieces, pictureEntry, sanitizePictureName, pictureNameProblem,
+  splitPieces, joinPieces, pictureEntry, sanitizePictureName, pictureNameProblem, toneTile,
 } from './lib.js'
 import { PICTURES } from '../../renderer/data/scenery.js'
+import { splitTone } from '../../renderer/data/kaleva-tones.js'
 import { pictureDefsFromFile, withFilePictures, pictureBox, pieceTile } from '../../renderer/scenery/pictures.js'
 import { fitsBox } from '../../renderer/scenery/place.js'
 import { initRulesUI } from './rules-ui.js'
@@ -23,6 +24,14 @@ const saveRulesBtn = document.getElementById('save-rules')
 const buildView = document.getElementById('build-view')
 const tabBuild = document.getElementById('tab-build')
 let library   // set once buildLibrary resolves; declared here so showTab can reach it
+// `--editor --case <name>` (main.cjs): the editor opened on a handover case
+// (tools/scenery-lab/handover.mjs). It starts in the Build tab, on the case.
+const caseName = new URLSearchParams(location.search).get('case')
+// Every tile on disk, for the Draw and Rules tabs, takes some seconds to read
+// and holds the page meanwhile: in a case session it waits until one of those
+// tabs is first shown.
+let wantTiles = null
+const tilesWanted = caseName ? new Promise(res => { wantTiles = res }) : Promise.resolve()
 
 function showTab(tab) {
   drawView.style.display  = tab === 'draw'  ? 'flex' : 'none'
@@ -36,6 +45,7 @@ function showTab(tab) {
   // The shared bottom library strip belongs to the Draw tab only.
   document.getElementById('library-bar').style.display = tab === 'build' ? 'none' : ''
   library?.setPickMode(null)   // a mode must never survive leaving the tab that set it
+  if (tab !== 'build') wantTiles?.()
   document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tab } }))
 }
 tabDraw.addEventListener('click', () => showTab('draw'))
@@ -43,9 +53,6 @@ tabRules.addEventListener('click', () => showTab('rules'))
 tabBuild.addEventListener('click', () => showTab('build'))
 // The Build tab hands its brush to the Rules tab to be tagged.
 document.addEventListener('assign-tile', () => showTab('rules'))
-// `--editor --case <name>` (main.cjs): the editor opened on a handover case
-// (tools/scenery-lab/handover.mjs). It starts in the Build tab, on the case.
-const caseName = new URLSearchParams(location.search).get('case')
 if (caseName) document.title = `Tile Editor: case ${caseName}`
 showTab(caseName ? 'build' : 'draw')
 
@@ -167,7 +174,7 @@ async function initTiles() {
   return names
 }
 
-const tilesReady = initTiles()
+const tilesReady = tilesWanted.then(initTiles)
 tilesReady.catch(err => {
   console.error('[tile-editor] palette load failed:', err)
   toast('Could not load tiles: ' + (err?.message ?? err), 'error')
@@ -328,17 +335,20 @@ picOpen.addEventListener('change', () => {
 })
 
 picOpen.disabled = true
-tilesReady.then(async () => {
+// (the Build tab's look draws with them too: they do not wait for the tiles)
+const picturesRead = (async () => {
   try {
     pictures.file = (await window.editorAPI.loadSceneryPictures()) ?? {}
   } catch (err) {
     console.error('[tile-editor] scenery pictures load failed:', err)
     toast('Could not load scenery pictures: ' + (err?.message ?? err), 'error')
   }
+  document.dispatchEvent(new CustomEvent('pictures-changed', { detail: {} }))
+})()
+Promise.all([tilesReady, picturesRead]).then(() => {
   renderPictureOpen()
   picOpen.disabled = false
   updatePictureHint()
-  document.dispatchEvent(new CustomEvent('pictures-changed', { detail: {} }))
 }).catch(() => {})
 
 savePictureBtn.addEventListener('click', async () => {
@@ -397,10 +407,11 @@ saveRulesBtn.addEventListener('click', async () => {
   }
 })
 
+const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height })
 async function imageFor(name) {
   if (!tileImages.has(name)) {
-    const img = new Image()
-    img.src = await window.editorAPI.readTile(name)
+    const img = new Image(), { skin, tone } = splitTone(name)
+    img.src = tone ? toneTile(await imageFor(skin), name, makeCanvas).toDataURL() : await window.editorAPI.readTile(name)
     await new Promise(res => { img.onload = res; img.onerror = res })
     tileImages.set(name, img)
   }
@@ -418,4 +429,8 @@ document.addEventListener('rules-edited', refreshSample)
 document.addEventListener('ruleset-changed', refreshSample)
 document.getElementById('reroll').addEventListener('click', refreshSample)
 
-initMapPainter({ state, imageFor, tilesReady, pictureDefs: () => withFilePictures(pictures.file), caseName })
+initMapPainter({
+  state, imageFor, caseName,
+  tileNames: caseName ? window.editorAPI.listTiles() : tilesReady,
+  pictureDefs: () => withFilePictures(pictures.file),
+})

@@ -18,11 +18,16 @@ function lookFrom(argv) {
 }
 
 // The bench also exposes window.__dc (dcdebug) for the test driver.
+// `--kaleva` opens the game on the Kalevanlinna map, as ?kaleva does on the web
+// (renderer/systems/cheats.js parsePocketFlag); a bench asked for too goes first.
+// `--life=off` with it, nobody on that map (lifeOff there).
 function benchQuery(argv) {
   const name = benchNameFrom(argv), look = lookFrom(argv)
-  const base = name ? `bench=${name}&dcdebug=1` : argv.includes('--dcdebug') ? 'dcdebug=1' : undefined
-  if (!look) return base
-  return base ? `${base}&look=${look}` : `look=${look}`
+  const parts = [
+    ...(name ? [`bench=${name}`] : []), ...(name || argv.includes('--dcdebug') ? ['dcdebug=1'] : []),
+    ...(look ? [`look=${look}`] : []), ...(argv.includes('--kaleva') && !name ? ['kaleva=1'] : []), ...(argv.includes('--life=off') ? ['life=off'] : []),
+  ]
+  return parts.length ? parts.join('&') : undefined
 }
 
 module.exports = { benchNameFrom, benchQuery, lookFrom }

@@ -2,7 +2,7 @@
 // explored, a rect round the player visible (systems/entities.js).
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { TILE, computePlayerFOV, maybeComputeFOV, computeOpenSight, maybeComputeOpenSight } from '../renderer/systems/entities.js'
+import { TILE, computePlayerFOV, maybeComputeFOV, computeOpenSight, maybeComputeOpenSight, exploreAll } from '../renderer/systems/entities.js'
 import { createMap } from '../renderer/systems/map.js'
 
 function openMap(w = 60, h = 40) {
@@ -50,6 +50,20 @@ describe('computeOpenSight', () => {
     computePlayerFOV(map, p, 8)
     assert.equal(map[20][28].visible, false, 'behind the wall again')
     assert.equal(map[26][30].visible, false)
+  })
+})
+
+describe('exploreAll', () => {
+  // (the pocket map's own maps are explored when the run starts, so a switch
+  // between them never loops over a whole map in one frame)
+  it('a map is explored whole once; after that open sight only lights', () => {
+    const map = openMap()
+    exploreAll(map)
+    assert.equal(count(map, 'explored'), 60 * 40)
+    map[0][0].explored = false            // a second loop over the map would set it again
+    exploreAll(map); computeOpenSight(map, { x: 20, y: 20 }, 10, 6)
+    assert.equal(map[0][0].explored, false)
+    assert.equal(count(map, 'visible'), 21 * 13)
   })
 })
 

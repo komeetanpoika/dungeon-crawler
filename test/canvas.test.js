@@ -1776,6 +1776,16 @@ describe('behind a dungeon wall', () => {
     assert.equal(r.clipBehind(map, 3, 1), false, 'a plain cell is not cut')
   })
 
+  it('nobody is cut at a solid tile that has a picture of its own', () => {
+    const map = grid()
+    map[1][2].over = true
+    map[2][2].tile = TILE.WALL
+    const r = rendererOn(orderCtx())
+    assert.ok(r.behindBox(map, 2, 1), 'a wall\'s face cuts him, as today')
+    map[2][2].lies = 'mn_keep_g_1_1'
+    assert.equal(r.behindBox(map, 2, 1), null, 'a square of a big picture says itself what is over him')
+  })
+
   it('a member seen through a top is seen whole: what the wall behind cut of him is drawn again, as faint as the top is open', () => {
     const map = grid()
     map[1][2].over = true

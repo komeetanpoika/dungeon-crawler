@@ -145,6 +145,22 @@ export const SAID = {
   round: 'On the stranger! Drink up, all of you.',
 }
 
+// Those who trade on the Kalevanlinna map alone (data/kaleva-life.js). Apart, so that the page of loot tables
+// (renderer/loot/) lists no shop that nobody finds; everything else asks for a trade through systems/coin.js tradeOf.
+export const VENDORS_APART = {
+  hermit: {
+    title: 'The hermit',
+    greet: ['Sit. The fire is free. The rest is not.', 'I came up here for the quiet. You are not quiet.'],
+    goods: [POTION, MUSHROOM, gear('wand', 'sparkwand'), gear('wand', 'frostwand')],
+  },
+  // (whatever he says to begin with, it tells how the pike is caught; and he has nothing that is a treasure of that map)
+  marsh_hunter: {
+    title: 'The hunter',
+    greet: ['Raw for the pike, cooked for you. Do not mix them up.', 'The big one comes up for raw meat, at the end of the pier. For nothing else.'],
+    goods: [MEAT, COOKED, ARROWS, BOLTS, gear('ranged', 'shortbow'), gear('ranged', 'bolas')],
+  },
+}
+
 // A village household's trade (interior/versions.js TRADE_LIST) is what the
 // one who keeps the house sells.
 export const HOME_VENDORS = { farmer: 'farmer', hunter: 'hunter', fisher: 'fisher', smith: 'smith', baker: 'baker', scholar: 'scholar', weaver: 'weaver' }

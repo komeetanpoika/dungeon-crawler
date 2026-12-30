@@ -27,9 +27,11 @@ export function isEnemy(e) {
 }
 
 // Things the player's weapons can hurt: every enemy, peaceful NPCs, and
-// every registry monster (passive ones like the nakki included).
+// every registry monster (passive ones like the nakki included). Never one
+// who is `safe` (the friends on the Kalevanlinna map): nothing harms or moves
+// them, and what is shot at them flies on.
 export function isHittable(e) {
-  if (e.dying > 0) return false
+  if (e.dying > 0 || e.safe) return false
   return isEnemy(e) || e.type === 'npc' || !!getMonsterDef(e.type)
 }
 

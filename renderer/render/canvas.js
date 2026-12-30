@@ -19,13 +19,16 @@ import { spriteKeyFor, REACT_TIME } from '../systems/npc.js'
 import { vendorOf } from '../systems/coin.js'
 import { drawNpcSheet } from './npc-sheets.js'
 import { NPC_SPECIES } from '../data/npcs.js'
-import { campfireAlpha, isBlueFire } from '../systems/campfire.js'
+import { campfireAlpha, flareScale, isBlueFire } from '../systems/campfire.js'
 import { creatureAlpha } from '../systems/creatures.js'
 import { ERUPT_TIME } from '../systems/monsters/maahinen.js'
-import { getMonsterDef, drawGeneratedMonster, isStoryCreature, drawMonsterFx, drawnTop } from '../systems/monsters.js'
+import { getMonsterDef, drawGeneratedMonster, isStoryCreature, drawMonsterFx, drawnTop, posedHead } from '../systems/monsters.js'
 import { STRIKE_LIFE, LIGHTNING } from '../systems/spells/lightning.js'
 import { makeWeatherLayer, drawNight, drawFog, drawHaze, drawHeat, hazeClearRect } from './weather.js'
 import { makeLightLayer } from './light.js'
+import { drawLockFires, drawLockGlow, lockFlames, lockShine } from './lock.js'
+import { drawPike } from './pike.js'
+import { drawShore, drawShoreAir } from './shore.js'
 import { torchFlicker } from '../systems/torches.js'
 import { makeTranceLayer, makeHueWheel, drawRainbow, drawWash } from './trance.js'
 import { isPoisoned } from '../systems/poison.js'
@@ -37,6 +40,7 @@ import { spriteHue } from '../systems/rites.js'
 import { drawTile } from './tiles.js'
 import { makeTileLayer, makeDirectTileLayer, CHUNK } from './tile-layer.js'
 import { makeTrackLayer } from './track.js'
+import { makeEbbView, readyEbb } from './ebb.js'
 import { drawComboFx, drawArrowTrail, drawBuffSpot, drawBuffUnder, drawBuffOver } from './pvp-fx.js'
 import { BUFF_COLORS } from '../data/pvp.js'
 import { CHAMPION } from '../data/champion.js'
@@ -252,6 +256,7 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
     return
   }
   if (entity.type === 'campfire') {
+    if (entity.stand) return   // part of a picture, over the people: render/lock.js
     // a fire in a brazier (the copper mountain's) is the lit bowl, not logs on the ground
     const s = (entity.brazier && sprites.prop_brazier_lit) || sprites.prop_campfire
     if (!s) return
@@ -259,7 +264,8 @@ export function drawEntity(ctx, entity, px, py, S, sprites) {
     ctx.globalAlpha = prev * campfireAlpha(entity)
     // Deadwood burns blue: the orange flame swung round the hue wheel, kept saturated.
     if (isBlueFire(entity)) ctx.filter = 'hue-rotate(195deg) saturate(1.1) brightness(1.15)'
-    ctx.drawImage(s, px, py, S, S)
+    const D = S * flareScale(entity)   // (up from its foot)
+    ctx.drawImage(s, px + (S - D) / 2, py + S - D, D, D)
     ctx.filter = prevF; ctx.globalAlpha = prev
     return
   }
@@ -1624,6 +1630,12 @@ export class Renderer {
     // show (render()); false draws it all, for a side-by-side check.
     this.clipToHaze = true
     this.sprites = {}
+    // The light of the lock in the Kalevanlinna map's bowl, three pictures
+    // (render/lock.js; game.js sets it with that map's others).
+    this.lockArt = null
+    // The ground its map has painted (tile-layer.js setBeds): game.js sets it on the
+    // Kalevanlinna map, null on every other.
+    this.beds = null
     this._given = { weatherLayer, tileLayer, tranceLayer, hueWheel, lightLayer }
     this.makeLayers()
     // A browser that loses its graphics process (a phone short of memory, a
@@ -1642,6 +1654,8 @@ export class Renderer {
     this.lightLayer = lightLayer ?? (dom ? makeLightLayer(createCanvas) : null)
     this.tileLayer = tileLayer ?? (dom ? makeTileLayer(createCanvas) : makeDirectTileLayer())
     this.trackLayer = dom ? makeTrackLayer(createCanvas) : null
+    // The strand's ebb (render/ebb.js). Its pictures lie in the page's own memory: a lost graphics process takes none of them.
+    this.ebbView ??= dom ? makeEbbView(() => cpuCanvas(1, 1)) : null
     // The mushroom trip's two pieces, injectable like the layers above.
     this.tranceLayer = tranceLayer ?? (dom ? makeTranceLayer(createCanvas) : null)
     this.hueWheel = hueWheel ?? (dom ? makeHueWheel(createCanvas) : null)
@@ -1719,6 +1733,9 @@ export class Renderer {
   // map counts its own cells). The pictures are built again while the look
   // lacks one (the Wilds' tiles arrive after the title's), about once a
   // second; until then the tile layer draws as it did without scenery.
+  // A map with scenery of its own (data/scenery-kaleva.js) sets `mapScenery`,
+  // { look: a look -> that look with the map's own, pictures: their defs };
+  // it is set once their tiles are loaded, so they are built the once.
   sceneryNow() {
     const look = LOOKS[activeLook()]
     if (!look || typeof document === 'undefined') return null
@@ -1726,13 +1743,17 @@ export class Renderer {
     for (const _ in look.recipes) { any = true; break }
     if (!any) return null
     this._filePictures ??= this.loadFilePictures()
+    const build = (defs, how) => buildPictures(this.sprites, () => cpuCanvas(1, 1), defs, TILE_SIZE / CELL, how)
     if (this._picturesOf !== this.sprites || (!readyOnce(look, this._pictures) && --this._picturesWait <= 0)) {
-      this._pictures = buildPictures(this.sprites, () => cpuCanvas(1, 1), this.pictureDefs ?? PICTURES, TILE_SIZE / CELL)
+      this._pictures = build(this.pictureDefs ?? PICTURES)
       this._picturesOf = this.sprites
       this._picturesWait = 60
     }
-    const w = this.sceneryWorld
-    return { look, pictures: this._pictures, offX: w?.offX ?? 0, offY: w?.offY ?? 0, seed: w?.seed ?? 0 }
+    const w = this.sceneryWorld, at = { offX: w?.offX ?? 0, offY: w?.offY ?? 0, seed: w?.seed ?? 0, offAt: w?.offAt ?? null }
+    const own = this.mapScenery
+    if (!own) return { look, pictures: this._pictures, ...at }
+    if (this._mapPictures?.own !== own || this._mapPictures.on !== this._pictures) this._mapPictures = { own, on: this._pictures, all: { ...this._pictures, ...build(own.pictures, { oneSheet: true }) } }
+    return { look: own.look(look), pictures: this._mapPictures.all, ...at }
   }
 
   // The pictures drawn in the editor (data/scenery-pictures.json) join the
@@ -1749,6 +1770,19 @@ export class Renderer {
       this.pictureDefs = { ...(this.pictureDefs ?? PICTURES), ...wholeDefs(defs, this.sprites) }
       this._picturesOf = null   // (built again, with them)
     } catch (e) { console.warn('Scenery pictures failed to load', e) }
+  }
+
+  // Once a frame on the Kalevanlinna map's strand (game.js), before the sea draws back and while it does: some
+  // more of the pictures of it; whether they are there. True where there are to be none.
+  readyEbb(tide, ebb) {
+    if (!this.ebbView) return true
+    if (this.scenery === undefined) return false
+    return readyEbb(this.ebbView, tide, ebb, { sprites: this.sprites, scenery: this.scenery, beds: this.beds?.paint ?? null, w: this.viewW, h: this.viewH })
+  }
+  // the cells in view when the camera is on (px, py)
+  boxRound({ px, py }) {
+    const { S, viewW, viewH } = this, at = v => Math.floor(v / S)
+    return { x0: at(px - viewW / 2), y0: at(py - viewH / 2), x1: at(px + viewW / 2), y1: at(py + viewH / 2) }
   }
 
   // Whoever stands behind a crown shows through it, in a look whose cover
@@ -1815,9 +1849,10 @@ export class Renderer {
   // The Wilds window re-centred by (dxTiles, dyTiles): move the tile cache
   // along (tile-layer.js rekey) so the visible chunks are not baked again.
   // `another`: onto another map that has most of the same cells, { offX, offY } the
-  // world tile of its cell (0, 0).
-  rekeyTiles(oldMap, map, dxTiles, dyTiles, { another = null } = {}) {
-    this.tileLayer.rekey?.(oldMap, map, dxTiles / CHUNK, dyTiles / CHUNK, { another })
+  // world tile of its cell (0, 0). `keep`: the pocket's maps, which are the same only
+  // inside that rectangle of the new map's cells (tile-layer.js rekey).
+  rekeyTiles(oldMap, map, dxTiles, dyTiles, { another = null, keep = null } = {}) {
+    this.tileLayer.rekey?.(oldMap, map, dxTiles / CHUNK, dyTiles / CHUNK, { another, keep })
   }
 
   // `frame`: { w, h } in px of a map to keep whole in view (a house): on an
@@ -1876,7 +1911,8 @@ export class Renderer {
     this._seeAt = now
     const S = this.S, at = b => ({ px: b.px ?? b.x * S + S / 2, py: b.py ?? b.y * S + S / 2 })
     const bodies = state.player ? [at(state.player), ...visibleFollowers(state).map(at)] : []
-    stepSee(this._see, seeTargets(map, bodies, S, this._seeWant), dt)
+    const flames = this.lockArt && state.lock ? lockFlames(state.lock, map, S) : null
+    stepSee(this._see, seeTargets(map, bodies, S, this._seeWant, flames), dt)
     return this._see.size ? this._see : null
   }
 
@@ -1892,12 +1928,14 @@ export class Renderer {
   }
 
   // the box clipBehind keeps of whoever stands on (x, y), or null when nothing of him is cut
+  // (a solid cell with a square of a big picture on it, `lies`, cuts nobody:
+  // what of it is in front of him is drawn over him, sheet.js)
   behindBox(map, x, y) {
     const here = map[y]?.[x]
     // (north of a dungeon wall that is not walked under, he stands behind it
     // all the same: his feet are cut at its edge, dungeon/dress.js `footBehind`)
     if (!here?.over && !here?.footBehind) return null
-    const shut = (dx, dy) => { const c = map[y + dy]?.[x + dx]; return !!c && !c.over && !isWalkable(c.tile, c) }
+    const shut = (dx, dy) => { const c = map[y + dy]?.[x + dx]; return !!c && !c.over && !c.lies && !isWalkable(c.tile, c) }
     const under = !!here.over
     const w = under && shut(-1, 0), e = under && shut(1, 0), n = under && shut(0, -1), s = shut(0, 1)
     if (!w && !e && !n && !s) return null
@@ -1971,7 +2009,8 @@ export class Renderer {
     // ride the colour ramp, which arrives long after the sway.
     const colour = fx?.colour ?? 0
     const worldHue = colour > 0 ? spriteHue('world', player.tranceHue ?? 0) : 0
-    this.tileLayer.setScenery?.(this.sceneryNow())
+    this.tileLayer.setScenery?.(this.scenery = this.sceneryNow())
+    this.tileLayer.setBeds?.(this.beds)
     // (in a trip the world is another colour than the pictures: no cover then)
     this.coverOff = colour > 0
     // Where the light pass draws a dungeon's dark, that dark and the hero's
@@ -1980,7 +2019,13 @@ export class Renderer {
     const sightFog = !(state.light?.kind === 'dungeon' && state.light.dark > 0)
     // (with the hero's own track over an endless plain, and where he came out of it: render/track.js)
     const track = this.trackLayer && this.sceneryWorld && (state.cave ? state.cave.land?.track : state.trodden)
-    this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha, worldHue, 1 + 0.6 * colour, sightFog,
+    // (while the sea draws back its own pictures stand for the layer's, and that is handed what he will see then;
+    // before it goes the two are the same, and its own may not be there yet)
+    const ebb = state.ebb?.t > 0 && this.ebbView?.on(state.ebb.to) ? state.ebb : null, sea = ebb && { camX, camY, W, H, S, fogAlpha: theme.fogAlpha, bg: theme.bgColor }
+    if (ebb) {
+      if (this.beds?.key === ebb.to) this.ebbView.hand(this.tileLayer, map, S, this.boxRound(ebb.home))
+      this.ebbView.ground(ctx, ebb, sea)
+    } else this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha, worldHue, 1 + 0.6 * colour, sightFog,
       track ? tiles => this.trackLayer.draw(ctx, { map, track, ox: this.sceneryWorld.offX, oy: this.sceneryWorld.offY }, tiles, S, camX, camY, W, H) : null)
 
     // Whoever of the party is more than 40 % behind a top is seen through it
@@ -1997,6 +2042,11 @@ export class Renderer {
     // patches and the sigils of lightning marks that have not struck yet.
     drawZones(ctx, state.zones, camX, camY, S)
     drawLightningMarks(ctx, state.lightning, camX, camY, S)
+    // the pike's shadow, down in the water of its pond (the Kalevanlinna map's marsh)
+    if (state.pike) drawPike(ctx, state.pike, map, { camX, camY, w: W, h: H }, S, baseSprites)
+    // the whirl, the seals and the standing gulls of its strand
+    const shoreCam = state.shore ? { camX, camY, w: W, h: H, map, sprites: baseSprites, see, all: !!ebb } : null
+    if (shoreCam) drawShore(ctx, state.shore, shoreCam, S)
     // Päivölä's sunbeam lies on the floor too (render/sunbeam.js)
     if (state.cave?.sun) drawSunbeam(ctx, state.cave.sun, map, camX, camY, S, (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000)
     // Kalevanlinna's banners, sails, birds on the ground and carts: with the
@@ -2038,7 +2088,10 @@ export class Renderer {
       if (e.attack) drawEnemySwing(ctx, e, sprites, camX, camY, S)
       if (e.stunTimer > 0 && !e.asleep) drawStunStars(ctx, epx + S / 2, epy - 4, e.stunTimer)   // (a sleeper has its z, not stars)
       if (e.shock) drawShockCloud(ctx, epx + S / 2, epy - 14, S, e.shock.tickT + e.shock.left)
-      if (e.dots || e.asleep) drawAfflictions(ctx, e, epx + S / 2, epy, S)
+      if (e.dots || e.asleep) {
+        const head = posedHead(e, S)   // (null but for one held in a pose)
+        drawAfflictions(ctx, e, epx + S / 2 + (head?.x ?? 0), head ? epy + S / 2 + drawnTop(e, S) : epy, S)
+      }
       if (grown !== 1) ctx.restore()
       if (behind) ctx.restore()
       // (only the living are behind a crown: a chest or a thing lying about is drawn in front, in plain sight)
@@ -2128,8 +2181,14 @@ export class Renderer {
     // What is walked under goes over all of the above: the top row of a roof
     // or a wall, a gate's arch (wilds/over.js), and the pennants that fly from
     // them. Whoever stands there is behind it.
-    this.tileLayer.drawOver?.(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
+    if (ebb) this.ebbView.tops(ctx, ebb, sea, see)
+    else this.tileLayer.drawOver?.(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
       worldHue, 1 + 0.6 * colour, see, sightFog)
+    // the fires of the copper bowl's lock, over whoever stands behind one
+    const lock = this.lockArt ? state.lock : null
+    if (lock) drawLockFires(ctx, lock, this.lockArt, { camX, camY }, S, see, state.weather?.t ?? 0)
+    // the flame on the strand's tower, and its gulls in the air
+    if (shoreCam) drawShoreAir(ctx, state.shore, shoreCam, S)
     // (a depth's tint was laid over the tiles before the people: what is drawn
     // over them gets it here, or the back of a dungeon wall would be another
     // colour than the wall it belongs to)
@@ -2169,7 +2228,9 @@ export class Renderer {
     if (look && this.weatherLayer) {
       drawHaze(ctx, this.weatherLayer, look, { camX, camY }, { W, H }, S)
       drawHeat(ctx, this.weatherLayer, look, { W, H })
+      this.weatherLayer.shines = lock && { lock: lockShine(this.lockArt) }
       drawNight(ctx, this.weatherLayer, look, { camX, camY }, { W, H }, S)
+      if (lock) drawLockGlow(ctx, lock, this.lockArt, { camX, camY }, S, look, map, see, this.weatherLayer)
     }
     // The light pass where the night is: a dark dungeon, and what fires and
     // spells light, with the walls' shadows. state.light (systems/light.js

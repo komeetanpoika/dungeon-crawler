@@ -44,6 +44,7 @@ export const heroHookSpies = () => {
     hooks: {
       useOffhand: note('useOffhand'),
       darkNow: () => { calls.push('darkNow'); return true },
+      strides: () => 1,
       wildsWorld: () => null,
       sampoHooks: {},
       deathCue: () => { calls.push('deathCue'); return 'enemy-death' },

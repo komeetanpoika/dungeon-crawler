@@ -9,3 +9,4 @@ See also the project-wide `CREDITS.md`.
 | `ogre` (`ogre-parts.png`, cut from `assets/cuts/ogre.png`) | AI-generated concept art (OpenAI image generator) | n/a | see `CREDITS.md` |
 | `nakki` (`serpent.png`, from `assets/serpent.png`) | AI-generated concept sheet (OpenAI image generator) | n/a | see `CREDITS.md` |
 | `sammunut` (`wraith.png`, from `assets/wraith.png`) | AI-generated concept sheet (OpenAI image generator) | n/a | see `CREDITS.md` |
+| `rantarapu` (`rantarapu.png`: `renderer/assets/tiles/tile_0110.png`, and the same crab repainted with its claws up) | [Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon) 1.0; the repainting is the project's | Kenney | CC0 1.0 |

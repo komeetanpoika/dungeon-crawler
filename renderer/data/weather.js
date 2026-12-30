@@ -23,6 +23,8 @@ export const WEATHER = {
   'sea-3-archipelago':      { dayCycle: true },
   // the Wilds (renderer/wilds/): one clock on its own save
   'wilds':                  { dayCycle: true },
+  // the pocket test map (renderer/pocket/), outside and in
+  'pocket':                 { dayCycle: true },
 }
 
 export const weatherFor = mapData => (mapData && WEATHER[mapData.name]) || null
