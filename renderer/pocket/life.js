@@ -13,7 +13,7 @@ import { entriesOf, placeOf, contentsOf, rollChest } from './life-list.js'
 import { tickEnd } from './life-ends.js'
 import { tickPike } from './life-marsh.js'
 import { tickOgre, tickDrum } from './life-mountain.js'
-import { tickStrandLife, workRound, owes, noteGiven, riseRound } from './life-strand.js'
+import { tickStrandLife, groundOfRound, owes, noteGiven, riseRound } from './life-strand.js'
 import { settleZones, putParty } from './mouth-session.js'
 import { noteMarks } from './bark.js'
 import { nearestWalkable, unseen } from './common.js'
@@ -40,7 +40,7 @@ const DAWN = DAWN_AT * DAY_LENGTH
 // What is remembered of the map: what each part is stands at the head of life-save.js. (Where the party stands and what
 // lies about is looked up when it is written; in between, `where`, `at` and `lies` are as they were read.)
 export const VERSION = 1
-export const newRecord = seed => ({ version: VERSION, seed, where: 'outside', at: null, day: 0, sea: 0, fire: null, blue: [], gone: {}, seen: {}, lies: { outside: START.lies.map(({ x, y, holds }) => ({ x, y, contents: contentsOf(holds) })) } })
+export const newRecord = seed => ({ version: VERSION, seed, where: 'outside', at: null, day: 0, fire: null, blue: [], gone: {}, seen: {}, lies: { outside: START.lies.map(({ x, y, holds }) => ({ x, y, contents: contentsOf(holds) })) } })
 
 // Everything of the list on its map, but for who and what is gone, and what lies about beside it. `build(spawns, map)`
 // is the game's (game.js buildEntities); the map has just been entered (session.js enterPocket).
@@ -54,10 +54,10 @@ export function makeLife(state, pocket, { record, build }) {
   for (const region of Object.keys(pocket.regions)) {
     if (!LIFE[region]) continue
     for (const entry of entriesOf(region, record.seed)) {
-      if (waits(life, entry)) { life.later.push(entry); continue }
-      life.by.set(entry.name, entry)
       // (an opened chest stands open; one that bit is no chest any more)
       const gone = entry.name in record.gone
+      if (!gone && waits(life, entry)) { life.later.push(entry); continue }
+      life.by.set(entry.name, entry)
       if (gone && (entry.what !== 'chest' || entry.bites)) continue
       const e = born(life, entry)
       if (gone) Object.assign(e, { opening: true, frame: 2 })
@@ -70,17 +70,13 @@ export function makeLife(state, pocket, { record, build }) {
     const { map } = pocket.regions[where] ?? pocket.outside, list = where === pocket.where ? state.entities : pocket.kept[where]
     for (const { x, y, contents } of things) if (known(contents)) list.push(...build([{ kind: 'floating_pickup', contents, ...(nearestWalkable(map, x, y, BESIDE) ?? { x, y }) }], map))
   }
-  // (A way is looked for on the strand once, now: after each ebb nav.js then makes all that a search needs anew, a little a
-  // frame, and not in the frame in which somebody first looks for one.)
-  const { stand, at } = LIFE.strand.places[0]
-  findPath(buildNavGrid(pocket.regions.strand.map), ...stand, ...at)
   settleZones(state, pocket)
   life.due = overdue(life)
   return life
 }
 
-// Whether it is not there yet: the sea has still to draw back from its place, or what it waits for is not gone.
-const waits = ({ pocket, record: { gone } }, { ebb = 0, after }) => ebb > pocket.regions.strand.tide.level || (!!after && !(after in gone))
+// Whether it is not there yet: what it waits for is not gone.
+const waits = ({ record: { gone } }, entry) => !!entry.after && !(entry.after in gone)
 
 // (A thing the game's tables no longer have is not there any more.)
 const known = c => c.type === 'coins' || (c.type === 'weapon' ? !!WEAPON_TYPES[c.weaponType] : !!itemFromContents(c))
@@ -120,7 +116,7 @@ function holding(e, loot) {
 const groundKey = entry => (entry.place ? `${entry.region}/${entry.place}` : entry.name)
 function groundFor(life, entry) {
   const key = groundKey(entry)
-  if (entry.round && !life.grounds.has(key)) while (!readyRound(life, entry));
+  if (entry.round && !life.grounds.has(key)) life.grounds.set(key, groundOfRound(life, life.pocket.regions[entry.region].map))
   if (!life.grounds.has(key)) {
     const { map } = life.pocket.regions[entry.region], place = placeOf(entry.name), first = place?.who[0]
     const post = first ? first.slice(1, 3) : [entry.x, entry.y], other = entry.den ? [entry.den.x, entry.den.y] : LIFE[entry.region].places.find(p => p.of === entry.name)?.bed
@@ -149,10 +145,8 @@ export function tickLife(state, pocket, life, delta, { clock = 0 } = {}) {
   const lead = leadOf(state)
   rest(state, life, pocket.where, e => asleep(e, lead))
   for (const e of state.entities) if (called(e) && !e.ground) join(state, life, e)
-  const sea = pocket.regions.strand.tide.level
-  if (sea !== life.record.sea) { life.record.sea = sea; life.asked = true }
   if (life.clock < DAWN && clock >= DAWN) { life.record.day++; life.due = overdue(life) }
-  if (life.later.length && !pocket.regions.strand.map._navJob) bring(state, pocket, life)
+  if (life.later.length) bring(state, pocket, life)
   if (life.due.length) comeBack(state, pocket, life, lead)
   lookRound(state, pocket, life)
   if (pocket.where === 'mountain') { tickOgre(state, life, delta, life.clock, clock); tickDrum(state, life.clock, clock) }
@@ -164,32 +158,23 @@ export function tickLife(state, pocket, life, delta, { clock = 0 } = {}) {
   standBy(state, life, lead)
 }
 
-// Whom an ebb brings, and whoever waited for something else, is there from the next frames on, one a frame: first when the
-// view is home, for while it is out the world stands still. (And not before the ways over what it has bared are known:
-// nav.js dropNav.) Those who wait for the same thing come together, and round whoever took it. The captain and
-// his come last, for his round is worked out before that, a little a frame, and so is his ground.
+// Whoever waited is there from the next frames on: those who wait for the same thing come together, and round whoever took it.
 function bring(state, pocket, life) {
-  const due = life.later.filter(entry => !waits(life, entry)), first = due.find(entry => !entry.round) ?? due[0]
+  const first = life.later.find(entry => !waits(life, entry))
   if (!first || !readied(life, first)) return
-  const come = first.after ? life.later.filter(entry => entry.after === first.after) : [first]
+  const come = life.later.filter(entry => entry.after === first.after)
   life.later = life.later.filter(entry => !come.includes(entry))
   life.count = -1   // (as in comeBack)
   const made = come.map(entry => { life.by.set(entry.name, entry); return born(life, entry) })
-  if (first.after) riseRound(state, pocket, made, life.by.get(first.after))
+  riseRound(state, pocket, made, life.by.get(first.after))
   for (const e of made) takePost(state, pocket, first.region, e)
 }
 
 // Whether there is a ground for him to stand on; if not, that is this frame's work.
 function readied(life, entry) {
   if (life.grounds.has(groundKey(entry)) || !['who', 'way'].includes(entry.what) || entry.lairs) return true
-  if (entry.round) readyRound(life, entry)
-  else groundFor(life, entry)
+  groundFor(life, entry)
   return false
-}
-function readyRound(life, entry) {
-  const ground = workRound(life, life.pocket.regions[entry.region].map)
-  if (ground) life.grounds.set(groundKey(entry), ground)
-  return !!ground
 }
 
 // Each morning the few on the path, the animals, what is for sale and what lies on the wet sand are there again, those
@@ -241,10 +226,9 @@ function toFire(state, pocket, life) {
 }
 
 // The cheat `next`: the places one after the other, in the list's order and round again, each from where one sees it; in
-// a region the last one was not of, from that region's first. `ebb`: how many must have run on the strand. From the first
-// one on nothing of this game is saved.
+// a region the last one was not of, from that region's first. From the first one on nothing of this game is saved.
 export function nextPlace(life) {
-  const all = Object.entries(LIFE).flatMap(([region, { places }]) => places.map(({ stand, title, ebb = 0 }) => ({ region, at: stand, title, ebb })))
+  const all = Object.entries(LIFE).flatMap(([region, { places }]) => places.map(({ stand, title }) => ({ region, at: stand, title })))
   const { where } = life.pocket, here = all.findIndex(p => p.region === where), last = all[life.next]
   life.off = true
   life.next = here >= 0 && last?.region !== where ? here : ((life.next ?? -1) + 1) % all.length

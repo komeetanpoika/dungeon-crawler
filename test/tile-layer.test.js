@@ -684,9 +684,9 @@ describe('tile layer: painted ground', () => {
     set('level 0', { field: m => (m === other ? { bed } : null) })
     layer.rekey(map, other, 0, 0)
     assert.ok(draw(other) === was)
-    const laid = strips({ ctx: was.ctx }).length
     set('level 1')
-    assert.ok(draw(other) === was && strips({ ctx: was.ctx }).length === laid + 4)
+    assert.equal(layer.chunks.size, 0)
+    assert.equal(strips({ ctx: draw(other).ctx }).length, 4)
     // (a map with no such ground, and none at all: the tiles alone)
     set('level 1', { field: () => null })
     layer.drop()
@@ -699,39 +699,6 @@ describe('tile layer: painted ground', () => {
   })
 })
 
-describe('tile layer laid ahead', () => {
-  const box = { x0: 0, y0: 0, x1: 39, y1: 19 }
-  it('warm lays the pieces of a box, some ms a call; then draw lays none', () => {
-    const layer = makeTileLayer(fakeCanvas), map = floorMap(), ctx = recordingCtx()
-    explore(map, 0, 0, 40, 20)
-    let clock = 0, calls = 1
-    layer.clock = () => clock++
-    layer.setBeds({ paint: () => false, field: () => ({ rank: () => -1, bed: () => null }), key: 0 })   // (laid in steps)
-    while (!layer.warm(map, S, SPR, box, 2)) { calls++; assert.ok(calls < 500) }
-    assert.ok(calls > 5, `${calls} calls`)
-    assert.equal(layer.chunks.size, 6)
-    const laid = [...layer.chunks.values()].map(c => c.ctx.calls.length)
-    assert.ok(layer.warm(map, S, SPR, box, 0), 'nothing left to do')
-    layer.draw(ctx, map, SPR, S, 0, 0, 1280, 640, 0.65)
-    assert.deepEqual([...layer.chunks.values()].map(c => c.ctx.calls.length), laid)
-    // more of it seen: that piece again
-    const fresh = floorMap(); explore(fresh, 0, 0, 30, 20)
-    layer.draw(ctx, fresh, SPR, S, 0, 0, 1280, 640, 0.65)
-    explore(fresh, 30, 0, 40, 20)
-    assert.ok(!layer.warm(fresh, S, SPR, box, 0))
-  })
-  it('with `all` what he has not seen is laid too, and seeing it lays nothing anew', () => {
-    const layer = makeTileLayer(fakeCanvas, { all: true }), map = floorMap()
-    assert.ok(layer.warm(map, S, SPR, { x0: 0, y0: 0, x1: 15, y1: 15 }, Infinity))
-    const [chunk] = layer.chunks.values()
-    assert.equal(blits(chunk.ctx).length, 256)
-    explore(map, 0, 0, 9, 9)
-    const n = chunk.ctx.calls.length
-    assert.ok(layer.warm(map, S, SPR, { x0: 0, y0: 0, x1: 15, y1: 15 }, 0))
-    assert.equal(chunk.ctx.calls.length, n)
-  })
-})
-
 describe('the ground of a map is another', () => {
   it('drops the bakes when the key is another, with a painter or without', () => {
     for (const paint of [null, () => false]) {
@@ -740,11 +707,9 @@ describe('the ground of a map is another', () => {
       const at = key => { layer.setBeds({ paint, field, key }); layer.draw(recordingCtx(), map, SPR, S, 0, 0, 512, 512, 0.65); return layer.chunks.get('0,0') }
       const first = at(0), n = first.ctx.calls.length
       assert.ok(at(0) === first && first.ctx.calls.length === n)
-      // laid anew on the canvas it has (another would be a megabyte to make, and one to throw away, for each)
       const next = at(1)
-      assert.ok(next.canvas === first.canvas && next.ctx.calls.length > 1.9 * n)
-      const m = next.ctx.calls.length
-      assert.ok(at(1).ctx.calls.length === m)
+      assert.ok(next !== first && next.ctx.calls.length === n)
+      assert.ok(at(1) === next && next.ctx.calls.length === n)
       layer.setBeds(null)
       assert.equal(layer.chunks.size, 0)
     }

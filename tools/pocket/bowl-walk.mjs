@@ -120,7 +120,6 @@ export function onPage({ runs, corner }) {
   const W = window.__kw, party = () => [window.__dc.state.player, ...W.followers()]
   // along `route` ([[px, py], …]) by the keys; how it went. A key is held while he is
   // over `slack` px off, a point is passed `close` px before it, the last one within `there`.
-  // When the sea draws back before him (the strand) that is the end of it: `ebb`.
   W.byKeys = (route, { slack = 2.5, close = 10, there: end = 6 } = {}) => new Promise(done => {
     const p = window.__dc.state.player, held = new Set(), stuck = []
     const press = (key, on) => { if (held.has(key) === on) return; if (on) held.add(key); else held.delete(key); window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key })) }
@@ -129,7 +128,6 @@ export function onPage({ runs, corner }) {
       longest = Math.max(longest, now - (last ?? now)); last = now
       gone += Math.hypot(p.px - was[0], p.py - was[1]); was = [p.px, p.py]
       while (i < route.length - 1 && Math.hypot(route[i][0] - p.px, route[i][1] - p.py) < close) i++
-      if (window.__dc.state.ebb) { for (const key of [...held]) press(key, false); done({ stuck, longest: Math.round(longest), gone: Math.round(gone), ebb: true }); return }
       const [x, y] = route[i], dx = x - p.px, dy = y - p.py, there = i === route.length - 1 && Math.hypot(dx, dy) < end
       for (const [key, on] of [['d', dx > slack], ['a', dx < -slack], ['s', dy > slack], ['w', dy < -slack]]) press(key, on && !there && stuck.length < 5)
       mark ??= { now, px: p.px, py: p.py }

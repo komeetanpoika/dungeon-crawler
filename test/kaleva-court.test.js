@@ -16,7 +16,7 @@ import { CUE_NAMES } from '../renderer/systems/sfx.js'
 import { RECIPES } from '../renderer/render/audio.js'
 
 const PLACE = Object.fromEntries(LIFE.strand.places.map(p => [p.id, p])), WHO = entriesOf('strand').filter(e => ['boats', 'court'].includes(e.place) && e.what === 'who')
-const strand = (id, sea = 5, more) => lived({ where: 'strand', at: PLACE[id].stand, clock: 200, sea, ...more })
+const strand = (id, more) => lived({ where: 'strand', at: PLACE[id].stand, clock: 200, ...more }).run(3)
 const on = w => lived({ text: w.text() })   // gone on with
 const dawn = w => { w.save.clock = 71.9; return w.run(0.2) }
 const count = (w, kind) => w.lead.inventory.reduce((n, i) => n + (i.kind === kind ? i.count ?? 1 : 0), 0)
@@ -125,7 +125,7 @@ describe('the walrus', () => {
   it('another game, another prize', () => {
     const prizes = [1, 2, 3, 4].map(seed => JSON.stringify(rollChest(seed, PRIZE, 4)))
     assert.ok(new Set(prizes).size > 1)
-    const w = strand('court', 5, { seed: 3 })
+    const w = strand('court', { seed: 3 })
     win(w); win(w)
     assert.deepEqual(given(w).map(c => JSON.stringify(c)), [prizes[2]])
   })
@@ -174,9 +174,8 @@ describe('the walrus', () => {
 
 describe('the gong', () => {
   const hums = (w, seconds, each) => { const was = w.cue('gong-hum'); w.run(seconds, each); return w.cue('gong-hum') - was }
-  it('hums every 24 seconds from the second ebb on, not before, and not while they wrestle', () => {
-    assert.equal(hums(strand('boats', 1), 49), 0)
-    const w = strand('boats', 2)
+  it('hums every 24 seconds and not while they wrestle', () => {
+    const w = strand('boats')
     assert.equal(hums(w, 48), 2)
     w.put(...PLACE.court.stand)
     call(w)

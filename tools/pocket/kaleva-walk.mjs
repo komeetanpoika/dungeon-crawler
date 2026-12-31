@@ -25,8 +25,7 @@
 //      tiles behind is reported, not failed: followers in woods are a named
 //      risk). Not in the marsh: its woods stand across the water, where nobody
 //      walks, and --marsh watches the helpers all the way through it; nor on
-//      the strand, which has none past its entrance. (Its landmarks are looked
-//      at each with the sea where it stands when one gets there)
+//      the strand, which has none past its entrance
 // and at the end the window resized and the mountain's mouth crossed in and
 // out once more (both read). Every cell of the four maps must have its
 // picture and no "Missing sprite" may be logged. Each read is made with the
@@ -44,7 +43,7 @@
 //   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --passes [shots-dir] [WIDTHxHEIGHT]
 //   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --bowl [shots-dir] [WIDTHxHEIGHT]
 //   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --marsh [shots-dir] [WIDTHxHEIGHT]
-//   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --strand [--ebbs] [--night] [--slow <n>] [shots-dir] [WIDTHxHEIGHT]
+//   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --strand [--night] [--slow <n>] [shots-dir] [WIDTHxHEIGHT]
 //   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --load [WIDTHxHEIGHT]
 //   node tools/pocket/kaleva-walk.mjs --web http://localhost:5198/ [--load|--passes|--bowl|--marsh|--strand] [shots-dir] [WIDTHxHEIGHT]
 //
@@ -58,8 +57,7 @@
 // --marsh: only the marsh (marsh-walk.mjs): the party walked by the keys from the
 // city's road to the pike's pond and back, and set down behind all that stands there.
 // --strand: only the strand (strand-walk.mjs): the party walked by the keys from the city's
-// road by its five landmarks, where the sea draws back, to the end of the pier and home;
-// --ebbs: only the five ebbs and what their frames cost.
+// road by its five landmarks to the end of the pier, and home through the shallows.
 // --load: only the load, three times, each in a fresh Electron (or browser);
 // with --web then once more with the regions' stored land refused, and cut
 // short, and the same of a picture of one of its places: the title says so and
@@ -103,7 +101,7 @@ const args = process.argv.slice(2)
 const take = (name, n) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, n) }
 const WEB = take('--web', 2)?.[1] ?? null
 const LOAD_ONLY = !!take('--load', 1), PASSES_ONLY = !!take('--passes', 1), BOWL_ONLY = !!take('--bowl', 1), MARSH_ONLY = !!take('--marsh', 1)
-const STRAND_ONLY = !!take('--strand', 1), EBBS = !!take('--ebbs', 1), NIGHT = !!take('--night', 1), SLOW = Number(take('--slow', 2)?.[1] ?? 1)
+const STRAND_ONLY = !!take('--strand', 1), NIGHT = !!take('--night', 1), SLOW = Number(take('--slow', 2)?.[1] ?? 1)
 const ONE_THING = PASSES_ONLY || BOWL_ONLY || MARSH_ONLY || STRAND_ONLY   // not the whole walk
 const sized = args.findIndex(a => /^\d+x\d+$/.test(a))
 const SIZE = sized < 0 ? null : args.splice(sized, 1)[0].split('x').map(Number)
@@ -223,7 +221,13 @@ async function enter() {
 // is given. The title says so and stays, and the next try opens the map. (Cut
 // short is a line that breaks off half way, so a server that does it answers: a
 // browser takes half a picture for a whole one when it is told that is all.)
+// The pictures on a page of their own: they come in while the map is built, and are kept when it is the land that could not be had.
 async function refused() {
+  const refuse = r => r.abort()
+  await refusals([['the stored land refused', '**/*.land', refuse], ['the stored land cut short', '**/marsh.land', 'cut']])
+  await refusals([['a picture refused', '**/kaleva/lock-stands.png*', refuse], ['a picture cut short', '**/kaleva/church-ground.png*', 'cut']])
+}
+async function refusals(cases) {
   const page = await openPage()
   await page.goto(new URL('?dcdebug&fog=off&life=off', WEB).href)
   await page.getByText('Adventure', { exact: true }).first().waitFor({ timeout: 30_000 })
@@ -232,15 +236,10 @@ async function refused() {
   let body
   const breaksOff = http.createServer((_, res) => { res.writeHead(200, { 'content-length': body.length }); res.write(body.subarray(0, body.length >> 1), () => res.destroy()) })
   await new Promise(done => breaksOff.listen(0, '127.0.0.1', done))
-  const refuse = r => r.abort(), cut = async r => { body = await (await r.fetch()).body(); await r.continue({ url: `http://127.0.0.1:${breaksOff.address().port}/` }) }
-  for (const [how, files, answer] of [
-    ['the stored land refused', '**/*.land', refuse],
-    ['the stored land cut short', '**/marsh.land', cut],
-    ['a picture refused', '**/kaleva/lock-stands.png*', refuse],
-    ['a picture cut short', '**/kaleva/church-ground.png*', cut],
-  ]) {
+  const cut = async r => { body = await (await r.fetch()).body(); await r.continue({ url: `http://127.0.0.1:${breaksOff.address().port}/` }) }
+  for (const [how, files, answer] of cases) {
     let asked = 0
-    await page.route(files, r => { asked++; return answer(r) })
+    await page.route(files, r => { asked++; return answer === 'cut' ? cut(r) : answer(r) })
     await page.keyboard.type('kaleva', { delay: 50 })
     for (const end = Date.now() + 30_000; Date.now() < end && !asked;) await sleep(50)
     await until(() => !/Loading/.test(document.querySelector('#menu-overlay .menu-subtitle')?.textContent ?? ''))
@@ -862,7 +861,7 @@ try {
   const stamp = what => phases.push(`${what} ${((Date.now() - T0) / 1000).toFixed(0)}`)
   if (PASSES_ONLY) await walkPasses()
   if (MARSH_ONLY) await walkMarsh({ page, ev, put, hero, seam, pinClock, settle, sleep, look, shot, check, noErrors, stamp })
-  if (STRAND_ONLY) await walkStrand({ page, ev, put, hero, seam, pinClock, settle, sleep, look, shot, check, noErrors, stamp, ebbsOnly: EBBS, night: NIGHT, slow: SLOW })
+  if (STRAND_ONLY) await walkStrand({ page, ev, put, hero, seam, pinClock, settle, sleep, look, shot, check, noErrors, stamp, night: NIGHT, slow: SLOW })
   if (BOWL_ONLY) await walkBowl({ page, ev, put, stroll, hero, settle, sleep, shot, check, noErrors, stamp })
   for (const n of REGIONS) {
     const S = await ev(n => {
@@ -950,21 +949,12 @@ try {
         if (Math.max(Math.abs(i), Math.abs(j)) === r && m[y + j]?.[x + i]?.tile === 1) return { x: x + i, y: y + j }
       return { x, y }
     }, [x, y])
-    // the strand: the sea drawn back once more before every landmark but the first
-    const ebb = async k => {
-      if (n !== 'strand' || WEB || !k) return
-      const { left, level } = await ev(async k => { const { turnTiles } = await import(new URL('./pocket/kaleva-tide.js', location.href)), tide = window.__dc.pocket.regions.strand.tide; return { left: turnTiles(tide, k), level: tide.level } }, k)
-      check(left === 0 && level === k, `${n}: the sea drawn back ${k} times`)
-      await sleep(400)
-    }
     const inward = await ev(n => { const T = window.__kw.T(n), a = T.cell(0, 0), b = T.cell(0, 1); return { dx: b.x - a.x, dy: b.y - a.y } }, n)
     for (const [i, m] of S.laid.marks.entries()) {
-      await ebb(i)
       const c = await ev(([n, a, d]) => window.__kw.T(n).cell(a, d), [n, m.a, m.d - 5])
       const p = await near(c.x, c.y)
       await put(p.x, p.y); await look(`${n}-${5 + i}-${m.id}`)
     }
-    await ebb(S.laid.marks.length)
     // the place from the middle of its points, 4 towards the rim (off its middle)
     const pts = [{ x: S.place.x, y: S.place.y }, ...(S.place.points ?? [])]
     const mp = await near(Math.round(pts.reduce((s, p) => s + p.x, 0) / pts.length) - 4 * inward.dx, Math.round(pts.reduce((s, p) => s + p.y, 0) / pts.length) - 4 * inward.dy)

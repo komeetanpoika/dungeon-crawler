@@ -140,17 +140,15 @@ export const RECIPES = {
     { at: 0, kind: 'blip', wave: 'triangle', f0: 118, f1: 52, dur: 0.6, vol: 1 },
     { at: 0, kind: 'blip', wave: 'triangle', f0: 236, f1: 120, dur: 0.3, vol: 0.5 },
     { at: 0, kind: 'burst', freq: 380, q: 1.2, dur: 0.05, vol: 0.45 } ] },
-  // the strand's sea as it draws back (pocket/kaleva-ebb.js): a hiss that goes away over four
-  // seconds (one sweep dies too soon: each further one is lower and softer), stones rolling after
-  // it, and a gull that cries over it, twice
-  'sea-ebbs': { kind: 'seq', dur: 4.2, vol: 0.8, parts: [
-    { at: 0, kind: 'swoosh', f0: 2400, f1: 420, dur: 4, vol: 1 },
-    { at: 0.7, kind: 'swoosh', f0: 2000, f1: 400, dur: 3.2, vol: 0.75 },
-    { at: 1.5, kind: 'swoosh', f0: 1600, f1: 360, dur: 2.6, vol: 0.5 },
-    { at: 2.4, kind: 'swoosh', f0: 1200, f1: 320, dur: 1.8, vol: 0.3 },
-    { at: 0.1, kind: 'rumble', freq: 70, dur: 2.2, vol: 0.45 },
-    { at: 0.8, kind: 'blip', wave: 'triangle', f0: 1500, f1: 1000, dur: 0.35, vol: 0.3 },
-    { at: 2.2, kind: 'blip', wave: 'triangle', f0: 1500, f1: 1000, dur: 0.35, vol: 0.2 } ] },
+  // the strand: a step through its shallows (systems/wade.js), and a wave that comes ashore near
+  // him (pocket/kaleva-shore.js): it runs up, and hisses back over the sand
+  'wade': { kind: 'seq', dur: 0.32, vol: 0.4, parts: [
+    { at: 0, kind: 'swoosh', f0: 900, f1: 380, dur: 0.22, vol: 0.8 },
+    { at: 0.05, kind: 'blip', wave: 'sine', f0: 420, f1: 760, dur: 0.07, vol: 0.35 } ] },
+  'surf': { kind: 'seq', dur: 2.2, vol: 0.4, far: TILE_SIZE * 12, parts: [
+    { at: 0, kind: 'swoosh', f0: 500, f1: 1700, dur: 0.7, vol: 0.8 },
+    { at: 0.6, kind: 'swoosh', f0: 1900, f1: 500, dur: 1.5, vol: 0.6 },
+    { at: 0.1, kind: 'rumble', freq: 64, dur: 0.9, vol: 0.3 } ] },
   // the whirl off the pier's end (pocket/kaleva-shore.js), one murmur after another while he is
   // near: water going round, low, and lost not far beyond where the last of them begins (`far`)
   'whirl-murmur': { kind: 'seq', dur: 2.4, vol: 0.75, far: TILE_SIZE * 11, parts: [

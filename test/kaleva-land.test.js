@@ -10,7 +10,7 @@ import { MapBuilder, isWaterSkin, mulberry32, shoreline } from '../renderer/terr
 import { stampGroundEdge, stampMountainRim } from '../renderer/terrain/mountain.js'
 import { stampSandEdge } from '../renderer/terrain/beach.js'
 
-const ALL = ['sea', 'sheet', 'wet', 'dry', 'salt', 'heath', 'rock']
+const ALL = ['sea', 'shoal', 'wet', 'dry', 'salt', 'heath', 'rock']
 const land = (w, h, ground) => {
   const b = new MapBuilder('t', 'pocket', 'pocket', w, h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b.g(x, y, ground)

@@ -23,11 +23,8 @@
 // The land laid (what joinLand and finishKalevaDeep are handed) is
 //   { T, b, rng, nearStamp, planned, laid, place, finds, places, blocked, monuments }
 // (`planned`: the generator's own passes are run on it at the end; `monuments`:
-// [{ m, x, y }], none where there are none). A land the sea draws back from has
-// `levels` besides, the same land once for each level of the sea, the first of them
-// itself, and each with a `dress(map)` of its own in place of the squares: every
-// level is joined and finished as if it were the only one, and what differs from the
-// one before it is what an ebb changes (`tides`).
+// [{ m, x, y }], none where there are none). The strand's has a `dress(map)` of its own
+// in place of those squares.
 // Every ground variant is picked by the cell's tile on the outside
 // (T.toOutside), every edge pass's by its world tile (the builder's origin), so
 // what both maps hold is drawn alike.
@@ -209,8 +206,7 @@ export function wholeAcross(b, T) {
 // not yet drawn, into the deep's builder where the deep takes it (takenOf):
 // ground, prop and way by skin name. A two-cell thing at the edge of what is
 // taken is taken whole, its other half with it.
-export function joinLand(land, o) { for (const level of land.levels ?? [land]) joinLevel(level, o) }
-function joinLevel({ T, b }, o) {
+export function joinLand({ T, b }, o) {
   const from = o.b
   const done = new Uint8Array(b.w * b.h)
   const take = (X, Y, how) => {
@@ -245,30 +241,13 @@ function joinLevel({ T, b }, o) {
 }
 
 // The deep's edge art, its cells, and the zone's cells taken by reference
-// from the finished outside map (kaleva-outside.js finishKalevaOutside): the
-// deep, its `map` that of the first level where the land has several, and then
-// `tides`: for each level after it what is another cell than on the one before,
-// [[tile, cell]], a tile being y * w + x, from the lowest up.
+// from the finished outside map (kaleva-outside.js finishKalevaOutside).
 export function finishKalevaDeep(land, outside) {
-  const { b: { w, h }, laid, place, finds, places, blocked, monuments = [], levels = [land] } = land, tides = []
-  let map = null, last = null
-  for (const level of levels) {
-    const now = finishLevel(level, outside)
-    if (last) tides.push(now.flatMap((row, y) => row.flatMap((cell, x) => (sameCell(last[y][x], cell) ? [] : [[y * w + x, cell]]))))
-    map ??= now
-    last = now
-  }
-  // (`monuments` and `tides` only where there are some: a region without them is stored as it was)
-  return { map, w, h, laid, place, finds, places, from: 0, blocked, ...(monuments.length && { monuments: monuments.map(({ m, x, y }) => ({ id: m.id, x, y })) }), ...(tides.length && { tides }) }
+  const { b: { w, h }, laid, place, finds, places, blocked, monuments = [] } = land, map = finish(land, outside)
+  // (`monuments` only where there are some: a region without them is stored as it was)
+  return { map, w, h, laid, place, finds, places, from: 0, blocked, ...(monuments.length && { monuments: monuments.map(({ m, x, y }) => ({ id: m.id, x, y })) }) }
 }
-function sameCell(a, b) {
-  if (a === b) return true
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key])
-}
-
-// One level of it as a map.
-function finishLevel({ T, b, rng, nearStamp, planned, monuments = [], dress }, outside) {
+function finish({ T, b, rng, nearStamp, planned, monuments = [], dress }, outside) {
   const { w, h } = b
   // ---- edge art (each pass does nothing where its ground is absent, and none
   // draws on the strand's own grounds or by them) ----

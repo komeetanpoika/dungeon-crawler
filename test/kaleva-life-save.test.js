@@ -6,10 +6,9 @@ import assert from 'node:assert/strict'
 import { ready, lived, land } from './helpers/life.js'
 import { gameParts } from './helpers/game-parts.js'
 import { readLife, saveDue, askSave } from '../renderer/pocket/life-save.js'
-import { tickStrand, due } from '../renderer/pocket/kaleva-ebb.js'
 import { LIFE } from '../renderer/data/kaleva-life.js'
-import { findPath, buildNavGrid } from '../renderer/systems/nav.js'
 import { isWalkable, makeWornContents, weaponContents } from '../renderer/systems/entities.js'
+import { wadeOf } from '../renderer/systems/wade.js'
 import { itemFromContents } from '../renderer/systems/inventory.js'
 import { getInitialMeta } from '../renderer/systems/meta.js'
 import { KALEVA_DEPTH } from '../renderer/data/levels.js'
@@ -21,7 +20,6 @@ const worn = key => { const { type, ...payload } = makeWornContents(key); return
 // gone on with, after `change` to what was written. (What `w` shows from then on is the new game: look at the old one before.)
 const on = (w, change = () => {}) => { const r = JSON.parse(w.text()); change(r.life, r); return lived({ text: JSON.stringify(r) }) }
 const open = (map, x, y) => isWalkable(map[y]?.[x]?.tile, map[y]?.[x])
-const TIDE = w => w.pocket.regions.strand.tide
 
 describe('a new game', () => {
   it('has a hatchet lying where it begins, for a warrior whose hands are empty, and only the one', () => {
@@ -36,28 +34,19 @@ describe('a new game', () => {
 })
 
 describe('a game gone on with', () => {
-  it('is where it was left: a camp beaten, a chest emptied, a fire stood by, an ebb run', () => {
+  it('is where it was left: a camp beaten, a chest emptied, a fire stood by', () => {
     const w = lived({ where: 'mountain' })
-    w.kill(...all('graves')).kill(...all('outpost')); w.open('mountain/mine/chest'); w.standBy('mountain/stone/fire'); w.ebb(1)
+    w.kill(...all('graves')).kill(...all('outpost')); w.open('mountain/mine/chest'); w.standBy('mountain/stone/fire')
     const v = on(w)
     assert.deepEqual([...all('graves'), ...all('outpost')].map(v.at), [null, null, null, null, null])
     assert.deepEqual(['mine', 'keep'].map(p => !!v.at(`mountain/${p}/chest`).opening), [true, false])
     assert.deepEqual(['outpost', 'quarry'].map(p => !!v.at(`mountain/${p}/fire`).blue), [true, false])
     assert.equal(v.life.record.fire, 'mountain/stone/fire')
-    assert.deepEqual([TIDE(v).level, v.pocket.where, v.lead.x, v.lead.y], [1, 'mountain', 246, 300])
+    assert.deepEqual([v.pocket.where, v.lead.x, v.lead.y], ['mountain', 246, 300])
     assert.deepEqual(v.party.map(b => Math.max(Math.abs(b.x - 246), Math.abs(b.y - 300)) <= 2), [true, true, true])
     // none of it is won a second time
     v.run(1)
     assert.deepEqual([v.life.asked, v.cue('fire-flare')], [false, 0])
-  })
-
-  it('has the ground that ebb laid bare to walk on', () => {
-    const w = lived(), tide = TIDE(w), W = tide.w, was = tide.map.map(row => row.map(c => isWalkable(c.tile, c)))
-    w.ebb(1)
-    const i = tide.tides[0].at.find(k => !was[Math.floor(k / W)][k % W] && open(tide.map, k % W, Math.floor(k / W)))
-    const v = on(w), { map } = v.pocket.regions.strand, T = v.pocket.regions.strand.topology, c = T.cell((T.mouth.a0 + T.mouth.a1) >> 1, T.lines.in)
-    assert.ok(map !== tide.map && open(map, i % W, Math.floor(i / W)))
-    assert.ok(findPath(buildNavGrid(map), c.x, c.y, i % W, Math.floor(i / W), 1), 'a way there from the mouth')
   })
 
   it('has the party as it was, its gear, bag, coins, arrows, talents, and the hour', () => {
@@ -151,17 +140,13 @@ describe('each thing', () => {
 })
 
 describe('a game left at an odd moment', () => {
-  it('in the middle of an ebb: the sea is as before it, the party on dry land, and the ebb comes again', () => {
-    const w = lived({ where: 'strand' }), tide = TIDE(w), { x0, x1, y0, y1 } = tide.zones[0]
-    let at = null
-    for (let y = Math.ceil(y0); y <= y1 && !at; y++) for (let x = Math.ceil(x0); x <= x1 && !at; x++) if (open(tide.map, x, y)) at = [x, y]
-    w.put(...at)
-    for (let n = 0; n < 40 && !tide.turned; n++) tickStrand(w.state, tide, 1 / 30, {})
-    assert.ok(tide.turned > 0 && tide.level === 0, 'half run')
-    const v = on(w)
-    assert.deepEqual([v.pocket.where, TIDE(v).level, TIDE(v).turned, v.lead.x, v.lead.y], ['strand', 0, 0, ...at])
-    assert.ok(open(v.state.map, ...at) && due(TIDE(v), ...at))
-    assert.ok(tickStrand(v.state, TIDE(v), 1 / 30, {}) && v.state.ebb.to === 1)
+  it('out in the shallows of the strand: he stands there again, as deep in the water', () => {
+    const w = lived({ where: 'strand' }), at = [286, 212]
+    assert.equal(w.pocket.regions.strand.map[at[1]][at[0]].bed, 'shoal')
+    w.put(...at).run(1)
+    const v = on(w).run(1)
+    assert.deepEqual([v.pocket.where, v.lead.x, v.lead.y], ['strand', ...at])
+    assert.ok(wadeOf(w.lead) === 1 && wadeOf(v.lead) === 1, `${wadeOf(w.lead)} ${wadeOf(v.lead)}`)
   })
 
   it('in the very frame somebody died: he is dead, and what he left is there once', () => {
@@ -227,7 +212,7 @@ describe('an old record', () => {
       'no life': spoil(r => { delete r.life }), 'another version': spoil((r, l) => { l.version = 2 }), 'no adventure in it': spoil(r => { delete r.progress }),
       'the hour': spoil(r => { r.clock = 'noon' }), 'the body': spoil(r => { r.body.inventory = 7 }), 'no body': spoil(r => { r.body = 3 }),
       'the seed': spoil((r, l) => { l.seed = 'x' }), 'the map': spoil((r, l) => { l.where = 'moon' }), 'the tile': spoil((r, l) => { l.at = { x: 'a', y: 1 } }),
-      'the day': spoil((r, l) => { l.day = -1 }), 'the sea': spoil((r, l) => { l.sea = 6 }), 'the fire': spoil((r, l) => { l.fire = 4 }),
+      'the day': spoil((r, l) => { l.day = -1 }), 'the fire': spoil((r, l) => { l.fire = 4 }),
       'the blue ones': spoil((r, l) => { l.blue = 'all' }), 'the gone': spoil((r, l) => { l.gone = 7 }), 'one gone': spoil((r, l) => { l.gone['mountain/mine/chest'] = 'yes' }),
       'what lies': spoil((r, l) => { l.lies = [] }), 'one that lies': spoil((r, l) => { l.lies = { mountain: [{ x: 1 }] } }), 'where it lies': spoil((r, l) => { l.lies = { moon: [] } }),
     }
@@ -240,7 +225,6 @@ describe('a save', () => {
     'a fire stood by': w => w.standBy('mountain/stone/fire'),
     'a camp\'s last foe dead': w => w.kill('mountain/graves/ghost-2'),
     'a chest emptied': w => w.open('mountain/graves/chest'),
-    'an ebb run': w => w.ebb(1).frame(),
     'a guardian beaten': w => w.kill('mountain/bowl/pohjanvahti-1'),
   }
   for (const [what, win] of Object.entries(WON)) it(`is asked for by ${what}, once`, () => {
@@ -275,7 +259,7 @@ describe('in the game', () => {
       state: null, runMode: 'wilds', bench: null, wildsWorld: null, npcDirty: false, activeSave: null, pocketRun: null, kalevaBuilt: null, kalevaSaved: null, kalevaText: null, kalevaRefused: false,
       meta: getInitialMeta(), rulesets: {}, structures: {}, renderer: null, location: { search: '' }, wildsFog: true, arriveOnMap: none, enterWilds: none, updateHUD: none, console: { warn: none },
       beginning: false, kalevaLoad: null, wildsSprites: true, startKalevaLoad: () => (world.kalevaLoad = { alive: () => world.alive() }), alive: () => true, dropKalevaLoad: none,
-      nextFrame: async () => {}, kalevaLand: null, openKaleva: async ({ sea, alive }) => (alive() ? land(sea) : null),
+      nextFrame: async () => {}, kalevaLand: null, openKaleva: async ({ alive }) => (alive() ? land() : null),
       menu: { setSubtitle: none, hide: none, showPause: o => screens.push(o), showChoice: o => screens.push(o) }, setPhase: none, resumeGame: none, goTitle: none, openSound: none, openControls: none, coarsePointer: () => false,
       keys: {}, pulses: null, clearPulses: none, PHASE: { PLAYING: 1, PAUSED: 2 },
       window: { saveAPI: {
@@ -293,9 +277,8 @@ describe('in the game', () => {
   const toasts = () => world.state.feedback.toasts
 
   it('the map goes on with what is kept, and begins anew when there is nothing', async () => {
-    await start(lived({ where: 'mountain' }).kill('mountain/graves/ghost-1').put(234, 446).ebb(1).text())
+    await start(lived({ where: 'mountain' }).kill('mountain/graves/ghost-1').put(234, 446).text())
     let life = await begin()
-    assert.equal(world.pocketRun.regions.strand.tide.level, 1)
     assert.deepEqual([world.pocketRun.where, world.state.player.x, world.state.player.y, 'mountain/graves/ghost-1' in life.record.gone], ['mountain', 234, 446, true])
     assert.deepEqual(world.state.signs, [], 'the signs of the outside are not read in here')
     await start()
@@ -396,11 +379,11 @@ describe('in the game', () => {
   })
 
   it('with ?life=off nobody is there, nothing is read and nothing written, and Restart is Restart', async () => {
-    const old = lived({ where: 'mountain' }).kill('mountain/graves/ghost-1').ebb(1).text()
+    const old = lived({ where: 'mountain' }).kill('mountain/graves/ghost-1').text()
     await start(old)
     world.location.search = '?life=off'
     assert.equal(await begin(), null)
-    assert.deepEqual([world.pocketRun.regions.strand.tide.level, world.pocketRun.where], [0, 'outside'])
+    assert.equal(world.pocketRun.where, 'outside')
     G.persistRun(); G.saveFrame(30); G.keepKaleva(); G.pauseGame(); await null
     assert.deepEqual([disk.text, disk.writes, screens.at(-1).restartLabel ?? 'Restart', world.state.entities.length], [old, 0, 'Restart', 0])
   })

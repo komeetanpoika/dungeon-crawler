@@ -71,12 +71,6 @@ export function parseCoveCheat(buffer) {
   return /cove$/.test(String(buffer).toLowerCase())
 }
 
-// In-game cheat on the strand of the Kalevanlinna map: typing "ebb" calls the next
-// ebb wherever one stands there (renderer/pocket/kaleva-ebb.js).
-export function parseEbbCheat(buffer) {
-  return /ebb$/.test(String(buffer).toLowerCase())
-}
-
 // In-game cheat on the Kalevanlinna map: typing "next" leads the party to the next
 // place somebody lives at or something lies (renderer/pocket/life.js nextPlace).
 export function parseNextCheat(buffer) {

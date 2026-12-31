@@ -1,7 +1,6 @@
 // What moves on the strand (pocket/kaleva-shore.js says where it is), drawn: under the people the
 // whirl off the pier, the seals and the gulls that stand; over them the gulls in the air and the
-// flame on the tower. Only where he sees it, but all of it while an ebb shows him the land from
-// above. On the ground's own dots.
+// flame on the tower. Only where he sees it, and on the ground's own dots.
 import { groundCam } from './frame-budget.js'
 import { seeKey } from './see-behind.js'
 import { flockSprites } from '../wilds/city/fx.js'
@@ -13,9 +12,9 @@ const FLAMES = 8                      // pictures of the flame a second
 const ON_GROUND = 0.05                // tiles up: a bird higher than this flies
 const REMEMBERED = 0.5                // how strongly a flame shows on a tower he has seen, but does not see now
 
-// `cam`: { camX, camY, w, h, map, sprites, see, all }: the view's corner and size, px; the land's cells;
-// how see-through what stands over somebody is (see-behind.js); `all`: whether he sees all there is.
-const seenBy = ({ map, all }) => (x, y) => all || !!map[y]?.[x]?.visible
+// `cam`: { camX, camY, w, h, map, sprites, see }: the view's corner and size, px; the land's cells;
+// how see-through what stands over somebody is (see-behind.js).
+const seenBy = ({ map }) => (x, y) => !!map[y]?.[x]?.visible
 const inView = ({ camX, camY, w, h }, S, x0, y0, x1, y1) => x1 * S > camX && x0 * S < camX + w && y1 * S > camY && y0 * S < camY + h
 
 export function drawShore(ctx, shore, cam, S) {
@@ -98,7 +97,7 @@ function drawWhirl(ctx, { x, y, a: turn, s }, cam, S) {
 // ---- the flame ----
 function drawFlame(ctx, X, Y, t, cam, S) {
   const { at: [col, row], n, w, h } = FIRE, p = S / T, x = X >> 4, y = Y >> 4
-  if (!inView(cam, S, x - w, y - h, x + w, y + 1) || !(cam.all || cam.map[y]?.[x]?.explored)) return
+  if (!inView(cam, S, x - w, y - h, x + w, y + 1) || !cam.map[y]?.[x]?.explored) return
   const { sheet, sx, sy } = cam.sprites[thingSquare(col + w * (Math.floor(t * FLAMES) % n), row)] ?? {}
   if (!sheet) return
   ctx.globalAlpha = (cam.see?.get(seeKey(x, y)) ?? 1) * (seenBy(cam)(x, y) ? 1 : REMEMBERED)

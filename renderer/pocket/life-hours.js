@@ -18,14 +18,9 @@ export const struck = (was, clock, every, at = 0) => (((clock - at) % every) + e
 
 // The way by foot through `stops` ([x, y]), and back to the first if it is `closed`: the middles of its tiles, how far
 // along it (px) each lies, and how long it is. (The first tile of a closed one is there twice, as its last too.)
-export function wayThrough(map, stops, how) {
-  const steps = waySteps(map, stops, how)
-  for (;;) { const { done, value } = steps.next(); if (done) return value }
-}
-// The same, worked out from one stop to the next at each `next()`: a long one all at once would be felt.
-export function* waySteps(map, stops, { closed = false } = {}) {
+export function wayThrough(map, stops, { closed = false } = {}) {
   const nav = buildNavGrid(map), [[x0, y0]] = stops, tiles = [{ x: x0, y: y0 }], at = [0]
-  for (const [x, y] of closed ? [...stops.slice(1), stops[0]] : stops.slice(1)) { const from = tiles.at(-1); tiles.push(...findPath(nav, from.x, from.y, x, y, 1)); yield }
+  for (const [x, y] of closed ? [...stops.slice(1), stops[0]] : stops.slice(1)) { const from = tiles.at(-1); tiles.push(...findPath(nav, from.x, from.y, x, y, 1)) }
   const points = tiles.map(({ x, y }) => ({ x, y, px: x * S + S / 2, py: y * S + S / 2 }))
   for (let i = 1; i < points.length; i++) at.push(at[i - 1] + Math.hypot(points[i].px - points[i - 1].px, points[i].py - points[i - 1].py))
   return { points, at, length: at.at(-1), closed }

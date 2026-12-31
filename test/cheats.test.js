@@ -223,16 +223,6 @@ describe('parseCoveCheat', () => {
   })
 })
 
-describe('parseEbbCheat', () => {
-  it('matches the word ebb, whatever was typed before, and no letter of it does anything else', async () => {
-    const { parseEbbCheat } = await import('../renderer/systems/cheats.js')
-    const { ACTIONS } = await import('../renderer/systems/bindings.js')
-    for (const typed of ['ebb', 'xxEBB', 'ebbebb']) assert.equal(parseEbbCheat(typed), true)
-    for (const typed of ['eb', 'ebbs', '']) assert.equal(parseEbbCheat(typed), false)
-    for (const ch of 'eb') assert.ok(!ACTIONS.some(a => a.native.includes(ch)), ch)
-  })
-})
-
 describe('parseNextCheat', () => {
   it('matches the word next, whatever was typed before, and no letter of it does anything else', async () => {
     const { parseNextCheat } = await import('../renderer/systems/cheats.js')

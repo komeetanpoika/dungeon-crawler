@@ -6,8 +6,7 @@ import { makeTileLayer, CHUNK } from '../../renderer/render/tile-layer.js'
 import { loadMoreSprites } from '../../renderer/render/sprites.js'
 import { addSquares, loadPicture } from '../../renderer/render/sheet.js'
 import { readGrounds, makePainter } from '../../renderer/render/beds.js'
-import { bedsOn, makeTide, turnTiles } from '../../renderer/pocket/kaleva-tide.js'
-import { rankOf } from '../../renderer/data/strand-beds.js'
+import { bedsOn, fieldOf } from '../../renderer/pocket/kaleva-coast.js'
 import { tideSquare } from '../../renderer/data/strand-things.js'
 import { LOOKS, DEFAULT_LOOK, PICTURES, pictureTiles } from '../../renderer/data/scenery.js'
 import { buildPictures, pictureDefsFromFile, wholeDefs } from '../../renderer/scenery/pictures.js'
@@ -40,20 +39,14 @@ function use(name, map, more) {
 // the squares the strand's rules paint themselves
 const addTides = img => addSquares(sprites, img, tideSquare)
 // `files`: what the regions are laid round, and `wanted` those to lay ('outside' is all of them); null when none is (a case alone).
-// `ebb`: how often the sea has drawn back
-async function build(files, wanted, ebb = 0) {
+async function build(files, wanted) {
   const names = new Set(), own = pictureDefsFromFile(await json('../../renderer/data/scenery-pictures.json') ?? {})
   let sheets = {}
   if (files) {
     const regions = wanted.includes('outside') ? REGIONS : REGIONS.filter(n => wanted.includes(n)), laid = layKaleva(files, regions), { outside, deeps } = laid
     sheets = laid.sheets
     let field = () => null
-    if (deeps.strand) {
-      // (as the game has it: kaleva-session.js; there an ebb's list comes from the stored land)
-      const { map, w, h, place, tides } = deeps.strand, tide = makeTide({ map, w, h, place, tides: tides.map(list => ({ at: list.map(t => t[0]), cell: i => list[i][1] })) })
-      for (let k = 1; k <= ebb; k++) turnTiles(tide, k)
-      field = bedsOn({ outside, regions: { strand: { map, tide, topology: kalevaMouth('strand') } } })
-    }
+    if (deeps.strand) field = bedsOn({ outside, regions: { strand: { map: deeps.strand.map, topology: kalevaMouth('strand') } } })
     // (a region's scenery is scattered by the outside's cells: mouth-session.js mouthSceneryAt)
     for (const [name, map, off] of [['outside', outside.map, { X: 0, Y: 0 }], ...regions.map(n => [n, deeps[n].map, kalevaMouth(n).toOutside(0, 0)])]) for (const n of use(name, map, { off, field: field(map) })) names.add(n)
   }
@@ -73,14 +66,11 @@ async function build(files, wanted, ebb = 0) {
   paint = grounds && makePainter(grounds)
   return Object.fromEntries(Object.entries(maps).map(([n, { map }]) => [n, [map[0].length, map.length]]))
 }
-// Land that is not in the game yet, under `name`, from the file at `url`: { x0, y0, cells, sea, squares }, (x0, y0) the
-// strand's tile of its first cell, its cells as the game has them, `sea` { depth, ink, calm } a list each,
-// a number a cell, and `squares` a picture (its address) of what its cells carry: 'tide_<n>', in place of the strand's.
+// Land that is not in the game yet, under `name`, from the file at `url`: { x0, y0, cells, squares }, (x0, y0) the
+// strand's tile of its first cell, its cells as the game has them, and `squares` a picture (its address) of what its cells carry: 'tide_<n>', in place of the strand's.
 async function add(name, url) {
-  const { x0 = 0, y0 = 0, cells, sea, squares = null } = await json(url)
-  const h = cells.length, w = cells[0].length, all = { w: x0 + w, h: y0 + h }
-  for (const n of ['depth', 'ink', 'calm']) { all[n] = new Float32Array(all.w * all.h); for (let y = 0; y < h; y++) all[n].set(sea[n].slice(y * w, y * w + w), (y0 + y) * all.w + x0) }
-  const field = { rank: (x, y) => rankOf(cells[y]?.[x]), bed: (x, y) => cells[y]?.[x]?.bed ?? null, sea: all, dx: x0, dy: y0 }
+  const { x0 = 0, y0 = 0, cells, squares = null } = await json(url)
+  const field = fieldOf(cells, x0, y0)
   // (on the outside map the strand's tile (x, y) is (x - 48, y + 176))
   const names = use(name, cells, { off: { X: x0 - 48, Y: y0 + 176 }, field })
   if (squares) addTides(await loadPicture(squares))

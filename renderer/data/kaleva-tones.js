@@ -12,8 +12,8 @@
 //   L D      ... as a paler or a blacker patch of peat
 //   W1..W8   ... as a patch of water in that shade
 // and one of the strand's own grounds as the tile editor shows it (the game paints
-// those: data/strand-beds.js)
-//   dry wet heath
+// those: render/beds.js)
+//   dry wet shoal heath
 // Where one word has to say both (a loaded picture's name, the stored field, the
 // tile editor) it is the skin, `~` and the tone: `named`, `splitTone`.
 // Pure; DOM-free.
@@ -36,10 +36,10 @@ const WATER = { '63c5cf': '4d707a', '8ed4db': '7d989c', '53b7c9': '3f5f6a', '6cc
 const PATCH_FROM = ['8ccd6f', '93d375', '7cbf63', '75b85e']
 const PATCH = { M: ['97a658', '9fae60'], r: ['a0624d', 'ab7159'], o: ['b0a552', 'bbb05d'], d: ['87984f', '7f904a'], D: ['6d5041', '64493b'], L: ['866553', '8e6d5a'] }
 
-// (the tiles the strand's grounds go by, in the colours they are painted in: strand-beds.js COLOURS)
+// (the tiles the strand's grounds go by, in the colours they are painted in: assets/kaleva/strand-grounds.png)
 const BED = {
-  dry: { e6dabf: 'f1dfae', d9caa9: 'e2ca92' }, wet: { d9caa9: 'd0b98b' },
-  heath: { '84c669': '97a658', '8bd87d': 'a9b867', '65a556': '7f9049', fdbe53: 'd79ac0', e38628: 'a9608f', ffffff: 'd79ac0' },
+  dry: { e6dabf: 'e6dabf', d9caa9: 'd9caa9' }, wet: { d9caa9: 'd4c39b' }, shoal: { d9caa9: '8ad9d9' },
+  heath: { '84c669': 'a2ad59', '8bd87d': 'a2ad59', '65a556': '8c984b', fdbe53: 'c77fb4', e38628: '8c5f86', ffffff: 'c77fb4' },
 }
 
 const rgb = s => [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16))

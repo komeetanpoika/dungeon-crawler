@@ -16,7 +16,6 @@ import { warmPartyFields, takePartyFields, seatFollowers } from '../systems/part
 import { releaseHolds } from '../systems/player-bind.js'
 import { watchTiles, takeDirtyTiles, markTileDirty, bumpTileVersion } from '../systems/tile-dirty.js'
 import { exploreAll } from '../systems/entities.js'
-import { tellViews } from './kaleva-tide.js'
 
 // The pocket for an outside `{ map, w, h, spawn, signs? }` and its regions
 // `[{ name, topology, inside: { map, … } }]` (topology: mouth.js), all built
@@ -67,7 +66,6 @@ function tellMaps(pocket, where, x, y) {
   const map = mapOf(pocket, where).map, cell = map[y]?.[x]
   if (!cell) return
   patchNavCell(map, x, y)
-  if (where !== 'outside') showChange(pocket.regions[where], x, y)
   const o = where === 'outside' ? { X: x, Y: y } : pocket.regions[where].topology.toOutside(x, y)
   const tell = (m, tx, ty) => { patchNavCell(m, tx, ty); bumpTileVersion(m) }
   if (where !== 'outside' && pocket.regions[where].shared.has(cell)) tell(pocket.outside.map, o.X, o.Y)
@@ -75,11 +73,8 @@ function tellMaps(pocket, where, x, y) {
     if (n === where || !R.shared.has(cell)) continue
     const p = R.topology.toDeep(o.X, o.Y)
     tell(R.map, p.x, p.y)
-    showChange(R, p.x, p.y)
   }
 }
-// (the strand's next ebb has its pictures made ahead: kaleva-tide.js)
-const showChange = ({ tide }, x, y) => { if (tide) tellViews(tide, x, y) }
 
 // The cells of the region's zone that are one object on both maps.
 function sharedCells(outside, R, T) {

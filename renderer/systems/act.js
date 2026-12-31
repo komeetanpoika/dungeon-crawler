@@ -7,6 +7,7 @@ import { hasLineOfSight } from './entities.js'
 import { isWarded } from './ward.js'
 import { hasteMul } from './status.js'
 import { onGround } from './ground.js'
+import { wadeMul } from './wade.js'
 
 const S = 32
 const SEP_RADIUS = 20        // px within which enemies push each other apart
@@ -162,7 +163,7 @@ export function act(e, state, delta, intent) {
   if (!e.ai) e.ai = {}
   const { player, map } = state
   if (e.rootTimer > 0) return false // rooted: no movement, but may still attack
-  const speed = (intent.speed ?? 60) * (e.slowTimer > 0 ? e.slowMul : 1) * hasteMul(e)
+  const speed = (intent.speed ?? 60) * (e.slowTimer > 0 ? e.slowMul : 1) * hasteMul(e) * wadeMul(map, e)
   const dist = Math.hypot(player.px - e.px, player.py - e.py)
   switch (intent.mode) {
     case 'hold':

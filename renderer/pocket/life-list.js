@@ -26,32 +26,32 @@ function spawnOf(name, id, x, y, { great, friend, trades, roam }) {
 // Everything of a region, in the list's order. `name` is region/place/thing, the few on the path under `way`, the
 // animals under `beasts` and what the sea leaves under `shore`; `what` is who, fire, chest, thing, way or beast (those
 // at a find are beasts too), and on the strand ware or risen; `back`: it comes back in the morning; `of` and `den`
-// ({ x, y }): a thief's witch, and its tile at her fire, and `of` a ware's trader. `ebb`: how many ebbs it waits for;
+// ({ x, y }): a thief's witch, and its tile at her fire, and `of` a ware's trader.
 // `after`: the name it waits for the going of; `round`, `ring` and `lairs` as the list has them.
 // `seed`: a new game's, by which the captain's chests are dealt.
 export function entriesOf(region, seed = 0) {
   const { places, way, beasts, shore = [] } = LIFE[region], out = []
-  const add = (name, ebb, e, more) => out.push({ name, region, ...e, ...more, ...(ebb && { ebb }) })
-  const someone = (what, p, id, x, y, { roam = 0, great, hp, scars, friend, trades, of, den, ebb } = {}, more) => {
+  const add = (name, e, more) => out.push({ name, region, ...e, ...more })
+  const someone = (what, p, id, x, y, { roam = 0, great, hp, scars, friend, trades, of, den } = {}, more) => {
     const name = `${region}/${p?.id ?? (what === 'way' ? 'way' : 'beasts')}/${id}`, first = p?.who[0]?.[0] === id
-    add(name, ebb ?? p?.ebb, { place: p?.id ?? null, what, x, y, roam, spawn: spawnOf(name, id, x, y, { great, friend, trades, roam }), ...(great && { great }), ...(hp && { hp }), ...(scars && { scars }),
+    add(name, { place: p?.id ?? null, what, x, y, roam, spawn: spawnOf(name, id, x, y, { great, friend, trades, roam }), ...(great && { great }), ...(hp && { hp }), ...(scars && { scars }),
       ...(den && { of, den: { x: den[0], y: den[1] } }), ...(p?.ring && ['mursu', 'kumistin'].includes(kindOf(id)) && { ring: p.ring }), ...(p?.round && { round: p.round, rank: p.who.findIndex(w => w[0] === id) }), ...(p?.lairs && first && { lairs: p.lairs }) }, more)
   }
-  const chest = (p, id, [x, y], { bites, ...holds }) => add(`${region}/${p.id}/${id}`, p.ebb, { place: p.id, what: 'chest', x, y, holds, spawn: { kind: 'chest', x, y, ...(bites && { mimic: true }) }, ...(bites && { bites }) })
-  const thing = (place, id, x, y, holds, ebb, more) => add(`${region}/${place ?? 'shore'}/${id}`, ebb, { place, what: 'thing', x, y, spawn: { kind: 'floating_pickup', x, y, contents: holds ? contentsOf(holds) : thingOf(kindOf(id)) } }, more)
+  const chest = (p, id, [x, y], { bites, ...holds }) => add(`${region}/${p.id}/${id}`, { place: p.id, what: 'chest', x, y, holds, spawn: { kind: 'chest', x, y, ...(bites && { mimic: true }) }, ...(bites && { bites }) })
+  const thing = (place, id, x, y, holds, more) => add(`${region}/${place ?? 'shore'}/${id}`, { place, what: 'thing', x, y, spawn: { kind: 'floating_pickup', x, y, contents: holds ? contentsOf(holds) : thingOf(kindOf(id)) } }, more)
   for (const p of places) {
     const wild = p.kind === 'find'
     for (const [id, x, y, more] of p.who) someone(wild ? 'beast' : 'who', p, id, x, y, { roam: p.roam, friend: p.kind === 'friend' && !p.tribe, ...more }, wild && { back: true })
-    if (p.fire) add(`${region}/${p.id}/fire`, p.ebb, { place: p.id, what: 'fire', x: p.fire[0], y: p.fire[1], spawn: { kind: 'campfire', x: p.fire[0], y: p.fire[1] }, ...(p.blue && { blue: true }), ...(p.afar && { afar: true }) })
+    if (p.fire) add(`${region}/${p.id}/fire`, { place: p.id, what: 'fire', x: p.fire[0], y: p.fire[1], spawn: { kind: 'campfire', x: p.fire[0], y: p.fire[1] }, ...(p.blue && { blue: true }), ...(p.afar && { afar: true }) })
     if (p.chest) chest(p, 'chest', p.chest, { ...p.holds, ...(p.bites && { bites: true }) })
     if (p.chests) { const dealt = dealtOut(p.deals, mulberry32(hashStr(`${seed} ${region}/${p.id}/chests`))); p.chests.forEach((at, i) => chest(p, `chest-${i + 1}`, at, dealt[i])) }
-    for (const [id, x, y, holds] of p.lies ?? []) thing(p.id, id, x, y, holds, p.ebb)
+    for (const [id, x, y, holds] of p.lies ?? []) thing(p.id, id, x, y, holds)
     for (const [id, x, y] of p.rise ?? []) someone('risen', p, id, x, y, {}, { after: `${region}/${p.id}/${p.lies[0][0]}` })
-    for (const [id, x, y] of p.wares ?? []) add(`${region}/${p.id}/${id}`, p.ebb, { place: p.id, what: 'ware', x, y, spawn: wareSpawn(p.tribe, WARES.find(w => w.id === kindOf(id)), x, y), of: `${region}/${p.id}/${p.who[0][0]}`, back: true })
+    for (const [id, x, y] of p.wares ?? []) add(`${region}/${p.id}/${id}`, { place: p.id, what: 'ware', x, y, spawn: wareSpawn(p.tribe, WARES.find(w => w.id === kindOf(id)), x, y), of: `${region}/${p.id}/${p.who[0][0]}`, back: true })
   }
   for (const [id, x, y, more] of way) someone('way', null, id, x, y, more, { back: true })
   for (const [id, x, y] of beasts) someone('beast', null, id, x, y, {}, { back: true })
-  for (const [id, x, y, ebb] of shore) thing(null, id, x, y, null, ebb, { back: true })
+  for (const [id, x, y] of shore) thing(null, id, x, y, null, { back: true })
   return out
 }
 

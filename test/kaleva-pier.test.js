@@ -15,7 +15,7 @@ import { entriesOf } from '../renderer/pocket/life-list.js'
 import { deckOf } from '../renderer/pocket/plan-strand.js'
 
 before(ready)
-const TURSO = 'strand/pier/ikuturso-1', END = [207, 352], BANK = [192, 352], AWAY = [297, 277]   // (on the bay's floor)
+const TURSO = 'strand/pier/ikuturso-1', END = [207, 352], BANK = [192, 352], AWAY = [297, 277]   // (in the shallows of the bay)
 const THICK = 'The water here is thick with salt. Something out there is grinding.', LETS_GO = 'He lets go. Something bright rolls up onto the planks.'
 const lairs = () => entriesOf('strand').find(e => e.name === TURSO).lairs
 const on = w => lived({ text: w.text() })   // gone on with
@@ -23,13 +23,11 @@ const said = w => w.state.feedback.bubble?.text ?? null
 const hush = w => { w.state.feedback.bubble = null; return w }
 const blade = () => itemFromContents({ type: 'weapon', ...weaponContents('hatchet') })
 
-// The party on `at`, with a hatchet in the lead's hand and nothing in its bag. (After the fourth ebb, whoever comes to the
-// pier's end sets off the fifth: it has run its course.)
-function pier(at = END, sea = 5) {
-  const w = lived({ where: 'strand', at, clock: 200, sea })
+// The party on `at`, with a hatchet in the lead's hand and nothing in its bag.
+function pier(at = END) {
+  const w = lived({ where: 'strand', at, clock: 200 })
   w.lead.weapon = blade()
   w.lead.inventory = []
-  if (sea < 5) do w.frame(); while (w.state.ebb)
   return w
 }
 const turso = w => w.at(TURSO), state = w => turso(w)?.lurk?.state
@@ -51,20 +49,20 @@ const bagged = w => w.lead.inventory.filter(i => i.kind === 'sampo_sea').length
 
 describe('Iku-Turso', () => {
   it('rises beside whoever walks the planks', () => {
-    for (const sea of [4, 5]) for (const [at, up] of [[[207, 352], [208, 352]], [[206, 351], [206, 350]], [[206, 353], [206, 354]], [[202, 351], [202, 350]], [[202, 353], [202, 354]]]) {
+    for (const [at, up] of [[[207, 352], [208, 352]], [[206, 351], [206, 350]], [[206, 353], [206, 354]], [[202, 351], [202, 350]], [[202, 353], [202, 354]]]) {
       assert.ok(lairs().some(([x, y]) => x === up[0] && y === up[1]))
-      const w = pier(at, sea)
-      assert.ok(rises(w), `${at} after ebb ${sea}`)
-      assert.deepEqual([turso(w).x, turso(w).y], up, `${at} after ebb ${sea}`)
+      const w = pier(at)
+      assert.ok(rises(w), `${at}`)
+      assert.deepEqual([turso(w).x, turso(w).y], up, `${at}`)
     }
   })
 
-  it('and nowhere else: not by the bank, nor for anybody on the ground the ebbs have bared', () => {
-    for (const sea of [4, 5]) for (const at of [BANK, [196, 351], [199, 352]]) assert.ok(!rises(pier(at, sea), 5), `${at} after ebb ${sea}`)
+  it('and nowhere else: not by the bank, nor for anybody on the sand', () => {
+    for (const at of [BANK, [196, 351], [199, 352]]) assert.ok(!rises(pier(at), 5), `${at}`)
     const deck = new Set(deckOf().map(([x, y]) => `${x},${y}`))
-    for (const sea of [4, 5]) {
-      const { map } = land(sea).regions.strand
-      for (const [x, y] of lairs()) for (let v = y - 2; v <= y + 2; v++) for (let u = x - 2; u <= x + 2; u++) if (isWalkable(map[v][u].tile, map[v][u])) assert.ok(deck.has(`${u},${v}`), `${u},${v} after ebb ${sea}`)
+    {
+      const { map } = land().regions.strand
+      for (const [x, y] of lairs()) for (let v = y - 2; v <= y + 2; v++) for (let u = x - 2; u <= x + 2; u++) if (isWalkable(map[v][u].tile, map[v][u])) assert.ok(deck.has(`${u},${v}`), `${u},${v}`)
     }
   })
 
@@ -166,7 +164,8 @@ describe('what he leaves', () => {
 describe('the whirl off the pier', () => {
   const drawn = w => {
     const ctx = recordingCtx(), { x, y } = w.state.shore.whirl
-    drawShore(ctx, { ...w.state.shore, seals: [], gulls: { seed: 1, fx: { t: 0, flocks: [] } } }, { camX: (x - 10) * 32, camY: (y - 8) * 32, w: 640, h: 512, map: w.state.map, sprites: {}, all: true }, 32)
+    for (let v = -4; v <= 4; v++) for (let u = -4; u <= 4; u++) Object.assign(w.state.map[y + v][x + u], { explored: true, visible: true })
+    drawShore(ctx, { ...w.state.shore, seals: [], gulls: { seed: 1, fx: { t: 0, flocks: [] } } }, { camX: (x - 10) * 32, camY: (y - 8) * 32, w: 640, h: 512, map: w.state.map, sprites: {} }, 32)
     return ctx.ops.filter(o => o.name === 'fillRect').length
   }
   it('runs down and is gone when he is dead, and murmurs no more', () => {

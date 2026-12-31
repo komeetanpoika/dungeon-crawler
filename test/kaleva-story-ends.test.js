@@ -11,7 +11,7 @@ import { LID_BRIGHT, BLOW_GAP } from '../renderer/wilds/city/sampo-end.js'
 
 before(ready)
 
-const story = (opts = {}) => lived({ town: true, sea: 5, ...opts })
+const story = (opts = {}) => lived({ town: true, ...opts })
 const again = w => lived({ town: true, text: w.text() })
 const step = name => STEPS.find(([flag]) => flag === name)[1]
 // a new game in which the story has come as far as that flag, and nothing is in the bag

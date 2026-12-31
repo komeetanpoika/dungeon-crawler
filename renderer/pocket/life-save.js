@@ -3,10 +3,10 @@
 // the party stands and what lies about. It has nothing to do with the Wilds' save. DOM-free: game.js knows where the
 // text is kept (saveAPI).
 //
-//   life: { version, seed, where, at, day, sea, fire, blue, gone, lies, held, hurt, stocks }
+//   life: { version, seed, where, at, day, fire, blue, gone, lies, held, hurt, stocks }
 //     seed         the new game's: what its chests hold comes from it
 //     where, at    the map the party stands on (`outside` or a region) and its tile there; null: where all begins
-//     day, sea     the mornings there have been; the ebbs that have run on the strand
+//     day          the mornings there have been
 //     fire, blue   the last blue fire the party stood by; the camps' fires that have turned blue
 //     gone         who is dead and what is taken, by its name in the list, each with the day it went
 //     seen         the landmarks the party has come to, by region (bark.js); a save from before the bark map has none
@@ -45,7 +45,7 @@ export function writeLife(now, pocket, life, save) {
     if (here.length) lies[map] = here
   }
   return JSON.stringify({ ...save, body: bodyRecord(lead), talents: lead.talents ?? [], party: state.party ? partyRecord(state.party) : null,
-    life: { ...life.record, where: pocket.where, at: { x: lead.x, y: lead.y }, sea: pocket.regions.strand.tide.level, lies, held, hurt } })
+    life: { ...life.record, where: pocket.where, at: { x: lead.x, y: lead.y }, lies, held, hurt } })
 }
 
 // The save a text holds. No text: none. One that cannot be read, or of which any part is not what it should be: none
@@ -59,7 +59,7 @@ export function readLife(text) {
   return { save: null, broken: true }
 }
 
-const MAPS = ['outside', ...REGIONS], EBBS = 5
+const MAPS = ['outside', ...REGIONS]
 const whole = n => Number.isInteger(n) && n >= 0
 const plain = v => !!v && typeof v === 'object' && !Array.isArray(v)
 const tile = v => plain(v) && whole(v.x) && whole(v.y)
@@ -69,7 +69,6 @@ const LIFE = {
   where: v => MAPS.includes(v),
   at: v => v === null || tile(v),
   day: whole,
-  sea: v => whole(v) && v <= EBBS,
   fire: v => v === null || typeof v === 'string',
   blue: v => Array.isArray(v) && v.every(name => typeof name === 'string'),
   gone: v => plain(v) && Object.values(v).every(whole),

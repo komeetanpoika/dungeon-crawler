@@ -4,8 +4,9 @@
 //
 //   npm run lay-land               lay them, say what is new, and write
 //                                  renderer/data/pocket/<region>.land, and the
-//                                  picture the strand's rules paint themselves,
+//                                  pictures the strand's rules paint themselves,
 //                                  renderer/assets/kaleva/strand-squares.png
+//                                  and strand-spray.png
 //   npm run lay-land -- --check    only say whether what is stored is what the
 //                                  rules lay today; exits 1 if it is not
 //
@@ -27,7 +28,7 @@ import { layKaleva } from '../../renderer/pocket/kaleva-lay.js'
 import { packLand, sameLand } from '../../renderer/pocket/land-file.js'
 import { readPng } from '../png-read.mjs'
 import { encodePng } from '../png-write.mjs'
-import { lightOff, loadMonuments, loadRocks, loadThings, lockPictures } from './monuments.mjs'
+import { lightOff, loadMonuments, loadCliffs, loadRocks, loadThings, loadWaves, lockPictures } from './monuments.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const FILE = name => `renderer/data/pocket/${name}.land`, SHEET = name => `renderer/assets/kaleva/${name}`
@@ -46,7 +47,7 @@ export const storedStrips = dir => Object.fromEntries(REGIONS.filter(name => fs.
 // All the files the land is laid round, as kaleva-lay.js layKaleva takes them:
 // those entrances, the places kept as pictures, the strand's tall rocks and the
 // sheet of what stands and lies about there (monuments.mjs).
-export const given = () => ({ strips: storedStrips(), monuments: loadMonuments(), rocks: loadRocks(), things: loadThings() })
+export const given = () => ({ strips: storedStrips(), monuments: loadMonuments(), rocks: loadRocks(), things: loadThings(), cliffs: loadCliffs(), waves: loadWaves() })
 
 // Every region laid by the rules today and written down, by name, and the pictures
 // they paint themselves, { width, height, pixels }, by the name of their file.

@@ -7,7 +7,7 @@ import { LIFE } from '../data/kaleva-life.js'
 import { CHAINS } from './kaleva-chain.js'
 
 export const COME = 15     // tiles: this near a landmark they have come to it (the shortest way goes by the drowned
-                           // church at 13, and the sea draws back at the tower at 14)
+                           // church at 13)
 const BESIDE = 8           // this near what the sparks lead to they lead no further
 export const STEPS = 6     // in how many steps the ember goes from one landmark to the next
 

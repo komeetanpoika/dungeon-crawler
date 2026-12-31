@@ -35,7 +35,7 @@ export const FIELDS = {
 // along: the deep's length along its field's near edge; depth: away from it.
 // virtual: how far off the deep's scenery is drawn as if it lay (so it is not
 // the outside's own again). The strand is a shore: the sea begins just past
-// its place, which stands at the tide's edge.
+// its place, which stands at the water's edge.
 export const DEEPS = {
   mountain: { along: 480, depth: 480, virtual: 100000 },
   marsh: { along: 480, depth: 480, virtual: 200000 },

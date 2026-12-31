@@ -21,23 +21,24 @@ import { acrossAt } from './plan.js'
 import { grassSkin, dirtSkin } from './plan-ground.js'
 import { askew, rnd } from './strand-noise.js'
 import { ENTRANCE, W } from './plan-strand.js'
-import { NEVER, WET, DRY, EARTH, GRASS, HEATH, SEA } from './strand-land.js'
+import { WET, DRY, EARTH, GRASS, HEATH, SEA, SHOAL, LAND } from './strand-land.js'
 import { makeStrip, NOOK } from './strip.js'
 
 const { x0, y0, x1, y1 } = ENTRANCE, WIDE = x1 - x0 + 1, HIGH = y1 - y0 + 1
 const OFF = 255, PALE = 100             // no cell of it; the city's pale sand, beside the ranks of strand-beds.js
 const STRAY = 7                         // rows its own sand begins later, here and there
+const LAST = 12                         // rows at its end that keep clear of the way on
 const SPECK = 8                         // tiles: a patch of one ground smaller than this goes over to what lies about it
 const FROM_SHORE = 6, FROM_PALE = 4     // tiles from the city's water, and from its sand, for heather
 const beside = i => [i - 1, i + 1, i - WIDE, i + WIDE]
 
-// `shore`, `heights` and `plan` as strand-dress.js has them. Hands back the strip.
-export function layWood({ plan, shore: { step, bed }, heights: { lane } }) {
+// `shore`, `lane` and `plan` as strand-dress.js has them. Hands back the strip.
+export function layWood({ plan, shore: { kind, bed }, lane }) {
   const T = kalevaMouth('strand'), { pale, own, tongues, trail, boulders } = plan.entrance
   const nz = (salt, x, y, freq) => askew(plan.seed, 500 + salt, x, y, freq), dice = (x, y, salt) => rnd(x, y, plan.seed + 500 + salt)
   const at = (x, y) => (x < x0 || x > x1 || y < y0 || y > y1 ? -1 : (y - y0) * WIDE + x - x0), field = Uint8Array.from({ length: WIDE * HIGH }, (_, i) => +T.inField(x0 + i % WIDE, y0 + Math.floor(i / WIDE)))
   const each = f => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = at(x, y); if (field[i]) f(x, y, i, y - y0) } }
-  const shoreOff = distances(Uint8Array.from(step, v => (v === NEVER ? 1 : 0)), W), sea = (x, y) => shoreOff[y * W + x]
+  const shoreOff = distances(Uint8Array.from(kind, v => (v === LAND ? 0 : 1)), W), sea = (x, y) => shoreOff[y * W + x]
 
   // ---- the ground ----
   const ground = new Uint8Array(WIDE * HIGH).fill(OFF)
@@ -49,10 +50,10 @@ export function layWood({ plan, shore: { step, bed }, heights: { lane } }) {
     return Math.min(pale + 1, r + 3.4 * (nz(3, x, y, 1 / 4) - 0.5))
   }
   each((x, y, i, row) => {
-    const g = step[y * W + x] === NEVER ? SEA : bed[y * W + x]
-    ground[i] = g === SEA ? SEA
+    const g = bed[y * W + x], ownHere = row >= own + STRAY * (0.5 * nz(5, x < 240 ? 0 : 99, 0, 1) + 0.2)   // (each shore changes over at one row)
+    ground[i] = g === SEA ? SEA : g === SHOAL ? (ownHere ? SHOAL : SEA)
       : row <= pale && row < reach(x, y) && (nz(4, x, y, 1 / 5) < 0.76 - 0.2 * row / pale || byTrail(x, y)) ? PALE
-        : (g === WET || g === DRY) && row >= own + STRAY * nz(5, x, y, 1 / 9) ? g
+        : (g === WET || g === DRY) && ownHere ? g
           : g === HEATH && (row >= own || sea(x, y) >= FROM_SHORE) ? HEATH : GRASS
   })
   const sandOff = distances(ground.map(g => (g === PALE ? 1 : 0)), WIDE)
@@ -78,16 +79,16 @@ export function layWood({ plan, shore: { step, bed }, heights: { lane } }) {
   for (let gy = Math.floor(y0 / 1.3); gy * 1.3 <= y1; gy++) for (let gx = Math.floor(x0 / 1.7); gx * 1.7 <= x1; gx++) {
     const x = Math.floor((gx + 0.5 * (gy & 1) + 0.9 * dice(gx, gy, 1)) * 1.7), y = Math.floor((gy + 0.85 * dice(gx, gy, 2)) * 1.3), i = at(x, y), row = y - y0
     if (!room(i) || sea(x, y) < 2.5 || stoneOff[i] < 3) continue
-    // few by the city's sand, then more, then the wood, with glades in it; and clear of the way
+    // few by the city's sand, then more, then the wood, with glades in it; and clear of the trail, and of the way on where that ends
     const thick = Math.min(1, (row + 3) / 20), clear = 4 + 4 * nz(6, x, y, 1 / 13)
-    if (Math.min(lane[y * W + x], trailOff[i] + 1) < clear || nz(7, x, y, 1 / 15) < 0.37 || dice(gx, gy, 3) > 0.86 * thick) continue
+    if (Math.min(row > HIGH - LAST ? lane[y * W + x] : Infinity, trailOff[i] + 1) < clear || nz(7, x, y, 1 / 15) < 0.37 || dice(gx, gy, 3) > 0.86 * thick) continue
     if (dice(gx, gy, 4) < 0.8 && room(i - WIDE) && row > 0) { props[i - WIDE] = 'ow_tree_pine_top'; props[i] = 'ow_tree_pine_trunk' }
     else props[i] = 'ow_tree_small'
   }
   // where they shut off more than a nook from the way in, past the line where the maps change over, one of them goes
   const fell = i => { const tall = { ow_tree_pine_top: i + WIDE, ow_tree_pine_trunk: i - WIDE }[props[i]]; props[i] = null; if (tall !== undefined) props[tall] = null }
   for (let round = 0; round < 40; round++) {
-    const open = Uint8Array.from(ground, (g, i) => (field[i] && i >= (T.lines.out + 1) * WIDE && g !== SEA && !props[i] ? 1 : 0)), all = patches(open, WIDE), out = new Set(all.find(p => p.some(i => onTrail[i])))
+    const open = Uint8Array.from(ground, (g, i) => (field[i] && i >= (T.lines.out + 1) * WIDE && g !== SEA && g !== SHOAL && !props[i] ? 1 : 0)), all = patches(open, WIDE), out = new Set(all.find(p => p.some(i => onTrail[i])))
     const shut = all.filter(p => p.length >= NOOK && !out.has(p[0]))
     if (!shut.length) break
     for (const p of shut) { const by = [...new Set(p.flatMap(beside))].filter(i => /^ow_tree/.test(props[i] ?? '')); fell(by.find(i => beside(i).some(j => out.has(j))) ?? by[0]) }
@@ -101,9 +102,9 @@ export function layWood({ plan, shore: { step, bed }, heights: { lane } }) {
   })
 }
 
-// No spike of one ground a tile wide, and no speck of it: each goes over to what lies most about it. The sea stays as it is.
+// No spike of one ground a tile wide, and no speck of it: each goes over to what lies most about it. The water stays as it is.
 function tidy(ground) {
-  const land = i => ground[i] !== undefined && ground[i] !== OFF && ground[i] !== SEA
+  const land = i => ground[i] !== undefined && ground[i] !== OFF && ground[i] !== SEA && ground[i] !== SHOAL
   const most = (cells, but) => { const n = new Map(); for (const j of cells) if (land(j) && ground[j] !== but) n.set(ground[j], (n.get(ground[j]) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0] }
   for (let round = 0; round < 3; round++) for (let i = 0; i < ground.length; i++) if (land(i)) { const m = most(beside(i), ground[i]); if (m?.[1] >= 3) ground[i] = m[0] }
   for (let round = 0; round < 2; round++) for (const p of patches(ground, WIDE)) if (land(p[0]) && p.length < SPECK) { const m = most(p.flatMap(beside), ground[p[0]]); if (m) for (const i of p) ground[i] = m[0] }

@@ -24,6 +24,7 @@ import { spendStamina, sprintProfile, tickStamina } from './stamina.js'
 import { wornSprintMul, walkMul, rushMul, tickArmor, tickMending, tickRush, tickDawn } from './worn.js'
 import { rainSlow } from './hammer.js'
 import { sandSlowMul } from './sand-slow.js'
+import { wadeMul } from './wade.js'
 import { moveEntity, PLAYER_HALF, PLAYER_SPEED } from './movement.js'
 import { tickRam } from './ram.js'
 import { tickFootwork, STOMP } from './footwork.js'
@@ -113,7 +114,7 @@ export function heroMove(state, hero, input, dt, hooks) {
   if (reel) { const c = Math.cos(reel), s = Math.sin(reel); [vx, vy] = [vx * c - vy * s, vx * s + vy * c] }
   // (the Wolf's-head Hood: quicker after a kill; a Tower Shield raised is slower still than
   // another; Bog Shoes take the sand and the rain out of their own multipliers: systems/worn.js, systems/shield.js)
-  const speed = PLAYER_SPEED * chargeFactor * rainSlow(hero) * sandSlowMul(hero) * frogSpeedMul(hero) * tavernSpeedMul(hero) * rushMul(hero) * (blocking ? blockSpeedMul(hero) : 1) * (sprinting ? profile.speedMul : walkMul(hero))
+  const speed = PLAYER_SPEED * chargeFactor * rainSlow(hero) * sandSlowMul(hero) * wadeMul(map, hero) * frogSpeedMul(hero) * tavernSpeedMul(hero) * rushMul(hero) * (blocking ? blockSpeedMul(hero) : 1) * (sprinting ? profile.speedMul : walkMul(hero))
   if (sprinting) spendStamina(hero, profile.drain * dt)
   const walkedFrom = { px: hero.px, py: hero.py }
   // (the `speed` cheat walks several strides a frame, each as long as ever: one

@@ -58,8 +58,8 @@ export const CUE_NAMES = [
   'ogre-hammer', 'king-drum',
   // the drowned church's bell in the pike's marsh (pocket/kaleva-pike.js)
   'marsh-bell',
-  // the strand's sea as it draws back (pocket/kaleva-ebb.js), and the whirl off its pier (pocket/kaleva-shore.js)
-  'sea-ebbs', 'whirl-murmur',
+  // the strand: a step through its shallows (systems/wade.js), a wave coming ashore and the whirl off its pier (pocket/kaleva-shore.js)
+  'wade', 'surf', 'whirl-murmur',
   // what is heard over it from far off (pocket/life-strand.js): the walrus's gong in the wind, the drowned captain's bell
   'gong-hum', 'ship-bell',
   // the seal folk (norppalaulaja.js, norppavahti.js, mursu.js, kumistin.js):

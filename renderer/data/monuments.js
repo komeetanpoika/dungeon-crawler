@@ -1,7 +1,7 @@
 // The places of the Kalevanlinna map that are kept as pictures of their own
 // (assets/kaleva/): on the mountain six ruins and the bowl that is Louhi's lock,
 // in the marsh the five one passes on the way in to the pike's pond, on the strand
-// five at each of which the sea draws back, and two smaller ones.
+// five on the way, and two smaller ones.
 // Each is `<id>-ground.png`, what lies under people, `<id>-stands.png`, what
 // stands over them, and `<id>.txt`, where its walls are; pocket/monuments.js
 // reads them. Sizes in tiles; `reach` is how many tiles round its walls stay open

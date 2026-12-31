@@ -27,9 +27,9 @@ import { loadKalevaArt } from './pocket/kaleva-art.js'
 import { tickBowl } from './pocket/kaleva-bowl.js'
 import { tickMarsh } from './pocket/kaleva-pike.js'
 import { tickShore } from './pocket/kaleva-shore.js'
-import { bedsOn, strandSight, workTide } from './pocket/kaleva-tide.js'
-import { tickStrand, startEbb, callEbb, eyeOf, moonlit, hurries } from './pocket/kaleva-ebb.js'
-import { readGrounds, makePainter, warmTables } from './render/beds.js'
+import { bedsOn, wavesOn, strandSight } from './pocket/kaleva-coast.js'
+import { tickWade } from './systems/wade.js'
+import { readGrounds, makePainter } from './render/beds.js'
 import { KALEVA_SCENERY, TONED_PICTURES } from './data/scenery-kaleva.js'
 import { tonedGround } from './data/kaleva-tones.js'
 import { addTones } from './render/tones.js'
@@ -48,7 +48,7 @@ import { tryStartEnemyAttack, stepEnemyAttack } from './systems/enemy-attack.js'
 import { coreBlocks } from './systems/capsules.js'
 import { updateBrain, homing } from './systems/brain.js'
 import { act } from './systems/act.js'
-import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents, parseLightCheat, parseSpeedCheat, SPEED_CHEAT_STRIDES, parsePocketFlag, parseGroveCheat, parseNextCheat, parsePlotCheat, parseCoveCheat, parseEbbCheat, lifeOff, townOff } from './systems/cheats.js'
+import { parseWeaponCheat, parseGearCheat, gearCheatContents, parseArmsCheat, armsCheatContents, parseLightCheat, parseSpeedCheat, SPEED_CHEAT_STRIDES, parsePocketFlag, parseGroveCheat, parseNextCheat, parsePlotCheat, parseCoveCheat, lifeOff, townOff } from './systems/cheats.js'
 import { heroPortrait } from './render/hero-look.js'
 import { wantsPictures, lookAsked, nextLook } from './scenery/look.js'
 import { pictureTiles } from './data/scenery.js'
@@ -404,14 +404,6 @@ window.addEventListener('keydown', e => {
   pulses.swap = true
 })
 
-// The strand's ebb (pocket/kaleva-ebb.js) goes faster after a fresh press of any key, or a
-// tap. One that opens or shuts a menu is no such press: it is heard before the game's own
-// keys (capture), so setPhase forgets the one, and the other comes while the game rests.
-let ebbPressed = false
-function hurryEbb(e) { if (phase === PHASE.PLAYING && state?.ebb && hurries(e)) ebbPressed = true }
-window.addEventListener('keydown', hurryEbb, true)
-window.addEventListener('pointerdown', hurryEbb, true)
-
 // F6: the next scenery look (scenery/look.js), in a game that was opened
 // with ?look= (a playtest comparing looks). Without it the key does nothing,
 // and the game draws its default look. The look's name shows for a moment.
@@ -494,18 +486,13 @@ window.addEventListener('keydown', e => {
     gameCheatBuffer = ''
     groveCheat()
   }
-  // "ebb": on the Kalevanlinna map's strand, the next ebb (pocket/kaleva-ebb.js)
-  if (tideHere() && parseEbbCheat(gameCheatBuffer)) {
-    gameCheatBuffer = ''
-    callEbb(state, tideHere())
-  }
-  // "next": on the Kalevanlinna map, to the next of its places (pocket/life.js), but not while the view is out over an ebb
-  if (pocketRun?.life && !state.ebb && parseNextCheat(gameCheatBuffer)) {
+  // "next": on the Kalevanlinna map, to the next of its places (pocket/life.js)
+  if (pocketRun?.life && parseNextCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
     nextCheat()
   }
   // "plot": there too, to the next scene of the Sampo's story (pocket/kaleva-story.js)
-  if (pocketRun?.town && !state.ebb && parsePlotCheat(gameCheatBuffer)) {
+  if (pocketRun?.town && parsePlotCheat(gameCheatBuffer)) {
     gameCheatBuffer = ''
     plotCheat()
   }
@@ -537,9 +524,8 @@ function offTheRecord() {
 // The `next` cheat: to the next of the map's places.
 function nextCheat() {
   offTheRecord()
-  const { region, at: [x, y], title, ebb } = nextPlace(pocketRun.life), { tide } = pocketRun.regions.strand
+  const { region, at: [x, y], title } = nextPlace(pocketRun.life)
   putParty(state, pocketRun, region, { x, y })
-  while (tide.level < ebb) startEbb(state, tide, { still: true })   // (the place may lie under the sea yet)
   landThings(state, pocketRun)
   announce(state, title)
 }
@@ -1681,7 +1667,6 @@ function startNewRun(depth = 1, arenaCfg = null) {
 }
 
 function setPhase(to) {
-  ebbPressed = false
   if (canTransition(phase, to)) phase = to
 }
 
@@ -1975,10 +1960,10 @@ const loadKalevaSprites = () => kalevaSprites ??= Promise.all([loadKalevaArt(ren
     // (the strand's own grounds; none where the browser gives no true pixels, and the plain tiles are drawn)
     const grounds = readGrounds(art.grounds, cpuCanvas)
     paintBeds = grounds && makePainter(grounds)
+    waveArt = { sheet: art.waves, spray: art.spray }
     return art
   }, e => { kalevaSprites = null; throw e })
-let paintBeds = null
-const WARM_MS = 2
+let paintBeds = null, waveArt = null
 // Its ground in other colours, peat, moss and dark water, is made of the loaded
 // tiles: what the map has of it, and what its look may ask for (render/tones.js).
 const toneKaleva = pocket => addTones(renderer.sprites, [...pictureTiles(TONED_PICTURES), ...tonedGround([pocket.outside, ...Object.values(pocket.regions)].map(m => m.map))], cpuCanvas)
@@ -2026,7 +2011,7 @@ async function beginRun(depth = 1, mode = modeForDepth(depth), arenaOverride = n
     try {
       await nextFrame(); await nextFrame()   // (on the web the pictures hold the page for seconds: the line first)
       const save = await kalevaSave(anew)
-      const built = await openKaleva({ store: kalevaLand, pictures: () => loadWildsSprites().then(loadKalevaSprites), colour: toneKaleva, alive: load.alive, between: nextFrame, say: menu.setSubtitle, sea: save.life.sea })
+      const built = await openKaleva({ store: kalevaLand, pictures: () => loadWildsSprites().then(loadKalevaSprites), colour: toneKaleva, alive: load.alive, between: nextFrame, say: menu.setSubtitle })
       if (!built) return   // left behind, or something of it could not be had (the title says so): nothing starts
       kalevaBuilt = built; kalevaSaved = save
     } finally { if (kalevaLoad === load) { kalevaLoad = null; beginning = false } }
@@ -2627,9 +2612,6 @@ function arriveByCoach(town) {
   releaseAllKeys()   // nothing pressed on the way acts on arriving
 }
 
-// the tide of the strand he stands on, or null
-const tideHere = () => (state?.pocket && !state.cave && pocketRun?.where === 'strand' ? pocketRun.regions.strand.tide : null)
-
 function update(delta) {
   if (!state) return
   // A driven member rebuilt since the last frame (by a menu's choice or a
@@ -2643,19 +2625,6 @@ function update(delta) {
   // The hero's input this frame (systems/hero-input.js): the keys held, and
   // the presses since the last frame, read once.
   const input = keyboardInput(keys, pulses, sprintDetector.sprinting())
-  // The sea draws back from the strand of the Kalevanlinna map (pocket/kaleva-ebb.js):
-  // before anything acts, and while it does the world holds its breath. What was
-  // pressed under it is read, and forgotten.
-  const tide = tideHere(), pressed = ebbPressed
-  ebbPressed = false
-  if (!tide) renderer.ebbView?.drop()
-  else {
-    const how = { pressed, ready: renderer.readyEbb(tide, state.ebb), still: !!stillQuery?.matches }
-    if (tickStrand(state, tide, delta, how)) {
-      tickFeedback(state.feedback, delta)
-      return
-    }
-  }
   // The presses act first (systems/hero-step.js), and a rite or a trip-pull
   // does not stop them: the off hand, each struggle, Shift's thought.
   heroPresses(state, state.player, input, heroHooks)
@@ -2729,12 +2698,8 @@ function update(delta) {
     // (and in its marsh the pike's shadow in the pond, and the church's bell)
     tickMarsh(state, pocketRun.where === 'marsh' ? pocketRun.regions.marsh.place : null, delta)
     // (and on its strand the gulls, the seals, the whirl and the fires)
-    tickShore(state, pocketRun.where === 'strand' ? pocketRun.regions.strand.tide : null, delta)
+    tickShore(state, pocketRun.where === 'strand' ? pocketRun.regions.strand : null, delta)
     if (pocketRun.regions) {
-      // (the ways an ebb opened, where it left them to be found: nav.js)
-      tickNav(pocketRun.regions.strand.map)
-      // (what its strand is drawn by is worked out from now on, a little a frame: the map opens without)
-      if (!paintBeds || warmTables(WARM_MS)) workTide(pocketRun.regions.strand.tide, WARM_MS)
       // (how far he sees: further on its strand, a tile at a time)
       const { x, y } = state.player
       pocketRun.sight = strandSight(pocketRun.sight ?? SIGHT.base, ...(pocketRun.where === 'strand' ? [state.map[y]?.[x], y] : [null, 0]), delta)
@@ -3252,6 +3217,8 @@ function update(delta) {
   // Walk animation — player + humanoid enemies (guard, wizard); none for the
   // hero sitting on the coach
   if (onFoot) tickWalk(player, delta)
+  // (and whoever goes through the strand's shallows stirs them: systems/wade.js)
+  tickWade(state, delta, { still: !!stillQuery?.matches })
   tickFeedback(state.feedback, delta)
   if (!state.cave && tickCaveInstances(state, delta)) persistRun()
   for (const e of state.entities) {
@@ -3615,11 +3582,13 @@ function render() {
   renderer.sceneryWorld = sceneryPlace()
   // (the Kalevanlinna map's own dead trees and copper, on its four maps alone)
   renderer.mapScenery = renderer.sceneryWorld && state.pocket && state.level === KALEVA_DEPTH ? KALEVA_SCENERY : null
-  // (and the ground of its strand, as the sea stands)
+  // (and the ground of its strand, and the waves that come ashore on it)
   if (renderer.mapScenery) {
     pocketRun.bedsOn ??= bedsOn(pocketRun)
-    renderer.beds = { paint: paintBeds, field: pocketRun.bedsOn, key: pocketRun.regions.strand.tide.level }
-  } else renderer.beds = null
+    pocketRun.wavesOn ??= wavesOn(pocketRun)
+    renderer.beds = { paint: paintBeds, field: pocketRun.bedsOn, key: 'strand' }
+    renderer.waves = paintBeds && !underRoof(state) ? { ...waveArt, on: pocketRun.wavesOn, still: !!stillQuery?.matches } : null
+  } else renderer.beds = renderer.waves = null
   if (surface && !bench && state.wilds && wildsWorld?.origin) {
     // The Wilds out of doors see by the dune rule: the whole radius but what
     // lies behind a dune crest, further in desert country, and the landmarks
@@ -3636,7 +3605,7 @@ function render() {
     // The Kalevanlinna map sees as the Wilds does in the country he stands in
     // (wilds/storm.js sightNow, its rule), which differs for desert alone: none
     // of its countries is desert (pocket/kaleva-session.js landAt), so never.
-    // But on its strand he sees further (pocket/kaleva-tide.js strandSight).
+    // But on its strand he sees further (pocket/kaleva-coast.js strandSight).
     // And with no fog on a phone, as there.
     if (!wildsFog) seeOpen()
     else {
@@ -3663,7 +3632,7 @@ function render() {
   const fx = riteVisuals(state)
   // the clock the frame's own motion runs on (the drift, the flicker)
   const now = performance.now() / 1000
-  if (state.weather) state.weather.look = underRoof(state) ? null : moonlit(weatherLook(state, activeSave), state.ebb)
+  if (state.weather) state.weather.look = underRoof(state) ? null : weatherLook(state, activeSave)
   // What the light pass lights (systems/light.js). For this frame only: it
   // holds the hero himself (his light's carrier), so it goes again once drawn,
   // and no copy of the state (a cave's kept surface, a new level, a save) carries it.
@@ -3671,8 +3640,7 @@ function render() {
   // a house is framed whole in the window when it fits
   const frame = state.cave?.label?.startsWith('house:') ? { w: state.map[0].length * TILE_SIZE, h: state.map.length * TILE_SIZE } : null
   // the driven member, or on the way to them after a switch (systems/party.js)
-  // (or out over the sea, while it draws back)
-  renderer.updateCamera(state.ebb ? eyeOf(state.ebb) : cameraPoint(state), state.shake ?? 0, fx, frame)
+  renderer.updateCamera(cameraPoint(state), state.shake ?? 0, fx, frame)
   // and the view of a hero in his cups drifts (systems/tavern.js)
   const drift = sway(state.player, now)
   renderer.camX += drift.dx; renderer.camY += drift.dy

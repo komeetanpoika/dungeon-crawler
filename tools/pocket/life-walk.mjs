@@ -12,8 +12,7 @@
 //   node tools/pocket/life-walk.mjs --web http://localhost:5198/ --path | --graves | --save [--full] | --cost
 //
 // With --marsh it is the marsh, with --strand the strand, else the mountain. (Their paths are three and five minutes long,
-// so they are walked in parts. The strand's goes to the pier's end, each ebb as it comes, and home; elsewhere the ebbs a
-// place needs have run before.)
+// so they are walked in parts. The strand's goes round the bay to the pier's end, and home.)
 //
 // --path: a party that never strikes walks the safe path, over the mouth's line to 12 tiles before the copper bowl's
 // door, by day or, with --night, all of it by night. It fails if one of the three goes down, if anybody has noticed them
@@ -51,8 +50,6 @@ import { storedLand } from './lay-land.mjs'
 import { pathOf } from './life-checks.mjs'
 import { onPage } from './bowl-walk.mjs'
 import { shortest } from './marsh-walk.mjs'
-import { turnTiles } from '../../renderer/pocket/kaleva-tide.js'
-import { due } from '../../renderer/pocket/kaleva-ebb.js'
 import { stepsFrom } from '../../renderer/systems/ground.js'
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), PROFILE = path.join(os.tmpdir(), 'dc-life-walk'), S = 32
@@ -128,30 +125,14 @@ async function arm() {
   check(await ev(() => window.__dc.state.player.weapon?.weaponType === 'hatchet'), 'the hatchet by the well is in his hand')
 }
 const world = PART === '--cost' && REGION !== 'strand' ? null : makeKaleva(storedLand())
-// The sea as low as after that many ebbs, at once (as on a device set to less motion), in the game and here.
-async function sea(to) {
-  const { tide } = world.regions.strand, is = to => { const { state, pocket } = window.__dc; return pocket.regions.strand.tide.level === to && !state.ebb }
-  while (tide.level < to) turnTiles(tide, tide.level + 1)
-  if (await ev(is, to)) return
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await ev(to => { const { tide } = window.__dc.pocket.regions.strand; tide.called = to - tide.level }, to)
-  check(await until(is, to, 5000), `the sea as after ebb ${to}`)
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await sleep(1500)   // (whom it brings comes when the ways over the new ground are known)
-}
-
 // The page's side of it, beside window.__kw's.
 function lifeOnPage() {
   const W = window.__kw, all = () => [window.__dc.state.player, ...W.followers()]
   // from now on: the least health of each, and who has noticed them
   W.watch = () => {
-    // (`home`: which of the game's frames was the first after each ebb)
-    const seen = W.seen = { least: all().map(b => b.hp), noticed: {}, home: [] }
-    let out = false
+    const seen = W.seen = { least: all().map(b => b.hp), noticed: {} }
     const frame = () => {
       const { state } = window.__dc, p = state.player
-      if (out && !state.ebb) seen.home.push(window.__loop.length - 1)
-      out = !!state.ebb
       all().forEach((b, i) => { seen.least[i] = Math.min(seen.least[i], b.hp) })
       for (const e of state.entities) if (e.lifeKey && e.hp > 0 && (e.inCombat || e.ai?.mode === 'chase')) seen.noticed[e.lifeKey] = Math.min(seen.noticed[e.lifeKey] ?? 99, Math.round(Math.hypot(e.px - p.px, e.py - p.py) / 32))
       requestAnimationFrame(frame)
@@ -228,63 +209,35 @@ function lifeOnPage() {
   }
 }
 
-// From `at`, on the edge of what sets off an ebb, to the nearest tile a whole step inside it.
-function inside({ x0, y0, x1, y1 }, at) {
-  const { map } = world.regions.strand, tiles = []
-  for (let y = Math.ceil(y0) + 1; y <= y1 - 1; y++) for (let x = Math.ceil(x0) + 1; x <= x1 - 1; x++) if (map[y][x].tile === 1) tiles.push([x, y])
-  const far = ([x, y]) => Math.hypot(x - at[0], y - at[1])
-  for (const t of tiles.sort((a, b) => far(a) - far(b))) { const way = shortest(map, at, t); if (way?.length <= 6) return way }
-  return []
-}
-
 async function walkPath() {
   await open(); await crossIn()
-  const { way } = pathOf(world, REGION), { place: goal, tide } = world.regions[REGION], [n, of] = (args[0] ?? '1/1').split('/').map(Number)
+  const { way } = pathOf(world, REGION), { place: goal } = world.regions[REGION], [n, of] = (args[0] ?? '1/1').split('/').map(Number)
   // (all of it, or its nth part; the mountain's ends where the lion would see them)
   const vault = REGION === 'mountain' && goal.points.find(p => p.label === 'vault'), end = vault ? way.findIndex(p => Math.hypot(p[0] - vault.x, p[1] - vault.y) <= 12) : way.length - 1
-  // how many ebbs have run where each tile of it is walked; one takes as long as 55 tiles
-  const low = []
-  for (let i = 0, k = 0; i <= end; i++) { low.push(k); if (tide?.zones[k] && due({ zones: tide.zones, level: k }, ...way[i])) k++ }
-  const upTo = share => { const long = i => i + 55 * low[i]; return low.findIndex((_, i) => long(i) >= long(end) * share) }
+  const upTo = share => Math.round(end * share)
   const to = upTo(n / of), [u, v] = way[to]
   let i = upTo((n - 1) / of)
-  if (n > 1) { if (low[i]) await sea(low[i]); await put(...way[i]); await sleep(300) }
+  if (n > 1) { await put(...way[i]); await sleep(300) }
   await ev(clock => { window.__dc.save.clock = clock }, NIGHT ? NIGHT_FROM : DAY_FROM)
   const nearest = async () => { const [, x, y] = await where(), far = ([a, b]) => Math.hypot(a - x, b - y); let best = i; for (let k = i; k <= to; k++) if (far(way[k]) < far(way[best])) best = k; return best }
   if (n === 1) i = await nearest()
   await ev(() => window.__kw.watch())
-  const t = Date.now(), stuck = []
-  let gone = 0
-  for (;;) {
-    // (up to where the next ebb is set off, and a step or two farther in: he cuts the corners a little)
-    const k = REGION === 'strand' ? await ev(() => window.__dc.pocket.regions.strand.tide.level) : 0, sets = low.findIndex((n, j) => j >= i && n > k)
-    const on = sets > 0 && sets <= to ? inside(tide.zones[k], way[sets - 1]) : null
-    const r = await byKeys(on ? [...way.slice(i, sets), ...on] : way.slice(i, to + 1))
-    gone += r.gone; stuck.push(...r.stuck)
-    if (!r.ebb) break
-    const home = await until(() => !window.__dc.state.ebb, null, 30_000), [, x, y] = await where()
-    check(home, `the sea draws back, ${await ev(() => window.__dc.pocket.regions.strand.tide.level)}`, `at ${x},${y}`)
-    if (!home) break
-    i = await nearest()
-  }
+  const t = Date.now()
+  const { gone, stuck } = await byKeys(way.slice(i, to + 1))
   await sleep(300)
-  const { least, noticed, home } = await ev(() => window.__kw.seen), at = await where(), hp = await ev(() => [window.__dc.state.player, ...window.__kw.followers()].map(b => b.hp))
+  const { least, noticed } = await ev(() => window.__kw.seen), at = await where(), hp = await ev(() => [window.__dc.state.player, ...window.__kw.followers()].map(b => b.hp))
   const over = { mountain: 'before the bowl\'s door', marsh: 'at the pike\'s pier', strand: 'home by the mouth' }[REGION]
   check(!stuck.length, 'he is not stuck', JSON.stringify(stuck.slice(0, 3)))
   check(at[0] === REGION && Math.hypot(at[1] - u, at[2] - v) <= 2, n < of ? `${n} of ${of} parts of the path` : over, `${(gone / S).toFixed(0)} tiles in ${((Date.now() - t) / 1000).toFixed(0)} s, ${NIGHT ? 'by night' : 'by day'}; at ${at.slice(1)}`)
   check(hp.every(v => v > 0) && least.every(v => v > 0), 'all three stand, and did all the way', `health now ${hp}, at the least ${least}`)
   const strangers = Object.keys(noticed).filter(k => !k.startsWith(`${REGION}/way/`))
   check(!strangers.length, 'nobody noticed them but those who live on the path', Object.entries(noticed).map(([k, d]) => `${k} (${d} tiles)`).join(', ') || 'nobody at all')
-  // (whom an ebb brings, and the captain's round, are made in the first frames after it)
-  const frames = await ev(home => home.map(h => window.__loop.slice(h, h + 11).map((f, i, all) => [i ? f.s - all[i - 1].s : 0, f.work])), home), after = frames.map(f => f.map(([ms]) => ms))
-  if (after.length) check(frames.every(f => f.every(([, work]) => work <= 33)), 'no more than 33 ms of work in any of the ten frames after an ebb', `${frames.map(f => f.map(([, w]) => w.toFixed(0)).join(' ')).join(' | ')}; the longest from one frame to the next ${after.map(f => Math.max(...f).toFixed(0)).join(', ')} ms`)
 }
 
 async function fight(ids, must) {
   await open(); await arm(); await crossIn()
   for (const id of ids) {
-    const { stand, title, ebb } = place(id)
-    if (ebb) await sea(ebb)
+    const { stand, title } = place(id)
     await ev(() => { window.__dc.save.clock = 100; for (const b of [window.__dc.state.player, ...window.__kw.followers()]) Object.assign(b, { hp: b.maxHp, stamina: b.maxStamina, fainted: false }) })
     // (the Warrior goes first: whoever drives here only walks up and strikes, which is no use to the other two, and after a
     // fall it is one of them who is driven)
@@ -381,7 +334,7 @@ async function court() {
     const { state, pocket } = window.__dc, e = state.entities.find(e => e.lifeKey === name), p = state.player
     return { bout: !!e.walrus?.live, does: e.walrus?.state, given: prize in pocket.life.record.gone, talents: [...(p.talents ?? [])], lies: state.entities.filter(e => e.type === 'floating_item' && !e.lifeKey).map(e => JSON.stringify(e.contents)), bag: JSON.stringify([p.inventory, p.gear, p.weapon, p.ranged, p.wand, p.coins, p.ammo]) }
   }, [WALRUS, PRIZE])
-  await open(); await arm(); await crossIn(); await sea(place('court').ebb)
+  await open(); await arm(); await crossIn()
   // up to the gong and a stroke at it; then the walrus, whose health is almost gone, by the keys
   const bout = async () => {
     await put(rx, ry); await sleep(700)
@@ -408,12 +361,11 @@ async function court() {
 async function turso() {
   const at = label => { const { x, y } = world.regions.strand.place.points.find(p => p.label === label); return [x, y] }, bank = at('pier bank'), end = at('pier end'), [NAME] = people('pier')
   const now = () => ev(name => { const { state } = window.__dc, e = state.entities.find(e => e.lifeKey === name); return { hp: Math.max(0, e?.hp ?? 0), does: e?.lurk?.state ?? null, whirl: state.shore?.whirl.s ?? null, says: state.feedback.bubble?.text ?? null } }, NAME)
-  await open(); await arm(); await crossIn(); await sea(place('pier').ebb)
+  await open(); await arm(); await crossIn()
   await put(bank[0] - 6, bank[1]); await sleep(300)
   const seen = await now()
   check(seen.hp === 12 && seen.whirl === 1 && /thick with salt/.test(seen.says ?? ''), 'the whirl turns off the pier, and the party says so', JSON.stringify(seen))
-  const out = await byKeys([[bank[0] - 6, bank[1]], end])
-  check(out.ebb && await until(() => !window.__dc.state.ebb, null, 30_000), 'out on the pier the sea draws back once more')
+  await byKeys([[bank[0] - 6, bank[1]], end])
   const left = []
   for (const stop = Date.now() + 60_000; Date.now() < stop && (await now()).hp > 0;) {
     // (his bite throws whoever drives here back along the planks: out to the end again, and an eye on the water)
@@ -503,7 +455,6 @@ async function cost() {
     else check(more <= MOST, `${what}: what who lives here costs a frame`, say)
   }
   await put(...over.slice(2)); await sleep(400)
-  if (REGION === 'strand') await sea(5)
   // (at the first one the browser is still translating what draws and moves these creatures: it costs half as much again)
   for (const [i, id] of (args.length ? args : FULLEST).entries()) {
     await put(...(id === 'captain' ? await besideCaptain() : place(id).stand)); await sleep(i ? 2000 : WARM); await byTurns(place(id).title)

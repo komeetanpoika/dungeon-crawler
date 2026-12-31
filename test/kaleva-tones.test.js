@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { named, splitTone, coloursOf, SHADES } from '../renderer/data/kaleva-tones.js'
-import { COLOURS } from '../renderer/data/strand-beds.js'
+import { LAYERS } from '../renderer/render/beds.js'
 import { addTones } from '../renderer/render/tones.js'
 import { KALEVA_PICTURES, TONED_PICTURES, kalevaLook } from '../renderer/data/scenery-kaleva.js'
 import { LOOKS, DEFAULT_LOOK, PICTURES, pictureTiles } from '../renderer/data/scenery.js'
@@ -53,11 +53,13 @@ test('peat is dark brown and moss no lawn: far from the trail, the grass and eac
 })
 
 test('the strand\'s grounds as the tile editor shows them are in the colours the game paints them in', () => {
-  const own = { dry: COLOURS.dry, wet: COLOURS.wet, heath: [...COLOURS.heath, ...COLOURS.ling] }
-  for (const [name, tone] of [['ow_sand_0', 'dry'], ['ow_sand_flat', 'wet'], ...GREENS.map(g => [g, 'heath'])]) {
+  // (a row of the sheet to each ground, 16 dots high)
+  const sheet = readPng(fileURLToPath(new URL('../renderer/assets/kaleva/strand-grounds.png', import.meta.url))), long = sheet.width * 16
+  const own = tone => { const from = LAYERS.indexOf(tone) * long, out = new Set(); for (let i = from; i < from + long; i++) out.add('#' + [0, 1, 2].map(k => sheet.pixels[4 * i + k].toString(16).padStart(2, '0')).join('')); return out }
+  for (const [name, tone] of [['ow_sand_0', 'dry'], ['ow_sand_flat', 'wet'], ['ow_sand_flat', 'shoal'], ...GREENS.map(g => [g, 'heath'])]) {
     const { data } = tile(name), to = coloursOf(tone), seen = new Set()
     for (let i = 0; i < data.length; i += 4) { const c = data[i] << 16 | data[i + 1] << 8 | data[i + 2]; seen.add('#' + (to.get(c) ?? [...data.subarray(i, i + 3)]).map(v => v.toString(16).padStart(2, '0')).join('')) }
-    assert.deepEqual([...seen].filter(c => !own[tone].includes(c)), [], `${name}~${tone}`)
+    assert.deepEqual([...seen].filter(c => !own(tone).has(c)), [], `${name}~${tone}`)
   }
 })
 
