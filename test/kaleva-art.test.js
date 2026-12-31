@@ -11,7 +11,9 @@ import { pictureTiles } from '../renderer/data/scenery.js'
 import { loadMonuments } from '../tools/pocket/monuments.mjs'
 import { readPng } from '../tools/png-read.mjs'
 import { storedLand } from '../tools/pocket/lay-land.mjs'
-import { SIDE } from '../renderer/render/beds.js'
+import { readGrounds, LAYERS, COLUMNS } from '../renderer/render/beds.js'
+import { CRASH, PICTURES } from '../renderer/render/waves.js'
+import { paperOf } from './helpers/paper.js'
 
 const SIZES = new Map(), sizeOf = url => { if (!SIZES.has(url)) { const { width, height } = readPng(fileURLToPath(url)); SIZES.set(url, { width, height }) } return SIZES.get(url) }
 // a loader whose pictures are as big as their files, and what it was asked for;
@@ -67,19 +69,24 @@ test('copper rock has the plain rock\'s tile', async () => {
 })
 
 // ('tide_<n>': what the rules painted themselves, a square of strand-squares.png; 'shore_<c>_<r>': one of strand-things.png)
-test('the strand: every square its cells name at any level of the sea, and the sheet its grounds are painted from', async () => {
+test('the strand: every square its cells name, the sheet its grounds are painted from and the two of its waves', async () => {
   const sprites = {}, { asked, load } = loader(), art = await loadKalevaArt(sprites, load), names = new Set()
   for (const c of cellsOf(storedLand().strand)) for (const n of [c.overlay, c.lies, c.deco, c.skin]) if (/^(tide|shore|mn)_/.test(n ?? '')) names.add(n)
-  assert.ok([...names].filter(n => n.startsWith('tide_')).length > 1000 && [...names].filter(n => n.startsWith('shore_')).length > 100, `${names.size}`)
+  assert.ok([...names].filter(n => n.startsWith('tide_')).length > 100 && [...names].filter(n => n.startsWith('shore_')).length > 100, `${names.size}`)
   for (const n of names) {
     const s = sprites[n], file = s?.sheet.url.split('/').at(-1), [, c, r] = n.split('_').map(Number)
     assert.ok(s && s.sx + 16 <= s.sheet.width && s.sy + 16 <= s.sheet.height, n)
     if (n.startsWith('tide_')) assert.deepEqual([file, s.sx, s.sy], ['strand-squares.png', c % 128 * 16, Math.floor(c / 128) * 16], n)
     if (n.startsWith('shore_')) assert.deepEqual([file, s.sx, s.sy], ['strand-things.png', c * 16, r * 16], n)
   }
-  assert.ok(art.grounds.url.endsWith('/strand-grounds.png') && art.grounds.width === 4 * SIDE && art.grounds.height === 2 * SIDE)
+  assert.ok(art.grounds.url.endsWith('/strand-grounds.png') && art.grounds.width === COLUMNS * 16 && art.grounds.height === LAYERS.length * 16)
+  assert.ok(readGrounds(readPng(fileURLToPath(art.grounds.url)), paperOf()))
+  assert.ok(art.waves.url.endsWith('/strand-waves.png') && art.spray.url.endsWith('/strand-spray.png'))
+  const { waves } = placeOf(storedLand().strand), last = Math.max(...waves.filter((_, i) => i % 3 === 0)) - CRASH
+  assert.ok(last > 0 && art.spray.width === 128 * 16 && art.spray.height === (Math.floor(last / 128) + 1) * PICTURES * 32, `${last + 1} columns on ${art.spray.width} x ${art.spray.height}`)
   // (what only the laying of the land needs is not asked of a player)
-  assert.ok(!asked.some(url => url.endsWith('/strand-rocks.png')))
+  assert.ok(!asked.some(url => /strand-(rocks|cliffs)\.png$/.test(url)))
 })
-// every distinct cell of a stored region, of all its levels
-const cellsOf = bytes => { const n = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true); return JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + n))).cells }
+// every distinct cell of a stored region
+const headOf = bytes => { const n = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true); return JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + n))) }
+const cellsOf = bytes => headOf(bytes).cells, placeOf = bytes => headOf(bytes).deep.place

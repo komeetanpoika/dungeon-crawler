@@ -31,22 +31,11 @@ describe('the landmarks on the bark', () => {
     }
   })
 
-  for (const region of ['mountain', 'marsh']) it(`are burnt in one after the other by whoever walks the shortest way: the ${region}`, () => {
+  for (const region of ['mountain', 'marsh', 'strand']) it(`are burnt in one after the other by whoever walks the shortest way: the ${region}`, () => {
     const w = lived({ where: region, at: FIRST[region] }), chain = chainOf(w.pocket, region), order = []
     const note = () => { for (const id of w.life.record.seen[region] ?? []) if (!order.includes(id)) order.push(id) }
     for (const { x, y } of chain) { const [sx, sy] = [x, y]; w.walkTo(sx, sy, note, () => Math.hypot(w.lead.x - sx, w.lead.y - sy) < COME - 1); w.frame(); note() }
     assert.deepEqual(order, chain.map(m => m.id))
-  })
-
-  it('are burnt in one after the other where the sea draws back: the strand', () => {
-    const w = lived({ where: 'strand', at: FIRST.strand }), chain = chainOf(w.pocket, 'strand'), { tide } = w.pocket.regions.strand
-    for (const [n, { id }] of chain.entries()) {
-      const z = tide.zones[tide.level]
-      w.walkTo((z.x0 + z.x1) >> 1, (z.y0 + z.y1) >> 1, null, () => !!w.state.ebb)
-      do w.frame(); while (w.state.ebb)   // (while it draws back the world stands still)
-      assert.deepEqual(w.life.record.seen?.strand, chain.slice(0, n + 1).map(m => m.id), `${id}: they stand at ${w.lead.x},${w.lead.y}, it at ${chain[n].x},${chain[n].y}`)
-      for (let i = 0; i < 400 && w.pocket.regions.strand.map._navJob; i++) w.frame()
-    }
   })
 
   it('are kept: gone on with, they are there, and a record that says nothing of them is as good', () => {

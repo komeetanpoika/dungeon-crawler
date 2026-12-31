@@ -11,8 +11,7 @@ import { stageOf, JAW, PIECES, SAMPO, GIFT, crierDeeds, crierItem, BELLY } from 
 import { crierNews } from '../renderer/wilds/city/crier.js'
 import { NEWS } from '../renderer/data/kaleva-town.js'
 
-// (the sea as far out as it goes: Iku-Turso comes with the last ebb but one)
-const story = (opts = {}) => lived({ town: true, sea: 5, ...opts })
+const story = (opts = {}) => lived({ town: true, ...opts })
 // what the town knows after a step
 const TOLD = { heard: 'heard', mark: 'mark', smith: 'pieces', mountain: 'pieces', three: 'words', words: 'forge', whole: 'whole', stolen: 'eagle', eagle: 'choice' }
 // each region: who keeps its piece, what lies there when he is dead, and the flag that says that it has been handed over

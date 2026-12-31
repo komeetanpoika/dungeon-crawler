@@ -1,8 +1,8 @@
 // The Kalevanlinna map's regions laid ahead of time and stored
 // (renderer/pocket/land-file.js, land-store.js; renderer/data/pocket/): a land
 // written down and read back is the same land, the map built from it is the map
-// the rules lay, and what is stored is what they lay today; so are the lists of
-// what each ebb changes in the strand, and the sheet of its squares. The game gets
+// the rules lay, and what is stored is what they lay today; so is the sheet of the
+// strand's squares. The game gets
 // it once, says in words when it cannot, builds nothing for someone who has left,
 // and does not carry the code that lays it.
 import { test, before } from 'node:test'
@@ -20,7 +20,6 @@ import { MARGIN } from '../renderer/pocket/mouth.js'
 import { packLand, readLand, sameLand, wholeLand } from '../renderer/pocket/land-file.js'
 import { makeLandStore } from '../renderer/pocket/land-store.js'
 import { makeKaleva, openKaleva } from '../renderer/pocket/kaleva-session.js'
-import { turnTiles } from '../renderer/pocket/kaleva-tide.js'
 import { harvest, resolveTree } from '../renderer/systems/lumber.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { given, landFile, storedLand, differs, sheetFile } from '../tools/pocket/lay-land.mjs'
@@ -39,7 +38,7 @@ const own = (T, x, y) => { const o = T.toOutside(x, y); return !T.zone(o.X, o.Y)
 for (const name of REGIONS) test(`the ${name} packed and read back is the same region`, () => {
   const was = laid.deeps[name], got = readLand(packed[name]), T = got.field.T, is = got.inside(laid.outside)
   assert.equal(got.name, name)
-  const { map, laid: chain, tides, ...rest } = is, { map: map0, laid: chain0, tides: tides0, ...rest0 } = was
+  const { map, laid: chain, ...rest } = is, { map: map0, laid: chain0, ...rest0 } = was
   assert.deepEqual(rest, rest0)
   assert.deepEqual(chain, chain0)
   // (a landmark kept as a picture has no stamp: the marsh's four, the strand's four)
@@ -137,75 +136,24 @@ for (const name of REGIONS) test(`the stored ${name} is what the rules lay today
   assert.equal(differs(name, storedLand()[name], packed[name]), null)
 })
 
-// ---- what each ebb changes ----
-const W = 480, xy = tile => `${tile % W},${Math.floor(tile / W)}`
-
-test('every tile an ebb changes is kept with the strand, and what it is after', () => {
-  const was = laid.deeps.strand.tides, { tides } = readLand(packed.strand).inside(laid.outside)
-  assert.deepEqual([was.length, tides.length], [5, 5])
-  for (const [k, list] of was.entries()) {
-    const { at, cell } = tides[k]
-    assert.ok(list.length > 2000 && at.length === list.length, `ebb ${k + 1}: ${at.length} of ${list.length}`)
-    list.forEach(([tile, c], i) => { if (at[i] !== tile || JSON.stringify(cell(i)) !== JSON.stringify(c) || (i && tile <= list[i - 1][0])) assert.fail(`ebb ${k + 1}, entry ${i}: ${xy(at[i])} ${JSON.stringify(cell(i))} for ${xy(tile)} ${JSON.stringify(c)}`) })
-  }
-})
-
-test('an ebb turns water into land and never the reverse, or changes only what is seen; and nothing at the mouth', () => {
-  const { tides } = laid.deeps.strand, { T } = laid.lands.strand, map = laid.deeps.strand.map.map(row => row.slice()), dried = []
-  for (const [k, list] of tides.entries()) {
-    let n = 0, more = 0
-    for (const [tile, c] of list) {
-      const x = tile % W, y = Math.floor(tile / W), before = map[y][x], o = T.toOutside(x, y)
-      if (!own(T, x, y) || T.inField(x, y) || T.adOf(x, y).d < T.mouth.length + 8) assert.fail(`ebb ${k + 1} changes ${x},${y} (outside ${o.X},${o.Y})`)
-      if (c.tile !== before.tile) {
-        if (c.tile !== TILE.FLOOR) assert.fail(`ebb ${k + 1} shuts ${x},${y}: ${JSON.stringify(before)} to ${JSON.stringify(c)}`)
-        if (before.bed === 'sea') n++
-        else more++
-      }
-      if (c.bed === 'sea' && before.bed !== 'sea') assert.fail(`ebb ${k + 1} floods ${x},${y}`)
-      if (JSON.stringify(c) === JSON.stringify(before)) assert.fail(`ebb ${k + 1} ${x},${y}: nothing changed`)
-      map[y][x] = c
-    }
-    // (a patch the water had cut off, too small to be let onto by itself, or a tile below a ledge that is gone)
-    assert.ok(more < 8, `ebb ${k + 1} opens ${more} tiles that were dry before`)
-    dried.push(n)
-  }
-  assert.ok(dried.every(n => n > 1500), `tiles walked on after each ebb that were sea: ${dried}`)
-})
-
-test('a land with no ebbs is written as it was before there were any', () => {
-  const now = storedLand()
-  for (const name of ['mountain', 'marsh']) {
+test('a land is written with nothing over: its head, and two bytes a tile of its map and of its field', () => {
+  for (const name of REGIONS) {
     const bytes = packed[name], from = 4 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(bytes.subarray(4, from)))
-    assert.ok(!('tides' in head) && !('tides' in readLand(bytes).inside(laid.outside)))
+    assert.ok(!('tides' in head), name)
     assert.equal(bytes.length, from + 2 * (head.w * head.h + head.field.w * head.field.h))
-    assert.ok(Buffer.compare(bytes, now[name]) === 0, `${name}: the stored file has it in other words (sameLand says whether it is the same land)`)
+    assert.ok(Buffer.compare(bytes, storedLand()[name]) === 0, `${name}: the stored file has it in other words (sameLand says whether it is the same land)`)
+    for (const n of [1, 2, 4, 4000]) assert.throws(() => wholeLand(bytes.subarray(0, bytes.length - n), name), /not whole/)
   }
 })
 
-test('a strand whose ebbs are cut short, gone or told otherwise is another land', () => {
-  const bytes = packed.strand, { field, inside } = readLand(bytes), deep = inside(laid.outside), pack = d => packLand({ name: 'strand', land: field, deep: d })
-  for (const n of [1, 2, 4, 4000]) assert.throws(() => wholeLand(bytes.subarray(0, bytes.length - n), 'strand'), /not whole/)
-  assert.equal(sameLand(bytes, pack(deep)), null)
-  const { tides, ...dry } = deep, gone = sameLand(bytes, pack(dry))
-  assert.deepEqual([gone.what, gone.is], ['tides', undefined])
-  const lists = tides.map(t => [...t]), [tile, c] = lists[2][100]
-  lists[2][100] = [tile, { ...c, overlay: 'ow_boat' }]
-  const told = sameLand(bytes, pack({ ...deep, tides: lists }))
-  assert.deepEqual([told.what, told.x, told.y, told.is.overlay], ['ebb 3', tile % W, Math.floor(tile / W), 'ow_boat'])
-  assert.deepEqual(told.was, c)
-  // (and one tile that is not in the list any more)
-  lists[2].splice(100, 1)
-  const left = sameLand(bytes, pack({ ...deep, tides: lists }))
-  assert.deepEqual([left.what, left.x, left.y], ['ebb 3', tile % W, Math.floor(tile / W)])
-})
-
-test('the stored squares of the strand are those its rules paint', () => {
-  const now = readPng(sheetFile('strand-squares.png')), { width, height, pixels } = laid.sheets['strand-squares.png']
-  assert.deepEqual([now.width, now.height], [width, height])
-  let off = 0
-  for (let i = 0; i < pixels.length; i++) if (now.pixels[i] !== pixels[i]) off++
-  assert.equal(off, 0)
+test('where waves come ashore is kept with the strand, and a strand told otherwise is another land', () => {
+  const { field, inside } = readLand(packed.strand), deep = inside(laid.outside), { waves } = deep.place, pack = d => packLand({ name: 'strand', land: field, deep: d })
+  assert.ok(waves.length > 900 && waves.length % 3 === 0, `${waves.length / 3} waves`)
+  assert.deepEqual(waves, laid.deeps.strand.place.waves)
+  assert.equal(sameLand(packed.strand, pack(deep)), null)
+  assert.ok(sameLand(packed.strand, pack({ ...deep, place: { ...deep.place, waves: waves.slice(3) } })))
+  // (what each ebb bared was kept with it once: nothing of that is left)
+  assert.ok(!('tides' in deep) && !('zones' in deep.place) && !('ways' in deep.place), Object.keys(deep.place).join(' '))
 })
 
 test('a stored land that is out of date is said so, with the cell and the command', () => {
@@ -279,19 +227,6 @@ test('a land of another form, or another region\'s, is a land that could not be 
   }
 })
 
-test('opened with the sea at a level it is the land on which so many ebbs have run, and no more', async () => {
-  const { map, tide } = (await opened({ store: store().store, say: assert.fail, sea: 3 })).regions.strand, q = makeKaleva(packed).regions.strand
-  for (const n of [1, 2, 3]) turnTiles(q.tide, n)
-  assert.equal(tide.level, 3)
-  let cells = 0
-  for (const { at } of tide.tides) for (const i of at) {
-    const x = i % tide.w, y = Math.floor(i / tide.w)
-    cells++
-    if (JSON.stringify(map[y][x]) !== JSON.stringify(q.map[y][x])) assert.fail(`${x},${y}: ${JSON.stringify(map[y][x])} for ${JSON.stringify(q.map[y][x])}`)
-  }
-  assert.ok(cells > 1000, `${cells}`)
-})
-
 test('Restart: whole again, nothing fetched twice', async () => {
   const { asked, store: s } = store(), open = () => opened({ store: s, say: assert.fail })
   const first = (await open()).regions.mountain, { topology: T, map } = first
@@ -360,7 +295,7 @@ test('the game does not carry the code that lays the land', async () => {
   for (const f of ['pocket/kaleva-session.js', 'pocket/land-file.js']) assert.ok(inputs.includes(f), `${f} is in the game`)
   for (const f of ['pocket/kaleva-lay.js', 'pocket/planned-deep.js', 'pocket/deep-parts.js', 'pocket/kaleva-growth.js',
     'pocket/plan.js', 'pocket/plan-land.js', 'pocket/few.js', 'pocket/plan-ground.js', 'pocket/plan-mountain.js', 'pocket/plan-marsh.js', 'pocket/maze.js', 'pocket/marsh-dress.js', 'pocket/monuments.js', 'pocket/kaleva-mountain.js', 'pocket/kaleva-marsh.js', 'pocket/kaleva-strand.js',
-    'pocket/plan-strand.js', 'pocket/strand-land.js', 'pocket/strand-heights.js', 'pocket/strand-sides.js', 'pocket/strand-rocks.js', 'pocket/strand-dress.js', 'pocket/strand-wood.js', 'pocket/strip.js',
+    'pocket/plan-strand.js', 'pocket/strand-land.js', 'pocket/strand-cliffs.js', 'pocket/strand-waves.js', 'pocket/strand-squares.js', 'pocket/strand-edge.js', 'pocket/strand-rocks.js', 'pocket/strand-dress.js', 'pocket/strand-wood.js', 'pocket/strip.js',
     'wilds/planned-piece.js']) {
     assert.ok(fs.existsSync(new URL(f, renderer)), `${f} is there`)
     assert.ok(!inputs.includes(f), `${f} is not in the game`)

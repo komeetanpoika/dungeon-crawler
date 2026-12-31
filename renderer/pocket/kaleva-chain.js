@@ -4,7 +4,7 @@
 // in, and what to look for there. On the mountain a row of three markers runs from
 // each landmark towards the next, and from the last towards the place. The marsh's
 // landmarks and the strand's are places kept as pictures: past the ones the water
-// alone leads, and at the others the sea draws back and bares the way on. Where they
+// alone leads, and the others stand on a ring of sand round a bay. Where they
 // stand is in each region's plan (plan-mountain.js, plan-marsh.js, plan-strand.js).
 //   CHAINS       the words, per region
 //   signLines    the signpost's two lines

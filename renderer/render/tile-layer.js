@@ -327,14 +327,12 @@ function bake(...args) { for (const _ of bakeSteps(...args)); }
 // such a chunk is baked again when it is drawn.
 const DRAWN_A_STEP = 24   // items
 const ROWS = 4            // rows of cells a step
-// (`all`: as if all of it had been seen; its marks are then ALL.)
-const ALL = 1
-function* bakeSteps(chunk, map, cx, cy, S, sprites, createCanvas, sc = null, beds = null, all = false) {
+function* bakeSteps(chunk, map, cx, cy, S, sprites, createCanvas, sc = null, beds = null) {
   chunk.marks = -1
   chunk.owed = false
   const field = beds?.field(map) ?? null
   // (nothing seen in or beside it: nothing of it will be drawn, so it can wait)
-  if (sc && !chunk.scene && (all || shows(map, cx, cy))) yield* sceneSteps(chunk, map, cx, cy, sc, !!field)
+  if (sc && !chunk.scene && shows(map, cx, cy)) yield* sceneSteps(chunk, map, cx, cy, sc, !!field)
   else if (sc && chunk.scene && chunk.stale) mendScene(chunk, map, cx, cy, sc, !!field)
   const ctx = chunk.ctx, scene = sc ? chunk.scene : null
   ctx.imageSmoothingEnabled = false
@@ -348,7 +346,7 @@ function* bakeSteps(chunk, map, cx, cy, S, sprites, createCanvas, sc = null, bed
       if (!t) break
       if (t.guessed) marks++
       if (t.explored) marks++
-      else if (!all && !isStair(t.tile)) {
+      else if (!isStair(t.tile)) {
         if (t.guessed) drawTile(ctx, t.tile, c * S, r * S, S, sprites, t, 'guess')
         continue
       }
@@ -359,7 +357,7 @@ function* bakeSteps(chunk, map, cx, cy, S, sprites, createCanvas, sc = null, bed
         const root = scene?.root[r * CHUNK + c]
         if (KEEP_SEEN.has(t.overlay)) (late ??= []).push(c * S, r * S, t)
         // (bare only when the cell that draws it, itself or the trunk under a tree's top, is seen)
-        else if (!(root && (all || map[y0 + r + root - 1]?.[x0 + c]?.explored))) (stand ??= []).push(c * S, r * S, scene ? dressedAs(t, scene.dress[r * CHUNK + c], sprites) : t)
+        else if (!(root && map[y0 + r + root - 1]?.[x0 + c]?.explored)) (stand ??= []).push(c * S, r * S, scene ? dressedAs(t, scene.dress[r * CHUNK + c], sprites) : t)
       }
       if (t.lies) (lies ??= []).push(c * S, r * S, t)
       if (t.over) (tops ??= []).push(c, r, scene ? dressedAs(t, scene.dress[r * CHUNK + c], sprites) : t)
@@ -368,7 +366,7 @@ function* bakeSteps(chunk, map, cx, cy, S, sprites, createCanvas, sc = null, bed
   }
   let items = []
   if (scene) {
-    const seen = (x, y) => all || !!map[y0 + y]?.[x0 + x]?.explored
+    const seen = (x, y) => !!map[y0 + y]?.[x0 + x]?.explored
     items = onSeenGround(scene.items.filter(it => seen(it.col, it.row)), sc.pictures, seen)
     marks += marginMarks(map, cx, cy)
     yield
@@ -378,10 +376,10 @@ function* bakeSteps(chunk, map, cx, cy, S, sprites, createCanvas, sc = null, bed
     const first = it => it.under && !field.bed(x0 + it.col, y0 + it.row)
     if (scene) yield* drawUnder(ctx, sc, items.filter(first), S, 0, 0)
     items = items.filter(it => !first(it))
-    for (let r = 0; r < CHUNK; r += ROWS) { paintRows(ctx, beds, field, map, x0, y0, r, S, createCanvas, all); yield }
+    for (let r = 0; r < CHUNK; r += ROWS) { paintRows(ctx, beds, field, map, x0, y0, r, S, createCanvas); yield }
   }
   yield* drawOverGround(ctx, sc, items, lies, stand, late, S, sprites, 0, 0)
-  chunk.marks = all ? ALL : marks
+  chunk.marks = marks
   chunk.huedAt = -1   // any trip colour over this bake is now stale
   bakeTop(chunk, tops, S, sprites, createCanvas)
 }
@@ -389,7 +387,7 @@ function* bakeSteps(chunk, map, cx, cy, S, sprites, createCanvas, sc = null, bed
 // The painter's dots of ROWS rows of a chunk's cells, from row `r` of it, over what is drawn
 // there: painted, put on a small canvas and drawn from it at once, so that all chunks
 // (one may be baked ahead between two others) share the one canvas.
-function paintRows(ctx, beds, field, map, x0, y0, r, S, createCanvas, all) {
+function paintRows(ctx, beds, field, map, x0, y0, r, S, createCanvas) {
   if (!beds.strip) {
     const canvas = createCanvas(), w = canvas.width = CHUNK * CELL, h = canvas.height = ROWS * CELL
     const g = canvas.getContext('2d'), img = g.createImageData(w, h)
@@ -398,7 +396,7 @@ function paintRows(ctx, beds, field, map, x0, y0, r, S, createCanvas, all) {
   const { canvas, g, img, dots } = beds.strip
   if (!beds.paint(field, x0, y0 + r, CHUNK, ROWS, dots)) return
   // (nothing of a cell that is not seen yet)
-  if (!all) for (let j = 0; j < ROWS; j++) for (let c = 0; c < CHUNK; c++) {
+  for (let j = 0; j < ROWS; j++) for (let c = 0; c < CHUNK; c++) {
     if (map[y0 + r + j]?.[x0 + c]?.explored) continue
     for (let y = j * CELL, x = c * CELL; y < (j + 1) * CELL; y++) dots.fill(0, y * CHUNK * CELL + x, y * CHUNK * CELL + x + CELL)
   }
@@ -408,8 +406,7 @@ function paintRows(ctx, beds, field, map, x0, y0, r, S, createCanvas, all) {
 
 // The chunk's second image: what stands on its walked-under cells. Kept only
 // while the chunk has such a cell in view of memory.
-// (`from`: a picture of them all, a dot of the art a pixel, that they are taken from.)
-function bakeTop(chunk, tops, S, sprites, createCanvas, from = null) {
+function bakeTop(chunk, tops, S, sprites, createCanvas) {
   if (!tops) { chunk.top = null; return }
   let top = chunk.top
   if (!top) {
@@ -424,8 +421,7 @@ function bakeTop(chunk, tops, S, sprites, createCanvas, from = null) {
   const rects = top.rects = []
   for (let i = 0; i < tops.length; i += 3) {
     const c = tops[i], r = tops[i + 1], last = rects.at(-1)
-    if (from) top.ctx.drawImage(from, c * CELL, r * CELL, CELL, CELL, c * S, r * S, S, S)
-    else drawTile(top.ctx, tops[i + 2].tile, c * S, r * S, S, sprites, tops[i + 2], 'over')
+    drawTile(top.ctx, tops[i + 2].tile, c * S, r * S, S, sprites, tops[i + 2], 'over')
     if (last && last.y === r * S && last.x + last.w === c * S) last.w += S
     else rects.push({ x: c * S, y: r * S, w: S, h: S })
   }
@@ -507,8 +503,7 @@ function dropColour(chunk) {
   return chunk.canvas
 }
 
-// `all`: a layer that lays what he has not seen too (the ebb's pictures: render/ebb.js).
-export function makeTileLayer(createCanvas, { all = false } = {}) {
+export function makeTileLayer(createCanvas) {
   function blankChunk(CS) {
     const canvas = createCanvas()
     canvas.width = CS
@@ -610,11 +605,7 @@ export function makeTileLayer(createCanvas, { all = false } = {}) {
     setBeds(given) {
       const was = layer.beds, key = given?.key
       if ((given?.paint ?? null) === (was?.paint ?? null) && key === layer.bedsKey) { if (was) was.field = given.field; return }
-      // (the same painter: the canvases stay, and all that is on them is laid anew)
-      if (given && (given.paint ?? null) === (was?.paint ?? null) && layer.bedsKey !== undefined) {
-        layer.job = layer.turning = null; layer.cover.clear()
-        for (const chunk of layer.chunks.values()) Object.assign(chunk, { marks: -1, scene: null, stale: null, owed: false, was: null, turns: undefined, waited: 0 })
-      } else layer.drop()
+      layer.drop()
       layer.bedsKey = key
       layer.beds = given?.paint ? { paint: given.paint, field: given.field, strip: was?.strip ?? null } : null
     },
@@ -811,44 +802,6 @@ export function makeTileLayer(createCanvas, { all = false } = {}) {
       }
       lying?.(layer)
       drawFogRuns(ctx, map, S, camX, camY, viewCells(map, S, camX, camY, W, H), fogAlpha, false, sightFog)
-    },
-    // The chunks of a box of cells ({ x0, y0, x1, y1 }, both ends in) laid ahead, `ms` or so a call: true when
-    // they are all there. A call that has any time at all gets on by a step. (draw lays what it lacks at once.)
-    warm(map, S, sprites, { x0, y0, x1, y1 }, ms) {
-      if (map !== layer.map) { layer.map = map; layer.drop() }
-      const sc = layer.scenery, t0 = layer.clock()
-      const cw = Math.ceil(map[0].length / CHUNK), ch = Math.ceil(map.length / CHUNK)
-      let left = ms > 0
-      for (let cy = Math.max(0, Math.floor(y0 / CHUNK)); cy < Math.min(ch, Math.floor(y1 / CHUNK) + 1); cy++) for (let cx = Math.max(0, Math.floor(x0 / CHUNK)); cx < Math.min(cw, Math.floor(x1 / CHUNK) + 1); cx++) {
-        const key = `${cx},${cy}`, chunk = layer.chunks.get(key)
-        if (chunk && !chunk.owed && chunk.marks === (all ? ALL : countMarks(map, cx, cy) + (sc ? marginMarks(map, cx, cy) : 0))) continue
-        if (layer.job?.key !== key) layer.job = { key, steps: bakeSteps(chunk ?? newChunk(key, CHUNK * S), map, cx, cy, S, sprites, createCanvas, sc, layer.beds, all) }
-        for (let done = false; !done; left = layer.clock() - t0 < ms) {
-          if (!left) return false
-          done = layer.job.steps.next().done
-        }
-        layer.job = null
-      }
-      return true
-    },
-    // Chunk (cx, cy) as somebody else has laid it, all of it, a dot of the art a pixel (render/ebb.js): `ground`, and `top`
-    // for what is walked under (null: nothing). What is not seen of it is left out.
-    give(map, cx, cy, S, { ground, top }) {
-      if (map !== layer.map) { layer.map = map; layer.drop() }
-      const key = `${cx},${cy}`, CS = CHUNK * S, chunk = layer.chunks.get(key) ?? newChunk(key, CS), tops = []
-      if (layer.job?.key === key) layer.job = null
-      chunk.ctx.imageSmoothingEnabled = false
-      chunk.ctx.clearRect(0, 0, CS, CS)
-      chunk.ctx.drawImage(ground, 0, 0, CHUNK * CELL, CHUNK * CELL, 0, 0, CS, CS)
-      for (let r = 0; r < CHUNK; r++) for (let c = 0; c < CHUNK; c++) {
-        const t = map[cy * CHUNK + r]?.[cx * CHUNK + c]
-        if (!t?.explored) chunk.ctx.clearRect(c * S, r * S, S, S)
-        else if (t.over && top) tops.push(c, r, t)
-      }
-      chunk.marks = countMarks(map, cx, cy) + (layer.scenery ? marginMarks(map, cx, cy) : 0)
-      chunk.scene = chunk.stale = null
-      chunk.huedAt = -1
-      bakeTop(chunk, tops.length ? tops : null, S, null, createCanvas, top)
     },
     // how many chunk images are held
     canvases() {

@@ -40,7 +40,8 @@ import { spriteHue } from '../systems/rites.js'
 import { drawTile } from './tiles.js'
 import { makeTileLayer, makeDirectTileLayer, CHUNK } from './tile-layer.js'
 import { makeTrackLayer } from './track.js'
-import { makeEbbView, readyEbb } from './ebb.js'
+import { drawWaves } from './waves.js'
+import { drawWading, drawRings, drawDrops } from './wade.js'
 import { drawComboFx, drawArrowTrail, drawBuffSpot, drawBuffUnder, drawBuffOver } from './pvp-fx.js'
 import { BUFF_COLORS } from '../data/pvp.js'
 import { CHAMPION } from '../data/champion.js'
@@ -790,7 +791,7 @@ export function drawHero(ctx, hero, sprites, camX, camY, S, { lift = 0, trail = 
     ctx.translate(-(hx + S / 2), -(hy + S))
     drawEntity(ctx, { ...hero, attackTimer: 1 }, hx, hy, S, sprites)   // a swing in progress is what hides the held weapon
     ctx.restore()
-  } else if (isFlickerVisible(hero.invulnTimer)) drawEntity(ctx, hero, hx, hy, S, sprites)
+  } else if (isFlickerVisible(hero.invulnTimer)) drawWading(ctx, hero, hx, hy, S, () => drawEntity(ctx, hero, hx, hy, S, sprites))
   if (tint) ctx.filter = prevFilter
   drawBootPuff(ctx, hero, hx, hy, S)
   if (hero.ice) drawFrozenSheen(ctx, hx, hy, S)
@@ -1636,6 +1637,8 @@ export class Renderer {
     // The ground its map has painted (tile-layer.js setBeds): game.js sets it on the
     // Kalevanlinna map, null on every other.
     this.beds = null
+    // And the waves that come ashore there (render/waves.js), likewise: { sheet, spray, on(map), still }.
+    this.waves = null
     this._given = { weatherLayer, tileLayer, tranceLayer, hueWheel, lightLayer }
     this.makeLayers()
     // A browser that loses its graphics process (a phone short of memory, a
@@ -1654,8 +1657,6 @@ export class Renderer {
     this.lightLayer = lightLayer ?? (dom ? makeLightLayer(createCanvas) : null)
     this.tileLayer = tileLayer ?? (dom ? makeTileLayer(createCanvas) : makeDirectTileLayer())
     this.trackLayer = dom ? makeTrackLayer(createCanvas) : null
-    // The strand's ebb (render/ebb.js). Its pictures lie in the page's own memory: a lost graphics process takes none of them.
-    this.ebbView ??= dom ? makeEbbView(() => cpuCanvas(1, 1)) : null
     // The mushroom trip's two pieces, injectable like the layers above.
     this.tranceLayer = tranceLayer ?? (dom ? makeTranceLayer(createCanvas) : null)
     this.hueWheel = hueWheel ?? (dom ? makeHueWheel(createCanvas) : null)
@@ -1770,19 +1771,6 @@ export class Renderer {
       this.pictureDefs = { ...(this.pictureDefs ?? PICTURES), ...wholeDefs(defs, this.sprites) }
       this._picturesOf = null   // (built again, with them)
     } catch (e) { console.warn('Scenery pictures failed to load', e) }
-  }
-
-  // Once a frame on the Kalevanlinna map's strand (game.js), before the sea draws back and while it does: some
-  // more of the pictures of it; whether they are there. True where there are to be none.
-  readyEbb(tide, ebb) {
-    if (!this.ebbView) return true
-    if (this.scenery === undefined) return false
-    return readyEbb(this.ebbView, tide, ebb, { sprites: this.sprites, scenery: this.scenery, beds: this.beds?.paint ?? null, w: this.viewW, h: this.viewH })
-  }
-  // the cells in view when the camera is on (px, py)
-  boxRound({ px, py }) {
-    const { S, viewW, viewH } = this, at = v => Math.floor(v / S)
-    return { x0: at(px - viewW / 2), y0: at(py - viewH / 2), x1: at(px + viewW / 2), y1: at(py + viewH / 2) }
   }
 
   // Whoever stands behind a crown shows through it, in a look whose cover
@@ -2019,14 +2007,11 @@ export class Renderer {
     const sightFog = !(state.light?.kind === 'dungeon' && state.light.dark > 0)
     // (with the hero's own track over an endless plain, and where he came out of it: render/track.js)
     const track = this.trackLayer && this.sceneryWorld && (state.cave ? state.cave.land?.track : state.trodden)
-    // (while the sea draws back its own pictures stand for the layer's, and that is handed what he will see then;
-    // before it goes the two are the same, and its own may not be there yet)
-    const ebb = state.ebb?.t > 0 && this.ebbView?.on(state.ebb.to) ? state.ebb : null, sea = ebb && { camX, camY, W, H, S, fogAlpha: theme.fogAlpha, bg: theme.bgColor }
-    if (ebb) {
-      if (this.beds?.key === ebb.to) this.ebbView.hand(this.tileLayer, map, S, this.boxRound(ebb.home))
-      this.ebbView.ground(ctx, ebb, sea)
-    } else this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha, worldHue, 1 + 0.6 * colour, sightFog,
+    this.tileLayer.draw(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha, worldHue, 1 + 0.6 * colour, sightFog,
       track ? tiles => this.trackLayer.draw(ctx, { map, track, ox: this.sceneryWorld.offX, oy: this.sceneryWorld.offY }, tiles, S, camX, camY, W, H) : null)
+
+    // the waves that come ashore on the strand
+    if (this.waves) drawWaves(ctx, { ...this.waves, waves: this.waves.on(map), t: state.water?.t ?? 0 }, { camX, camY, w: W, h: H, map }, S)
 
     // Whoever of the party is more than 40 % behind a top is seen through it
     // (render/see-behind.js): the stretch over him fades to see-through.
@@ -2045,8 +2030,10 @@ export class Renderer {
     // the pike's shadow, down in the water of its pond (the Kalevanlinna map's marsh)
     if (state.pike) drawPike(ctx, state.pike, map, { camX, camY, w: W, h: H }, S, baseSprites)
     // the whirl, the seals and the standing gulls of its strand
-    const shoreCam = state.shore ? { camX, camY, w: W, h: H, map, sprites: baseSprites, see, all: !!ebb } : null
+    const shoreCam = state.shore ? { camX, camY, w: W, h: H, map, sprites: baseSprites, see } : null
     if (shoreCam) drawShore(ctx, state.shore, shoreCam, S)
+    // whoever wades in its shallows leaves rings on them
+    if (state.water) drawRings(ctx, state.water, { camX, camY, w: W, h: H }, S, map)
     // Päivölä's sunbeam lies on the floor too (render/sunbeam.js)
     if (state.cave?.sun) drawSunbeam(ctx, state.cave.sun, map, camX, camY, S, (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000)
     // Kalevanlinna's banners, sails, birds on the ground and carts: with the
@@ -2078,12 +2065,9 @@ export class Renderer {
       // before them, the restore below would put it back for every later draw.
       const prevFilter = e.frozen ? ctx.filter : null
       if (e.frozen) ctx.filter = FROZEN_FILTER
-      if (getMonsterDef(e.type)) {
-        drawGeneratedMonster(ctx, e, epx + S / 2, epy + S / 2, S, state)
-        if (e.state === 'erupting') drawEruptRing(ctx, e, camX, camY)
-      }
-      else if (e.type === 'dragon_boss') drawBossBySkin(ctx, e, camX, camY, S, sprites)
-      else drawEntity(ctx, e, epx, epy, S, sprites)
+      if (e.type === 'dragon_boss') drawBossBySkin(ctx, e, camX, camY, S, sprites)
+      else drawWading(ctx, e, epx, epy, S, () => (getMonsterDef(e.type) ? drawGeneratedMonster(ctx, e, epx + S / 2, epy + S / 2, S, state) : drawEntity(ctx, e, epx, epy, S, sprites)))
+      if (e.state === 'erupting' && getMonsterDef(e.type)) drawEruptRing(ctx, e, camX, camY)
       if (e.frozen) { ctx.filter = prevFilter; drawFrozenSheen(ctx, epx, epy, S) }
       if (e.attack) drawEnemySwing(ctx, e, sprites, camX, camY, S)
       if (e.stunTimer > 0 && !e.asleep) drawStunStars(ctx, epx + S / 2, epy - 4, e.stunTimer)   // (a sleeper has its z, not stars)
@@ -2181,8 +2165,8 @@ export class Renderer {
     // What is walked under goes over all of the above: the top row of a roof
     // or a wall, a gate's arch (wilds/over.js), and the pennants that fly from
     // them. Whoever stands there is behind it.
-    if (ebb) this.ebbView.tops(ctx, ebb, sea, see)
-    else this.tileLayer.drawOver?.(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
+    if (state.water) drawDrops(ctx, state.water, { camX, camY }, S, map)
+    this.tileLayer.drawOver?.(ctx, map, baseSprites, S, camX, camY, W, H, theme.fogAlpha,
       worldHue, 1 + 0.6 * colour, see, sightFog)
     // the fires of the copper bowl's lock, over whoever stands behind one
     const lock = this.lockArt ? state.lock : null

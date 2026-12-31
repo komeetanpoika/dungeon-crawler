@@ -1,4 +1,4 @@
-// The drowned captain on his round of the strand's dry bay, his bell and his three chests; and the sword in the salt of
+// The drowned captain on his round of the strand's bay, his bell and his three chests; and the sword in the salt of
 // the white gate, which raises three (renderer/pocket/life-strand.js, life-hours.js). A day is 360 s of play.
 import { before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,7 +10,7 @@ import { homing, noticed } from '../renderer/systems/brain.js'
 import { hurtCreature } from '../renderer/systems/creatures.js'
 import { onGround, stepsFrom } from '../renderer/systems/ground.js'
 import { isWalkable } from '../renderer/systems/entities.js'
-import { canMoveTo, dropNav } from '../renderer/systems/nav.js'
+import { canMoveTo } from '../renderer/systems/nav.js'
 import { makeItem, addItem } from '../renderer/systems/inventory.js'
 import { RECIPES } from '../renderer/render/audio.js'
 import { pathOf, seesPath } from '../tools/pocket/life-checks.mjs'
@@ -21,15 +21,14 @@ const S = 32, PLACE = Object.fromEntries(LIFE.strand.places.map(p => [p.id, p]))
 const CREW = [1, 2, 3, 4].map(n => `strand/captain/ghost-${n}`), [HE] = CREW, BEHIND = [0, 1.6, 3, 4.4]
 const mid = ([x, y]) => ({ px: x * S + 16, py: y * S + 16 }), apart = (a, b) => Math.hypot(a.px - b.px, a.py - b.py)
 const spot = ({ px, py }) => ({ px, py }), tile = p => [Math.floor(p.px / S), Math.floor(p.py / S)]
-const strand = (at, more) => lived({ where: 'strand', at, clock: 200, sea: 5, ...more })
-const on = w => lived({ text: w.text() })   // gone on with
-const AWAY = PLACE.boats.stand, NEAR = [297, 277]
+const strand = (at, more) => lived({ where: 'strand', at, clock: 200, ...more }).run(3)
+const on = w => lived({ text: w.text() }).run(3)   // gone on with
+const AWAY = PLACE.boats.stand, NEAR = [297, 268]
 let way = null, path = null
 before(async () => {
   await ready()
   path = pathOf(makeKaleva(storedLand()), 'strand')
-  const { map } = land(5).regions.strand
-  dropNav(map)
+  const { map } = land().regions.strand
   way = captainsWay(map)
 })
 // where the hour has the one of that rank
@@ -38,7 +37,7 @@ const off = (w, rank = 0) => apart(w.at(CREW[rank]), hour(w, rank))
 
 describe('the drowned captain\'s round', () => {
   it('is one way round by all its points, wide enough for him, and all of it his ground', () => {
-    const { map } = land(5).regions.strand, { ground } = strand(AWAY).at(HE)
+    const { map } = land().regions.strand, { ground } = strand(AWAY).at(HE)
     for (const [x, y] of ROUND) assert.ok(way.points.some(p => p.x === x && p.y === y), `${x},${y}`)
     assert.deepEqual([way.points[0].x, way.points[0].y], [way.points.at(-1).x, way.points.at(-1).y])
     for (const [i, p] of way.points.entries()) {
@@ -52,7 +51,7 @@ describe('the drowned captain\'s round', () => {
     let near = Infinity, n = 0
     bits.forEach((is, i) => { if (is) { n++; near = Math.min(near, path.off[(at.y + Math.floor(i / gw)) * path.w + at.x + i % gw]) } })
     assert.ok(near >= 14 && n > 2000, `${near} steps, ${n} tiles`)
-    const { map } = land(5).regions.strand, sees = []
+    const { map } = land().regions.strand, sees = []
     bits.forEach((is, i) => { const x = at.x + i % gw, y = at.y + Math.floor(i / gw); if (is && seesPath(map, path, x, y, { band: 6, far: 10 })) sees.push([x, y]) })
     assert.deepEqual(sees, [], 'nor does anybody on it see somebody there')
   })
@@ -76,7 +75,7 @@ describe('where he is', () => {
     assert.ok(w.save.clock < 20 && off(w) < 3, 'over midnight')
     w.save.clock = 71; w.run(3)
     assert.ok(w.life.record.day === 1 && off(w) < 3, 'over dawn')
-    w = on(w); w.run(0.1)
+    w = on(w); w.run(3)
     assert.ok(off(w) < 3 && off(w, 3) < 3, 'gone on with')
     w.walkOut(); w.save.clock = 180; w.run(1).walkIn('strand'); w.run(0.1)
     assert.ok(off(w) < 3, 'come back to')
@@ -181,8 +180,7 @@ describe('his bell', () => {
     assert.ok(Math.abs(at[2] - at[0] - 15) < 0.05)
     assert.equal(RECIPES['ship-bell'].far, 50 * S)
   })
-  it('none before the fifth ebb, none while they fight, and none when he is dead', () => {
-    assert.equal(strokes(strand(AWAY, { sea: 4 }), 16).length, 0)
+  it('none while they fight, and none when he is dead', () => {
     assert.equal(strokes(strand(AWAY).kill(HE), 16).length, 0)
     const w = strand(NEAR, { clock: 181 }).run(0.1), e = w.at(HE)
     w.put(e.x + 2, e.y).run(1)

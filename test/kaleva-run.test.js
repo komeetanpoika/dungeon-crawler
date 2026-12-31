@@ -80,11 +80,14 @@ test('from the strand\'s signpost south: one switch, into the strand\'s deep; th
   tickPocket(s, p, VIEW)
   const switches = [], T = p.regions.strand.topology
   let at = null
+  // (south, and round the trees that stand in the way)
+  let been = new Set()
   for (let k = 0; k < 400; k++) {
-    const { x, y } = s.player
-    if (walkable(s.map, x, y + 1)) put(s.player, x, y + 1)
+    const { x, y } = s.player, to = [[x, y + 1], [x + 1, y], [x - 1, y]].find(([a, b]) => walkable(s.map, a, b) && !been.has(`${a},${b}`))
+    been.add(`${x},${y}`)
+    if (to) put(s.player, ...to)
     const r = tickPocket(s, p, VIEW)
-    if (r.switched) { switches.push(r.switched); at = { x: s.player.x, y: s.player.y, r } }
+    if (r.switched) { switches.push(r.switched); at = { x: s.player.x, y: s.player.y, r }; been = new Set() }
   }
   assert.deepEqual(switches, ['in'])
   assert.equal(p.where, 'strand')
@@ -204,7 +207,7 @@ test('(b) in a deep, no walk back through the mouth reaches the out line unswitc
         out++
       }
     }
-    // (the marsh is a maze of banks in the water, the strand a beach until the sea draws back)
+    // (the marsh is a maze of banks in the water, the strand a beach round a bay)
     assert.ok(reached > { mountain: 50000, marsh: 15000, strand: 5000 }[n] && out > (strips[n] ? 0 : 50), `${n}: ${reached} reached, ${out} steps out`)
   }
 })

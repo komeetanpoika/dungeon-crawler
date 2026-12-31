@@ -28,7 +28,7 @@ export function barkNow(pocket, life, hero, t) {
   if (now !== key) {
     key = now
     const { map } = pocket.outside
-    side = chain ? regionSide(chain, view) : citySide((x, y) => !!map[y]?.[x] && classOf(map[y][x]) === CLASS.water, view.won)
+    side = chain ? regionSide(chain, view) : citySide((x, y) => !!map[y]?.[x] && (classOf(map[y][x]) === CLASS.water || map[y][x].bed === 'shoal'), view.won)
   }
   if (!chain) tread(hero)
   return { cells: chain ? onRegion(side, chain, view, STEPS, t) : onCity(side, view, trail, t), line: barkLine(view) }

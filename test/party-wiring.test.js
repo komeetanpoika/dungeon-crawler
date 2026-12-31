@@ -60,8 +60,8 @@ test('put in the stocks, the followers are set down beside them', () => {
   assert.match(fn('seatInStocks'), /toStocks\([\s\S]*\n {2}\}\)\n(\s*\/\/[^\n]*\n)*\s*seatFollowers\(state\)\n\}/)
 })
 
-test('the camera looks where the party says, and along the sea\'s edge while an ebb runs', () => {
-  assert.match(fn('render'), /renderer\.updateCamera\(state\.ebb \? eyeOf\(state\.ebb\) : cameraPoint\(state\), state\.shake \?\? 0, fx, frame\)/)
+test('the camera looks where the party says', () => {
+  assert.match(fn('render'), /renderer\.updateCamera\(cameraPoint\(state\), state\.shake \?\? 0, fx, frame\)/)
 })
 
 test('the bag\'s yellow button hands control on', () => {

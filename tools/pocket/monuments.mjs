@@ -21,6 +21,10 @@ export const loadRocks = (dir = DIR) => readRocks(readFileSync(`${dir}/strand-ro
 
 // What stands and lies about on the strand, the sheet of it (renderer/data/strand-things.js).
 export const loadThings = (dir = DIR) => readPng(`${dir}/strand-things.png`)
+// The sides of its cliffs, in pieces (renderer/pocket/kaleva-strand.js), and the bushes for their edges (strand-edge.js).
+export const loadCliffs = (dir = DIR) => readPng(`${dir}/strand-cliffs.png`)
+// Its waves: the foam at the foot of rock is painted from four columns of it (strand-edge.js).
+export const loadWaves = (dir = DIR) => readPng(`${dir}/strand-waves.png`)
 
 // The lock's five pictures: its painting, and the three its light is painted in.
 export const lockPictures = (dir = DIR) => Object.fromEntries(['ground', 'stands', 'shine', 'bloom', 'fire'].map(n => [n, readPng(`${dir}/lock-${n}.png`)]))

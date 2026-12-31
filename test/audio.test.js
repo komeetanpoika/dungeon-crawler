@@ -87,14 +87,12 @@ describe('recipe registry', () => {
     for (const p of over) assert.ok(p.f0 > 2 * low.f0 && p.dur < low.dur && p.vol < low.vol, `${p.f0} Hz`)
   })
 
-  // the strand's sea as it draws back (pocket/kaleva-ebb.js), and the whirl off its pier (pocket/kaleva-shore.js)
-  it('the ebb hisses four seconds and draws away, a gull cries over it twice; the whirl is low', () => {
-    assert.ok(CUE_NAMES.includes('sea-ebbs') && CUE_NAMES.includes('whirl-murmur'))
-    const { dur, parts } = RECIPES['sea-ebbs'], [hiss] = parts.filter(p => p.kind === 'swoosh').sort((a, b) => b.dur - a.dur)
-    assert.ok(dur >= 4 && hiss.at === 0 && hiss.dur === 4 && hiss.f1 < hiss.f0 / 2)
-    const cries = parts.filter(p => p.kind === 'blip')
-    assert.deepEqual(cries.map(p => p.at), [0.8, 2.2])
-    for (const p of cries) assert.ok(p.f0 === RECIPES.gull.f0 && p.f1 === RECIPES.gull.f1)
+  // the strand: shallows waded through, waves that come ashore, and the whirl off its pier (systems/wade.js, pocket/kaleva-shore.js)
+  it('a step in the water is short and quiet, a wave longer and heard a dozen tiles off; the whirl is low', () => {
+    for (const name of ['wade', 'surf', 'whirl-murmur']) assert.ok(CUE_NAMES.includes(name), name)
+    assert.ok(!CUE_NAMES.includes('sea-ebbs'))
+    const { wade, surf } = RECIPES
+    assert.ok(wade.dur < 0.5 && surf.dur > 2 && surf.dur < 3 && surf.far === 12 * 32, `${wade.dur} ${surf.dur} ${surf.far}`)
     for (const p of RECIPES['whirl-murmur'].parts) assert.ok((p.freq ?? Math.max(p.f0, p.f1)) <= 700)
   })
 })

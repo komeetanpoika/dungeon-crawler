@@ -1,27 +1,23 @@
-// The live walk of the strand (kaleva-walk.mjs --strand): by the keys the party of three
-// goes from the city's road to each of the five landmarks in their order, where the sea
-// draws back before them, out to the end of the pier, and home. Then he is set down behind
-// the rocks, the shores' edges and what stands at the landmarks, where it hides most of him,
-// and goes up to a flock of gulls and to a seal.
-// With --ebbs only the five ebbs, each stepped into once its pictures are ready, and what
-// their frames cost; --night by night, --slow <n> with the processor slowed n times.
+// The live walk of the strand (kaleva-walk.mjs --strand): by the keys the party of three goes from
+// the city's road to each of the five landmarks in their order, out to the end of the pier, and
+// home straight through the shallows of the bay. Then he is set down behind the rocks and what
+// stands at the landmarks, where it hides most of him, and goes up to a flock of gulls and to a seal.
+// --night by night, --slow <n> with the processor slowed n times.
 //
-// The way is worked out here, on the stored map with the sea as it stands. It fails
+// The way is worked out here, on the stored map. It fails
 //   - if one pixel changes when the maps are changed, in or out;
 //   - if he moves less than 4 px in a second with a key held towards the next point;
 //   - at a stop (every STOP tiles, and at the end of each leg) if a helper is not within 4
 //     tiles of him in 6 s; at any frame if one of the three stands where nobody can;
-//   - if an ebb does not come at its landmark, or not once, or anybody stands elsewhere after it;
+//   - if he is not slower in the shallows by what wade.js says, or none of the three is seen to
+//     wade, or no wave comes ashore in five seconds where some should;
 //   - if a thing he stands behind does not open as a whole; if a tile has no picture;
-//   - if the gulls do not fly up before him and settle, or the seal does not slip into the water;
-//   - with --ebbs, if a frame of an ebb, or of the half second after it, is longer than 50 ms
-//     (slowed: if there are fewer than 30 a second).
+//   - if the gulls do not fly up before him and settle, or the seal does not slip into the water.
 //
 // Between the stops the game's clock runs HASTE times as fast (marsh-walk.mjs).
 import { canMoveTo, TILE_SIZE as S } from '../../renderer/systems/movement.js'
 import { makeKaleva } from '../../renderer/pocket/kaleva-session.js'
-import { turnTiles } from '../../renderer/pocket/kaleva-tide.js'
-import { ORDER, due } from '../../renderer/pocket/kaleva-ebb.js'
+import { WADE } from '../../renderer/systems/wade.js'
 import { STRAND } from '../../renderer/pocket/plan-strand.js'
 import { storedLand } from './lay-land.mjs'
 import { onPage } from './bowl-walk.mjs'
@@ -29,43 +25,13 @@ import { shortest, watchOnPage } from './marsh-walk.mjs'
 
 const HASTE = 3, STOP = 60, GRID = 8
 const KEYS = { slack: 7, close: 14, there: 14 }
-// a spot by each landmark from which its ebb is set off
+// a spot by each landmark, in their order
 const BY = { boats: [254, 176], whale: [350, 214], wreck: [302, 325], tower: [122, 237], pier: [207, 352] }
-// when a picture is taken of an ebb: this share of the view's way out
-const SHOWN = 0.5
-const LONGEST = 50, LEAST = 30   // ms a frame; frames a second when slowed
 const NIGHT = 0, DAY = 180       // the day's clock, s
 const middle = ([x, y]) => [(x + 0.5) * S, (y + 0.5) * S]
 
-// The page's side of it, added to window.__kw: of each ebb from now on where the three stood
-// before and after, and the frames of the game while it ran and for half a second more. `shown`: the game's clock
-// is stopped at that share of the view's way out until `go()` (a picture is taken).
-function ebbsOnPage() {
-  const W = window.__kw, who = () => W.party().map(b => [b.px, b.py])
-  W.ebbs = []; W.shown = null
-  let now = null, last = who()
-  const frame = () => {
-    const { ebb } = window.__dc.state
-    if (ebb && !now) { now = { to: ebb.to, before: last, from: performance.now(), waited: 0 }; W.stopped = false }
-    if (ebb && !ebb.t) now.waited = performance.now() - now.from
-    if (ebb && W.shown !== null && !W.stopped && ebb.t >= ebb.go * W.shown) { W.stopped = true; window.__haste = 0 }
-    if (!ebb && now) {
-      const e = now, till = performance.now(); now = null
-      Object.assign(e, { after: who(), ms: till - e.from })
-      setTimeout(() => {
-        const all = window.__loop.filter(f => f.s > e.from - 1 && f.s < till + 500), dt = all.map(f => f.dt).sort((a, b) => b - a), work = all.map(f => f.work).sort((a, b) => b - a)
-        const long = all.filter(f => f.dt > 34).map(f => Math.round(f.dt) + ' at ' + ((f.s - e.from) / 1000).toFixed(2) + ' s')
-        W.ebbs.push({ ...e, n: all.length, dt: dt.slice(0, 6).map(v => +v.toFixed(1)), work: work.slice(0, 6).map(v => +v.toFixed(1)), mid: +dt[dt.length >> 1].toFixed(1), midWork: +work[work.length >> 1].toFixed(1), rate: +(1000 * dt.length / dt.reduce((s, v) => s + v, 0)).toFixed(1), long })
-      }, 600)
-    }
-    if (!ebb) last = who()
-    requestAnimationFrame(frame)
-  }
-  requestAnimationFrame(frame)
-}
-
-export async function walkStrand({ page, ev, put, hero, seam, pinClock, settle, sleep, look, shot, check, noErrors, stamp, ebbsOnly, night, slow }) {
-  const world = makeKaleva(storedLand()), strand = world.regions.strand, { map, tide, topology: T } = strand, { in: IN, out: OUT } = T.lines
+export async function walkStrand({ page, ev, put, hero, seam, pinClock, settle, sleep, look, shot, check, noErrors, stamp, night, slow }) {
+  const world = makeKaleva(storedLand()), strand = world.regions.strand, { map, topology: T, place: { waves } } = strand, { in: IN, out: OUT } = T.lines
   const post = world.outside.posts.strand, mid = (T.mouth.a0 + T.mouth.a1) >> 1
   const outside = (a, d) => { const c = T.cell(a, d), o = T.toOutside(c.x, c.y); return [o.X, o.Y] }, deep = (a, d) => { const { x, y } = T.cell(a, d); return [x, y] }
   // the road: the column nearest the middle of the mouth that is walked on both maps, by both lines
@@ -73,20 +39,19 @@ export async function walkStrand({ page, ev, put, hero, seam, pinClock, settle, 
   const trail = shortest(world.outside.map, [post.x, post.y], outside(road, IN - 1))
   if (road === undefined || !trail) throw new Error('no way from the city\'s road to the strand')
 
-  await ev(onPage, { runs: [], corner: { x: 0, y: 0 } }); await ev(watchOnPage); await ev(ebbsOnPage)
+  await ev(onPage, { runs: [], corner: { x: 0, y: 0 } }); await ev(watchOnPage)
   await ev(([clock]) => { window.__dc.save.clock = clock }, [night ? NIGHT : DAY]); await pinClock(true)
   if (slow > 1) { const cdp = await page.context().newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow }) }
 
   let longest = 0
-  // Along `way` by the keys, a stop every STOP tiles and at its end; an ebb that begins ends it.
+  // Along `way` by the keys, a stop every STOP tiles and at its end.
   const walk = async (what, way) => {
-    let from = 0, gone = 0, worst = 0, stops = 0, ok = true, r = null
-    while (from < way.length - 1 && !r?.ebb) {
+    let from = 0, gone = 0, worst = 0, stops = 0, ok = true
+    while (from < way.length - 1) {
       const to = from + STOP > way.length - 20 ? way.length - 1 : from + STOP
-      r = await ev(async ([route, how, haste]) => { window.__haste = haste; try { return await window.__kw.byKeys(route, how) } finally { window.__haste = 1 } }, [way.slice(from, to + 1).map(middle), KEYS, HASTE])
+      const r = await ev(async ([route, how, haste]) => { window.__haste = haste; try { return await window.__kw.byKeys(route, how) } finally { window.__haste = 1 } }, [way.slice(from, to + 1).map(middle), KEYS, HASTE])
       if (r.stuck.length) { ok = false; check(false, `${what}: he is not stuck`, JSON.stringify(r.stuck.slice(0, 2))) }
       gone += r.gone; longest = Math.max(longest, r.longest); from = to; stops++
-      if (r.ebb) break
       let far = 99
       for (const until = Date.now() + 6000; ;) { far = await ev(() => window.__kw.farthest()); if (far <= 4 || Date.now() > until) break; await sleep(100) }
       worst = Math.max(worst, far)
@@ -95,79 +60,31 @@ export async function walkStrand({ page, ev, put, hero, seam, pinClock, settle, 
     const { wet, frames } = await ev(() => window.__kw.watched)
     check(ok && !wet.length, `${what}: by the keys, the three together and nobody where nobody can stand`, `${(gone / S).toFixed(0)} tiles, ${stops} stops, ${frames} frames looked at, a helper ${worst.toFixed(1)} tiles off at the most${wet.length ? `; ${JSON.stringify(wet)}` : ''}`)
     await ev(() => { window.__kw.watched.wet.length = window.__kw.watched.frames = 0 })
-    return r
-  }
-  // what the ebb that has begun does, to its end; and the same here
-  const watchEbb = async (k, name) => {
-    const until = async (what, ms) => { for (const end = Date.now() + ms * slow; Date.now() < end; await sleep(20)) if (await ev(what)) return true; return false }
-    if (await ev(() => window.__kw.shown !== null)) {
-      await until(() => window.__kw.stopped, 15_000)
-      await sleep(150); await shot(`strand-ebb-${k + 1}${night ? '-night' : ''}`)
-      await ev(() => { window.__haste = 1 })
-    }
-    check(await until(k => window.__kw.ebbs.length > 0, 25_000), `${name}: the sea has drawn back`)
-    const e = await ev(() => window.__kw.ebbs.shift())
-    if (!e) return
-    turnTiles(tide, k + 1)
-    const level = await ev(() => window.__dc.pocket.regions.strand.tide.level)
-    check(e.to === k + 1 && level === k + 1, `${name}: it is the ebb of this place, and one alone`, `ebb ${e.to}, level ${level}`)
-    check(JSON.stringify(e.before) === JSON.stringify(e.after), `${name}: everybody stands where they stood`, JSON.stringify([e.before, e.after]))
-    const say = `${(e.ms / 1000).toFixed(1)} s, ${e.n} frames, ${e.rate} a second, the usual one ${e.mid} ms (work ${e.midWork}); the longest ${e.dt.join(' ')} (work ${e.work.join(' ')}); waited ${e.waited.toFixed(0)} ms${e.long.length ? '; ' + e.long.slice(0, 8).join(', ') : ''}`
-    if (!ebbsOnly) console.log(`     ${name}: ${say}`)
-    else if (slow > 1) check(e.rate >= LEAST, `${name}: at least ${LEAST} frames a second`, say)
-    else check(e.dt[0] <= LONGEST, `${name}: no frame over ${LONGEST} ms`, say)
   }
   const missing = () => ev(() => { const have = window.__dc.sprites, miss = new Set(); for (const row of window.__dc.pocket.regions.strand.map) for (const c of row) for (const n of [c.skin, c.overlay, c.deco, c.lies]) if (n && !have[n]) miss.add(n); return [...miss] })
 
-  if (ebbsOnly) {
-    const [x, y] = outside(road, IN - 1)
-    await put(x, y); await sleep(300); await put(...outside(road, IN + 1)); await sleep(500)
-    check((await hero()).where === 'strand', 'on the strand')
-    let from = deep(road, IN + 1)
-    for (const [k, name] of ORDER.entries()) {
-      const way = shortest(map, from, BY[name]), first = way?.findIndex(([x, y]) => due(tide, x, y))
-      if (!way || first < 3) throw new Error(`no way to the ${name}`)
-      stamp(name); await put(...way[first - 3]); await settle(4000)
-      const t = Date.now()
-      let ready = false
-      for (const end = t + 60_000 * slow; Date.now() < end && !ready; await sleep(100)) ready = await ev(() => { const d = window.__dc, t = d.pocket.regions.strand.tide; return d.renderer.readyEbb(t, null) })
-      check(ready, `${name}: its pictures are ready`, `${((Date.now() - t) / 1000).toFixed(1)} s after he stood by it; ${await ev(() => window.__dc.renderer.ebbView.held())} pieces`)
-      await sleep(1000)
-      const r = await ev(async ([route, how]) => window.__kw.byKeys(route, how), [way.slice(first - 3, first + 4).map(middle), KEYS])
-      check(r.ebb, `${name}: it begins as he comes`)
-      await watchEbb(k, name)
-      from = BY[name]
-    }
-    noErrors('through the five ebbs')
-    return
-  }
-
   stamp('trail'); await put(post.x, post.y); await sleep(400); await settle(3000)
-  await ev(() => { window.__kw.watch(); window.__kw.shown = null })
+  await ev(() => window.__kw.watch())
   await shot('strand-entrance-outside')
   await walk('from the post to the line', trail)
   check((await hero()).where === 'outside', 'no switch before the line')
   await seam('strand-in', 'strand', road, IN, 'strand'); await pinClock(true)
-  await ev(shown => { window.__kw.shown = shown }, SHOWN)
-  let miss = await missing()
-  for (const [k, name] of ORDER.entries()) {
+  const miss = await missing()
+  check(!miss.length, 'every tile has its picture', miss.slice(0, 8).join(' '))
+  for (const [name, at] of Object.entries(BY)) {
     stamp(name)
-    const { x, y } = await hero(), way = shortest(map, [x, y], BY[name])
+    const { x, y } = await hero(), way = shortest(map, [x, y], at)
     if (!way) throw new Error(`no way from ${x},${y} to the ${name}`)
-    const r = await walk(`to the ${name}`, way)
-    check(r.ebb, `${name}: the sea begins to draw back as he comes`)
-    await watchEbb(k, name)
-    miss = [...new Set([...miss, ...await missing()])]
+    await walk(`to the ${name}`, way)
     await settle(2500); await shot(`strand-${name}${night ? '-night' : ''}`)
   }
-  check(!miss.length, 'every tile has its picture at every level of the sea', miss.slice(0, 8).join(' '))
   noErrors('on the way out')
 
   // behind what stands there: of the squares painted over people, the ones of a number that hide most of him
   stamp('behind')
   const from = await hero(), reached = new Set([[from.x, from.y].join()]), queue = [[from.x, from.y]]
   for (const [x, y] of queue) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const at = [x + dx, y + dy]; if (map[at[1]]?.[at[0]]?.tile === 1 && !reached.has(at.join())) { reached.add(at.join()); queue.push(at) } }
-  const best = new Map()
+  const best = new Map(), near = (x, y) => Object.keys(BY).find(n => Math.hypot(x - BY[n][0], y - BY[n][1]) < 40) ?? 'elsewhere'
   for (const [x, y] of queue) for (let j = 0; j < S; j += GRID) for (let i = 0; i < S; i += GRID) {
     if (![-1, 0, 1].some(a => [-1, 0, 1].some(b => map[y + b]?.[x + a]?.over))) break
     const px = x * S + i, py = y * S + j, n = new Map()
@@ -176,8 +93,8 @@ export async function walkStrand({ page, ev, put, hero, seam, pinClock, settle, 
       if (c?.over && c.thing && (c.hides === undefined || c.hides >> (Math.floor(sy % S / 8) * 4 + Math.floor(sx % S / 8)) & 1)) n.set(c.thing, (n.get(c.thing) ?? 0) + 1)
     }
     for (const [thing, v] of n) {
-      const zone = tide.zones.findIndex(z => x > z.x0 - 8 && x < z.x1 + 8 && y > z.y0 - 8 && y < z.y1 + 8), key = thing > 100 ? thing : `${ORDER[zone] ?? 'elsewhere'} ${thing}`
-      if (v > (best.get(key)?.v ?? 8) && canMoveTo(map, px, py)) best.set(key, { thing, v, at: [px, py], kind: thing > 200 ? 'shore' : thing > 100 ? 'rock' : ORDER[zone] ?? 'elsewhere' })
+      const by = near(x, y), key = thing > 100 ? thing : `${by} ${thing}`
+      if (v > (best.get(key)?.v ?? 8) && canMoveTo(map, px, py)) best.set(key, { thing, v, at: [px, py], kind: thing > 100 ? 'rock' : by })
     }
   }
   const kinds = new Map()
@@ -222,10 +139,38 @@ export async function walkStrand({ page, ev, put, hero, seam, pinClock, settle, 
   check(now.a > was.a && now.fires === 1 && now.lights === STRAND.lights.length && !names?.length, 'the whirl turns, the fire burns, every light of the plan is lit, and all of it has its pictures', `${now.lights} lights, without a picture: ${JSON.stringify(names)}`)
   noErrors('by the gulls and the seals')
 
+  // the shallows: along a straight line of them, and as long a one of dry ground
+  stamp('wading')
+  const LONG = 9, along = ok => { for (const [x, y] of queue) if (Array.from({ length: LONG }, (_, i) => [-1, 0, 1].every(d => map[y + d]?.[x + i]?.tile === 1 && ok(map[y + d][x + i].bed))).every(Boolean)) return Array.from({ length: LONG }, (_, i) => [x + i, y]); return null }
+  const pace = async way => { await put(...way[0]); await settle(1500); return ev(async ([route, how]) => {
+    const { player } = window.__dc.state, px = player.px, from = performance.now()
+    let drops = 0
+    const eye = setInterval(() => { drops = Math.max(drops, window.__dc.state.water?.drops.length ?? 0) }, 30)
+    await window.__kw.byKeys(route, how); clearInterval(eye)
+    return { speed: Math.round((player.px - px) / (performance.now() - from) * 1000), drops }
+  }, [way.map(middle), KEYS]) }
+  const sand = await pace(along(bed => bed !== 'shoal' && bed !== 'sea')), water = await pace(along(bed => bed === 'shoal'))
+  await shot(`strand-wading${night ? '-night' : ''}`)
+  check(Math.abs(water.speed / sand.speed - WADE) < 0.08, `he goes ${WADE} times as fast in the shallows`, `${water.speed} px a second against ${sand.speed}`)
+  check(water.drops > 0 && sand.drops === 0, 'the water splashes round their feet, dry ground does not', `${water.drops} drops at once at the most`)
+  // the waves: how many pieces of them are drawn in five seconds by the one nearest to the wreck
+  const apart = ([x, y], [u, v]) => Math.hypot(x - u, y - v), nearest = (list, at) => list.reduce((a, b) => (apart(b, at) < apart(a, at) ? b : a))
+  const beside = nearest(queue, nearest(Array.from({ length: waves.length / 3 }, (_, i) => [waves[3 * i + 1] >> 1, waves[3 * i + 2] >> 1]), BY.wreck))
+  await put(...beside); await settle(1500)
+  const drawn = await ev(async () => {
+    const P = CanvasRenderingContext2D.prototype, { drawImage } = P, { sheet, spray } = window.__dc.renderer.waves ?? {}
+    let n = 0
+    P.drawImage = function (img, ...rest) { if (img && (img === sheet || img === spray)) n++; return drawImage.call(this, img, ...rest) }
+    await new Promise(done => setTimeout(done, 5000)); P.drawImage = drawImage
+    return n
+  })
+  await shot(`strand-waves${night ? '-night' : ''}`)
+  check(drawn > 100, 'waves come ashore', `${drawn} pieces of them drawn in five seconds, he at ${beside}`)
+  noErrors('in the shallows')
+
   stamp('home'); await put(...BY.pier); await settle(2500)
   const home = shortest(map, BY.pier, deep(road, OUT + 1))
-  await walk('home from the end of the pier', home)
-  check(await ev(() => window.__kw.ebbs.length === 0 && window.__dc.pocket.regions.strand.tide.level === 5), 'and the sea stays out')
+  await walk('home from the end of the pier, through the shallows', home)
   await seam('strand-out', 'strand', road, OUT, 'outside'); await pinClock(true)
   await walk('from the line to the post', shortest(world.outside.map, outside(road, OUT), [post.x, post.y]))
   noErrors('on the way home')

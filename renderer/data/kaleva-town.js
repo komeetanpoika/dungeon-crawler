@@ -59,7 +59,7 @@ export const LOCAL = {
   strand: {
     open: [
       'Out by the harbour and south to the strand. Start at the boats. The seal folk trade fairly.',
-      'Walk up to the whale on the strand, and the sea draws back. My brother saw it, and he was sober.',
+      'From the whale you can wade straight across the bay. The drowned captain does too, so I go round.',
       'From the wreck you go on to the beacon tower. It has not been lit since my mother was young.',
       'The long pier used to be ours. Now something sits at the end of it, and it is not fishing.',
     ],

@@ -16,9 +16,7 @@ import { makeKaleva } from '../renderer/pocket/kaleva-session.js'
 import { storedLand } from '../tools/pocket/lay-land.mjs'
 import { pathOf, seesPath } from '../tools/pocket/life-checks.mjs'
 import { readPng } from '../tools/png-read.mjs'
-import { turnTiles } from '../renderer/pocket/kaleva-tide.js'
-import { due } from '../renderer/pocket/kaleva-ebb.js'
-import { buildNavGrid, findPath, dropNav } from '../renderer/systems/nav.js'
+import { buildNavGrid, findPath } from '../renderer/systems/nav.js'
 import { WARES } from '../renderer/data/tribes.js'
 import { STRAND } from '../renderer/pocket/plan-strand.js'
 
@@ -27,7 +25,7 @@ import { STRAND } from '../renderer/pocket/plan-strand.js'
 const REGIONS = {
   mountain: { band: 6, path: 266, ends: [224, 234], camps: 41, count: { who: 44, fire: 10, chest: 15, way: 3, beast: 7, thing: 0 } },
   marsh: { band: 4, path: 653, ends: [231, 238], camps: 28, count: { who: 30, fire: 8, chest: 10, way: 4, beast: 11, thing: 4 } },
-  strand: { band: 6, path: 878, ends: [239, 92], camps: 11, count: { who: 24, fire: 3, chest: 7, way: 5, beast: 2, thing: 19, ware: 3, risen: 3 } },
+  strand: { band: 6, path: 901, ends: [239, 92], camps: 11, count: { who: 24, fire: 3, chest: 7, way: 5, beast: 2, thing: 19, ware: 3, risen: 3 } },
 }
 const NAMES = Object.keys(REGIONS), LIST = Object.fromEntries(NAMES.map(r => [r, entriesOf(r)])), all = Object.values(LIST).flat()
 const by = new Map(all.map(e => [e.name, e])), of = (what, list = all) => list.filter(e => e.what === what)
@@ -110,7 +108,7 @@ describe('the list', () => {
     for (const k of NAMED) { const [type, key] = k.split(':'); assert.equal(keyOf(contentsOf({ [type]: key }) ?? {}), k) }
     assert.deepEqual(by.get('strand/gate/rimeblade-1').spawn.contents, contentsOf({ weapon: 'rimeblade' }))
     assert.deepEqual(of('chest').filter(e => e.holds.rung && e.place !== 'captain').map(e => [e.name, e.holds.rung, !!e.bites]), [['mountain/graves/chest', 2, false], ['mountain/outpost/chest', 2, false], ['mountain/statue/chest', 3, true],
-      ['marsh/wallow/chest', 2, false], ['marsh/chest/chest', 3, true], ['strand/runnel/chest', 3, false]])
+      ['marsh/wallow/chest', 2, false], ['marsh/chest/chest', 3, true], ['strand/islet/chest', 3, false]])
   })
 
   it('has a line to wake with for each fire, no two alike', () => {
@@ -119,12 +117,7 @@ describe('the list', () => {
     assert.equal(new Set(lines).size, 22)
   })
 
-  it('says of everything on the strand from which ebb on it is there, and whom somebody\'s death or a theft calls', () => {
-    const ebbs = Object.fromEntries(LIFE.strand.places.map(p => [p.id, [...new Set(LIST.strand.filter(e => e.place === p.id).map(e => e.ebb ?? 0))]]))
-    assert.deepEqual(ebbs, { boats: [0], whale: [1], court: [2], wreckers: [2], tower: [3], gate: [4], oldcrab: [4], spit: [4], captain: [5], runnel: [5], pier: [4] })
-    assert.deepEqual(of('way', LIST.strand).map(e => e.ebb), [1, 2, 3, 3, 4])
-    assert.deepEqual([1, 2, 3, 4, 5].map(n => LIST.strand.filter(e => e.name.startsWith('strand/shore/') && e.ebb === n).length), [3, 3, 3, 3, 3])
-    assert.ok([...LIST.mountain, ...LIST.marsh].every(e => e.ebb === undefined))
+  it('says whom somebody\'s death or a theft calls', () => {
     assert.deepEqual(all.filter(e => e.after).map(e => [e.name, e.what, e.after]), [1, 2, 3].map(n => [`strand/gate/ghost-${n}`, 'risen', 'strand/gate/rimeblade-1']))
   })
 
@@ -252,48 +245,26 @@ for (const region of NAMES) describe(`on the real land: the ${region}`, () => {
   })
 })
 
-describe('on the strand, ebb by ebb', () => {
-  let map, tide, w, path, strand
-  before(() => { strand = makeKaleva(storedLand()).regions.strand; ({ map, tide } = strand); w = strand.topology.w; path = pathOf(makeKaleva(storedLand()), 'strand') })
-  const list = LIST.strand, at = e => e.y * w + e.x, reach = () => stepsFrom(map, path.way[0][0], path.way[0][1], Infinity)
+describe('on the strand', () => {
+  let map, w, path
+  before(() => { const pocket = makeKaleva(storedLand()), { strand } = pocket.regions; ({ map } = strand); w = strand.topology.w; path = pathOf(pocket, 'strand') })
+  const list = LIST.strand, at = e => e.y * w + e.x
 
-  it('puts everything where it can be walked to at its own ebb, and no place sooner', () => {
-    const wrong = []
-    for (let n = 0; n <= 5; n++) {
-      if (n) while (turnTiles(tide, n, Infinity)) ;
-      const there = reach()
-      for (const e of list.filter(e => !LURKS.includes(e.name))) {
-        const ebb = e.ebb ?? 0, open = there.has(at(e))
-        if (ebb <= n && !open) wrong.push(`${e.name} is not reached at ${n}`)
-        // (what stands on old ground, the tower's rock, may be in reach before its ebb lays the way to it)
-        if (ebb > n && open && (e.what !== 'fire')) wrong.push(`${e.name} is reached at ${n} already`)
-      }
-    }
-    assert.deepEqual(wrong, [])
+  it('puts nothing that lies about, and no chest, in the water', () => {
+    assert.deepEqual(list.filter(e => ['chest', 'thing', 'ware', 'fire'].includes(e.what) && ['shoal', 'sea'].includes(map[e.y][e.x].bed)).map(e => e.name), [])
   })
 
-  it('has before each place a tile to stand on where the next ebb does not run by itself', () => {
-    let level = 0
-    const off = LIFE.strand.places.filter(p => { level = Math.max(level, p.ebb ?? 0); return due({ ...tide, level }, ...p.stand) })
-    assert.deepEqual(off.map(p => p.id), [])
-  })
-
-  it('gives Iku-Turso five lairs in the water one step off the planks, after the fourth ebb and after the fifth', () => {
-    const { lairs, x, y } = by.get('strand/pier/ikuturso-1'), wet = ([x, y]) => map[y][x].bed === 'sea' && !isWalkable(map[y][x].tile, map[y][x])
+  it('gives Iku-Turso five lairs in the deep one step off the planks', () => {
+    const { lairs, x, y } = by.get('strand/pier/ikuturso-1')
     assert.equal(lairs.length, 5)
     assert.ok(lairs.some(([a, b]) => a === x && b === y))
-    const fourth = makeKaleva(storedLand()).regions.strand
-    for (let n = 1; n <= 4; n++) while (turnTiles(fourth.tide, n, Infinity)) ;
-    for (const m of [fourth.map, map]) for (const l of lairs) {
-      const [a, b] = l
-      assert.ok(m[b][a].bed === 'sea' && !isWalkable(m[b][a].tile, m[b][a]), `${l}`)
-      assert.ok([[-1, 0], [1, 0], [0, -1], [0, 1]].some(([u, v]) => isWalkable(m[b + v][a + u].tile, m[b + v][a + u])), `${l}: no planks beside it`)
+    for (const [a, b] of lairs) {
+      assert.ok(map[b][a].bed === 'sea' && !isWalkable(map[b][a].tile, map[b][a]), `${a},${b}`)
+      assert.ok([[-1, 0], [1, 0], [0, -1], [0, 1]].some(([u, v]) => isWalkable(map[b + v][a + u].tile, map[b + v][a + u])), `${a},${b}: no planks beside it`)
     }
-    assert.ok(lairs.every(wet))
   })
 
   it('keeps the captain\'s ground, all along his round, out of sight of the path', () => {
-    dropNav(map)
     const { round } = by.get('strand/captain/ghost-1'), nav = buildNavGrid(map), ground = new Set(), all = [round[0]]
     for (const [i, [x, y, steps]] of round.entries()) {
       const [u, v] = round[(i + 1) % round.length], leg = findPath(nav, x, y, u, v)
@@ -308,13 +279,19 @@ describe('on the strand, ebb by ebb', () => {
     assert.deepEqual([...ground].filter(i => seesPath(map, path, i % w, Math.floor(i / w), { band: 6, far: 10 })), [])
   })
 
-  it('lays three herring for each ebb on the wet sand beside the way it has bared', () => {
+  it('has every crab in ground it can dig in', () => {
+    const crabs = list.filter(e => e.spawn?.kind === 'rantarapu')
+    assert.ok(crabs.length >= 10)
+    for (const { name, x, y } of crabs) assert.ok(['dry', 'wet', 'shoal'].includes(map[y][x].bed), `${name} on ${map[y][x].bed ?? map[y][x].skin}`)
+  })
+
+  it('leaves its herring on the wet sand beside the way', () => {
     const herring = list.filter(e => e.name.startsWith('strand/shore/'))
+    assert.equal(herring.length, 15)
     for (const e of herring) {
-      const z = tide.zones[e.ebb - 1], off = path.off[at(e)]
+      const off = path.off[at(e)]
       assert.equal(map[e.y][e.x].bed, 'wet', e.name)
-      assert.ok(off >= 3 && off <= 12, `${e.name}: ${off} steps off`)
-      assert.ok(Math.hypot(e.x - (z.x0 + z.x1) / 2, e.y - (z.y0 + z.y1) / 2) >= 25, `${e.name} comes where he sees it come`)
+      assert.ok(off >= 2 && off <= 12, `${e.name}: ${off} steps off`)
       for (const o of herring) if (o !== e) assert.ok(Math.hypot(o.x - e.x, o.y - e.y) >= 8, `${e.name} and ${o.name}`)
     }
   })

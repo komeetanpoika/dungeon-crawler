@@ -13,8 +13,7 @@ import { tickBowl } from '../../renderer/pocket/kaleva-bowl.js'
 import { tickMarsh } from '../../renderer/pocket/kaleva-pike.js'
 import { tickShore } from '../../renderer/pocket/kaleva-shore.js'
 import { freshSave, readLife, writeLife } from '../../renderer/pocket/life-save.js'
-import { turnTiles } from '../../renderer/pocket/kaleva-tide.js'
-import { tickStrand, callEbb } from '../../renderer/pocket/kaleva-ebb.js'
+import { tickWade } from '../../renderer/systems/wade.js'
 import { registerMonsters } from '../../renderer/systems/monsters.js'
 import { getInitialMeta } from '../../renderer/systems/meta.js'
 import { joinedKeys, adoptLead, switchLead } from '../../renderer/systems/party.js'
@@ -24,7 +23,7 @@ import { neutralInput } from '../../renderer/systems/hero-input.js'
 import { makeSfx, drainSfx } from '../../renderer/systems/sfx.js'
 import { drainToasts, tickFeedback } from '../../renderer/systems/feedback.js'
 import { advanceClock } from '../../renderer/systems/weather.js'
-import { buildNavGrid, findPath, tickNav } from '../../renderer/systems/nav.js'
+import { buildNavGrid, findPath } from '../../renderer/systems/nav.js'
 import { stepsFrom } from '../../renderer/systems/ground.js'
 import { isWalkable } from '../../renderer/systems/entities.js'
 import { mulberry32 } from '../../renderer/interior/rng.js'
@@ -37,7 +36,7 @@ const KINDS = ['ogre', 'mohkale', 'louhija', 'rumpali', 'vuorenkuningas', 'klovn
   'rantarapu', 'norppakauppias', 'norppalaulaja', 'norppavahti', 'mursu', 'kumistin', 'ikuturso']
 const put = (b, x, y) => Object.assign(b, { x, y, px: x * S + S / 2, py: y * S + S / 2 })
 
-let stored = null, pocket = null, built = null, G = null
+let stored = null, pocket = null, G = null
 // what the game's functions find beside their imports; what they would do with a page or a save, they do not do here.
 // (The state is `world.state`: whoever falls wakes in a new one, so nothing below keeps it.)
 const none = () => {}
@@ -81,24 +80,19 @@ export async function ready() {
   delete G.cityHooks.now   // (the town's work a frame goes by count then, however busy the computer is)
   stored = storedLand()
 }
-// The land built with the sea at `sea`: the one there is, unless an ebb has run on it since it was built.
-export function land(sea) {
-  const tide = pocket?.regions.strand.tide
-  if (built !== sea || tide.level !== sea || tide.turned) { pocket = makeKaleva(stored, { sea }); built = sea }
-  return pocket
-}
+// The land, built once.
+export const land = () => (pocket ??= makeKaleva(stored))
 
 // A new run, the party by the city; or in a region (`where`), come in by its mouth and set down on `at`. Or one gone on
-// with from what was written of it (`text`). `sea`: how many ebbs have run on the strand of a new one. `town`: with the
+// with from what was written of it (`text`). `town`: with the
 // people of its city, on a screen of `half` as many tiles each way.
 // (One at a time: the land is one, and a new one takes it over. The game's dice are its seed's, so that what a test
 // sees it sees every time.)
-export function lived({ where = 'outside', at = null, seed = 1, clock = DAY_START, sea = 0, text = null, town = false, half = { w: 20, h: 12 } } = {}) {
+export function lived({ where = 'outside', at = null, seed = 1, clock = DAY_START, text = null, town = false, half = { w: 20, h: 12 } } = {}) {
   Math.random = mulberry32(seed)
   world.randomSeed = () => seed
   world.activeSave = text === null ? Object.assign(freshSave(seed), { clock }) : readLife(text).save
-  if (text === null) world.activeSave.life.sea = sea
-  world.kalevaBuilt = land(world.activeSave.life.sea)
+  world.kalevaBuilt = land()
   world.kills = 0
   world.location.search = town ? '' : '?town=off'
   G.cityHooks.viewHalf = () => half
@@ -139,16 +133,14 @@ export function lived({ where = 'outside', at = null, seed = 1, clock = DAY_STAR
       state.sfx ??= makeSfx()
       if (town) for (const b of bodies()) b.invulnTimer = Math.max(0, (b.invulnTimer ?? 0) - dt)   // (hero-step.js, which is not run here)
       if (state.cave) { indoorsFrame(dt); each?.(); return w }
-      // (while an ebb runs the world stands still)
-      if (pocket.where === 'strand' && tickStrand(state, pocket.regions.strand.tide, dt)) { each?.(); return w }
       advanceClock(w.save, dt)
       if (tickPocket(state, pocket, VIEW).switched) landThings(state, pocket)
       tickBowl(state, pocket.where === 'mountain' ? pocket.regions.mountain.place : null, dt)
       tickLife(state, pocket, life, dt, { clock: w.save.clock })
       if (pocket.town) { tickTown(state, pocket, dt, G.cityHooks); G.tickArrest(dt); G.tickStory(dt) }
       tickMarsh(state, pocket.where === 'marsh' ? pocket.regions.marsh.place : null, dt)
-      tickShore(state, pocket.where === 'strand' ? pocket.regions.strand.tide : null, dt)
-      tickNav(pocket.regions.strand.map, Infinity)   // (in the game a little a frame)
+      tickShore(state, pocket.where === 'strand' ? pocket.regions.strand : null, dt)
+      tickWade(state, dt)
       G.chestFrame(state.player, state.map, true)
       G.pickFrame(state.player, true)
       G.doorsFrame(state.player, true)
@@ -221,14 +213,6 @@ export function lived({ where = 'outside', at = null, seed = 1, clock = DAY_STAR
     kill(...names) { for (const n of names) w.at(n).hp = 0; w.frame(); return w },
     open(name) { const { x, y } = w.at(name); w.put(x, y).frame(); return w },
     standBy(name) { const { x, y } = w.at(name); w.put(x, y + 1).frame(); return w },
-    // The ebbs up to that one run: on the strand as in the game, one after the other, until the view is home; else the
-    // land is there at once.
-    ebb(to, each) {
-      const { tide } = pocket.regions.strand
-      if (pocket.where !== 'strand') while (tide.level < to) turnTiles(tide, tide.level + 1)
-      else for (let n = to - tide.level; n > 0; n--) { callEbb(world.state, tide); do w.frame(DT, each); while (world.state.ebb) }
-      return w
-    },
     // in by the city's door, by its label or as it is; and out again by the house's own
     enter(door) {
       const { x, y } = typeof door === 'string' ? pocket.outside.doors.find(d => d.label === door) : door

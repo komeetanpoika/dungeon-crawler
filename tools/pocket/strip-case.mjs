@@ -22,10 +22,10 @@ import { STRAND } from '../../renderer/pocket/plan-strand.js'
 // plain ones. First a region's `OWN`: at the strand also the city's pale sand, and
 // the strand's boulders.
 const LOADED = new Set([...WILDS_SKINS, ...KALEVA_SKINS]), MOSS = ['ow_grass_0~m', ...[0, 1, 2, 3].map(i => `ow_dirt_${i}~p`)]
-const IN_TONE = { m: /^ow_grass_\d$/, p: /^ow_dirt_\d$/, dry: /^ow_sand_0$/, wet: /^ow_sand_flat$/, heath: /^ow_grass_[0-2]$/ }
+const IN_TONE = { m: /^ow_grass_\d$/, p: /^ow_dirt_\d$/, dry: /^ow_sand_0$/, wet: /^ow_sand_flat$/, shoal: /^ow_sand_flat$/, heath: /^ow_grass_[0-2]$/ }
 const OWN = {
   mountain: MOSS, marsh: MOSS,
-  strand: ['ow_sand_0~dry', 'ow_sand_flat~wet', 'ow_grass_0~heath', ...[...LOADED].filter(n => /^ow_sand_ripple_/.test(n)).sort(),
+  strand: ['ow_sand_0~dry', 'ow_sand_flat~wet', 'ow_sand_flat~shoal', 'ow_grass_0~heath', ...[...LOADED].filter(n => /^ow_sand_ripple_/.test(n)).sort(),
     ...Object.entries(STONES).flatMap(([id, [w, h]]) => Array.from({ length: w * h }, (_, i) => stoneSkin(id, i % w, Math.floor(i / w))))],
 }
 export const loads = name => { const { skin, tone } = splitTone(name); return LOADED.has(skin) && (tone === null || !!IN_TONE[tone]?.test(skin)) }
@@ -47,7 +47,7 @@ const onOffer = (region, own) => {
 const START = 24
 const WHERE = { N: 'at the top', S: 'at the bottom', W: 'on the left' }
 const DRAWN = 'Banks, the mountain\'s edge and the ragged rim of moss and peat the game draws itself. '
-const DRAWS = { strand: `Banks, the surf and the ragged edges of sand and heather the game draws itself, and water from row ${STRAND.entrance.own} on is the strand's sea. ` }
+const DRAWS = { strand: `Banks, the waterline and the edges of sand and heather the game draws itself. Water from row ${STRAND.entrance.own} on is the strand's deep sea; its shallows, a tile of their own, are waded through. ` }
 const NOTE = (region, side) => `the ${region}'s entrance. The last ${JOIN} ${side === 'W' ? 'columns' : 'rows'} (${WHERE[side]}) belong to the land behind and come back as they were. `
   + 'Base is the ground, overlay what stands on it. A tall tree is two tiles, its top and its trunk below it. '
   + (DRAWS[region] ?? DRAWN)

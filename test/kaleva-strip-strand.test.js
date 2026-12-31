@@ -14,13 +14,12 @@ import { kalevaMouth } from '../renderer/pocket/mouth.js'
 import { KALEVA_SEED } from '../renderer/pocket/kaleva.js'
 import { STRAND, ENTRANCE } from '../renderer/pocket/plan-strand.js'
 import { JOIN, stripCell, stripFrom, checkStrip, walkOf } from '../renderer/pocket/strip.js'
-import { bedsOn, makeTide } from '../renderer/pocket/kaleva-tide.js'
+import { bedsOn } from '../renderer/pocket/kaleva-coast.js'
 import { grassSkin } from '../renderer/pocket/plan-ground.js'
 import { layStrandParts } from '../renderer/pocket/strand-dress.js'
 import { sandSkinAt } from '../renderer/wilds/desert-art.js'
 import { splitTone } from '../renderer/data/kaleva-tones.js'
-import { COLOURS } from '../renderer/data/strand-beds.js'
-import { readGrounds, makePainter } from '../renderer/render/beds.js'
+import { readGrounds, makePainter, LAYERS, COLUMNS } from '../renderer/render/beds.js'
 import { isWaterSkin } from '../renderer/terrain/lib.js'
 import { isWalkable } from '../renderer/systems/entities.js'
 import { isGrowth } from '../renderer/pocket/plan-land.js'
@@ -42,10 +41,9 @@ const joined = (x, y) => row(own.y + y) >= LENGTH - JOIN
 
 // both maps with an entrance laid in, and what the painter is asked of them (as the game has it: kaleva-session.js)
 function finished(strip) {
-  const { deeps: { strand }, outside } = layKaleva({ ...files, strips: { strand: strip } }, ['strand']), { map, w, h, place, tides } = strand
-  const tide = makeTide({ map, w, h, place, tides: tides.map(list => ({ at: list.map(t => t[0]), cell: i => list[i][1] })) })
-  const field = bedsOn({ outside, regions: { strand: { map, tide, topology: T } } }), off = T.toOutside(0, 0)
-  return { deep: map, outside: outside.map, field, tides, maps: [{ map, dx: 0, dy: 0 }, { map: outside.map, dx: off.X, dy: off.Y }] }
+  const { deeps: { strand }, outside } = layKaleva({ ...files, strips: { strand: strip } }, ['strand']), { map } = strand
+  const field = bedsOn({ outside, regions: { strand: { map, topology: T } } }), off = T.toOutside(0, 0)
+  return { deep: map, outside: outside.map, field, maps: [{ map, dx: 0, dy: 0 }, { map: outside.map, dx: off.X, dy: off.Y }] }
 }
 let laid
 before(() => { laid = finished(own) })
@@ -68,8 +66,8 @@ test('to the editor and back it is the same entrance', () => {
   }
   // its grounds are on offer, pale sand among them; no edge, bank or sea is
   const { palette } = stripToCase(set)
-  for (const n of ['ow_sand_0~dry', 'ow_sand_flat~wet', 'ow_grass_0~heath', 'ow_sand_ripple_0_0', 'ow_sand_ripple_7_2', 'ow_dirt_0', 'ow_water_0', 'ow_tree_pine_top']) assert.ok(palette.includes(n), n)
-  assert.deepEqual(palette.filter(n => /_edge_|_bank_|_shore_|_shade_|_pond_|_k_|~(sea|sheet|salt|rock|m|p)$/.test(n)), [])
+  for (const n of ['ow_sand_0~dry', 'ow_sand_flat~wet', 'ow_sand_flat~shoal', 'ow_grass_0~heath', 'ow_sand_ripple_0_0', 'ow_sand_ripple_7_2', 'ow_dirt_0', 'ow_water_0', 'ow_tree_pine_top']) assert.ok(palette.includes(n), n)
+  assert.deepEqual(palette.filter(n => /_edge_|_bank_|_shore_|_shade_|_pond_|_k_|~(sea|salt|rock|m|p)$/.test(n)), [])
   assert.deepEqual([...palette.filter(n => !loads(n)), ...set.names.filter(n => !palette.includes(n))], [])
   for (const n of ['ow_water_0~sea', 'ow_sand_0~wet', 'ow_sand_flat~dry', 'ow_dirt_0~heath', 'ow_sand_ripple_0_0~dry']) assert.equal(loads(n), false, n)
 })
@@ -95,9 +93,10 @@ test('dry sand, wet sand, heath and pale sand painted side by side are laid so o
   const what = (x, y) => BLOCKS[(y - BY) >> 2][(x - BX) >> 2], strokes = []
   for (let y = BY; y < BY + 8; y++) for (let x = BX; x < BX + 16; x++) strokes.push(['base', x - own.x, y - own.y, PAINT[what(x, y)]], ['overlay', x - own.x, y - own.y, null])
   const { maps, field } = finished(caseToStrip(painted(stripToCase(own), ...strokes), own))
-  const paint = makePainter(readGrounds(readPng(new URL('../renderer/assets/kaleva/strand-grounds.png', import.meta.url).pathname), paperOf()))
-  const number = s => { const [r, g, b] = [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)); return (255 << 24 | b << 16 | g << 8 | r) >>> 0 }
-  const colours = { dry: new Set(COLOURS.dry.map(number)), wet: new Set(COLOURS.wet.map(number)), heath: new Set(COLOURS.heath.map(number)) }
+  const grounds = readGrounds(readPng(new URL('../renderer/assets/kaleva/strand-grounds.png', import.meta.url).pathname), paperOf()), paint = makePainter(grounds)
+  // (the colours of a ground's whole tiles)
+  const coloursOf = name => { const out = new Set(); for (const c of [15, 0, 16, 17, 18, 19]) for (let v = 0; v < 16; v++) for (let u = 0; u < 16; u++) out.add(grounds.dots[((LAYERS.indexOf(name) * 16 + v) * COLUMNS + c) * 16 + u] >>> 0); return out }
+  const colours = { dry: coloursOf('dry'), wet: coloursOf('wet'), heath: coloursOf('heath') }
   for (const { map, dx, dy } of maps) {
     for (let y = BY; y < BY + 8; y++) for (let x = BX; x < BX + 16; x++) {
       const c = map[y + dy][x + dx], { skin, tone } = splitTone(PAINT[what(x, y)])
@@ -123,11 +122,11 @@ test('dry sand, wet sand, heath and pale sand painted side by side are laid so o
   }
 })
 
-test('water from row 30 on is the strand\'s sea, before it the city\'s', () => {
+test('water from row 30 on is the strand\'s, shallow or deep, before it the city\'s', () => {
   let citys = 0, strands = 0
   for (const { map, dx, dy } of laid.maps) for (const [x, y] of cells(c => isWaterSkin(c.ground))) {
     const bed = map[y + dy][x + dx].bed ?? null
-    if (row(y) >= OWN) { strands++; assert.equal(bed, 'sea', `${x},${y}`) } else { citys++; assert.equal(bed, null, `${x},${y}`) }
+    if (row(y) >= OWN) { strands++; assert.ok(['sea', 'shoal'].includes(bed), `${x},${y}: ${bed}`) } else { citys++; assert.equal(bed, null, `${x},${y}`) }
   }
   assert.ok(citys > 200 && strands > 2000, `${citys} ${strands}`)
 })
@@ -208,17 +207,16 @@ test('the two shores change under a group of boulders, one on each side of the w
   }
 })
 
-test('no headland, no tall rock and no ebb in it', () => {
-  assert.deepEqual(own.names.filter(n => /mtn|rock|~(salt|sheet|sea)/.test(n)), [])
-  for (const list of laid.tides) for (const [i] of list) { const x = i % T.w, y = Math.floor(i / T.w); assert.ok(!T.inField(x, y), `an ebb changes ${x},${y}`) }
-  // no side of a height, no thing or picture of the strand's lies or stands there
+test('no cliff and no tall rock in it', () => {
+  assert.deepEqual(own.names.filter(n => /mtn|rock|~(salt|sea)/.test(n)), [])
+  // no side of a cliff, no thing or picture of the strand's lies or stands there
   for (const [x, y] of cells(() => true)) { const c = laid.deep[y][x]; assert.ok(!c.lies && !/^(shore|tide|mn)_/.test(c.overlay ?? ''), `${x},${y}: ${c.lies} ${c.overlay}`) }
 })
 
 test('what is painted there counts for the ways: a wood right across it shuts them', () => {
   const wall = []
   for (let x = x0; x <= x1; x++) for (const y of [120, 121]) wall.push(['overlay', x - own.x, y - own.y, 'ow_tree_small'])
-  const open = layStrandParts({ ...files, strip: own }).openAt(0), shut = layStrandParts({ ...files, strip: caseToStrip(painted(stripToCase(own), ...wall), own) }).openAt(0)
+  const open = layStrandParts({ ...files, strip: own }).open, shut = layStrandParts({ ...files, strip: caseToStrip(painted(stripToCase(own), ...wall), own) }).open
   const [x, y] = STRAND.start
   assert.ok(open[y * T.w + x] && open[121 * T.w + 247])
   for (let u = x0; u <= x1; u++) assert.equal(shut[121 * T.w + u], 0, `${u},121`)

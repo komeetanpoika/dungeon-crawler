@@ -32,9 +32,9 @@ before(async () => {
 const put = (b, x, y) => Object.assign(b, { px: x * S + S / 2, py: y * S + S / 2, x: Math.floor(x + 0.5), y: Math.floor(y + 0.5) })
 const FAR = [36, 36]
 // A crab at (10, 10) on sand and the Warrior alone, or all three; everybody but him is far away till a test sets them down.
-function scene({ hero = FAR, all = false, bed = 'wet' } = {}) {
+function scene({ hero = FAR, all = false, bed = 'wet', skin } = {}) {
   const lead = put(mkHero(), ...hero), state = world.state = Object.assign(mkState(lead), { arcs: [], rng: () => 0.5 })
-  state.map = Array.from({ length: 40 }, () => Array.from({ length: 40 }, () => ({ tile: TILE.FLOOR, ...(bed && { bed }), visible: true })))
+  state.map = Array.from({ length: 40 }, () => Array.from({ length: 40 }, () => ({ tile: TILE.FLOOR, ...(bed && { bed }), ...(skin && { skin }), visible: true })))
   state.party = makeParty(lead)
   if (all) for (const k of ['ranged', 'magic']) put(joinMember(state, k), ...FAR)
   return { state, lead, crab: place(state, 10, 10) }
@@ -115,10 +115,16 @@ describe('in wait', () => {
   })
 
   it('digs in sand alone: on rock it stays out, and on ground of no kind it may', () => {
-    for (const [bed, state] of [['rock', 'out'], ['grass', 'out'], ['dry', 'buried'], ['wet', 'buried'], ['sheet', 'buried'], [null, 'buried']]) {
+    for (const [bed, state] of [['rock', 'out'], ['grass', 'out'], ['dry', 'buried'], ['wet', 'buried'], ['shoal', 'buried'], [null, 'buried']]) {
       const s = scene({ bed })
       run(s.state, 6)
       assert.equal(s.crab.claws.state, state, `${bed}`)
+    }
+    // (the game's own grass has no ground of the strand's; bare ground of any other map will do)
+    for (const [skin, state] of [['ow_grass_1', 'out'], ['ow_sand_0', 'buried']]) {
+      const s = scene({ bed: null, skin })
+      run(s.state, 6)
+      assert.equal(s.crab.claws.state, state, skin)
     }
   })
 

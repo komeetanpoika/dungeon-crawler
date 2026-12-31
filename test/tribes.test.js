@@ -366,7 +366,7 @@ describe('game.js wires the kit', () => {
     assert.match(STEP, /const attacking = input\.attack && !hero\.needRelease && !hero\.blocking && !bound && !frog/)
     // (the fight's bound and frog are the walk's: heroFight reads them off what heroMove returned)
     assert.match(STEP, /export function heroFight\(state, hero, input, dt, hooks, moved\) \{\n\s*const \{ bound, frog \} = moved\n/)
-    assert.match(STEP, /sandSlowMul\(hero\) \* frogSpeedMul\(hero\)/)
+    assert.match(STEP, /sandSlowMul\(hero\) \* wadeMul\(map, hero\) \* frogSpeedMul\(hero\)/)
     // nothing else opens the sack or the map or uses the offhand: game.js defines
     // openMap and calls it once, defines useOffhand; hero-step.js uses the offhand once
     for (const call of ['openMap()', 'useOffhand()'])

@@ -21,7 +21,7 @@ before(ready)
 describe('the cheat next', () => {
   it('knows every place in the list\'s order, where one stands to see each, and begins again after the last', () => {
     const { life } = lived(), all = Object.values(LIFE).flatMap(r => r.places), got = Array.from({ length: all.length + 1 }, () => nextPlace(life))
-    assert.deepEqual(got[2], { region: 'mountain', at: [173, 223], title: 'The old graves', ebb: 0 })
+    assert.deepEqual(got[2], { region: 'mountain', at: [173, 223], title: 'The old graves' })
     assert.deepEqual(got.map(p => p.title), [...all.map(p => p.title), 'The first fire'])
     assert.equal(life.off, true)
   })

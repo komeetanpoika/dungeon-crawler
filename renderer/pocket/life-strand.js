@@ -5,10 +5,10 @@
 import { LIFE } from '../data/kaleva-life.js'
 import { DAY_LENGTH } from '../data/weather.js'
 import { rollChest } from './life-list.js'
-import { struck, waySteps, along, keepHours, stirred } from './life-hours.js'
+import { struck, wayThrough, along, keepHours, stirred } from './life-hours.js'
 import { S, leadOf, bodiesOf } from './common.js'
 import { inBout } from '../systems/monsters/mursu.js'
-import { groundSteps, stepsFrom } from '../systems/ground.js'
+import { groundAlong, stepsFrom } from '../systems/ground.js'
 import { noticed } from '../systems/brain.js'
 import { sfx } from '../systems/sfx.js'
 import { DAWN_AT } from '../systems/weather.js'
@@ -38,21 +38,9 @@ export function noteGiven(list, life) {
 // The drowned captain's round, by the points of the list and back to the first; and where on it the hour has the one
 // of that rank (0: himself). `day` counts the dawns there have been, so between midnight and dawn it is one behind.
 const { round } = LIFE.strand.places.find(p => p.id === 'captain')
-const stepsOf = map => waySteps(map, round.map(([x, y]) => [x, y]), { closed: true })
-// (a stretch of it at a time, and then his ground: all at once it would be felt, the first time this is asked of a browser)
-function workWay(life, map) {
-  const c = life.captain ??= { way: null, steps: stepsOf(map), ground: null, each: new Map() }
-  if (!c.way) { const { done, value } = c.steps.next(); if (done) c.way = value }
-  return !!c.way
-}
-const wayOf = (life, map) => { while (!workWay(life, map)); return life.captain.way }
-export const captainsWay = map => wayOf({}, map)
-// A little more of both is worked out; his ground, when all is done.
-export function workRound(life, map) {
-  if (!workWay(life, map)) return null
-  const c = life.captain, { done, value } = (c.ground ??= groundSteps(map, captainsReach(life, map))).next()
-  return done ? value : null
-}
+export const captainsWay = map => wayThrough(map, round.map(([x, y]) => [x, y]), { closed: true })
+const wayOf = (life, map) => (life.captain ??= { way: captainsWay(map), each: new Map() }).way
+export const groundOfRound = (life, map) => groundAlong(map, captainsReach(life, map))
 const gone = (day, clock, rank) => ((day + (clock < DAWN_AT * DAY_LENGTH ? 1 : 0)) * DAY_LENGTH + clock) * PACE - BEHIND[rank] * S
 export const captainAt = (way, day, clock, rank) => along(way, gone(day, clock, rank))
 

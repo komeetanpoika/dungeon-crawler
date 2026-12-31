@@ -10,7 +10,6 @@ import { KALEVA_SEED, REGIONS } from './kaleva.js'
 import { makeMouths } from './mouth-session.js'
 import { layKalevaOutside, finishKalevaOutside } from './kaleva-outside.js'
 import { readLand } from './land-file.js'
-import { makeTide, turnTiles } from './kaleva-tide.js'
 import { readyCity } from '../wilds/city/runtime.js'
 
 // The map opened: the regions got from `store` (land-store.js makeLandStore),
@@ -19,9 +18,8 @@ import { readyCity } from '../wilds/city/runtime.js'
 // is built; when both are there its ground gets its other colours
 // (`colour(pocket)`: render/tones.js). Null if any of it could
 // not be had, which `say` is told in words for the player, or once he has left
-// (`alive()` no longer holds), and then nothing is built and nothing is said. `sea`: how many
-// ebbs have run on its strand.
-export async function openKaleva({ store, pictures, colour, alive, between, say, sea = 0 }) {
+// (`alive()` no longer holds), and then nothing is built and nothing is said.
+export async function openKaleva({ store, pictures, colour, alive, between, say }) {
   const had = async get => {
     try { return await get() } catch (e) {
       console.warn('The Kalevanlinna map:', e.cause ?? e)
@@ -32,15 +30,15 @@ export async function openKaleva({ store, pictures, colour, alive, between, say,
   const coming = pictures()
   coming.catch(() => {})   // (a refusal is told when it is their turn, or not at all)
   const stored = await had(store.get)
-  const pocket = stored && await buildInSteps(kalevaSteps(stored, { sea }), { between, alive })
+  const pocket = stored && await buildInSteps(kalevaSteps(stored), { between, alive })
   const drawn = pocket && await had(async () => { await coming; colour(pocket); return true })
   return drawn && alive() ? pocket : null
 }
 
 // The pocket from the stored regions (by name, unzipped) in one go, for Node
 // and the tests.
-export function makeKaleva(stored, { sea = 0 } = {}) {
-  const steps = kalevaSteps(stored, { sea })
+export function makeKaleva(stored) {
+  const steps = kalevaSteps(stored)
   for (let s = steps.next(); ; s = steps.next()) if (s.done) return s.value
 }
 
@@ -50,7 +48,7 @@ export function makeKaleva(stored, { sea = 0 } = {}) {
 // the pocket, every map's path grids and followers' fields made (makeMouths).
 // The game lets a frame through between steps (game.js beginRun), so the build
 // runs behind the loading line while the pictures come in. Every step is pure.
-export function* kalevaSteps(stored, { sea = 0 } = {}) {
+export function* kalevaSteps(stored) {
   readyCity(KALEVA_SEED)   // (its cells, kept for the outside; and its people's ways and days, so that no frame has to)
   yield 'city'
   const lands = REGIONS.map(name => readLand(stored[name]))
@@ -58,13 +56,7 @@ export function* kalevaSteps(stored, { sea = 0 } = {}) {
   yield 'outside'
   const regions = []
   for (const { name, field, inside } of lands) {
-    const deep = inside(outside)
-    // (a region the sea draws back from, and it has: before the path grids are made)
-    if (deep.tides) {
-      deep.tide = makeTide({ ...deep, w: field.T.w, h: field.T.h })
-      for (let n = 1; n <= sea; n++) turnTiles(deep.tide, n)
-    }
-    regions.push({ name, topology: field.T, inside: deep })
+    regions.push({ name, topology: field.T, inside: inside(outside) })
     yield name
   }
   return makeMouths({ seed: KALEVA_SEED, outside, regions })

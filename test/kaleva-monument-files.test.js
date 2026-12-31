@@ -44,8 +44,8 @@ const together = ids => ids.reduce((n, id) => n + kB(id), 0)
 test('the nineteen are read without a slip; the mountain\'s weigh under 200 kB together, the marsh\'s and the strand\'s under 50', () => {
   assert.deepEqual(Object.keys(MONUMENTS), [...MOUNTAIN, ...MARSH, ...STRAND])
   assert.deepEqual(Object.keys(MONUMENTS).filter(id => !place(id)), [])
-  // (what else lies there: three pictures of the light at the bowl, the two sheets of what grows, the strand's grounds, its tall rocks, what lies about there and the squares its rules paint)
-  const light = ['shine', 'bloom', 'fire'], more = [...light.map(l => `lock-${l}.png`), 'scenery.png', 'marsh.png', 'strand-grounds.png', 'strand-rocks.png', 'strand-squares.png', 'strand-things.png']
+  // (what else lies there: three pictures of the light at the bowl, the two sheets of what grows, the strand's grounds, its waves, its cliffs, its tall rocks, what lies about there, and what its rules put together: the squares and the foam at its feet)
+  const light = ['shine', 'bloom', 'fire'], more = [...light.map(l => `lock-${l}.png`), 'scenery.png', 'marsh.png', ...['cliffs', 'grounds', 'rocks', 'spray', 'squares', 'things', 'waves'].map(n => `strand-${n}.png`)]
   assert.deepEqual(readdirSync(DIR).filter(f => f.endsWith('.png')).sort(), [...Object.keys(MONUMENTS).flatMap(id => [`${id}-ground.png`, `${id}-stands.png`]), ...more].sort())
   const mountain = together(MOUNTAIN) + kB('lock', light), marsh = together(MARSH), strand = together(STRAND)
   assert.ok(mountain < 200, `${mountain.toFixed(1)} kB`)

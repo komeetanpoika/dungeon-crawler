@@ -4,20 +4,30 @@
 // ground come, and the best tiles to stand on before it (the list's `stand`):
 //   node tools/pocket/life-checks.mjs [region]
 import { fileURLToPath } from 'node:url'
-import { isWalkable, hasLineOfSight } from '../../renderer/systems/entities.js'
-import { buildNavGrid, findPath, dropNav } from '../../renderer/systems/nav.js'
+import { TILE, isWalkable, hasLineOfSight } from '../../renderer/systems/entities.js'
+import { LIFE } from '../../renderer/data/kaleva-life.js'
+import { STRAND } from '../../renderer/pocket/plan-strand.js'
+import { buildNavGrid, findPath } from '../../renderer/systems/nav.js'
 import { STEPS, canStep, stepsFrom } from '../../renderer/systems/ground.js'
-import { turnTiles } from '../../renderer/pocket/kaleva-tide.js'
-import { due } from '../../renderer/pocket/kaleva-ebb.js'
 
 const open = (map, x, y) => { const c = map[y]?.[x]; return !!c && isWalkable(c.tile, c) }
 
+const CLEAR = 7
+// The map with no way within CLEAR steps of the ground of anybody hostile who has a place there. (Not the captain's: he goes about.)
+function clearOf(map, region) {
+  const w = map[0].length, out = map.map(row => row.slice())
+  for (const { kind, who, ground = 14 } of LIFE[region].places) if (['camp', 'seat'].includes(kind)) {
+    for (const i of stepsFrom(map, who[0][1], who[0][2], ground + CLEAR - 1).keys()) out[Math.floor(i / w)][i % w] = { tile: TILE.WALL }
+  }
+  return out
+}
+
 // The way one takes who wants nothing but the region's end: from the mouth by the landmarks to its last place.
 // `way` its tiles in order, `off` for every tile its steps from that way, -1 where nobody gets to.
-// The strand's is walked ebb by ebb: toward each landmark as far as the tile that sets off its ebb, on from there over
-// what that has bared, and from the pier home to the mouth. That leaves the pocket's sea as low as it goes.
+// The strand is open ground, so what is safe there is a way that keeps CLEAR steps off the ground of every camp: from where
+// one looks at each landmark to the next, to the pier, and home again, for that way is another: through the shallows.
 export function pathOf(pocket, region) {
-  const { map, topology: T, laid, place, tide } = pocket.regions[region], { w, h } = T
+  const { map, topology: T, laid, place } = pocket.regions[region], { w, h } = T
   const near = (x, y) => {
     for (let r = 0; r < 30; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
       if (Math.max(Math.abs(a), Math.abs(b)) === r && open(map, x + a, y + b)) return { x: x + a, y: y + b }
@@ -26,23 +36,15 @@ export function pathOf(pocket, region) {
   }
   const first = T.cell((T.mouth.a0 + T.mouth.a1) >> 1, T.lines.in)
   const start = near(first.x, first.y), way = [[start.x, start.y]]
-  const go = (nav, to, far = () => false) => {
+  const strand = region === 'strand', nav = buildNavGrid(strand ? clearOf(map, region) : map)
+  const go = to => {
     const [x, y] = way.at(-1), leg = findPath(nav, x, y, to.x, to.y, 1)
     if (!leg) throw new Error(`${region}: no way from ${x},${y} to ${to.x},${to.y}`)
-    for (const p of leg) { way.push([p.x, p.y]); if (far(p.x, p.y)) break }
+    for (const p of leg) way.push([p.x, p.y])
   }
-  if (tide) {
-    if (tide.level) throw new Error(`${region}: its path begins with the sea in`)
-    for (const z of tide.zones) {
-      go(buildNavGrid(map), near(Math.round((z.x0 + z.x1) / 2), Math.round((z.y0 + z.y1) / 2)), (x, y) => due(tide, x, y))
-      while (turnTiles(tide, tide.level + 1, Infinity)) ;
-      dropNav(map)
-    }
-    go(buildNavGrid(map), start)
-  } else {
-    const nav = buildNavGrid(map)
-    for (const to of [...laid.marks.map(m => T.cell(m.a, m.d)).map(c => near(c.x, c.y)), near(place.x, place.y)]) go(nav, to)
-  }
+  const marks = strand ? laid.marks.map(({ id }) => STRAND.places[id].at).map(([x, y]) => ({ x, y })) : laid.marks.map(m => T.cell(m.a, m.d))
+  for (const to of [...marks.map(c => near(c.x, c.y)), near(place.x, place.y)]) go(to)
+  if (strand) go(start)
   const off = new Int32Array(w * h).fill(-1), todo = []
   for (const [x, y] of way) if (off[y * w + x] < 0) { off[y * w + x] = 0; todo.push(y * w + x) }
   for (const i of todo) {
@@ -70,7 +72,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { makeKaleva } = await import('../../renderer/pocket/kaleva-session.js')
   const { behindShare } = await import('../../renderer/render/see-behind.js')
   const { getAIConfig } = await import('../../renderer/data/enemy-ai.js')
-  const { LIFE } = await import('../../renderer/data/kaleva-life.js')
   const { entriesOf } = await import('../../renderer/pocket/life-list.js')
   const def = kind => { const f = new URL(`../../renderer/data/monsters/${kind}.json`, import.meta.url); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null }
   // (a thief starts from 8 tiles: systems/monsters/para.js)

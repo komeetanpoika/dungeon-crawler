@@ -6,7 +6,6 @@
 //     (prints, per region, the largest window its switch shows exactly)
 //   node tools/pocket/render.mjs --look mountain:236:440:76:46[:16[:name]] … [--out dir]
 //     (as the game draws it: outside, or a region; from tile x, y; w x h tiles; pixels a tile;
-//     --ebb 3: the strand after the sea has drawn back three times;
 //     case:<file> for a map is land that is not in the game yet: look.js `add`)
 //
 // Writes <dir>/outside.png and <dir>/inside.png; marks the gates (and,
@@ -46,8 +45,6 @@ if (args.includes('--look')) {
     if (!map.startsWith('case:') && map !== 'outside' && !REGIONS.includes(map)) throw new Error(`no such map: ${map} (outside, ${REGIONS.join(', ')}, case:<file>)`)
     return { args: [map, ...[x, y, w, h, px].map(Number)], file: path.join(dir, `${name}.png`) }
   })
-  const ebb = Number(flag('--ebb', 0))
-  if (![0, 1, 2, 3, 4, 5].includes(ebb)) throw new Error(`--ebb ${flag('--ebb')}: 0 to 5`)
   if (!views.length) throw new Error('nothing to draw: --look <map>:<x>:<y>:<w>:<h>[:<pixels a tile>[:<name>]] …')
   fs.mkdirSync(dir, { recursive: true })
   await withLook(views.map(v => v.args[0]), async page => {
@@ -56,7 +53,7 @@ if (args.includes('--look')) {
       fs.writeFileSync(v.file, Buffer.from(url.split(',')[1], 'base64'))
       console.log('wrote', v.file)
     }
-  }, { ebb })
+  })
   process.exit(0)
 }
 

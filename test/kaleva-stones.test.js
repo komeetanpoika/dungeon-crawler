@@ -110,7 +110,6 @@ test('the same rule over finished cells', () => {
   assert.equal(map[1][4].overlay, 'ow_mtn_lat_3_2', 'and is as it was elsewhere')
 })
 
-const DRY = 'strand at low water'
 describe('on the map as the rules lay it', () => {
   let lands, maps, got, cityBefore
   const shot = cells => cells.map(row => row.map(c => ({ c, tile: c.tile, overlay: c.overlay, skin: c.skin, losClear: c.losClear, losSoft: c.losSoft, losTall: c.losTall })))
@@ -119,10 +118,6 @@ describe('on the map as the rules lay it', () => {
     const k = layKaleva(given())
     lands = k.lands
     maps = { outside: k.outside.map, ...Object.fromEntries(REGIONS.map(n => [n, k.deeps[n].map])) }
-    // (the strand once more, as it lies when the sea has drawn back for the last time)
-    maps[DRY] = maps.strand.map(row => row.slice())
-    for (const list of k.deeps.strand.tides) for (const [tile, cell] of list) maps[DRY][Math.floor(tile / lands.strand.T.w)][tile % lands.strand.T.w] = cell
-    lands = { ...lands, [DRY]: lands.strand }
     got = Object.fromEntries(Object.entries(maps).map(([map, m]) => [map, reached(m, map === 'outside' ? k.outside.spawn : middle(lands[map].T))]))
   })
   const middle = T => T.cell(Math.round((T.mouth.a0 + T.mouth.a1) / 2), T.lines.in)
@@ -165,8 +160,8 @@ describe('on the map as the rules lay it', () => {
         // (nor a tile that stops him by small squares: monuments.js refuses one with nothing to see there)
         if (!m[y][x].overlay && !m[y][x].lies && m[y][x].edge === undefined && !isWaterSkin(m[y][x].skin)) { seen.add(y * w + x); bare.push(`${map} ${x},${y} (${m[y][x].skin})`) }
       }
-      // (the marsh is a maze of banks in the water, the strand a beach until the sea draws back)
-      assert.ok(cells.length > ({ marsh: 20000, strand: 10000, [DRY]: 40000 }[map] ?? 45000), `${map}: ${cells.length} cells reached`)
+      // (the marsh is a maze of banks in the water, the strand a beach round a bay)
+      assert.ok(cells.length > ({ marsh: 20000, strand: 40000 }[map] ?? 45000), `${map}: ${cells.length} cells reached`)
     }
     assert.deepEqual(bare, [])
   })

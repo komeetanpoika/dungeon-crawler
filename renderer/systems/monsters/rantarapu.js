@@ -35,7 +35,7 @@ const S = 32
 const LOOK = 7             // tiles: nobody nearer than this, and it digs in again after a while
 const HOLDS = 1.6          // tiles: whoever is farther off than this is held no more
 const AFTER_MISS = 0.5     // s from the claws coming loose to their next rise
-const SAND = ['dry', 'wet', 'sheet']   // the grounds it digs in (data/strand-beds.js)
+const SAND = ['dry', 'wet', 'shoal']   // the grounds it digs in (data/strand-beds.js)
 
 export const TUNING_SCHEMA = [
   { key: 'wake', label: 'Wake distance', group: 'buried', type: 'range', min: 1, max: 10, step: 0.5, default: 5, hint: 'tiles: anybody this near rouses a buried one' },
@@ -54,7 +54,7 @@ export const TUNING_SCHEMA = [
 const apart = (e, b) => Math.hypot(b.px - e.px, b.py - e.py) / S
 const canBeCaught = b => !!b && b.hp > 0 && !b.fainted && !b.riding
 const anyNear = (e, state, tiles) => partyBodies(state).some(b => canBeCaught(b) && apart(e, b) <= tiles)
-const onSand = (e, state) => { const bed = state.map[e.y]?.[e.x]?.bed; return !bed || SAND.includes(bed) }
+const onSand = (e, state) => { const { bed, skin } = state.map[e.y]?.[e.x] ?? {}; return bed ? SAND.includes(bed) : !/^ow_grass/.test(skin ?? '') }
 // whether another of them has him already
 const taken = (e, state, who) => state.entities.some(o => o !== e && o.hp > 0 && o.grabState === 'grabbing' && o.claws?.who === who)
 

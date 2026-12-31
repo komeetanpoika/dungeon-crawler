@@ -21,9 +21,8 @@
 //               the desert is. `wakes` is what is said to who wakes there
 //   bed         where the one that `of` names lies at night
 //   chest       what it `holds`: a named thing ({ ring: 'miser' }) or a roll at a `rung`. `bites`: it is a mimic
-// And on the strand:
-//   ebb         how many times the sea has drawn back before the place and all of it are there (none said: from the
-//               first); one on the path says it for himself
+// And on the strand, which is laid round them, so that nothing that lies about there is in their way (after a change
+// here, `npm run lay-land`):
 //   tribe       they are of one (data/tribes.js), at peace until one of them is struck
 //   wares       what the tribe's trader has laid out: [id, x, y], the ware of that id (data/tribes.js WARES)
 //   rise        who stands up once what lies there is taken: [id, x, y], where they stand when they have lost him
@@ -32,7 +31,7 @@
 //               off the way from there to the next their ground reaches
 //   ring        the walrus's: [x, y, how wide it is, in tiles from its middle]
 //   lairs       where in the water the guardian rises
-// and `shore`: what an ebb leaves lying on the wet sand, again each morning: [id, x, y, ebb].
+// and `shore`: what the sea leaves lying on the wet sand, again each morning: [id, x, y].
 // A thief on the path has a witch (`of`) and a tile at her fire (`den`): what it takes from the party it takes there,
 // and while she lives there is a thief again each morning.
 // Where a game begins (outside, by the city's well): `wakes`, said to who wakes there; and what `lies` there, for the
@@ -111,30 +110,30 @@ export const LIFE = {
     places: [
       { id: 'boats', kind: 'friend', title: 'The seal folk\'s landing', at: [262, 173], stand: [267, 168], tribe: 'norpat', fire: [262, 174], blue: true, wakes: 'You wake by the seal folk\'s fire.',
         wares: [['potion-1', 259, 175], ['herring-1', 260, 175], ['arrows-1', 261, 175]], who: [['norppakauppias-1', 260, 173], ['norppalaulaja-1', 263, 171], ['norppavahti-1', 266, 174]] },
-      { id: 'whale', kind: 'camp', ebb: 1, title: 'The whale', at: [357, 205], stand: [343, 206], ground: 9, chest: [356, 207], holds: { ring: 'breath' },
-        who: [['rantarapu-1', 361, 207], ['rantarapu-2', 358, 203], ['rantarapu-3', 360, 205], ['rantarapu-4', 360, 210]] },
-      { id: 'court', kind: 'seat', ebb: 2, title: 'The walrus\'s court', at: [409, 282], stand: [396, 280], tribe: 'norpat', ring: [409, 282, 5],
+      { id: 'whale', kind: 'camp', title: 'The whale', at: [357, 205], stand: [343, 206], ground: 9, chest: [356, 207], holds: { ring: 'breath' },
+        who: [['rantarapu-1', 361, 207], ['rantarapu-2', 363, 204], ['rantarapu-3', 360, 205], ['rantarapu-4', 360, 210]] },
+      { id: 'court', kind: 'seat', title: 'The walrus\'s court', at: [409, 282], stand: [396, 280], tribe: 'norpat', ring: [409, 282, 5],
         who: [['mursu-1', 409, 275], ['kumistin-1', 414, 277], ['norppavahti-1', 403, 280], ['norppavahti-2', 415, 281], ['norppalaulaja-1', 402, 284]] },
-      { id: 'wreckers', kind: 'camp', ebb: 2, title: 'The wreckers', at: [300, 331], stand: [315, 322], roam: 4, ground: 11, chest: [303, 329], holds: { ranged: 'repeater' }, fire: [300, 331], wakes: 'You wake by the wreckers\' fire.',
+      { id: 'wreckers', kind: 'camp', title: 'The wreckers', at: [300, 331], stand: [315, 322], roam: 4, ground: 11, chest: [303, 329], holds: { ranged: 'repeater' }, fire: [300, 331], wakes: 'You wake by the wreckers\' fire.',
         who: [['guard-1', 296, 331], ['guard-2', 304, 331], ['guard-3', 299, 333], ['guard-4', 299, 329]] },
-      { id: 'tower', kind: 'way', ebb: 3, title: 'The beacon tower', at: [122, 230], stand: [124, 239], who: [], fire: [125, 234], blue: true, wakes: 'You wake by the fire under the beacon tower.' },
-      { id: 'gate', kind: 'find', ebb: 4, title: 'The white gate', at: [112, 312], stand: [113, 317], who: [], lies: [['rimeblade-1', 112, 313, { weapon: 'rimeblade' }]], rise: [['ghost-1', 112, 308], ['ghost-2', 117, 316], ['ghost-3', 108, 316]] },
-      { id: 'oldcrab', kind: 'camp', ebb: 4, title: 'The old crab', at: [65, 297], stand: [80, 295], chest: [62, 296], holds: { ring: 'glass' },
-        who: [['rantarapu-1', 65, 297, { great: true }], ['rantarapu-2', 62, 299], ['rantarapu-3', 64, 293]] },
-      { id: 'spit', kind: 'find', ebb: 4, title: 'The salt spit', at: [162, 365], stand: [167, 365], who: [], lies: [['herring-1', 161, 365], ['potion-1', 163, 365], ['herring-2', 162, 366]] },
-      { id: 'captain', kind: 'walk', ebb: 5, title: 'The drowned captain', at: [312, 269], stand: [297, 277], chests: [[309, 266], [312, 265], [315, 266]], deals: [{ shield: 'mirror' }, { rung: 4 }, { rung: 3, bites: true }],
+      { id: 'tower', kind: 'way', title: 'The beacon tower', at: [122, 230], stand: [124, 239], who: [], fire: [125, 234], blue: true, wakes: 'You wake by the fire under the beacon tower.' },
+      { id: 'gate', kind: 'find', title: 'The white gate', at: [112, 312], stand: [113, 317], who: [], lies: [['rimeblade-1', 112, 313, { weapon: 'rimeblade' }]], rise: [['ghost-1', 112, 308], ['ghost-2', 117, 316], ['ghost-3', 108, 316]] },
+      { id: 'oldcrab', kind: 'camp', title: 'The old crab', at: [65, 297], stand: [80, 295], chest: [62, 296], holds: { ring: 'glass' },
+        who: [['rantarapu-1', 65, 297, { great: true }], ['rantarapu-2', 71, 291], ['rantarapu-3', 64, 293]] },
+      { id: 'spit', kind: 'find', title: 'The salt spit', at: [162, 365], stand: [170, 362], who: [], lies: [['herring-1', 161, 365], ['potion-1', 163, 365], ['herring-2', 162, 366]] },
+      { id: 'captain', kind: 'walk', title: 'The drowned captain', at: [311, 254], stand: [301, 246], chests: [[308, 251], [311, 252], [314, 252]], deals: [{ shield: 'mirror' }, { rung: 4 }, { rung: 3, bites: true }],
         round: [
-          [312, 268, 14], [304, 275, 14], [306, 283, 14], [302, 287, 14], [305, 284, 14], [296, 283, 14], [286, 283, 14], [281, 274, 14], [273, 265, 14],
+          [311, 255, 14], [308, 266, 12], [304, 275, 7], [304, 280, 7], [298, 282, 8], [296, 283, 14], [286, 283, 14], [281, 274, 14], [273, 265, 12],
           [267, 256, 10], [274, 264, 10], [280, 273, 10], [288, 281, 10], [292, 276, 10], [290, 268, 10], [284, 259, 10], [277, 255, 14], [285, 249, 14], [294, 241, 14], [302, 236, 14],
-          [308, 239, 5], [301, 235, 5], [297, 227, 5], [296, 218, 5], [296, 209, 5], [296, 218, 5], [296, 226, 5], [296, 235, 5], [298, 243, 5], [306, 252, 5], [309, 260, 5],
-        ], who: [['ghost-1', 312, 268, { great: true, hp: 24 }], ['ghost-2', 307, 271], ['ghost-3', 318, 270], ['ghost-4', 314, 272]] },
-      { id: 'runnel', kind: 'find', ebb: 5, title: 'The dry runnel', at: [203, 216], stand: [203, 224], chest: [203, 214], holds: { rung: 3 }, who: [['rantarapu-1', 200, 218], ['rantarapu-2', 207, 215]] },
-      { id: 'pier', kind: 'end', ebb: 4, title: 'The long pier', at: [207, 352], stand: [200, 352], lairs: [[208, 352], [206, 350], [206, 354], [202, 350], [202, 354]], who: [['ikuturso-1', 208, 352]] },
+          [308, 239, 5], [301, 235, 5], [297, 227, 5], [296, 215, 5], [296, 226, 5], [296, 235, 5], [298, 243, 5], [303, 250, 5],
+        ], who: [['ghost-1', 311, 255, { great: true, hp: 24 }], ['ghost-2', 306, 257], ['ghost-3', 317, 257], ['ghost-4', 313, 259]] },
+      { id: 'islet', kind: 'find', title: 'The islet', at: [206, 229], stand: [200, 221], chest: [207, 228], holds: { rung: 3 }, who: [['rantarapu-1', 204, 226], ['rantarapu-2', 212, 224]] },
+      { id: 'pier', kind: 'end', title: 'The long pier', at: [207, 352], stand: [200, 352], lairs: [[208, 352], [206, 350], [206, 354], [202, 350], [202, 354]], who: [['ikuturso-1', 208, 352]] },
     ],
-    way: [['rantarapu-1', 291, 177, { ebb: 1 }], ['rantarapu-2', 336, 294, { ebb: 2 }], ['rantarapu-3', 246, 289, { ebb: 3 }], ['rantarapu-4', 147, 251, { ebb: 3 }], ['rantarapu-5', 137, 317, { ebb: 4 }]],
+    way: [['rantarapu-1', 291, 177], ['rantarapu-2', 336, 294], ['rantarapu-3', 262, 308], ['rantarapu-4', 147, 251], ['rantarapu-5', 189, 329]],
     beasts: [],
-    shore: [['herring-1', 278, 163, 1], ['herring-2', 311, 197, 1], ['herring-3', 332, 205, 1], ['herring-4', 360, 231, 2], ['herring-5', 352, 283, 2], ['herring-6', 324, 301, 2], ['herring-7', 279, 306, 3], ['herring-8', 216, 280, 3],
-      ['herring-9', 141, 252, 3], ['herring-10', 103, 274, 4], ['herring-11', 157, 324, 4], ['herring-12', 184, 337, 4], ['herring-13', 222, 274, 5], ['herring-14', 231, 239, 5], ['herring-15', 244, 212, 5]],
+    shore: [['herring-1', 310, 199], ['herring-2', 349, 229], ['herring-3', 360, 263], ['herring-4', 329, 297], ['herring-5', 257, 318], ['herring-6', 222, 299], ['herring-7', 204, 290], ['herring-8', 190, 268],
+      ['herring-9', 174, 280], ['herring-10', 158, 266], ['herring-11', 138, 220], ['herring-12', 196, 311], ['herring-13', 194, 353], ['herring-14', 210, 339], ['herring-15', 244, 181]],
   },
 }
 

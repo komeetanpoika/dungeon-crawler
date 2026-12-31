@@ -4,9 +4,7 @@
 // it, then both finished, each deep holding the outside's own cells over its
 // region's shared zone (mouth.js). One build of the whole map, in its phases
 // (as kaleva-lay.js layKaleva runs them), the outside's field compared with its
-// deep's land between the phases. The strand is asked for its ways as it is when
-// the sea has drawn back for the last time; at its mouth no ebb changes a thing
-// (kaleva-stored.test.js).
+// deep's land between the phases.
 import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { REGIONS, MAP, FIELDS, CITY_AT, CITY_SIZE, fieldAt } from '../renderer/pocket/kaleva.js'
@@ -26,7 +24,7 @@ const walkable = (map, x, y) => map[y]?.[x]?.tile === TILE.FLOOR
 // the build; and, between the outside's laying and its finishing, every field
 // cell whose ground, prop or way differs from its deep's land
 const files = given(), { strips, monuments } = files
-let outside, deeps, bared, lands, fieldOff
+let outside, deeps, lands, fieldOff
 before(() => {
   lands = Object.fromEntries(REGIONS.map(n => [n, layRegion(n, strips[n], monuments, files)]))
   const o = layKalevaOutside(lands)
@@ -47,15 +45,7 @@ before(() => {
   for (const name of REGIONS) joinLand(lands[name], o)
   outside = finishKalevaOutside(o)
   deeps = Object.fromEntries(REGIONS.map(n => [n, finishKalevaDeep(lands[n], outside)]))
-  bared = Object.fromEntries(REGIONS.map(n => [n, afterTheEbbs(deeps[n])]))
 })
-// a deep with all its ebbs come and gone
-function afterTheEbbs(deep) {
-  if (!deep.tides) return deep
-  const map = deep.map.map(row => row.slice())
-  for (const list of deep.tides) for (const [tile, cell] of list) map[Math.floor(tile / deep.w)][tile % deep.w] = cell
-  return { ...deep, map }
-}
 const DRAWN = ['skin', 'overlay', 'deco', 'tile', 'tone', 'bed', 'lies']
 
 // the zone's cells, as outside cells with their deep cell
@@ -160,7 +150,7 @@ for (const name of REGIONS) {
   // beside the mouth; so no way runs from the wide part round the outside of
   // the mouth to the city's side.
   test(`${name}: the mouth is the only way in`, () => {
-    const T = lands[name].T, deep = bared[name], { length } = T.mouth
+    const T = lands[name].T, deep = deeps[name], { length } = T.mouth
     const p = deep.place, seen = new Uint8Array(deep.w * deep.h), stack = [p.y * deep.w + p.x]
     assert.ok(walkable(deep.map, p.x, p.y), 'the place is walked on')
     seen[stack[0]] = 1
@@ -193,7 +183,7 @@ for (const name of REGIONS) {
   // cell, the field's among them, is the deep's. An entrance of set tiles is as it was painted, nooks in its woods and
   // all: kaleva-strip.test.js says what it has to be)
   test(`${name}: every walkable cell of the deep reaches the mouth`, () => {
-    const T = lands[name].T, deep = bared[name], mid = Math.round((T.mouth.a0 + T.mouth.a1) / 2)
+    const T = lands[name].T, deep = deeps[name], mid = Math.round((T.mouth.a0 + T.mouth.a1) / 2)
     // from behind the mouth, as near its middle as is walked on: he gets there
     // from the city, or no strip is sound (and the test above meets the mouth)
     const row = Array.from({ length: 41 }, (_, k) => T.cell(mid + (k % 2 ? 1 : -1) * Math.ceil(k / 2), T.mouth.length)), from = row.find(c => walkable(deep.map, c.x, c.y))

@@ -41,11 +41,6 @@ export function groundOf(map, x, y, steps) {
 // One ground round many posts, [x, y, steps] each: every tile within so many steps of one of them. (Each tile is come to
 // first with the most steps still left to go.)
 export function groundAlong(map, posts) {
-  const steps = groundSteps(map, posts)
-  for (;;) { const { done, value } = steps.next(); if (done) return value }
-}
-// The same, one step farther out at each `next()`.
-export function* groundSteps(map, posts) {
   const w = map[0].length, seen = new Set()
   let level = []
   for (let left = Math.max(...posts.map(p => p[2])); left >= 0; left--) {
@@ -59,7 +54,6 @@ export function* groundSteps(map, posts) {
       }
     }
     level = next
-    yield
   }
   return boxed([...seen].map(i => [i % w, Math.floor(i / w)]))
 }
