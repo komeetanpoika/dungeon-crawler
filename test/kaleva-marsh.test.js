@@ -200,7 +200,7 @@ test('no stake and no old birch on any of the four maps, and no plank by the ent
   let n = 0
   laid.outside.map.forEach((row, Y) => row.forEach((c, X) => { if (fieldAt('marsh', X, Y)) { n++; assert.ok(!/^ow_pier/.test(c.overlay ?? ''), `outside ${X},${Y}`) } }))
   for (const [x, y] of own()) if (T.adOf(x, y).d < 130) assert.ok(!isPlank(x, y), `${x},${y}`)
-  assert.ok(n > 8000, `${n} cells of the field`)
+  assert.ok(n > 1400, `${n} cells of the field`)
 })
 
 test('the signpost says it in two lines that fit', () => {
@@ -217,7 +217,7 @@ test('he stays well inside: no way comes near the region\'s three far sides', ()
     const { a, d } = T.adOf(x, y)
     assert.ok(a >= 60 && a < T.deep.along - 60 && d <= P.end, `he gets to ${x},${y}`)
   }
-  assert.ok(n > 18000, `${n} cells`)
+  assert.ok(n > 14000, `${n} cells`)
 })
 
 test('every skin laid is one the game loads', () => {

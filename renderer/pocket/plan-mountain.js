@@ -67,23 +67,22 @@ export const MOUNTAIN_PLAN = {
   crater: { x: 224, d: 254, flat: 0.9, from: 15.4, to: 23.4, past: 240, notch: { half: 9.2, d: 268.4 } },
 
   // the entrance, the same whatever lies behind it: the inner lines of its two
-  // walls by depth, the stones of the gate, groves [x, d, r, how thick], a pond;
+  // walls by depth, the stones of the gate, groves [x, d, r, how thick] (under 0: a glade), a pond;
   // the trail from the city's road to the fire, and where it leaves northward
   strip: {
     walls: {
-      left: [[158, 0], [172, 8], [190, 17], [192, 27], [208, 38], [217, 48], [217, 58], [208, 66]],
-      right: [[324, 0], [312, 10], [297, 20], [290, 30], [270, 40], [262, 49], [264, 58], [274, 66]],
+      left: [[225, 0], [223, 8], [226, 17], [222, 27], [222, 36], [219, 46], [217, 52], [217, 58], [208, 66]],
+      right: [[248, 0], [248, 8], [252, 17], [246, 27], [253, 36], [261, 46], [263, 52], [264, 58], [274, 66]],
     },
-    crags: [[224, 50, 3.4], [259, 55, 3.2], [203, 22, 2.8], [276, 17, 2.6]],
-    groves: [[196, 10, 15, 0.26], [212, 34, 9, 0.24], [286, 20, 12, 0.24], [268, 33, 8, 0.22], [180, 2, 14, 0.22], [298, 4, 13, 0.2]],
-    pond: { r: 4.6, pts: [[262, 9], [270, 8]] },
-    trail: [[239, 0], [239, 5], [237, 12], [240, 20], [241, 28], [237, 34], [233, 38]],
-    fire: [232, 39], gate: 241,
+    crags: [[224, 52, 3], [259, 55, 3.2]],
+    groves: [[246, 6, 9, -0.3], [248, 18, 9, -0.24], [245, 30, 8, -0.3], [233, 30, 5, 0.2], [226, 58, 8, 0.24]],
+    pond: { r: 3.4, pts: [[251, 50]] },
+    trail: [[239, 0], [239, 5], [240, 11], [242, 18], [239, 27], [239, 36], [233, 44]],
+    fire: [232, 45], gate: 241,
   },
 
-  // what is built, one thing to a piece of 80 by 80 (wilds/planned-piece.js)
   mains: [
-    ['rest', 232, 39],
+    ['rest', 232, 45],
     ['graves', 84, 96], ['statue', 228, 98], ['camp', 312, 122], ['shrine', 410, 122],
     ['camp', 90, 178], ['bend', 160, 166], ['bend', 258, 184],
     ['graves', 160, 262], ['camp', 318, 268], ['statue', 412, 246],

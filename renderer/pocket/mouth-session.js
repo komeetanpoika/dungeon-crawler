@@ -5,10 +5,9 @@
 // nothing is copied here: the other map goes under the party at a line across
 // the mouth, every place the game holds moves by the offset, and the tile
 // cache keeps the zone's chunks. Neither map is written to.
-// In at d >= lines.in on the outside (in the region's field or beside it in
-// the mouth's band: switchesIn), out at d <=
-// lines.out in the deep (where the deep's cell is the outside's, the zone):
-// between the two lines he stays on the map he is on.
+// In at d >= lines.in on the outside, on the region's body alone (switchesIn), out
+// at d <= lines.out in the deep (where the deep's cell is the outside's, the
+// zone): between the two lines he stays on the map he is on.
 import { shiftDeep, shiftState } from '../wilds/shift.js'
 import { leadOf, bodiesOf, reseat, nearestWalkable, walkableAt, clearEffects, FOLLOWER_REACH, S } from './common.js'
 import { buildNavGrid, patchNavCell } from '../systems/nav.js'
@@ -243,27 +242,24 @@ export function tickMouth(state, pocket) {
   return res
 }
 
-// The region whose deep he is switched to, standing on outside cell (X, Y),
-// or null: at d >= the in line anywhere in the mouth's band, the field and
-// the land beside it (mouth.js inBand: nobody who got beside the field may walk
-// to its far end, for the outside's field past the zone must never be lit from
-// the outside). Beside the field, only where the deep walks too,
-// as the deep holds the outside's land there (deep-parts.js takenOf).
+// The region whose deep he is switched to, standing on outside cell (X, Y), or
+// null: past the in line on the region's own body (mouth.js inField). Beside it
+// he walks on the outside's land, round it and behind it, and stays there.
 export function switchesIn(pocket, X, Y) {
-  for (const [name, R] of Object.entries(pocket.regions)) {
-    const T = R.topology, p = T.toDeep(X, Y)
-    if (T.adOf(p.x, p.y).d < T.lines.in || !T.inBand(p.x, p.y)) continue
-    if (T.inField(p.x, p.y) || walkableAt(R.map, p.x, p.y)) return name
+  for (const [name, { topology: T }] of Object.entries(pocket.regions)) {
+    const p = T.toDeep(X, Y)
+    if (T.adOf(p.x, p.y).d >= T.lines.in && T.inField(p.x, p.y)) return name
   }
   return null
 }
 
 // Whether he is switched to the outside, standing on cell (x, y) of region
-// `name`'s deep. (A deep cell by the rim off the zone, which no walk reaches,
-// keeps him in the deep.)
+// `name`'s deep: back at the out line; and on any cell both maps hold that is not
+// the body's, should he ever get beside it from within. (A deep cell by the rim
+// off the zone, which no walk reaches, keeps him in the deep.)
 export function switchesOut(pocket, name, x, y) {
   const T = pocket.regions[name].topology, o = T.toOutside(x, y)
-  return T.adOf(x, y).d <= T.lines.out && T.zone(o.X, o.Y)
+  return T.zone(o.X, o.Y) && (T.adOf(x, y).d <= T.lines.out || !T.inField(x, y))
 }
 
 // Where the hero is, for the readout and the sight rule.

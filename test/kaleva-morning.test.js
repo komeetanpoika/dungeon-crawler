@@ -80,21 +80,22 @@ describe('in the morning', () => {
   })
 
   // A mouth is one land on two maps, and the party looks into it from outside. (The mountain's mouse lives too far up its
-  // mouth to be seen from there: 243,440. Here its post is 243,474, which is 195,58 outside, two tiles from the line.)
+  // mouth to be seen from there: 243,440. Here its post is 243,474, which is 195,74 outside, two tiles from the line.)
   it('in a mouth whoever is seen from outside waits as well, and comes back on the side the party is on', () => {
-    const w = lived(), name = 'mountain/beasts/mouse-1', mouseFrom = w.life.by.get(name)
+    const w = lived({ where: 'mountain' }), name = 'mountain/beasts/mouse-1', mouseFrom = w.life.by.get(name)
     w.life.by.set(name, { ...mouseFrom, y: 474, spawn: { ...mouseFrom.spawn, y: 474 } })
-    w.kill(name).put(195, 78)
+    w.kill(name).run(0.2).walkOut()
+    w.put(195, 94)
     dawn(w).run(3)
     assert.deepEqual([w.pocket.where, w.list(name)], ['outside', null], '20 tiles off')
-    w.put(191, 154).run(3)
+    w.put(191, 170).run(3)
     const mouse = w.at(name)
     assert.equal(w.list(name), 'outside')
-    assert.ok(Math.max(Math.abs(mouse.x - 195), Math.abs(mouse.y - 58)) <= 5, `${mouse.x},${mouse.y}`)
+    assert.ok(Math.max(Math.abs(mouse.x - 195), Math.abs(mouse.y - 74)) <= 5, `${mouse.x},${mouse.y}`)
   })
 
   it('no camp, no great one, no guardian and no chest is ever back', () => {
-    const w = lived({ where: 'mountain', at: [234, 446] }), mine = entriesOf('mountain').filter(e => (e.what === 'who' && !e.spawn.safe) || e.what === 'chest').map(e => e.name)
+    const w = lived({ where: 'mountain', at: [234, 440] }), mine = entriesOf('mountain').filter(e => (e.what === 'who' && !e.spawn.safe) || e.what === 'chest').map(e => e.name)
     for (const n of mine) { const e = w.at(n); if (e.hp === undefined) e.opening = true; else e.hp = 0 }
     w.run(2)
     dawn(w).run(4); dawn(w).run(4)

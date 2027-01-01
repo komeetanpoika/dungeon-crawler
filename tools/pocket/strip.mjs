@@ -109,7 +109,7 @@ export function entrance(command, region, { dir, cases = CASES, own = asLaid, la
     return done()
   }
   if (!kase) return no(`There is no painting to take. To begin: ${run('open')}`)
-  const at = (x, y) => T.inField(strip.x + x, strip.y + y), last = painted.filter(({ x, y }) => at(x, y) && inJoin(T, strip, x, y)), off = painted.filter(({ x, y }) => !at(x, y))
+  const at = (x, y) => T.inStrip(strip.x + x, strip.y + y), last = painted.filter(({ x, y }) => at(x, y) && inJoin(T, strip, x, y)), off = painted.filter(({ x, y }) => !at(x, y))
   say(`${many(painted.length - last.length - off.length, 'cell')} painted.`)
   if (last.length) say(`${many(last.length, 'cell')} painted in the ${JOIN} ${LAST[T.side]} not taken: those are the land's own.`)
   if (off.length) say(`${many(off.length, 'cell')} painted outside the entrance not taken.`)

@@ -12,9 +12,9 @@
 //      against the median of the game's own frames in the 1.5 s before it
 //   2. 20 tiles on, and back to the `out` line (no switch between the lines)
 //      and over it (the same reading), and in again (he lands on the same tile)
-//   3. each wall of the mouth: along it in the deep (shots by the line, in the
-//      middle and where the barrier ends and the deep opens), out over the
-//      line beside it (read), shots of it on the outside, in again (read)
+//   3. each side of the way in: along it in the deep (shots by the line, in the
+//      middle and where the deep opens), out over the line beside it (read),
+//      shots of it on the outside, in again (read)
 //   4. (the mountain) a tree felled in the mouth from the outside and the way
 //      through it walked in the deep, and one felled from the deep and walked
 //      on the outside: the cell's path grids on every map holding it, and
@@ -40,13 +40,17 @@
 // itself is walked in Node (test/kaleva-*.test.js).
 //
 //   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs [shots-dir] [WIDTHxHEIGHT]
+//   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --round [shots-dir] [WIDTHxHEIGHT]
 //   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --passes [shots-dir] [WIDTHxHEIGHT]
 //   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --bowl [shots-dir] [WIDTHxHEIGHT]
 //   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --marsh [shots-dir] [WIDTHxHEIGHT]
 //   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --strand [--night] [--slow <n>] [shots-dir] [WIDTHxHEIGHT]
 //   DISPLAY=:0 node tools/pocket/kaleva-walk.mjs --load [WIDTHxHEIGHT]
-//   node tools/pocket/kaleva-walk.mjs --web http://localhost:5198/ [--load|--passes|--bowl|--marsh|--strand] [shots-dir] [WIDTHxHEIGHT]
+//   node tools/pocket/kaleva-walk.mjs --web http://localhost:5198/ [--load|--round|--passes|--bowl|--marsh|--strand] [shots-dir] [WIDTHxHEIGHT]
 //
+// --round: only the way round each region on the outside map, once about, close
+// by its edge, with a shot at each eighth of it: the map must not change under
+// him, and the helpers' distance is told.
 // --passes: only the mountain's ten passes (passes.mjs), each walked from the
 // middle of the country on one side to the middle of the next: a shot as the
 // country ahead comes into sight and one in it, the helpers' distance at the
@@ -77,7 +81,7 @@
 //
 // Prints one line per step, exits non-zero if anything was wrong, and stops
 // itself (four minutes, five at 1920 wide and over, eight at 2560 and over;
-// three for --load, six for --passes, --bowl, --marsh and --strand; twice that with --web). Screenshots land
+// three for --load, six for --round, --passes, --bowl, --marsh and --strand; twice that with --web). Screenshots land
 // in the directory given.
 import { _electron as electron, chromium } from 'playwright-core'
 import { decodePng } from '../png-read.mjs'
@@ -95,14 +99,15 @@ import { loadMonuments } from './monuments.mjs'
 import { walkBowl } from './bowl-walk.mjs'
 import { walkMarsh } from './marsh-walk.mjs'
 import { walkStrand } from './strand-walk.mjs'
+import { waysRound } from './round.mjs'
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const args = process.argv.slice(2)
 const take = (name, n) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, n) }
 const WEB = take('--web', 2)?.[1] ?? null
-const LOAD_ONLY = !!take('--load', 1), PASSES_ONLY = !!take('--passes', 1), BOWL_ONLY = !!take('--bowl', 1), MARSH_ONLY = !!take('--marsh', 1)
+const LOAD_ONLY = !!take('--load', 1), ROUND_ONLY = !!take('--round', 1), PASSES_ONLY = !!take('--passes', 1), BOWL_ONLY = !!take('--bowl', 1), MARSH_ONLY = !!take('--marsh', 1)
 const STRAND_ONLY = !!take('--strand', 1), NIGHT = !!take('--night', 1), SLOW = Number(take('--slow', 2)?.[1] ?? 1)
-const ONE_THING = PASSES_ONLY || BOWL_ONLY || MARSH_ONLY || STRAND_ONLY   // not the whole walk
+const ONE_THING = ROUND_ONLY || PASSES_ONLY || BOWL_ONLY || MARSH_ONLY || STRAND_ONLY   // not the whole walk
 const sized = args.findIndex(a => /^\d+x\d+$/.test(a))
 const SIZE = sized < 0 ? null : args.splice(sized, 1)[0].split('x').map(Number)
 const SHOTS = path.resolve(args[0] ?? os.tmpdir())
@@ -350,12 +355,14 @@ try {
       return T(n).adOf(p.x, p.y)
     }
     const walkable = (where, x, y) => mapOf(where)[y]?.[x]?.tile === 1
-    // the nearest walkable tile at depth d, from `a` (both ways, or only
+    // the region's own ground, or the city's before it: not what one walks on beside it
+    const own = (n, c, where) => { const p = where === 'outside' ? T(n).toDeep(c.x, c.y) : c; return T(n).adOf(p.x, p.y).d < 0 || !T(n).taken(p.x, p.y) }
+    // the nearest walkable tile of it at depth d, from `a` (both ways, or only
     // towards `dir`: off a wall, into the mouth, as far as the wall bulges)
     const onRow = (n, a, d, where, dir = 0, r = dir ? 60 : 14) => {
       for (let i = 0; i <= r; i++) for (const s of dir ? [dir * i] : i ? [i, -i] : [0]) {
         const t = tileOf(n, a + s, d, where)
-        if (walkable(where, t.x, t.y)) return { a: a + s, d, x: t.x, y: t.y }
+        if (walkable(where, t.x, t.y) && own(n, t, where)) return { a: a + s, d, x: t.x, y: t.y }
       }
       return null
     }
@@ -586,9 +593,18 @@ try {
     if (on) { const c = sv.clock; Object.defineProperty(sv, 'clock', { get: () => c, set: () => {}, configurable: true, enumerable: true }); return c }
     const c = sv.clock; delete sv.clock; sv.clock = c; return c
   }, on)
+  // And the water's (systems/wade.js), for the read alone: the strand's surf comes in within sight of its line, and
+  // whoever stands in the shallows has a ring round them now and then (none is drawn meanwhile).
+  const pinSea = on => ev(on => {
+    const sea = window.__dc.state.water
+    if (!sea) return
+    const { t } = sea, fix = (key, get) => Object.defineProperty(sea, key, { get, set: () => {}, configurable: true, enumerable: true })
+    if (on) { fix('t', () => t); fix('rings', () => []); fix('drops', () => []) }
+    else { for (const key of ['t', 'rings', 'drops']) delete sea[key]; Object.assign(sea, { t, rings: [], drops: [] }) }
+  }, on)
   const seamOnce = async (name, n, a, d, want, dir, attempt) => {
-    await pinClock(true)
-    try { return await readSeam(name, n, a, d, want, dir, attempt) } finally { await pinClock(false) }
+    await pinClock(true); await pinSea(true)
+    try { return await readSeam(name, n, a, d, want, dir, attempt) } finally { await pinSea(false); await pinClock(false) }
   }
   const readSeam = async (name, n, a, d, want, dir, attempt) => {
     await hold(true)
@@ -702,8 +718,9 @@ try {
     const k = window.__dc.pocket, W = window.__kw, T = W.T(n), where = k.where === 'outside' ? 'outside' : n, m = W.mapOf(where)
     const mid = (T.mouth.a0 + T.mouth.a1) >> 1
     const found = []
-    for (let d = d0; d <= d1; d++) for (let a = T.mouth.a0 + 3; a <= T.mouth.a1 - 3; a++) {
-      const t = W.tileOf(n, a, d, where), tr = L.resolveTree(m, t.x, t.y)
+    for (let d = d0; d <= d1; d++) for (let a = T.body.a0 + 3; a <= T.body.a1 - 3; a++) {
+      const t = W.tileOf(n, a, d, where), tr = L.resolveTree(m, t.x, t.y), deep = T.cell(a, d)
+      if (T.taken(deep.x, deep.y)) continue
       if (!tr || tr.x !== t.x || tr.y !== t.y) continue
       const cells = [{ x: t.x, y: t.y }]
       if (tr.def.cells === 2 && /_top$/.test(m[t.y - 1]?.[t.x]?.overlay ?? '')) cells.push({ x: t.x, y: t.y - 1 })
@@ -857,8 +874,25 @@ try {
     }
   }
 
+  // --round (round.mjs: the ways, found in Node on the same stored land)
+  const walkRound = async () => {
+    for (const { n, legs } of waysRound()) {
+      let changed = null, steps = 0, far = 0, seats = 0
+      await put(...Object.values(await ev(([n, p]) => { const t = window.__kw.tileOf(n, p.a, p.d, 'outside'); return { x: t.x, y: t.y } }, [n, legs[0].path[0]]))); await sleep(300); await settle(3000)
+      for (const { side, path } of legs) {
+        const r = await ev(([n, path]) => window.__kw.walk(n, path, 320), [n, path]), h = await hero()
+        steps += path.length - 1; far = Math.max(far, ...r.far); seats += r.seats.reduce((a, b) => a + b, 0)
+        if (h.where !== 'outside') { changed = `${h.where}, ${side}`; break }
+        await shot(`round-${n}-${side}`)
+      }
+      check(!changed, `${n}: once round it on the outside map, and never on the other`, changed ?? `${steps} steps; a helper ${far.toFixed(1)} tiles off at the most, set down ${seats} times`)
+      noErrors(`round the ${n}`)
+    }
+  }
+
   const fells = [], woods = []
   const stamp = what => phases.push(`${what} ${((Date.now() - T0) / 1000).toFixed(0)}`)
+  if (ROUND_ONLY) await walkRound()
   if (PASSES_ONLY) await walkPasses()
   if (MARSH_ONLY) await walkMarsh({ page, ev, put, hero, seam, pinClock, settle, sleep, look, shot, check, noErrors, stamp })
   if (STRAND_ONLY) await walkStrand({ page, ev, put, hero, seam, pinClock, settle, sleep, look, shot, check, noErrors, stamp, night: NIGHT, slow: SLOW })
@@ -866,11 +900,11 @@ try {
   for (const n of REGIONS) {
     const S = await ev(n => {
       const k = window.__dc.pocket, R = k.regions[n], T = R.topology
-      return { post: k.outside.posts[n], mouth: T.mouth, lines: T.lines, laid: R.laid, place: R.place, finds: R.finds, offset: T.offset }
+      return { post: k.outside.posts[n], mouth: T.mouth, body: T.body, lines: T.lines, laid: R.laid, place: R.place, finds: R.finds, offset: T.offset }
     }, n)
     stamp(n)
-    const { a0, a1, length } = S.mouth, mid = (a0 + a1) >> 1, { in: IN, out: OUT } = S.lines
-    console.log(`     ${n} (at ${((Date.now() - T0) / 1000).toFixed(0)} s): post ${S.post.x},${S.post.y}; the mouth a ${a0}..${a1}, ${length} deep; lines out ${OUT}, in ${IN}; offset ${S.offset.dx},${S.offset.dy}`)
+    const { length } = S.mouth, { a0, a1 } = S.body, mid = (S.mouth.a0 + S.mouth.a1) >> 1, { in: IN, out: OUT } = S.lines
+    console.log(`     ${n} (at ${((Date.now() - T0) / 1000).toFixed(0)} s): post ${S.post.x},${S.post.y}; on the outside a ${a0}..${a1}; its entrance ${length} deep; lines out ${OUT}, in ${IN}; offset ${S.offset.dx},${S.offset.dy}`)
     if ((await hero()).where !== 'outside') check(false, `${n}: he starts on the outside`)
     await put(S.post.x, S.post.y); await sleep(500)
     await look(`${n}-0-post`)
@@ -887,8 +921,8 @@ try {
     noErrors(`at the ${n}'s switches`)
 
     stamp(`${n} walls`)
-    // the mouth's walls: along each in the deep, out beside it and in again
-    for (const [w, a, dir] of [['w', a0 + 1, 1], ['e', a1 - 1, -1]]) {
+    // each side of the way in: along it in the deep, out beside it and in again
+    for (const [w, a, dir] of [['w', a0, 1], ['e', a1, -1]]) {
       await putAD(n, a, IN + 3, dir); await look(`${n}-wall-${w}-1-deep-by-line`)
       await stroll(n, a, length >> 1, dir); await look(`${n}-wall-${w}-2-deep-middle`)
       await stroll(n, a, length + 4, dir); await look(`${n}-wall-${w}-3-deep-opens`)
@@ -905,24 +939,24 @@ try {
       // felled from the outside (he stands short of the in line), walked in the deep
       await stroll(n, mid, OUT - 3); await stroll(n, mid, IN - 1)
       check((await hero()).where === 'outside', `${n}: on the outside to fell`)
-      const F1 = await fellIn(n, IN, IN + 5, IN - 1)
-      if (!F1) check(false, `${n}: a tree at d ${IN}..${IN + 5} in the mouth`)
+      const F1 = await fellIn(n, IN, IN + 20, IN - 1)
+      if (!F1) check(false, `${n}: a tree at d ${IN}..${IN + 20} in the mouth`)
       else {
         console.log(`     felled from the ${F1.map}: ${F1.stump} at a ${F1.a}, d ${F1.lo}..${F1.hi} (opens a way ${F1.save} steps shorter); path grids: ${F1.grids.join(', ')}`)
         check(F1.open && F1.grids.length >= 2 && F1.grids.every(g => !/SHUT/.test(g)), `${n}: the felled tree's cells open on every map holding them`, F1.grids.join(', '))
         await look(`${n}-fell-1-from-outside`, 800)
-        const W1 = await walkThrough(n, F1, F1.lo - 8, F1.hi + 10)
+        const from = Math.min(F1.lo - 8, OUT), W1 = await walkThrough(n, F1, from, F1.hi + 10)
         const where = (await hero()).where
         await look(`${n}-fell-2-walked-in-deep`, 800)
-        console.log(`     walked through it from d ${F1.lo - 8} to ${F1.hi + 10}: ${W1?.steps} steps, now ${where}; a helper on its cells: ${JSON.stringify(W1?.took)}; set down ${JSON.stringify(W1?.seats)}; farthest ${JSON.stringify(W1?.far)} tiles`)
+        console.log(`     walked through it from d ${from} to ${F1.hi + 10}: ${W1?.steps} steps, now ${where}; a helper on its cells: ${JSON.stringify(W1?.took)}; set down ${JSON.stringify(W1?.seats)}; farthest ${JSON.stringify(W1?.far)} tiles`)
         check(where === n, `${n}: walked through the felled tree into the deep`)
         fells.push({ from: F1.map, walked: where, ...F1, walk: W1 })
       }
       // felled from the deep (he stands between the lines), walked on the outside
       await putAD(n, mid, IN + 4); await stroll(n, mid, OUT + 1)
       check((await hero()).where === n, `${n}: in the deep to fell`)
-      const F2 = await fellIn(n, 2, OUT, OUT + 1)
-      if (!F2) check(false, `${n}: a tree at d 2..${OUT} in the mouth`)
+      const F2 = await fellIn(n, 1, OUT, OUT + 1)
+      if (!F2) check(false, `${n}: a tree at d 1..${OUT} in the mouth`)
       else {
         console.log(`     felled from the ${F2.map}: ${F2.stump} at a ${F2.a}, d ${F2.lo}..${F2.hi} (opens a way ${F2.save} steps shorter); path grids: ${F2.grids.join(', ')}`)
         check(F2.open && F2.grids.length >= 2 && F2.grids.every(g => !/SHUT/.test(g)), `${n}: the felled tree's cells open on every map holding them`, F2.grids.join(', '))

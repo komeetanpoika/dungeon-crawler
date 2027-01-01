@@ -18,7 +18,7 @@ export const STRAND = {
   shore: {
     // what lies dry
     land: [
-      band([240, 60, 74], [240, 84, 66], [240, 104, 52], [240, 124, 40], [240, 146, 33]),
+      band([240, 76, 5.5], [240, 88, 6], [240, 94, 11], [243.5, 101, 11.5], [236.5, 109, 12.5], [243.5, 117, 13], [237, 125, 11.5], [240, 132, 12], [240, 146, 33]),   // the entrance, an islet: a neck of sand, then wood
       oval([242, 160], 48, 22),
       band([262, 172, 12], [292, 184, 12], [322, 190, 13], [352, 204, 17]),
       oval([356, 208], 29, 20),
@@ -99,15 +99,8 @@ export const STRAND = {
   gulls: { n: 18, apart: 18, off: [3, 15], on: ['dry', 'wet', 'salt', 'rock'] },
   whirl: [213, 356],
   lights: [['fire', 'tower', 104, 67], ['window', 'tower', 109, 119], ['window', 'pier', 94, 71], ['window', 'pier', 62, 167], ['lamp', 'pier', 399, 87]],
-  // the entrance as strand-wood.js lays it: the last row of the city's pale sand and the first of the strand's own ground by the
-  // water, counted from the city; the tongues that sand runs out in, [x, how many rows, half as wide]; the trail's line; and
-  // where the two shores change into one another a group of boulders on each side, [which (kaleva-kit.js STONES), x, y]
-  entrance: {
-    pale: 18, own: 30,
-    tongues: [[173, 18, 9], [196, 11, 7], [217, 17, 8], [240, 12, 9], [263, 18, 7], [282, 9, 8], [304, 17, 9]],
-    trail: [[239, 82], [239, 87], [243, 97], [246, 107], [244, 116], [247, 125], [250, 134], [249, 145]],
-    boulders: [['a', 179, 109], ['c', 176, 112], ['d', 182, 112], ['b', 299, 110], ['d', 302, 112], ['c', 297, 113]],
-  },
+  // the entrance as strand-wood.js lays it: the trail's line
+  entrance: { trail: [[239, 82], [239, 88], [241, 97], [243, 107], [241, 116], [239, 124], [242, 134], [249, 145]] },
   start: [249, 146],   // where the trail comes out of the wood
 }
 

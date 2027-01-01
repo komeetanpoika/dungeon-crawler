@@ -27,7 +27,7 @@ const depthOf = (x, y) => T.adOf(own.x + x, own.y + y).d, joined = (x, y) => dep
 const at = (a, d, strip = own) => { const { x, y } = T.cell(a, d); return stripCell(strip, x - own.x, y - own.y) }
 const cells = f => { const out = []; for (let y = 0; y < own.h; y++) for (let x = 0; x < own.w; x++) { const c = stripCell(own, x, y); if (c && f(c, x, y)) out.push([x, y]) } return out }
 // two bare cells of lawn well inside
-const [[bx, by], [cx, cy]] = cells((c, x, y) => c.ground === 'ow_grass_0' && !c.prop && depthOf(x, y) > 20 && depthOf(x, y) < 60).filter((_, i) => i === 40 || i === 200)
+const [[bx, by], [cx, cy]] = cells((c, x, y) => c.ground === 'ow_grass_0' && !c.prop && depthOf(x, y) > 20 && depthOf(x, y) < 60).filter((_, i) => i === 20 || i === 60)
 const strokes = [['base', bx, by, 'ow_grass_0~m'], ['base', cx, cy, 'ow_dirt_1~p']]
 
 test('it is sound, its last 8 columns the generator\'s own', () => {
@@ -36,8 +36,8 @@ test('it is sound, its last 8 columns the generator\'s own', () => {
   same(set, own, joined)
 })
 
-test('to the editor and back with nothing painted: the same strip, its moss and peat too', () => {
-  assert.ok(own.names.includes('ow_grass_0~m') && own.names.some(n => /^ow_dirt_\d~p$/.test(n)))
+test('to the editor and back with nothing painted: the same strip, its moss too', () => {
+  assert.ok(own.names.some(n => /^ow_grass_\d~m$/.test(n)), own.names.join(' '))   // (its peat begins behind it)
   for (const strip of [set, own]) {
     const kase = stripToCase(strip)
     assert.deepEqual([kase.w, kase.h], [LENGTH, T.mouth.a1 - T.mouth.a0 + 1])
@@ -99,7 +99,7 @@ test('as the generator lays it, its moss gives way to the city\'s lawn along a l
   // row by row: how far in from the city the first moss or peat lies
   const first = []
   for (let a = T.mouth.a0; a <= T.mouth.a1; a++) first.push(Array.from({ length: LENGTH }, (_, d) => d).find(d => /~[pm]$/.test(at(a, d)?.ground ?? '')) ?? null)
-  assert.ok(first.filter(d => d !== null).length > 100, `${first.filter(d => d !== null).length} rows`)
+  assert.ok(first.filter(d => d !== null).length > 40, `${first.filter(d => d !== null).length} rows`)
   // the most of any thirty rows whose moss begins within three tiles
   let most = 0, from = 0
   for (let i = 0; i + 30 <= first.length; i++) {

@@ -4,10 +4,9 @@
 //   plainGround          a region's plain ground for a cell, by its tile on
 //                        the outside (what a field's land is laid on);
 //                        isPlainGround whether a skin is of its family
-//   flankKind, layFlank  the land the outside closes each field with (peaks,
-//                        open water, the sea), asked and laid alike by the
-//                        outside and by a deep beside its mouth, so the two
-//                        meet with no line
+//   flankKind, layFlank  the sea, and the rock or water the outside closes a
+//                        region's body with, asked and laid alike by the outside
+//                        and by a deep for what it takes of it; seaAt the sea alone
 //   copyCell             one builder's cell laid on another's, by skin name
 //   setKind, kindAt      what a cell's ground is more than its skin says: PEAT or
 //                        MOSS (data/kaleva-tones.js), or one of the strand's own
@@ -33,7 +32,7 @@ import { MTN, stampMass } from '../terrain/mountain.js'
 import { sandSkinAt } from '../wilds/desert-art.js'
 import { named, splitTone } from '../data/kaleva-tones.js'
 import { BEDS } from '../data/strand-beds.js'
-import { KALEVA_SEED, FIELDS, CITY_AT, CITY_SIZE } from './kaleva.js'
+import { KALEVA_SEED, FIELDS, CITY_AT, CITY_SIZE, GROWN, bodyAt, fieldAt } from './kaleva.js'
 
 // A region's plain ground for a cell: one ground family, a variant by a hash
 // of the cell (its tile on the outside: a deep asks it at T.toOutside), nothing
@@ -54,29 +53,25 @@ const PLAIN = {
 }
 export const isPlainGround = (name, skin) => !!skin && PLAIN[name](skin)
 
-// ---- the land round the fields ----
-// The country the outside closes each field with, behind and at its ends
-// (kaleva-outside.js lays it): the mountain's mass, open water, the sea. Where
-// it meets a field its edge is the field's; away from the fields it wanders
-// (`rag`, by the outside's own noise). A deep's mouth is flanked by this land:
-// past what a deep takes from the outside it lays its own by the same rule, so
-// the two are one land. Pure in the outside's cell (x, y): 'mass', 'water' or
-// null (no barrier: the outside's other land).
-const fm = FIELDS.mountain, fw = FIELDS.marsh, fs = FIELDS.strand
+// ---- the land round the regions ----
+// What the outside map has at a tile that is neither the city's nor a region's
+// (kaleva-outside.js lays it): 'water', the sea south of the city and west of its
+// harbour; 'mass' or 'water' behind a region's body, where the deep goes on and
+// the outside closes it (kaleva.js bodyAt past fieldAt; the strand's islet ends in
+// a beach instead, lagoon.js); else null, meadow and wood one walks through. A
+// deep asks it too, of what it takes from the outside, so the two are one land.
+// Pure in the outside's tile (x, y).
+const fs = FIELDS.strand, CLOSING = { mountain: 'mass', marsh: 'water' }
 const CX0 = CITY_AT.x, CY1 = CITY_AT.y + CITY_SIZE - 1
 const outsideNoise = makeNoise(mulberry32(KALEVA_SEED + 1))
-const rag = (x, y, salt, n) => Math.round((outsideNoise(x + salt, y + salt, { freq: 0.1, octaves: 2 }) - 0.5) * n)
+const rag = (x, y, salt, n, freq = 0.1) => (outsideNoise(x + salt, y - GROWN + salt, { freq, octaves: 2 }) - 0.5) * n
+// the sea: along the south, and up the city's west side from where its harbour's shore comes out
+export const seaAt = (x, y) => y >= fs.y0 + 1 + rag(x, y, 900, 11, 0.06)
+  || (x < fs.x0 && y > CY1 && (x - CX0) * (fs.y0 - CY1) < (y - CY1) * (fs.x0 - CX0) + rag(x, y, 800, 120))
+  || (x < CX0 && y > CY1 - 46 + rag(x, y, 700, 34, 0.05) + 0.12 * (CX0 - x))
 export function flankKind(x, y) {
-  const foot = x >= fm.x0 - 3 && x <= fm.x1 + 3 ? 0 : rag(x, y, 500, 10)
-  if (y <= fm.y1 + foot && x > fw.x1 + 2 + rag(x, y, 600, 4) && (x < fm.x0 || x > fm.x1 || y < fm.y0)) return 'mass'
-  if (x <= fw.x1 && (x < fw.x0 || y > fw.y1)) return 'water'
-  if (x <= fw.x1 + 4 && y < fw.y0) return 'water'
-  if (x < CX0 && y > fw.y1 + 2 + rag(x, y, 700, 4)) return 'water'
-  if (y > fs.y1 || (y >= fs.y0 && (x < fs.x0 || x > fs.x1))) return 'water'
-  // the shore's ends: slanting from the city's corner to the field's west end, ragged east of it
-  if (x < fs.x0 && y > CY1 && (x - CX0) * (fs.y0 - CY1) < (y - CY1) * (fs.x0 - CX0) + rag(x, y, 800, 120)) return 'water'
-  if (x > fs.x1 && y >= fs.y0 - 2 + rag(x, y, 900, 6)) return 'water'
-  return null
+  for (const name in CLOSING) if (bodyAt(name, x, y)) return fieldAt(name, x, y) ? null : CLOSING[name]
+  return seaAt(x, y) ? 'water' : null
 }
 // One cell of that land on builder cell (x, y), whose tile on the outside is
 // (X, Y): every pick by (X, Y), so both maps lay the same cell.

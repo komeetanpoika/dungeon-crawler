@@ -63,9 +63,9 @@ function walkFrom(x, d, may = () => true) {
   }
   return { at: (x, y) => x >= 0 && y >= 0 && x < W && y < H && seen[y * W + x] === 1, cells: seen }
 }
-// (north of d 0: south of it he is on the city's side, on the other map)
+// (north of the out line: south of it he is on the other map)
 // (from the land's first row behind the entrance, whatever was painted there)
-const fromEntrance = () => walkFrom(...openBy(240, MOUTH), (x, y) => depthOf(x, y) >= 0)
+const fromEntrance = () => walkFrom(...openBy(240, MOUTH), (x, y) => depthOf(x, y) > T.lines.out)
 // the open cell nearest [x, d]
 function openBy(x, d) {
   const c = T.cell(x, d)
@@ -107,7 +107,7 @@ test('the four sides are shut and the map is the size it was', () => {
     const { a, d } = T.adOf(x, y)
     n++
     assert.ok(a >= 20 && a < W - 20 && d <= 385, `he gets to ${a}, ${d}`)
-    if (d < MOUTH) assert.ok(a >= T.mouth.a0 && a <= T.mouth.a1, `he leaves the entrance sideways at ${a}, ${d}`)
+    if (d < MOUTH) assert.ok(T.inStrip(x, y) && (T.inField(x, y) || d >= T.body.share), `he leaves the entrance sideways at ${a}, ${d}`)
   }
   assert.ok(n > 55000, `${n} cells`)
 })

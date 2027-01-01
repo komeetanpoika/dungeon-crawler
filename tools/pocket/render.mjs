@@ -74,7 +74,7 @@ if (args.includes('--kaleva')) {
   const { exactWindow } = await import('../../renderer/pocket/mouth.js')
   for (const n of REGIONS) { const e = exactWindow(Ts[n]); console.log(`${n}: a switch is exact for a window up to ${e.w} x ${e.h} (the zone's room beyond the band, in tiles: ${JSON.stringify(e.room)})`) }
   // a switch line (d) across the mouth, as two outside or deep cells
-  const lineIn = (T, d, outside) => [T.mouth.a0, T.mouth.a1].map(a => { const c = T.cell(a, d); if (!outside) return [c.x, c.y]; const p = T.toOutside(c.x, c.y); return [p.X, p.Y] })
+  const lineIn = (T, d, outside) => [T.body.a0, T.body.a1].map(a => { const c = T.cell(a, d); if (!outside) return [c.x, c.y]; const p = T.toOutside(c.x, c.y); return [p.X, p.Y] })
 
   // the outside: each field's edge, each region's zone, the switch lines
   const edge = [], zone = []
@@ -108,11 +108,11 @@ if (args.includes('--kaleva')) {
     console.log('wrote', await overlay(file(name), marksOf(name), S, {
       fills: [{ c: 'rgba(59,130,246,0.18)', cells: dz }],
       lines: [
-        { c: '#fff', width: 3, pts: [xy({ a: T.mouth.a0, d: 0 }), xy({ a: T.mouth.a1, d: 0 })] },
-        { c: '#fff', width: 1, dash: [4, 4], pts: [xy({ a: T.mouth.a0, d: T.mouth.length }), xy({ a: T.mouth.a1, d: T.mouth.length })] },
+        { c: '#fff', width: 3, pts: [xy({ a: T.body.a0, d: 0 }), xy({ a: T.body.a1, d: 0 })] },
+        { c: '#fff', width: 1, dash: [4, 4], pts: [xy({ a: T.body.a0, d: T.body.share }), xy({ a: T.body.a1, d: T.body.share })] },
         { c: '#f97316', width: 2, pts: lineIn(T, T.lines.out) },
         { c: '#dc2626', width: 2, pts: lineIn(T, T.lines.in) },
-        { c: '#ef4444', width: 2, dash: [6, 4], pts: [xy({ a: Math.round((T.mouth.a0 + T.mouth.a1) / 2), d: 0 }), ...L.marks.map(xy), xy(L.place)] },
+        { c: '#ef4444', width: 2, dash: [6, 4], pts: [xy({ a: Math.round((T.body.a0 + T.body.a1) / 2), d: 0 }), ...L.marks.map(xy), xy(L.place)] },
       ],
       points: [
         ...L.marks.map(m => { const [x, y] = xy(m); return { x, y, c: '#ef4444', label: `${m.id}: ${m.name}` } }),
@@ -121,19 +121,19 @@ if (args.includes('--kaleva')) {
         ...d.finds.map(f => ({ x: f.x, y: f.y, c: '#22c55e', label: `find: ${f.id}` })),
         ...built,
       ],
-      legend: [['#fff', 'the mouth: the field\'s first row (dashed: its far wall)'], ['#3b82f6', 'shared zone'], ['#f97316', 'switch line out'], ['#dc2626', 'switch line in'], ['#ef4444', 'the way in, landmarks, the chain'], ['#3b82f6', 'place (its points pale)'], ['#22c55e', 'finds'], ...(lands[n].pieces ? [['#e879f9', 'what the plan built']] : [])],
+      legend: [['#fff', 'the region\'s edge by the city (dashed: as far in as the outside has it)'], ['#3b82f6', 'shared zone'], ['#f97316', 'switch line out'], ['#dc2626', 'switch line in'], ['#ef4444', 'the way in, landmarks, the chain'], ['#3b82f6', 'place (its points pale)'], ['#22c55e', 'finds'], ...(lands[n].pieces ? [['#e879f9', 'what the plan built']] : [])],
     }))
     if (!args.includes('--join')) continue
     // the join: the same tiles on both maps, the deep's box by its cells
     let far = -Infinity
-    for (let i = 0; i < dz.length; i += 2) { const { a, d: dd } = T.adOf(dz[i], dz[i + 1]); if (a >= T.mouth.a0 && a <= T.mouth.a1) far = Math.max(far, dd) }
-    const corners = [T.cell(T.mouth.a0 - 30, far - 60), T.cell(T.mouth.a1 + 30, far - 60), T.cell(T.mouth.a0 - 30, far + 60), T.cell(T.mouth.a1 + 30, far + 60)]
+    for (let i = 0; i < dz.length; i += 2) { const { a, d: dd } = T.adOf(dz[i], dz[i + 1]); if (a >= T.body.a0 && a <= T.body.a1) far = Math.max(far, dd) }
+    const corners = [T.cell(T.body.a0 - 30, far - 60), T.cell(T.body.a1 + 30, far - 60), T.cell(T.body.a0 - 30, far + 60), T.cell(T.body.a1 + 30, far + 60)]
     const x0 = Math.min(...corners.map(c => c.x)), x1 = Math.max(...corners.map(c => c.x)), y0 = Math.min(...corners.map(c => c.y)), y1 = Math.max(...corners.map(c => c.y))
     const none = { skin: null }
     const crop = f => Array.from({ length: y1 - y0 + 1 }, (_, j) => Array.from({ length: x1 - x0 + 1 }, (_, i) => f(x0 + i, y0 + j) ?? none))
     const deepCrop = crop((x, y) => d.map[y]?.[x])
     const outCrop = crop((x, y) => { const p = T.toOutside(x, y); return o.map[p.Y]?.[p.X] })
-    const farLine = [T.cell(T.mouth.a0 - 30, far + 0.5), T.cell(T.mouth.a1 + 30, far + 0.5)].map(c => [c.x - x0, c.y - y0])
+    const farLine = [T.cell(T.body.a0 - 30, far + 0.5), T.cell(T.body.a1 + 30, far + 0.5)].map(c => [c.x - x0, c.y - y0])
     for (const [m, sfx] of [[deepCrop, 'join'], [outCrop, 'join-outside']]) {
       const jn = `kaleva-${n}-${sfx}.png`
       console.log('wrote', await drawPieces(artsOf(m, []), { scale: 8, out: file(jn), squareAt }))

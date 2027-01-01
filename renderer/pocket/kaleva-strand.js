@@ -11,15 +11,14 @@
 // A square that shows one picture alone goes by that picture's own name; what is painted
 // over another, and all of a cliff or a tall rock, is on the strand's own sheet of squares
 // (assets/kaleva/strand-squares.png, 'tide_<n>'); that foam is on another (strand-spray.png).
-// Its entrance lies in the mouth's field, which both maps hold: set tiles (strip.js), or as
-// strand-wood.js lays it.
+// Its entrance, an islet of pines joined to the city's shore, is set tiles (strip.js), or as strand-wood.js lays it.
 // Pure in the plan and the pictures; DOM-free, and never part of the game.
 import { RANKS, plainFor } from '../data/strand-beds.js'
 import { THINGS, SHADES, thingSquare } from '../data/strand-things.js'
 import { squareName } from '../data/monuments.js'
 import { KALEVA_SEED } from './kaleva.js'
 import { CHAINS } from './kaleva-chain.js'
-import { deepBuilder, layBeside } from './deep-parts.js'
+import { deepBuilder, layBeside, wholeAcross } from './deep-parts.js'
 import { grassSkin, dirtSkin } from './plan-ground.js'
 import { kindFor, setKind, setWater } from './kaleva-land.js'
 import { hidesOf } from './monuments.js'
@@ -58,13 +57,24 @@ function lay(T, files) {
     else b.block(x, y)
   }
   layStrip(b, strand.entrance)
+  wholeAcross(b, T)
   const dressed = dressing(strand, own), place = { ...placeOf(strand, names.placeId), ...movesOf(strand), lights: lightsOf(strand, dressed) }
   for (const layer of ['under', 'over']) for (const [, s] of [...dressed[layer]].sort((p, q) => p[0] - q[0])) s.name ??= squares.add(s.dots)
   const stands = standing(strand), foam = { breaks: (x, y, ends) => spray.add(dressed.feet.get((y - 1) * W + x), CRASH + ends), beside: west => spray.add(half(west), SOUTH) }
   return {
     T, b, rng, nearStamp: new Uint8Array(T.w * T.h), planned: false, laid, place, finds: [], places: [], blocked: [], monuments: strand.places, squares, spray,
-    dress: map => { dress(map, dressed); place.waves = wavesOf(map, (x, y) => stands[y * W + x] === 1, foam) },
+    dress: (map, outside) => {
+      dress(map, dressed)
+      place.waves = wavesOf(map, (x, y) => stands[y * W + x] === 1, foam)
+      place.outer = outerWaves(T, outside)
+    },
   }
+}
+// The waves on the outside map past what both maps hold, on the rest of its lagoon (lagoon.js), by the strand's own tiles.
+function outerWaves(T, outside) {
+  const all = wavesOf(outside, (x, y) => /_stone_/.test(outside[y][x].overlay ?? '')), { dx, dy } = T.offset, out = []
+  for (let i = 0; i < all.length; i += 3) if (all[i + 2] >= 2 * T.zoneBox.Y1) out.push(all[i], all[i + 1] + 2 * dx, all[i + 2] + 2 * dy)
+  return out
 }
 const country = { name: 'strand', barrier: setWater, lay }
 export { country as strand }

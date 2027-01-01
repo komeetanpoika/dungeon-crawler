@@ -36,12 +36,13 @@
 // and while she lives there is a thief again each morning.
 // Where a game begins (outside, by the city's well): `wakes`, said to who wakes there; and what `lies` there, for the
 // warrior begins with empty hands.
-export const START = { wakes: 'You wake by the city, where you began.', lies: [{ x: 191, y: 157, holds: { weapon: 'hatchet' } }] }
+import { SPAWN } from '../pocket/kaleva.js'
+export const START = { wakes: 'You wake by the city, where you began.', lies: [{ x: SPAWN.x, y: SPAWN.y + 3, holds: { weapon: 'hatchet' } }] }
 
 export const LIFE = {
   mountain: {
     places: [
-      { id: 'fire', kind: 'way', title: 'The first fire', at: [232, 447], stand: [234, 446], who: [], fire: [229, 448], blue: true, wakes: 'You wake by the first fire.' },
+      { id: 'fire', kind: 'way', title: 'The first fire', at: [232, 441], stand: [234, 440], who: [], fire: [229, 442], blue: true, wakes: 'You wake by the first fire.' },
       { id: 'stone', kind: 'way', title: 'The leaning stone', at: [242, 299], stand: [247, 302], who: [], fire: [246, 299], blue: true, wakes: 'You wake by the fire at the leaning stone.' },
       { id: 'graves', kind: 'camp', title: 'The old graves', at: [160, 223], stand: [173, 223], roam: 4, chest: [160, 220], holds: { rung: 2 },
         who: [['ghost-1', 157, 223], ['ghost-2', 163, 224]] },
@@ -73,7 +74,7 @@ export const LIFE = {
         who: [['wizard-1', 222, 153], ['ghost-1', 218, 155], ['ghost-2', 226, 156]] },
       { id: 'bowl', kind: 'end', title: 'Louhi\'s lock', at: [224, 234], stand: [224, 241], who: [['pohjanvahti-1', 224, 233]] },
     ],
-    way: [['bat-1', 243, 425], ['wolf-1', 266, 338], ['bat-2', 220, 252]],
+    way: [['bat-1', 241, 418], ['wolf-1', 266, 338], ['bat-2', 220, 252]],
     beasts: [['deer-1', 248, 366], ['deer-2', 261, 380], ['deer-3', 230, 313], ['boar-1', 226, 402], ['boar-2', 253, 401], ['mouse-1', 243, 440], ['mouse-2', 213, 262]],
   },
 

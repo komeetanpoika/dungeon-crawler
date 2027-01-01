@@ -32,8 +32,8 @@ describe('the mountain is lived in', () => {
     const w = lived(), all = w.everything().filter(e => e.lifeKey?.startsWith('mountain/')), count = f => all.filter(f).length
     assert.deepEqual([count(e => e.maxHp !== undefined), count(e => e.type === 'campfire'), count(e => e.type === 'chest')], [54, 10, 15])
     assert.equal(new Set(all.map(e => e.lifeKey)).size, 79)
-    // on the outside's list while he is there: what stands in the mouth, which is both maps' (48 and 416 tiles apart)
-    assert.deepEqual(w.state.entities.filter(e => all.includes(e)).map(e => [e.lifeKey, e.x, e.y]).sort(), [['mountain/beasts/mouse-1', 243 - 48, 440 - 416], ['mountain/fire/fire', 229 - 48, 448 - 416]])
+    // none of them stands in the mouth, where both maps would have it: what one sees of the mountain from outside is empty
+    assert.deepEqual(w.state.entities.filter(e => all.includes(e)).map(e => e.lifeKey), [])
     w.walkIn()
     assert.deepEqual(['mountain', 'outside'].map(m => w.listOf(m).filter(e => all.includes(e)).length), [79, 0])
   })
@@ -167,12 +167,12 @@ describe('when the party has gone', () => {
     assert.equal(w.list('mountain/keep/guard-1'), 'mountain')
   })
   // (animals have no ground: one that is hurt comes after the party as far as it goes)
-  for (const [way, go] of [['when it is by the city', w => w.put(191, 154).frame()], ['when it has gone in again', w => w.walkIn()]]) it(`an animal that came out by the mouth after it is where it lives, ${way}`, () => {
+  for (const [way, go] of [['when it is by the city', w => w.put(191, 170).frame()], ['when it has gone in again', w => w.walkIn()]]) it(`an animal that came out by the mouth after it is where it lives, ${way}`, () => {
     const NAME = 'mountain/beasts/boar-1', post = entriesOf('mountain').find(n => n.name === NAME), w = lived({ where: 'mountain' }), boar = w.at(NAME)
     Object.assign(boar, { x: w.lead.x, y: w.lead.y, px: w.lead.px, py: w.lead.py, hp: boar.hp - 1, inCombat: true })
     w.walkOut()
     assert.equal(w.list(NAME), 'outside')
-    Object.assign(w.at(NAME), { x: 191, y: 110, px: 191 * 32 + 16, py: 110 * 32 + 16 })   // (well out of the mouth)
+    Object.assign(w.at(NAME), { x: 191, y: 126, px: 191 * 32 + 16, py: 126 * 32 + 16 })   // (well out of the mouth)
     go(w)
     const { x, y, hp, maxHp, inCombat } = w.at(NAME)
     assert.deepEqual([w.list(NAME), x, y, hp, !!inCombat, NAME in w.life.record.gone], ['mountain', post.x, post.y, maxHp, false, false])

@@ -9,8 +9,7 @@ import assert from 'node:assert/strict'
 import { makeKaleva, kalevaSteps, buildInSteps, signsFor, landAt } from '../renderer/pocket/kaleva-session.js'
 import { enterPocket, tickPocket } from '../renderer/pocket/session.js'
 import { switchesIn, switchesOut } from '../renderer/pocket/mouth-session.js'
-import { MARGIN } from '../renderer/pocket/mouth.js'
-import { REGIONS, SPAWN } from '../renderer/pocket/kaleva.js'
+import { REGIONS, SPAWN, axesOf, bodyAt } from '../renderer/pocket/kaleva.js'
 import { sightNow } from '../renderer/wilds/storm.js'
 import { SIGHT, BEACON_RANGE } from '../renderer/wilds/desert.js'
 import { TILE } from '../renderer/systems/entities.js'
@@ -122,7 +121,7 @@ test('built in steps (the game\'s way, a frame between them) it is the same map,
   for (const name of REGIONS) assert.equal(digest(q.regions[name].map), fresh[name], name)
 })
 
-// ---- the switch lines across the whole band, the field's flanks among it ----
+// ---- the switch lines ----
 const ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 // the walkable cells of `map` reached from `from`, never into a cell `stop` holds
 function flood(map, from, stop) {
@@ -144,49 +143,26 @@ function behindMouth(n) {
   const { topology: T, map } = p.regions[n], mid = Math.round((T.mouth.a0 + T.mouth.a1) / 2)
   for (let k = 0; ; k++) for (const a of [mid - k, mid + k]) { const c = T.cell(a, T.mouth.length); if (walkable(map, c.x, c.y)) return c }
 }
-// the outside's cells reached from the spawn and the cells where a step from
-// them switches him (by `rule`, an outside cell's region or null), by region:
-// those beside the field past the in line, and the switching ones
-function outsideWalk(rule) {
-  const O = p.outside.map, w = O[0].length, h = O.length, seen = flood(O, SPAWN, (X, Y) => !!rule(X, Y))
-  const by = Object.fromEntries(REGIONS.map(n => [n, { past: [], frontier: new Set() }]))
-  for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) {
+// (on the outside a region is a thing one walks round: that one can, all the way, and trees felled too: kaleva-join.test.js)
+test('from the spawn, no walk on the outside gets onto a region past its in line unswitched; the switch lands on the deep\'s same cell, walked on and reached from the land behind the mouth', () => {
+  const O = p.outside.map, w = O[0].length, seen = flood(O, SPAWN, (X, Y) => !!switchesIn(p, X, Y))
+  const by = Object.fromEntries(REGIONS.map(n => [n, { on: [], beside: 0, frontier: new Set() }]))
+  for (let Y = 0; Y < O.length; Y++) for (let X = 0; X < w; X++) {
     if (!seen[Y * w + X]) continue
-    for (const n of REGIONS) {
-      const T = p.regions[n].topology, q = T.toDeep(X, Y), { a, d } = T.adOf(q.x, q.y)
-      if (d >= T.lines.in && d < T.mouth.length + MARGIN && a >= T.mouth.a0 - 14 && a <= T.mouth.a1 + 14) by[n].past.push(`${X},${Y} (a ${a}, d ${d})`)
-    }
-    for (const [dx, dy] of ORTHO) {
-      const nx = X + dx, ny = Y + dy
-      const n = walkable(O, nx, ny) ? rule(nx, ny) : null
-      if (n) by[n].frontier.add(ny * w + nx)
-    }
+    for (const n of REGIONS) if (axesOf(n, X, Y).d >= p.regions[n].topology.lines.in) { if (bodyAt(n, X, Y)) by[n].on.push(`${X},${Y}`); else by[n].beside++ }
+    for (const [dx, dy] of ORTHO) { const n = walkable(O, X + dx, Y + dy) ? switchesIn(p, X + dx, Y + dy) : null; if (n) by[n].frontier.add((Y + dy) * w + X + dx) }
   }
-  return by
-}
-// the region's field alone, nothing beside it
-const byFieldAlone = (X, Y) => REGIONS.find(n => { const T = p.regions[n].topology, q = T.toDeep(X, Y); return T.inField(q.x, q.y) && T.adOf(q.x, q.y).d >= T.lines.in }) ?? null
-
-test('from the spawn, no walk on the outside passes a region\'s in line unswitched, beside its field or in it; the switch lands on the deep\'s same cell, walked on and reached from the land behind the mouth', () => {
-  const now = outsideWalk((X, Y) => switchesIn(p, X, Y)), alone = outsideWalk(byFieldAlone), w = p.outside.map[0].length
   for (const n of REGIONS) {
-    const T = p.regions[n].topology, R = p.regions[n]
-    assert.ok(now[n].past.length === 0, `${n}: ${now[n].past.length} cells past the in line reached unswitched: ${now[n].past.slice(0, 6).join(' ')}`)
-    // (a) every cell where a walk switches him: its deep cell, the same place, walked on and reached from behind the mouth
-    const deepSeen = flood(R.map, behindMouth(n), () => false), dw = R.map[0].length
-    let rim = 0
-    for (const i of now[n].frontier) {
-      const X = i % w, Y = (i / w) | 0, q = T.toDeep(X, Y)
-      assert.ok(walkable(R.map, q.x, q.y), `${n}: switched at ${X},${Y} onto the deep's ${q.x},${q.y}, not walked on`)
-      assert.ok(deepSeen[q.y * dw + q.x] === 1, `${n}: switched at ${X},${Y} onto the deep's ${q.x},${q.y}, not reached from the land behind`)
-      if (!T.inField(q.x, q.y)) rim++
+    const { topology: T, map } = p.regions[n], deepSeen = flood(map, behindMouth(n), () => false), dw = map[0].length, { on, beside, frontier } = by[n]
+    assert.deepEqual(on, [], n)
+    assert.ok(beside > 1500, `${n}: ${beside} cells beside it and behind it`)
+    // every cell where a walk switches him: at the line, its deep cell the same place, walked on and reached from behind the mouth
+    for (const i of frontier) {
+      const X = i % w, Y = (i - X) / w, q = T.toDeep(X, Y)
+      assert.equal(axesOf(n, X, Y).d, T.lines.in, `${n}: switched at ${X},${Y}`)
+      assert.ok(walkable(map, q.x, q.y) && deepSeen[q.y * dw + q.x] === 1, `${n}: switched at ${X},${Y} onto the deep's ${q.x},${q.y}, not walked on or not reached from the land behind`)
     }
-    // (an entrance of set tiles is as open as it was painted)
-    assert.ok(now[n].frontier.size > (strips[n] ? 0 : 50), `${n}: ${now[n].frontier.size} cells switch`)
-    // (d) nothing beside a field is walked to: the field alone switches the same cells
-    // (who gets there none the less is switched too: mouth-session.test.js)
-    assert.ok(alone[n].past.length === 0 && rim === 0, `${n}: ${alone[n].past.length} past by the field alone, ${rim} rim cells switch`)
-    assert.ok(now[n].frontier.size === alone[n].frontier.size && [...now[n].frontier].every(i => alone[n].frontier.has(i)), `${n}: not the field's cells`)
+    assert.ok(frontier.size >= 5 && frontier.size < 40, `${n}: ${frontier.size} cells switch`)
   }
 })
 
@@ -212,13 +188,13 @@ test('(b) in a deep, no walk back through the mouth reaches the out line unswitc
   }
 })
 
-test('(c) between the lines, across the band (the field and its flanks), neither map switches', () => {
+test('(c) between the lines, across the region, neither map switches', () => {
   for (const n of REGIONS) {
     const T = p.regions[n].topology
     let k = 0
-    for (let a = T.mouth.a0 - 14; a <= T.mouth.a1 + 14; a++) for (let d = T.lines.out + 1; d < T.lines.in; d++) {
+    for (let a = T.body.a0; a <= T.body.a1; a++) for (let d = T.lines.out + 1; d < T.lines.in; d++) {
       const c = T.cell(a, d), o = T.toOutside(c.x, c.y)
-      if (!walkable(p.regions[n].map, c.x, c.y)) continue
+      if (!T.inField(c.x, c.y) || !walkable(p.regions[n].map, c.x, c.y)) continue
       assert.ok(switchesIn(p, o.X, o.Y) === null && !switchesOut(p, n, c.x, c.y), `${n}: a ${a}, d ${d} switches`)
       k++
     }
@@ -228,7 +204,7 @@ test('(c) between the lines, across the band (the field and its flanks), neither
 
 test('a teleport onto the outside\'s field past the in line, off the zone: the next tick switches him onto the same cell', () => {
   for (const n of REGIONS) {
-    const s = start(p), T = p.regions[n].topology, d = T.mouth.length - 6
+    const s = start(p), T = p.regions[n].topology, d = T.body.share + 1
     let at = null
     for (let a = T.mouth.a0; a <= T.mouth.a1 && !at; a++) {
       const c = T.cell(a, d), o = T.toOutside(c.x, c.y)

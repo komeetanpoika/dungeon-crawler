@@ -1,14 +1,14 @@
 // A region's entrance as set tiles (docs: the design "Pocket regions by plan",
-// section 3). Its first T.mouth.length tiles in from the city, the field both
-// maps hold (mouth.js), are plain land kept in
+// section 3). Its first T.mouth.length tiles in from the city, but for what of
+// them is the outside's own land (mouth.js inStrip), are plain land kept in
 // renderer/data/pocket/strip-<region>.json: painted in the tile editor and taken
 // back by a command (tools/pocket/strip.mjs), and laid as they are. The land
 // behind is laid round them (planned-deep.js), and no rule changes a cell.
 //
 // A strip is { region, x, y, w, h, names, ground, prop, marks }: the mouth's box
 // on the region's map, (x, y) its north-west cell there. `ground` and `prop` are
-// rows of numbers into `names`, -1 for none (a cell of the box that is not the
-// field's has neither); peat and moss go by the ground's name and a letter
+// rows of numbers into `names`, -1 for none (a cell of the box that is the
+// outside's has neither); peat and moss go by the ground's name and a letter
 // (kaleva-land.js groundName), and so do the strand's own grounds; no edge or bank is
 // drawn in them, those are drawn over the whole map later. Its water is one ground:
 // from a certain row in from the city on it is laid as the strand's sea. `marks`, [{ x, y, open }] in the strip's own cells, are
@@ -29,7 +29,6 @@ import { kalevaMouth } from './mouth.js'
 import { MARKER, POINTERS } from './kaleva-kit.js'
 import { PAIRS, SMALL_OF } from './kaleva-growth.js'
 import { pickH, groundName, layNamed, setKind, kindFor } from './kaleva-land.js'
-import { STRAND } from './plan-strand.js'
 import { isLoose, isRock, noBody } from './stones.js'
 
 export const JOIN = 8
@@ -90,7 +89,7 @@ export function stripFrom({ T, b }) {
   const box = boxOf(T), name = i => i < 0 ? null : b.palette[i]
   const strip = makeStrip(T.name, (x, y) => {
     const X = box.x + x, Y = box.y + y
-    if (!T.inField(X, Y)) return null
+    if (!T.inStrip(X, Y)) return null
     const ground = groundName(b, X, Y).replace(/~sea$/, ''), prop = name(b.prop[Y][X]), open = b.walkG[Y][X]
     return open === walkOf(ground, prop) ? { ground, prop } : { ground, prop, open }
   })
@@ -109,7 +108,7 @@ export function layStrip(b, strip) {
     if (!c) continue
     b.clearProp(X, Y)
     if (c.ground) layNamed(b, X, Y, c.ground)
-    if (c.ground && isWaterSkin(c.ground) && strip.region === 'strand' && depthIn(T, strip, x, y) >= STRAND.entrance.own) setKind(b, X, Y, kindFor('sea'))
+    if (c.ground && isWaterSkin(c.ground) && strip.region === 'strand') setKind(b, X, Y, kindFor('sea'))
     if (c.prop) b.p(X, Y, c.prop)
     if (walkOf(c.ground, c.prop, c.open)) b.unblock(X, Y); else b.block(X, Y)
   }
@@ -131,7 +130,7 @@ export function walkOf(ground, prop, mark) {
 // has that tile here.
 export function checkStrip(strip, { T, loads }) {
   const { w, h } = strip, faults = [], cells = [], key = (x, y) => y * w + x
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push(T.inField(strip.x + x, strip.y + y) ? stripCell(strip, x, y) ?? { ground: null, prop: null } : null)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push(T.inStrip(strip.x + x, strip.y + y) ? stripCell(strip, x, y) ?? { ground: null, prop: null } : null)
   const at = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? null : cells[key(x, y)]
   const say = (i, why, name) => { const { a, d } = T.adOf(strip.x + i % w, strip.y + Math.floor(i / w)); faults.push({ a, d, why, ...(name ? { name } : {}) }) }
   const each = f => cells.forEach((c, i) => { if (c) f(c, i % w, Math.floor(i / w), i) })
@@ -160,8 +159,8 @@ export function checkStrip(strip, { T, loads }) {
     for (const i of seen) for (const j of beside(i, w, h)) if (may(j)) seen.add(j)
     return seen
   }
-  const near = new Map()   // the open cell nearest the city in each column of the field
-  each((c, x, y, i) => { const { a, d } = T.adOf(strip.x + x, strip.y + y); if (!near.has(a) || d < near.get(a).d) near.set(a, { d, i }) })
+  const near = new Map()   // the cell nearest the city in each column of the field
+  each((c, x, y, i) => { if (!T.inField(strip.x + x, strip.y + y)) return; const { a, d } = T.adOf(strip.x + x, strip.y + y); if (!near.has(a) || d < near.get(a).d) near.set(a, { d, i }) })
   const into = flood([...near.values()].map(n => n.i).filter(i => open[i]), i => open[i])
   const past = i => open[i] && deep(i) > T.lines.out
   const on = flood(cells.map((_, i) => i).filter(i => past(i) && deep(i) === T.mouth.length - 1), past)
