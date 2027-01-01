@@ -182,7 +182,7 @@ for (const region of NAMES) describe(`on the real land: the ${region}`, () => {
   it('finds the path: from the mouth, by the landmarks, to the end', () => {
     assert.ok(Math.abs(path.way.length - W.path) <= 4, `${path.way.length} tiles`)
     const [first, last] = [path.way[0], path.way.at(-1)]
-    assert.ok(Math.abs(T.adOf(...first).d - T.lines.in) <= 3 && Math.hypot(last[0] - W.ends[0], last[1] - W.ends[1]) <= 3, `${first} to ${last}`)
+    assert.ok(Math.abs(T.adOf(...first).d - T.lines.in) <= 5 && Math.hypot(last[0] - W.ends[0], last[1] - W.ends[1]) <= 3, `${first} to ${last}`)
     assert.ok(path.way.every(([x, y]) => open(x, y) && off(x, y) === 0))
     // (and what is asked below can be answered with yes: one who stands by the path sees it)
     const [x, y] = path.way[130]

@@ -1,7 +1,6 @@
 // The strand's entrance as set tiles (renderer/data/pocket/strip-strand.json): what kaleva-strip.test.js asks of
 // the mountain's and of painting in general, asked of this one where it is another: it has the strand's own grounds
-// among its tiles, the sea on both sides, and in it the land goes over from the city's country to the strand's
-// (strand-wood.js). As there, no more is asked of the painted one than that it is sound; the rest is tried on the
+// among its tiles, and it is an islet with water on both sides (strand-wood.js). As there, no more is asked of the painted one than that it is sound; the rest is tried on the
 // entrance as its rules lay it. Tiles here are the strand's own, [x, y]; a row is counted from the city.
 import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,7 +16,6 @@ import { JOIN, stripCell, stripFrom, checkStrip, walkOf } from '../renderer/pock
 import { bedsOn } from '../renderer/pocket/kaleva-coast.js'
 import { grassSkin } from '../renderer/pocket/plan-ground.js'
 import { layStrandParts } from '../renderer/pocket/strand-dress.js'
-import { sandSkinAt } from '../renderer/wilds/desert-art.js'
 import { splitTone } from '../renderer/data/kaleva-tones.js'
 import { readGrounds, makePainter, LAYERS, COLUMNS } from '../renderer/render/beds.js'
 import { isWaterSkin } from '../renderer/terrain/lib.js'
@@ -30,7 +28,7 @@ import { readPng } from '../tools/png-read.mjs'
 import { same, painted } from './helpers/strips.js'
 import { paperOf } from './helpers/paper.js'
 
-const T = kalevaMouth('strand'), LENGTH = T.mouth.length, { x0, y0, x1, y1 } = ENTRANCE, PALE = 18, OWN = 30
+const T = kalevaMouth('strand'), LENGTH = T.mouth.length, { x0, y0, x1, y1 } = ENTRANCE
 const files = given(), set = files.strips.strand, unset = layRegion('strand', null, files.monuments, files), own = stripFrom(unset)
 const at = (x, y, strip = own) => stripCell(strip, x - strip.x, y - strip.y), row = y => y - y0
 // what a cell of it is: 'pale', 'grass', 'earth', 'water', or a ground of the strand's own
@@ -100,8 +98,8 @@ test('dry sand, wet sand, heath and pale sand painted side by side are laid so o
   for (const { map, dx, dy } of maps) {
     for (let y = BY; y < BY + 8; y++) for (let x = BX; x < BX + 16; x++) {
       const c = map[y + dy][x + dx], { skin, tone } = splitTone(PAINT[what(x, y)])
-      // (against the wood's grass round it pale sand has the soft edge it always had)
-      const rim = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => /^ow_grass/.test(map[y + v + dy][x + u + dx].skin) && !map[y + v + dy][x + u + dx].bed)
+      // (against the wood's grass and the trail round it pale sand has the soft edge it always had)
+      const rim = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => /^ow_(grass|dirt)/.test(map[y + v + dy][x + u + dx].skin) && !map[y + v + dy][x + u + dx].bed)
       if (what(x, y) === 'pale' && rim) assert.match(c.skin, /^ow_sand_(edge|ripple)_/); else assert.equal(c.skin, skin, `${x},${y}`)
       assert.equal(c.bed ?? null, tone, `${x},${y}`)
       assert.ok(isWalkable(c.tile, c))
@@ -122,13 +120,10 @@ test('dry sand, wet sand, heath and pale sand painted side by side are laid so o
   }
 })
 
-test('water from row 30 on is the strand\'s, shallow or deep, before it the city\'s', () => {
-  let citys = 0, strands = 0
-  for (const { map, dx, dy } of laid.maps) for (const [x, y] of cells(c => isWaterSkin(c.ground))) {
-    const bed = map[y + dy][x + dx].bed ?? null
-    if (row(y) >= OWN) { strands++; assert.ok(['sea', 'shoal'].includes(bed), `${x},${y}: ${bed}`) } else { citys++; assert.equal(bed, null, `${x},${y}`) }
-  }
-  assert.ok(citys > 200 && strands > 2000, `${citys} ${strands}`)
+test('all its water is the strand\'s, shallow or deep, on both maps', () => {
+  let strands = 0
+  for (const { map, dx, dy } of laid.maps) for (const [x, y] of cells((c, x, y) => isWaterSkin(c.ground) && T.inField(x, y))) { strands++; assert.ok(['sea', 'shoal'].includes(map[y + dy][x + dx].bed), `${x},${y}: ${map[y + dy][x + dx].bed}`) }
+  assert.ok(strands > 250, `${strands}`)
 })
 
 test('the trail runs from the city\'s road through the wood and ends where the yellow sand begins', () => {
@@ -145,26 +140,24 @@ test('the trail runs from the city\'s road through the wood and ends where the y
   const end = Math.max(...todo.map(([, y]) => y))
   for (let y = first; y < end; y++) assert.ok(todo.filter(([, v]) => v === y).length >= 2, `row ${row(y)}: under two wide`)
   assert.ok(todo.every(([x, y]) => walkOf(at(x, y).ground, at(x, y).prop, at(x, y).open)))
-  assert.ok(row(end) >= OWN && todo.filter(([, y]) => y === end).some(([x]) => groundOf(at(x, end + 1)) === 'dry'), `it ends in row ${row(end)}`)
-  // trees to both sides of it, but for where the pale sand runs in and the last few rows
+  assert.ok(row(end) > 50 && todo.filter(([, y]) => y === end).some(([x]) => groundOf(at(x, end + 1)) === 'dry'), `it ends in row ${row(end)}`)
+  // trees to both sides of it, but for the neck he comes in by and the last rows, where it comes out of the wood
   const lone = []
-  for (let y = y0 + PALE + 4; y < end - 6; y++) { const [x] = todo.find(([, v]) => v === y), tree = d => Array.from({ length: 16 }, (_, k) => at(x + d * (k + 1), y)?.prop).some(isGrowth); if (!tree(1) || !tree(-1)) lone.push(row(y)) }
+  for (let y = y0 + 14; y < end - 12; y++) { const [x] = todo.find(([, v]) => v === y), tree = d => Array.from({ length: 16 }, (_, k) => at(x + d * (k + 1), y)?.prop).some(isGrowth); if (!tree(1) || !tree(-1)) lone.push(row(y)) }
   assert.ok(lone.length <= 8, `no wood beside it in rows ${lone}`)
 })
 
-test('the two sands never meet', () => {
-  const pale = cells(c => groundOf(c) === 'pale'), yellow = cells(c => ['dry', 'wet'].includes(groundOf(c)))
-  assert.ok(pale.length > 400 && yellow.length > 600, `${pale.length} ${yellow.length}`)
-  assert.deepEqual(pale.filter(([, y]) => row(y) > PALE), [], 'pale sand too far in')
-  assert.deepEqual(yellow.filter(([, y]) => row(y) < OWN), [], 'yellow sand too far out')
-  // it runs out in tongues: how far in, column by column, differs by many tiles, and some reach nearly as far as they may
-  const deep = Array.from({ length: x1 - x0 + 1 }, (_, i) => Math.max(0, ...pale.filter(([x]) => x === x0 + i).map(([, y]) => row(y))))
-  assert.ok(deep.filter(d => d >= PALE - 3).length >= 8 && deep.filter(d => d > 0 && d <= 8).length >= 25, deep.join(' '))
-  // and the wood comes down to the water between the two
-  for (const y of [y0 + 22, y0 + 26]) { const land = cells((c, x, v) => v === y && groundOf(c) !== 'water').map(([x]) => x); for (const x of [Math.min(...land), Math.max(...land)]) assert.equal(groundOf(at(x, y)), 'grass', `${x},${y}`) }
+// (the city's sand ends before it, at the neck)
+test('it has none of the city\'s pale sand, and its own all round the wood', () => {
+  assert.deepEqual(cells(c => groundOf(c) === 'pale'), [])
+  for (let y = y0 + 8; y < y0 + 40; y++) {
+    const land = cells((c, u, v) => v === y && T.inField(u, v) && !['water', 'shoal', 'sea'].includes(groundOf(c))).map(([x]) => x)
+    for (const x of [Math.min(...land), Math.max(...land)]) assert.ok(['wet', 'dry'].includes(groundOf(at(x, y))), `${x},${y}: ${groundOf(at(x, y))}`)
+  }
 })
 
-test('no two grounds meet in a straight line for more than 7 tiles', () => {
+// (its shores run along the way for 40 tiles: the deep's edge before the shallows is the straightest of them)
+test('no two grounds meet in a straight line for more than 20 tiles', () => {
   const long = [], name = (x, y) => groundOf(at(x, y)) ?? null
   for (const [dx, dy] of [[1, 0], [0, 1]]) for (let l = 0; l < 150; l++) {
     let was = null, n = 0
@@ -172,39 +165,35 @@ test('no two grounds meet in a straight line for more than 7 tiles', () => {
       const x = x0 + (dx ? c : l), y = y0 + (dx ? l : c), p = name(x, y), q = name(x + dy, y + dx), met = p && q && p !== q && ![p, q].includes('earth') ? `${p} ${q}` : null
       n = met && met === was ? n + 1 : 1
       was = met
-      if (met && n === 8) long.push(`${met} at ${x},${y}`)
+      if (met && n === 21) long.push(`${met} at ${x},${y}`)
     }
   }
   assert.deepEqual(long, [])
 })
 
-test('the wood\'s grass is the game\'s, tile for tile, and so is its pale sand', () => {
-  for (const [x, y] of cells(c => ['grass', 'pale'].includes(groundOf(c)))) {
+test('the wood\'s grass is the game\'s, tile for tile, and a wood it is', () => {
+  for (const [x, y] of cells(c => groundOf(c) === 'grass')) {
     const c = at(x, y), { X, Y } = T.toOutside(x, y)
-    assert.equal(c.ground, groundOf(c) === 'grass' ? grassSkin(KALEVA_SEED, X, Y) : sandSkinAt(KALEVA_SEED, X, Y), `${x},${y}`)
+    assert.equal(c.ground, grassSkin(KALEVA_SEED, X, Y), `${x},${y}`)
   }
-  // a wood it is: pines by the hundred, most of them tall
+  // pines by the score, most of them tall
   const tall = cells(c => c.prop === 'ow_tree_pine_trunk').length, small = cells(c => c.prop === 'ow_tree_small').length
-  assert.ok(tall > 600 && small > 100 && small < tall, `${tall} tall, ${small} small`)
-  // first here and there on the sand, then more, then the wood
-  const trees = (from, to) => { const land = cells((c, x, y) => row(y) >= from && row(y) < to && groundOf(c) !== 'water'); return land.filter(([x, y]) => isGrowth(at(x, y).prop)).length / land.length }
-  assert.ok(trees(0, 6) > 0 && trees(0, 6) < trees(6, 14) && trees(6, 14) < trees(20, 34), [trees(0, 6), trees(6, 14), trees(20, 34)].map(v => v.toFixed(2)).join(' '))
+  assert.ok(tall > 80 && small > 10 && small < tall, `${tall} tall, ${small} small`)
+  // none on the neck, then more and more
+  const trees = (from, to) => { const land = cells((c, x, y) => row(y) >= from && row(y) < to && T.inField(x, y) && !['water', 'shoal', 'sea'].includes(groundOf(c))); return land.filter(([x, y]) => isGrowth(at(x, y).prop)).length / land.length }
+  assert.ok(trees(0, 6) === 0 && trees(6, 16) < trees(20, 34) && trees(20, 34) > 0.1, [trees(0, 6), trees(6, 16), trees(20, 34)].map(v => v.toFixed(2)).join(' '))
 })
 
-test('the two shores change under a group of boulders, one on each side of the wood', () => {
-  const groups = [[], []]
-  for (const [x, y] of cells(c => /^ow_kaleva_stone_/.test(c.prop ?? ''))) groups[x < 240 ? 0 : 1].push([x, y])
-  for (const g of groups) assert.ok(g.length >= 12 && g.every(([, y]) => Math.abs(row(y) - OWN) <= 5), `${g.length} tiles of boulders`)
+// The city's shore is drawn with a brown bank, the strand's with surf: where the lagoon's beach comes to the one on the
+// outside map (lagoon.js STONES_BY) lies a group of boulders, to the west and to the east of the way.
+test('the two shores change under a group of boulders, one on each side of the islet', () => {
+  const { outside } = laid, groups = [[], []], banks = [], beds = []
+  for (let y = 262; y < 291; y++) for (let x = 130; x < 250; x++) { const c = outside[y][x]; if (/^ow_kaleva_stone_/.test(c.overlay ?? '')) groups[x < 191 ? 0 : 1].push([x, y]); if (c.bed) beds.push([x, y]); else if (/_(bank|shore|k)_/.test(c.skin)) banks.push([x, y]) }
   const near = (list, x, y, r) => list.some(([a, b]) => Math.hypot(a - x, b - y) <= r)
-  for (const { map, dx, dy } of laid.maps) {
-    const banks = [], beds = []
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { if (!at(x, y)) continue; const c = map[y + dy][x + dx]; if (c.bed) beds.push([x, y]); else if (/_(bank|shore|k)_/.test(c.skin)) banks.push([x, y]) }
-    const close = banks.filter(([x, y]) => near(beds, x, y, 3))
-    assert.ok(banks.length > 40 && close.length > 0, `${banks.length} ${close.length}`)
-    assert.deepEqual(close.filter(([x, y]) => !near(groups.flat(), x, y, 3)), [], 'a bank by a bed, and no boulders there')
-    // the last of the bank on either side is under a boulder or right beside one
-    for (const side of [x => x < 240, x => x >= 240]) { const last = banks.filter(([x]) => side(x)).sort((a, b) => b[1] - a[1])[0]; assert.ok(near(groups.flat(), ...last, 1.5), `the bank ends at ${last}`) }
-  }
+  for (const g of groups) assert.ok(g.length >= 8, `${g.length} tiles of boulders`)
+  const close = banks.filter(([x, y]) => near(beds, x, y, 3))
+  assert.ok(banks.length > 40 && close.length > 0, `${banks.length} ${close.length}`)
+  assert.deepEqual(close.filter(([x, y]) => !near(groups.flat(), x, y, 3)), [], 'a bank by a bed, and no boulders there')
 })
 
 test('no cliff and no tall rock in it', () => {

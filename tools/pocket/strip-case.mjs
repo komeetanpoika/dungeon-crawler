@@ -13,7 +13,6 @@ import { WILDS_SKINS } from '../../renderer/wilds/terrain.js'
 import { splitTone } from '../../renderer/data/kaleva-tones.js'
 import { DEFAULT_LOOK } from '../../renderer/data/scenery.js'
 import { JOIN, makeStrip, stripCell } from '../../renderer/pocket/strip.js'
-import { STRAND } from '../../renderer/pocket/plan-strand.js'
 
 // The tiles the game has on this map, and of those the ones on offer, kind by
 // kind: no edges or banks, which the game draws itself, nothing of the city's,
@@ -47,7 +46,7 @@ const onOffer = (region, own) => {
 const START = 24
 const WHERE = { N: 'at the top', S: 'at the bottom', W: 'on the left' }
 const DRAWN = 'Banks, the mountain\'s edge and the ragged rim of moss and peat the game draws itself. '
-const DRAWS = { strand: `Banks, the waterline and the edges of sand and heather the game draws itself. Water from row ${STRAND.entrance.own} on is the strand's deep sea; its shallows, a tile of their own, are waded through. ` }
+const DRAWS = { strand: 'Banks, the waterline and the edges of sand and heather the game draws itself. Water is the deep sea; its shallows, a tile of their own, are waded through. ' }
 const NOTE = (region, side) => `the ${region}'s entrance. The last ${JOIN} ${side === 'W' ? 'columns' : 'rows'} (${WHERE[side]}) belong to the land behind and come back as they were. `
   + 'Base is the ground, overlay what stands on it. A tall tree is two tiles, its top and its trunk below it. '
   + (DRAWS[region] ?? DRAWN)
@@ -86,5 +85,5 @@ export function paintedCells({ from, ...kase }) {
 // and stays empty.
 export function caseToStrip(kase, strip) {
   const T = kalevaMouth(strip.region), painted = new Set(paintedCells(kase).map(({ x, y }) => y * strip.w + x))
-  return makeStrip(strip.region, (x, y) => !T.inField(strip.x + x, strip.y + y) ? null : painted.has(y * strip.w + x) ? caseCell(kase, x, y) : stripCell(strip, x, y))
+  return makeStrip(strip.region, (x, y) => !T.inStrip(strip.x + x, strip.y + y) ? null : painted.has(y * strip.w + x) ? caseCell(kase, x, y) : stripCell(strip, x, y))
 }

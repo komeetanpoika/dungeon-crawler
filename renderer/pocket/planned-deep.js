@@ -6,8 +6,8 @@
 // as pictures has neither stamp nor cairns), the finds, the places kept as pictures
 // (monuments.js) and the region's place, and the land is laid round it; last the
 // plan's lines of cairns, on whatever ground is open there.
-// The mouth's field may be set tiles (strip.js): then it is laid as it is and
-// the land behind is laid to it.
+// The entrance may be set tiles (strip.js): then it is laid as it is and the land
+// behind is laid to it.
 // Pure in the topology and the country; DOM-free.
 import { STAMPS, POINTERS, MARKER } from './kaleva-kit.js'
 import { CHAINS } from './kaleva-chain.js'
@@ -18,6 +18,7 @@ import { layMonument, cellBy } from './monuments.js'
 import { layPlannedLand, isGrowth } from './plan-land.js'
 import { deadOn } from './few.js'
 import { layStrip } from './strip.js'
+import { isWaterSkin } from '../terrain/lib.js'
 
 // a line has a cairn to every so many tiles, each within so many of its spot
 const EVERY = 8, NEAR = 4
@@ -31,7 +32,7 @@ const EVERY = 8, NEAR = 4
 export function layPlannedDeep(T, country, { strip = null, monuments = {} } = {}) {
   const { w, h } = T, data = country.plan, plan = makePlan(data, T, monuments), { marks: names, placeId } = CHAINS[T.name]
   const { b, rng } = deepBuilder(T, T.name)
-  const { ours, field } = layBeside(b, T, country)
+  const { ours, entrance } = layBeside(b, T, country)
   if (strip) layStrip(b, strip)
   const { hold, holdStamp, holdPlace, keep, nearStamp, kept, bare } = makeHeld(b)
 
@@ -51,17 +52,27 @@ export function layPlannedDeep(T, country, { strip = null, monuments = {} } = {}
   for (const { m, x, y } of plan.monuments) layMonument(b, m, x, y, { holdPlace, keep })
   const place = layPlace(b, T, country, placeId, place0, (x, y) => hold(x, y, 1), cellBy(plan.monuments), plan)
 
-  // ---- the land round it: the mouth's field and all that lies past it ----
-  const own = new Uint8Array(w * h), set = strip ? field : () => false
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((field(x, y) && !strip) || (ours(x, y) && T.adOf(x, y).d >= T.mouth.length)) own[y * w + x] = 1
+  // ---- the land round it: the entrance and all that lies past it ----
+  const own = new Uint8Array(w * h), set = strip ? entrance : () => false
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((entrance(x, y) && !strip) || (ours(x, y) && T.adOf(x, y).d >= T.mouth.length)) own[y * w + x] = 1
   const start = strip ? wayOut(b, T, data.strip.gate) : T.cell(Math.round((T.mouth.a0 + T.mouth.a1) / 2), T.lines.in)
   const pieces = layPlannedLand(b, { plan, ours: (x, y) => b.in(x, y) && own[y * w + x] === 1, kept, bare, set, start, dress: country.dress })
   wholeAcross(b, T)
   // (only what grows is taken up to open a way: never a wall or a grave)
   const stays = (x, y) => set(x, y) || kept(x, y) || (b.prop[y][x] >= 0 && !isGrowth(b.palette[b.prop[y][x]]))
   const { blocked } = joinPockets(b, { T, kept: stays, set, start, dead: deadOn(plan) })
+  if (!strip) openBeside(b, T, { entrance, ours })
   const cairns = data.cairns.flatMap(line => layCairns(b, plan, line))
   return { T, b, rng, nearStamp, planned: true, laid: { marks, place: place0, cairns }, place, finds, places: [], pieces, blocked, monuments: plan.monuments }
+}
+
+// A nook of the entrance by the land the outside has beside it (still held shut:
+// deep-parts.js layBeside) is not shut in: bare ground there is open again.
+function openBeside(b, T, { entrance, ours }) {
+  const nook = (x, y) => entrance(x, y) && !T.inField(x, y) && !b.walkG[y][x] && b.prop[y][x] < 0 && !isWaterSkin(b.palette[b.ground[y][x]])
+  const round = (x, y) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]], todo = []
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (nook(x, y) && round(x, y).some(([u, v]) => b.in(u, v) && !ours(u, v))) todo.push([x, y])
+  for (const [x, y] of todo) if (nook(x, y)) { b.unblock(x, y); for (const [u, v] of round(x, y)) if (nook(u, v)) todo.push([u, v]) }
 }
 
 // Where a set entrance is left for the land behind: the open cell of its last

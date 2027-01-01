@@ -32,44 +32,23 @@
 // nor the outside map.
 import { MapBuilder, mulberry32, makeNoise, shoreline } from '../terrain/lib.js'
 import { stampSandEdge } from '../terrain/beach.js'
-import { stampMountainRim, stampGroundEdge } from '../terrain/mountain.js'
+import { stampMountainRim, stampGroundEdge, isMassSkin } from '../terrain/mountain.js'
 import { slopeShores } from '../wilds/shore-art.js'
 import { skinBridges } from '../wilds/bridge-art.js'
 import { openTops } from '../wilds/over.js'
 import { cellsOf } from './outside.js'
-import { KALEVA_SEED, REGIONS, MAP, fieldAt, worldOf } from './kaleva.js'
-import { MARGIN } from './mouth.js'
+import { KALEVA_SEED, REGIONS, MAP, MARGIN, bodyAt, worldOf } from './kaleva.js'
 import { plainGround, flankKind, layFlank, copyCell, pickH, keepBeds, toneCells } from './kaleva-land.js'
 import { stampCells } from './kaleva-chain.js'
 import { PAIRS, SMALL_OF } from './kaleva-growth.js'
 import { dressMonument } from './monuments.js'
-import { veinRock } from './stones.js'
+import { bodyOnly, veinRock } from './stones.js'
 
 const KEPT = 4
 const MARKERS = [3, 5, 7]
-export const clampTo = (v, n) => Math.max(0, Math.min(n - 1, v))
 export const saltOf = name => KALEVA_SEED * 100 + REGIONS.indexOf(name) * 10
 // a deep's noise (its country's fields, growth's tree field among them)
 export const deepNoise = name => makeNoise(mulberry32(saltOf(name) + 2))
-const onOutside = (X, Y) => X >= 0 && Y >= 0 && X < MAP.w && Y < MAP.h
-// whether outside cell (X, Y) lies in a region's zone grown by MARGIN
-const inZoneM = (T, X, Y) => { const z = T.zoneBox; return X >= z.X0 - MARGIN && X <= z.X1 + MARGIN && Y >= z.Y0 - MARGIN && Y <= z.Y1 + MARGIN }
-// What the deep takes from the outside (joinLand), by outside cell (X, Y) at
-// depth d (asked of T when not given), the one rule for the land's laying,
-// joinLand and a two-cell thing's other half: none of its own field (0); the
-// mouth's flanks (0 <= d < the mouth's length, as far as the outside map
-// goes) and the zone's margin beyond the field's far wall, walked as the
-// outside walks them (2: the two maps agree on the way as on the looks; what
-// of it the deep's mouth does not reach is the outside's own land, which no
-// way from the deep leads to); the zone's pad towards the city, shut (1: its
-// looks; the zone's own cells are the outside's objects in the end).
-function takenOf(T, X, Y, d) {
-  if (!onOutside(X, Y) || fieldAt(T.name, X, Y)) return 0
-  if (d === undefined) { const p = T.toDeep(X, Y); d = T.adOf(p.x, p.y).d }
-  if (d < 0) return inZoneM(T, X, Y) ? 1 : 0
-  return d < T.mouth.length || inZoneM(T, X, Y) ? 2 : 0
-}
-
 export function deepBuilder(T, name) {
   const b = new MapBuilder(`kaleva-${name}`, 'pocket', 'pocket', T.w, T.h)
   // (a fractional origin would break the lattice's index; an odd offset the
@@ -83,34 +62,26 @@ export function deepBuilder(T, name) {
 }
 
 // Plain ground over the whole deep, and the land round its mouth: what the deep
-// takes from the outside (its barrier laid as the outside lays it, so whatever
-// is laid beside it sees what will be there, and all of it held shut until
-// joinLand), the pad past that, and beside the mouth past the outside map's end
-// that land run on. Hands back two questions of a cell: `ours`, whether it is
-// the deep's own and not the outside's; `field`, whether it lies in the mouth's
-// field (which both maps hold).
+// takes from the outside (mouth.js `taken`), its sea laid as the outside lays it,
+// so whatever is laid beside it sees what will be there, and all of it held shut
+// until joinLand; and the country's barrier beside that and in the pad. Hands back
+// two questions of a cell: `ours`, whether it is the deep's own and not the
+// outside's; `entrance`, whether it is one of the entrance's set tiles.
 export function layBeside(b, T, country) {
   const { w, h } = T, { length } = T.mouth, { dx, dy } = T.offset
-  const taken = new Uint8Array(w * h), inField = new Uint8Array(w * h)
+  const taken = new Uint8Array(w * h), strip = new Uint8Array(w * h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x, X = x - dx, Y = y - dy, { d } = T.adOf(x, y)
+    const i = y * w + x, X = x - dx, Y = y - dy, { a, d } = T.adOf(x, y)
     b.g(x, y, plainGround(T.name, X, Y))
-    // (T.inField, and takenOf with the cell's depth at hand)
-    if (d < length && onOutside(X, Y) && fieldAt(T.name, X, Y)) { inField[i] = 1; continue }
-    taken[i] = takenOf(T, X, Y, d)
+    if (d >= length) continue
+    taken[i] = T.taken(x, y)
     if (taken[i]) {
-      const k = d >= 0 ? flankKind(X, Y) : null
-      if (k) layFlank(b, k, x, y, X, Y)
+      if (d >= 0 && flankKind(X, Y)) layFlank(b, 'water', x, y, X, Y)
       b.block(x, y)
-    } else if (d < 0) country.barrier(b, x, y)   // the pad past what the deep takes: no window shows it
-    else if (d < length) {
-      // beside the mouth, past the outside map's end: its land at the edge, run on
-      const k = flankKind(clampTo(X, MAP.w), clampTo(Y, MAP.h))
-      if (k) layFlank(b, k, x, y, X, Y)
-      else country.barrier(b, x, y)
-    }
+    } else if (d >= 0 && a >= T.mouth.a0 && a <= T.mouth.a1) strip[i] = 1
+    else country.barrier(b, x, y)   // (no window shows it)
   }
-  return { ours: (x, y) => b.in(x, y) && taken[y * w + x] === 0, field: (x, y) => b.in(x, y) && inField[y * w + x] === 1 }
+  return { ours: (x, y) => b.in(x, y) && taken[y * w + x] === 0, entrance: (x, y) => b.in(x, y) && strip[y * w + x] === 1 }
 }
 
 // What is laid to stay. `nearStamp` (a mask) is a landmark's cells and 3 round
@@ -179,8 +150,9 @@ export function layPlace(b, T, country, id, { a, d }, hold, pictured, plan) {
   return { id, x: at.x, y: at.y, points, ...(country.swim && { swim: country.swim(b, at, T) }) }
 }
 
-// Nothing two cells tall or wide across the field's edge: the outside takes
-// the field's cells alone, and would show half of it. Such a tree stands as
+// Nothing two cells tall or wide across the field's edge, for the outside takes
+// the field's cells alone and would show half of it; nor across the entrance's,
+// which is stored by itself (strip.js). Such a tree stands as
 // its small kind on its trunk's cell; anything else of two cells goes.
 export function wholeAcross(b, T) {
   // (the field's cells and a row round them: the box of a -1 .. along, d -1 .. length)
@@ -194,7 +166,7 @@ export function wholeAcross(b, T) {
     for (const [first, second, dx, dy] of PAIRS) {
       if (b.palette[p] !== first) continue
       const X = x + dx, Y = y + dy
-      if (!b.in(X, Y) || b.palette[b.prop[Y][X]] !== second || T.inField(x, y) === T.inField(X, Y)) continue
+      if (!b.in(X, Y) || b.palette[b.prop[Y][X]] !== second || (T.inField(x, y) === T.inField(X, Y) && T.inStrip(x, y) === T.inStrip(X, Y))) continue
       b.clearProp(x, y)
       if (SMALL_OF[second]) b.p(X, Y, pickH(SMALL_OF[second], X, Y, 1040))
       else b.clearProp(X, Y)
@@ -203,29 +175,24 @@ export function wholeAcross(b, T) {
 }
 
 // The outside's land, laid (kaleva-outside.js layKalevaOutside) but its edges
-// not yet drawn, into the deep's builder where the deep takes it (takenOf):
-// ground, prop and way by skin name. A two-cell thing at the edge of what is
-// taken is taken whole, its other half with it.
+// not yet drawn, into the deep's builder where the deep takes it (mouth.js
+// `taken`): ground, prop and way by skin name. A two-cell thing at the edge of
+// what is taken is taken whole, its other half with it, but for one that would
+// stand on the body, or on the deep's own rock past what looks alike (there its
+// small kind stands, or none); round that rock lies the mountain's floor, and it has
+// body up to the ragged line where it begins.
 export function joinLand({ T, b }, o) {
-  const from = o.b
-  const done = new Uint8Array(b.w * b.h)
+  const from = o.b, done = new Uint8Array(b.w * b.h), cells = []
+  const onMap = (X, Y) => X >= 0 && Y >= 0 && X < MAP.w && Y < MAP.h
   const take = (X, Y, how) => {
     const p = T.toDeep(X, Y)
-    if (!b.in(p.x, p.y) || done[p.y * b.w + p.x]) return false
+    if (!b.in(p.x, p.y) || done[p.y * b.w + p.x]) return
     copyCell(from, X, Y, b, p.x, p.y, how === 2 ? from.walkG[Y][X] : false)
     done[p.y * b.w + p.x] = 1
-    return true
   }
-  // (what can be taken lies in the zone's box grown by MARGIN and the
-  // mouth's flanks: the box of both, on the outside map)
-  const { along } = T.deep, z = T.zoneBox
-  const cs = [T.cell(0, 0), T.cell(along - 1, 0), T.cell(0, T.mouth.length - 1), T.cell(along - 1, T.mouth.length - 1)].map(c => T.toOutside(c.x, c.y))
-  const X0 = Math.max(0, Math.min(z.X0 - MARGIN, ...cs.map(c => c.X))), X1 = Math.min(MAP.w - 1, Math.max(z.X1 + MARGIN, ...cs.map(c => c.X)))
-  const Y0 = Math.max(0, Math.min(z.Y0 - MARGIN, ...cs.map(c => c.Y))), Y1 = Math.min(MAP.h - 1, Math.max(z.Y1 + MARGIN, ...cs.map(c => c.Y)))
-  const cells = []
-  for (let Y = Y0; Y <= Y1; Y++) for (let X = X0; X <= X1; X++) {
-    const how = takenOf(T, X, Y)
-    if (how && take(X, Y, how)) cells.push(X, Y)
+  for (let Y = 0; Y < MAP.h; Y++) for (let X = 0; X < MAP.w; X++) {
+    const p = T.toDeep(X, Y), how = b.in(p.x, p.y) && T.adOf(p.x, p.y).d < T.mouth.length ? T.taken(p.x, p.y) : 0
+    if (how) { take(X, Y, how); cells.push(X, Y) }
   }
   for (let i = 0; i < cells.length; i += 2) {
     const X = cells[i], Y = cells[i + 1], p = from.prop[Y][X]
@@ -234,10 +201,27 @@ export function joinLand({ T, b }, o) {
     for (const [first, second, dx, dy] of PAIRS) {
       const [PX, PY, other] = n === first ? [X + dx, Y + dy, second] : n === second ? [X - dx, Y - dy, first] : []
       // (an autumn tree's top may stand alone: its small kind)
-      if (PX === undefined || !onOutside(PX, PY) || fieldAt(T.name, PX, PY) || from.prop[PY][PX] < 0 || from.palette[from.prop[PY][PX]] !== other) continue
-      take(PX, PY, Math.max(1, takenOf(T, PX, PY)))
+      if (PX === undefined || !onMap(PX, PY) || bodyAt(T.name, PX, PY) || from.prop[PY][PX] < 0 || from.palette[from.prop[PY][PX]] !== other) continue
+      const { x, y } = T.toDeep(X, Y), q = T.toDeep(PX, PY)
+      if (!b.in(q.x, q.y) || done[q.y * b.w + q.x]) continue
+      if (T.adOf(x, y).d < T.body.share + MARGIN) { take(PX, PY, 2); continue }
+      b.clearProp(x, y)
+      if (n === second && SMALL_OF[second]) b.p(x, y, pickH(SMALL_OF[second], X, Y, 1040))
     }
   }
+  const rock = (x, y) => b.in(x, y) && b.prop[y][x] >= 0 && isMassSkin(b.palette[b.prop[y][x]])
+  for (let i = 0; i < cells.length; i += 2) {
+    const { x, y } = T.toDeep(cells[i], cells[i + 1])
+    if (T.adOf(x, y).d < T.body.share || rock(x, y) || !b.palette[b.ground[y][x]].startsWith('ow_grass')) continue
+    if ([-1, 0, 1].some(v => [-1, 0, 1].some(u => rock(x + u, y + v)))) b.g(x, y, plainGround('mountain', cells[i], cells[i + 1]))
+  }
+  const near = new Uint8Array(b.w * b.h)   // the deep's own tiles within 3 of what it took, past what looks alike
+  for (let i = 0; i < cells.length; i += 2) {
+    const c = T.toDeep(cells[i], cells[i + 1])
+    if (T.adOf(c.x, c.y).d < T.body.share) continue
+    for (let y = c.y - 3; y <= c.y + 3; y++) for (let x = c.x - 3; x <= c.x + 3; x++) if (b.in(x, y) && !done[y * b.w + x] && !T.inStrip(x, y)) near[y * b.w + x] = 1
+  }
+  bodyOnly(b, { ours: (x, y) => near[y * b.w + x] === 1 })
 }
 
 // The deep's edge art, its cells, and the zone's cells taken by reference
@@ -279,7 +263,7 @@ function finish({ T, b, rng, nearStamp, planned, monuments = [], dress }, outsid
   const map = cellsOf(b)
   toneCells(map, b)
   if (planned) openTops(map)
-  if (dress) dress(map)
+  if (dress) dress(map, outside.map)
   else for (const { m, x, y } of monuments) dressMonument(map, m, x, y)
   // (from the foot of the lock's eagle, four tiles north of its door)
   const lock = monuments.find(({ m }) => m.id === 'lock')

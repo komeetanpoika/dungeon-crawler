@@ -180,20 +180,20 @@ test('the lowest row of a tall rock lies under people as a cliff does, the rest 
 // ---- the waves ----
 test('waves come ashore from one side: half of the shore takes them, never what looks north or east', () => {
   const { waves } = deep.place, wet = (x, y) => isWater(rankOf(map[y]?.[x])), stands = rock(), crashes = []
-  let n = 0
+  let far = 0   // (past the entrance)
   for (let k = 0; k < waves.length; k += 3) {
     const [col, u, v] = waves.slice(k, k + 3)
     if (col >= CRASH) { if (u % 2 === 0) crashes.push((v + 1) / 2 * w + u / 2); continue }
-    n++
     // (it lies round the corner between four cells)
     const x = (u + 1) / 2, y = (v + 1) / 2, bits = [[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]].reduce((b, [a, c], i) => b | (wet(a, c) ? 0 : 1 << i), 0)
     assert.equal(bits, col, `${x},${y}`)
     assert.ok(facesOf(bits).some(f => f === 's' || f === 'w'), `${x},${y}: ${facesOf(bits)}`)
+    if ([[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]].every(([a, c]) => mine(a, c))) far++
   }
   // of all the corners where land and water meet, about half; and one breaks at every foot of rock in the water, a cliff's or a tall rock's
   let shore = 0
   for (let y = 1; y < h; y++) for (let x = 1; x < w; x++) { const four = [[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]]; if (four.some(([a, b]) => stands.has(b * w + a) || !mine(a, b))) continue; const m = four.filter(([a, b]) => wet(a, b)).length; if (m && m < 4) shore++ }
-  assert.ok(n / shore > 0.4 && n / shore < 0.65, `${n} of ${shore} corners`)
+  assert.ok(far / shore > 0.4 && far / shore < 0.65, `${far} of ${shore} corners`)
   const foot = [...stands].map(i => i + w).filter(i => !stands.has(i) && map[Math.floor(i / w)][i % w].bed !== undefined && wet(i % w, Math.floor(i / w)))
   assert.deepEqual(crashes.sort((a, b) => a - b), foot.sort((a, b) => a - b))
   assert.ok(foot.filter(i => land.face[i - w]).length > 150 && foot.filter(i => !land.face[i - w]).length > 100, `${foot.length} of them`)

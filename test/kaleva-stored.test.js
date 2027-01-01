@@ -66,7 +66,7 @@ for (const name of REGIONS) test(`the ${name}'s field is kept as it was laid, be
     if (at(f, x, y) !== at(b, x, y)) assert.fail(`${x},${y}: ${at(f, x, y)} for ${at(b, x, y)}`)
     n++
   }
-  assert.ok(n > 8000, `${n} cells`)
+  assert.ok(n > 1400, `${n} cells`)
 })
 
 // Peat and moss in the mouth's field (data/kaleva-tones.js), by hand: the marsh's
@@ -80,7 +80,7 @@ test('a field with peat and moss is kept with both, and both maps draw it in one
     b.g(x, y, k === 1 ? 'ow_dirt_0' : 'ow_grass_0')
     setKind(b, x, y, k); put.push([x, y, k])
   }
-  for (const k of [1, 2]) assert.ok(put.filter(p => p[2] === k).length > 1000)
+  for (const k of [1, 2]) assert.ok(put.filter(p => p[2] === k).length > 150, `${put.length}`)
   const o = layKalevaOutside({ [name]: land })
   joinLand(land, o)
   const raw = { ...land, b: { ...b, palette: b.palette.slice(), ground: b.ground.map(r => r.slice()), prop: b.prop.map(r => r.slice()), kinds: b.kinds.map(r => r.slice()) } }
@@ -100,7 +100,7 @@ test('a field with peat and moss is kept with both, and both maps draw it in one
     if (a.tone) toned++
     assert.ok(a.tone === c.tone, `${X}, ${Y}: ${a.tone} outside, ${c.tone} in the marsh`)
   }
-  assert.ok(toned > 1000, `${toned}`)
+  assert.ok(toned > 300, `${toned}`)
 })
 
 test('the map built from the stored regions is the map the rules lay', () => {
@@ -124,7 +124,7 @@ test('two lands are told apart by the first cell that differs, or by what else d
   const turned = { ...deep, map: deep.map.map((row, y) => row.map((c, x) => own(T, x, y) ? Object.fromEntries(Object.entries(c).reverse()) : c)) }
   assert.equal(sameLand(packed[name], pack(field, turned)), null)
   // a field's raw cell, and a find moved
-  const c = T.cell(T.mouth.a0 + 20, 20), prop = field.b.prop.slice()
+  const c = T.cell(T.body.a0 + 8, 20), prop = field.b.prop.slice()
   prop[c.y] = prop[c.y].slice(); prop[c.y][c.x] = 0
   const raw = sameLand(packed[name], pack({ ...field, b: { ...field.b, prop } }, deep))
   assert.deepEqual([raw.x, raw.y], [c.x, c.y])

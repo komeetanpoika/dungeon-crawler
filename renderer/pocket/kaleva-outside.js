@@ -6,16 +6,21 @@
 //     edge (water, mountain, sand, a track) is carried on a few tiles and
 //     rounded off, so no coast or ridge is cut at the join; elsewhere grass
 //     and pine wood
-//   - three fields (kaleva.js FIELDS), each the first stretch of its region:
-//     its cells are its deep's land (laid by kaleva-lay.js, or as it is
-//     stored, land-file.js), read across by the fixed offset (mouth.js);
-//     closed behind and at their ends by their country (peaks, open water,
-//     the sea: kaleva-land.js flankKind, which the deeps lay beside their
-//     mouths too)
+//   - three regions, small here and free on every side (kaleva.js BODIES): a
+//     massif, a mere, an islet in a lagoon. The first stretch of each is its
+//     deep's land (laid by kaleva-lay.js, or as it is stored, land-file.js),
+//     read across by the fixed offset (mouth.js); behind that it is closed by
+//     its country (kaleva-land.js flankKind), the islet by a beach. Round each
+//     goes a way clear of trees, and round that meadow and pine wood, thicker
+//     towards the map's edge; the lagoon is the outside's own (lagoon.js)
+//   - along the map's edge, wherever that is land, old wood: no gap in it, and no
+//     axe fells it (a cell's `keeps`, systems/lumber.js), deep enough that nobody
+//     on a screen that shows all there is (a phone's) sees where the map ends
 //   - the bay south of the harbour carried on, and a sand shore round it
 //   - trails from the city's north, west and east roads and from the
-//     harbour's moles, a signpost at each end, the road east closed by a
-//     fallen tree
+//     harbour's moles, straight where they leave it and winding from there on,
+//     a signpost at each end; the road east is closed by a fallen tree, and goes
+//     on behind it out of sight through the old wood
 //   - small stones walked over everywhere, the copied city's too, and no
 //     mountain rock without body (stones.js)
 // In two phases, so the deeps can take its land before its edges are drawn
@@ -37,14 +42,21 @@ import { slopeShores } from '../wilds/shore-art.js'
 import { openTops } from '../wilds/over.js'
 import { TILE } from '../systems/entities.js'
 import { cellsOf } from './outside.js'
-import { KALEVA_SEED, MAP, CITY_AT, CITY_SIZE, REGIONS, FIELDS, SPAWN, fieldAt, worldOf } from './kaleva.js'
+import { KALEVA_SEED, MAP, CITY_AT, CITY_SIZE, GROWN, REGIONS, FIELDS, SPAWN, bodyAt, fieldAt, worldOf } from './kaleva.js'
+import { kalevaMouth } from './mouth.js'
+import { makeLagoon, STONES_BY } from './lagoon.js'
+import { STONES, stoneSkin } from './kaleva-kit.js'
 import { signLines, EAST_SIGN } from './kaleva-chain.js'
 import { GATE_SIGNS } from '../data/kaleva-town.js'
-import { plainGround, flankKind, layFlank, copyCell, keepBeds, toneCells } from './kaleva-land.js'
+import { plainFor } from '../data/strand-beds.js'
+import { plainGround, flankKind, layFlank, seaAt, copyCell, keepBeds, toneCells, setKind, kindFor } from './kaleva-land.js'
 import { isLoose, loosen, openCell, bodyOnMap } from './stones.js'
 
 const W = MAP.w, H = MAP.h, S = CITY_SIZE - 1
 const X0 = CITY_AT.x, Y0 = CITY_AT.y, X1 = X0 + S, Y1 = Y0 + S
+// tiles: how wide the way round a region is kept clear of trees; how near the map's edge the wood begins to thicken;
+// how deep the old wood along it is at least, and how much deeper it gets in places
+const ROUND = 5, THICK = 40, OLD = 16, DEEPER = 16
 const inCity = (x, y) => x >= X0 && x <= X1 && y >= Y0 && y <= Y1
 const fieldOf = (x, y) => REGIONS.find(n => fieldAt(n, x, y)) ?? null
 const mod = (n, m) => ((n % m) + m) % m
@@ -145,7 +157,7 @@ function dilate(src, r) {
 // field), whose field's cells are read from b at T.toDeep (ground, prop and
 // way); a field with no land given is its plain ground (one deep built alone,
 // for a test or a tool).
-// Hands back { b, kind, city, rng, signs, posts } for finishKalevaOutside
+// Hands back { b, kind, city, rng, signs, posts, old } for finishKalevaOutside
 // and the deeps' joinLand.
 export function layKalevaOutside(lands = {}) {
   const city = cityFor(KALEVA_SEED)
@@ -154,7 +166,7 @@ export function layKalevaOutside(lands = {}) {
   const at = worldOf(0, 0)
   b.origin = { x: at.X, y: at.Y }
   const rng = mulberry32(KALEVA_SEED)
-  const noise = makeNoise(mulberry32(KALEVA_SEED + 1))
+  const field = makeNoise(mulberry32(KALEVA_SEED + 1)), noise = (x, y, how) => field(x, y - GROWN, how)
   for (const [cx, cy] of [[MOLE_W.x, MOLE_W.y], [MOLE_W.x + 1, MOLE_W.y], [MOLE_E.x, MOLE_E.y], [MOLE_E.x, MOLE_E.y + 1]])
     if (city.cells[cy][cx].tile !== TILE.FLOOR) throw new Error(`kaleva-outside: the shore walk's start ${cx},${cy} is not walkable`)
 
@@ -164,32 +176,46 @@ export function layKalevaOutside(lands = {}) {
     for (let y = Math.min(ya, yb); y <= Math.max(ya, yb); y++) for (let x = Math.min(xa, xb); x <= Math.max(xa, xb); x++)
       if (b.in(x, y) && !inCity(x, y) && !fieldOf(x, y)) trail[y * W + x] = 1
   }
+  // two lanes along a line that winds through `points`, each the north-west tile of the two by two that lie there
+  const wind = (...points) => {
+    const at = k => points[Math.max(0, Math.min(points.length - 1, k))]
+    for (let k = 0; k + 1 < points.length; k++) {
+      const p = at(k - 1), q = at(k), r = at(k + 1), s = at(k + 2), n = 4 * Math.ceil(Math.hypot(r[0] - q[0], r[1] - q[1]))
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, [x, y] = [0, 1].map(a => Math.round(q[a] + 0.5 * t * (r[a] - p[a] + t * (2 * p[a] - 5 * q[a] + 4 * r[a] - s[a] + t * (3 * q[a] - p[a] - 3 * r[a] + s[a])))))
+        lay(x, y, x + 1, y + 1)
+      }
+    }
+  }
   const fm = FIELDS.mountain, fw = FIELDS.marsh, fs = FIELDS.strand
   const midM = Math.floor((fm.x0 + fm.x1) / 2), midW = Math.floor((fw.y0 + fw.y1) / 2), midS = Math.floor((fs.x0 + fs.x1) / 2)
-  // north: up from the road, along to the field's middle, up to the field
-  const [n0, n1] = roadAt(city, 'N'), nx = X0 + n0, turnN = Y0 - 5
+  // north: up from the road, over to the field's middle, up to the field
+  const [n0, n1] = roadAt(city, 'N'), nx = X0 + n0
   lay(X0 + n0, Y0 - 2, X0 + n1, Y0 - 1)
-  lay(nx, turnN, nx + 1, Y0 - 1); lay(nx, turnN, midM + 1, turnN + 1); lay(midM, fm.y1 - 3, midM + 1, turnN + 1)
-  // west: out from the road, to the marsh's middle, out to the marsh
-  const [w0, w1] = roadAt(city, 'W'), wy = Y0 + w0, turnW = X0 - 4
+  wind([nx, Y0 - 1], [nx, Y0 - 5], [nx + 6, Y0 - 8], [nx + 14, Y0 - 6], [nx + 21, Y0 - 7], [midM, Y0 - 11], [midM, fm.y1 - 3])
+  // west: out from the road, to the marsh's middle
+  const [w0, w1] = roadAt(city, 'W'), wy = Y0 + w0
   lay(X0 - 2, Y0 + w0, X0 - 1, Y0 + w1)
-  lay(turnW, wy, X0 - 1, wy + 1); lay(turnW, wy, turnW + 1, midW + 1); lay(fw.x1 - 3, midW, turnW + 1, midW + 1)
-  // east: to the map's edge, a fallen tree across it 3 short of the last cell inside the border
-  const [e0, e1] = roadAt(city, 'E'), ey = Y0 + e0, LOG_X = W - 3 - 3
-  lay(X1 + 1, Y0 + e0, X1 + 2, Y0 + e1); lay(X1 + 1, ey, W - 3, ey + 1)
+  wind([X0 - 1, wy], [X0 - 5, midW], [fw.x1 - 3, midW])
+  // east: a fallen tree across it where the old wood begins; past that it goes on, out of sight, to the map's edge
+  const [e0, e1] = roadAt(city, 'E'), ey = Y0 + e0, LOG_X = W - 24, ly = ey + 2
+  lay(X1 + 1, Y0 + e0, X1 + 2, Y0 + e1)
+  wind([X1 + 1, ey], [X1 + 6, ey], [X1 + 14, ey + 5], [LOG_X - 4, ly], [LOG_X + 2, ly], [W - 15, ly - 5], [W - 8, ly - 7], [W - 4, ly - 12])
   // the strand: from each mole's walk round the bay's shore, to the field's middle
-  const shore = fs.y0 - 7, sw = X0 + MOLE_W.x, se = Y0 + MOLE_E.y, eastX = X1 + 13
-  lay(sw, Y1 + 1, sw + 1, shore + 1); lay(sw, shore, eastX + 1, shore + 1)
-  lay(X1 + 1, se, eastX + 1, se + 1); lay(eastX, se, eastX + 1, shore + 1)
-  lay(midS, shore, midS + 1, fs.y0 + 3)
+  const sw = X0 + MOLE_W.x, se = Y0 + MOLE_E.y, eastX = X1 + 13, bend = [midS, Y1 + 14]
+  wind([sw, Y1 + 1], [sw + 1, Y1 + 7], [sw + 7, Y1 + 11], [sw + 16, Y1 + 10], [sw + 25, Y1 + 12], bend)
+  wind(bend, [midS + 11, Y1 + 12], [midS + 21, Y1 + 14], [midS + 33, Y1 + 11], [midS + 47, Y1 + 9], [midS + 58, Y1 + 12], [midS + 70, Y1 + 15],
+    [eastX - 6, Y1 + 10], [eastX, Y1 + 4], [eastX + 2, Y1 - 4], [eastX - 2, Y1 - 12], [X1 + 6, se + 1], [X1 + 1, se])
+  wind(bend, [midS, fs.y0 + 3])
   const near1 = dilate(trail, 1), near2 = dilate(trail, 2)
+  const round = dilate(Uint8Array.from(trail, (_, i) => (REGIONS.some(n => bodyAt(n, i % W, (i / W) | 0)) ? 1 : 0)), ROUND)
 
   // ---- what each cell is ----
   const carried = carryOut(city, noise)
-  // The strand's country begins before its field: how far before it a cell lies,
-  // towards the city (0: not before it, or over 8 tiles). The regions laid from a
-  // plan begin as the land round the city is, and need nothing before them.
-  const beforeStrand = (x, y) => { for (let k = 1; k <= 8; k++) if (fieldAt('strand', x, y + k)) return k; return 0 }
+  const lagoon = makeLagoon(seaAt)
+  // the old wood: along the map's edge, and close about the road east from the fallen tree on
+  const old = new Uint8Array(W * H), by = dilate(trail, 4), fromEdge = (x, y) => Math.min(x, y, W - 1 - x)
+  const isOld = (x, y, i) => { const e = fromEdge(x, y); return e < OLD || (by[i] && x >= LOG_X - 2) || (!round[i] && e < OLD + DEEPER * Math.min(1, Math.max(0, 2.2 * noise(x + 300, y, { freq: 0.055, octaves: 2 }) - 0.6))) }
 
   const kind = new Array(W * H)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -202,14 +228,11 @@ export function layKalevaOutside(lands = {}) {
     if (c) kind[i] = c === 'mass' && near1[i] ? 'mtn' : c
     else if (inBay(X, Y)) kind[i] = 'water'
     else {
-      // the country closing each field behind and at its ends (kaleva-land.js)
-      const wall = flankKind(x, y)
+      // the lagoon; what closes a region behind; the sea (kaleva-land.js)
+      const wall = lagoon(x, y) ? 'strand' : flankKind(x, y)
       if (wall) kind[i] = wall
-      else if (y > Y1 + (x > X1 ? 2 + (noise(x, y, { freq: 0.1 }) - 0.5) * 8 : 0)) kind[i] = 'sand'
-      else {
-        const k = beforeStrand(x, y)
-        kind[i] = k && k <= 5 + 2 * noise(x, y, { freq: 0.2, octaves: 2 }) ? 'sand' : 'grass'
-      }
+      else kind[i] = y > Y1 + (x > X1 ? 2 + (noise(x, y, { freq: 0.1 }) - 0.5) * 8 : 0) ? 'sand' : 'grass'
+      if (!wall && isOld(x, y, i)) { kind[i] = 'grass'; old[i] = 1 }
     }
   }
   // A trail is drawn as the Wilds draws a road, in the set of the land it
@@ -222,13 +245,14 @@ export function layKalevaOutside(lands = {}) {
     if (y > Y1) return 'sand'
     return { mtn: 'mtn', mass: 'mtn', sand: 'sand', water: 'sand' }[carried[y * W + x]] ?? 'grass'
   }
-  // mountain floor round the foot of every mass the ring lays
-  const mass = new Uint8Array(W * H)
-  for (let i = 0; i < W * H; i++) mass[i] = kind[i] === 'mass' ? 1 : 0
+  // mountain floor round the foot of every mass, the massif's own too
+  const mass = new Uint8Array(W * H), rock = lands.mountain && (({ T, b: m }) => (x, y) => { const p = T.toDeep(x, y); return isMassSkin(m.palette[m.prop[p.y][p.x]] ?? '') })(lands.mountain)
+  for (let i = 0; i < W * H; i++) mass[i] = kind[i] === 'mass' || (rock && kind[i] === 'field' && fieldAt('mountain', i % W, (i / W) | 0) && rock(i % W, (i / W) | 0)) ? 1 : 0
   const foot = dilate(mass, 1)
   for (let i = 0; i < W * H; i++) if (foot[i] && kind[i] === 'grass') kind[i] = 'mtn'
 
   // ---- grounds ----
+  const S0 = kalevaMouth('strand')
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, k = kind[i]
     if (k === 'city') {
@@ -241,6 +265,11 @@ export function layKalevaOutside(lands = {}) {
       if (!land) { b.g(x, y, plainGround(name, x, y)); continue }
       const p = land.T.toDeep(x, y)
       copyCell(land.b, p.x, p.y, b, x, y)
+    } else if (k === 'strand') {
+      const bed = lagoon(x, y), p = S0.toDeep(x, y)   // (the plain ground under it by the strand's own tile, as there)
+      b.g(x, y, plainFor(bed, p.x, p.y))
+      setKind(b, x, y, kindFor(bed))
+      if (bed === 'sea') b.block(x, y)
     } else if (k === 'trail') b.g(x, y, `ow_road_${roadSet(x, y)}_${hash(x, y, 33) % 4}`)
     else if (k === 'dirt') b.g(x, y, DIRT[hash(x, y, 31) % DIRT.length])
     else if (k === 'water' || k === 'mass') layFlank(b, k, x, y, x, y)
@@ -259,41 +288,43 @@ export function layKalevaOutside(lands = {}) {
   sign('marsh', ow.x + 2, ow.y, { x: ow.x + 2, y: midW }, signLines('marsh'))
   const os = firstOff('strand', midS - 1, fs.y0 + 3, 0, -1)
   sign('strand', os.x, os.y - 2, { x: midS, y: os.y - 2 }, signLines('strand'))
-  sign('east', LOG_X - 1, ey - 1, { x: LOG_X - 1, y: ey }, EAST_SIGN)
-  for (let y = ey - 1; y <= ey + 2; y++) b.p(LOG_X, y, 'ow_prop_log')
-  // past the tree the road runs on through wood too thick to walk round it
-  for (let y = ey - 3; y <= ey + 4; y++) for (let x = LOG_X - 2; x < W; x++)
-    if (!trail[y * W + x] && b.prop[y][x] === -1) b.p(x, y, pickH(PINES.small, x, y, 43))
+  sign('east', LOG_X - 1, ly - 1, { x: LOG_X - 1, y: ly }, EAST_SIGN)
+  for (let y = ly - 1; y <= ly + 2; y++) b.p(LOG_X, y, 'ow_prop_log')
 
   // ---- what stands on the land ----
+  // pines round the city, a mixed wood out east, more and more of it
+  const kitAt = (x, y) => (odds(x, y, 49) < Math.min(0.4, (x - X1 + 12 * (noise(x, y + 500, { freq: 0.06 }) - 0.5)) / 40) ? AUTUMN : PINES)
+  for (const [id, x, y] of STONES_BY) for (let r = 0; r < STONES[id][1]; r++) for (let c = 0; c < STONES[id][0]; c++) b.p(x + c, y + r, stoneSkin(id, c, r))
   const tree = (x, y, kit) => {
     if (inCity(x, y - 1) || fieldOf(x, y - 1) || near1[(y - 1) * W + x]) b.p(x, y, pickH(kit.small, x, y, 44))
     else plantTree(b, rng, x, y, kit)
   }
+  // the old wood: tall pines all through it, and what is left between them filled up
+  const room = (x, y) => old[y * W + x] && b.prop[y][x] === -1
+  for (let y = 1; y < H; y++) for (let x = 0; x < W; x++) if (room(x, y) && room(x, y - 1) && odds(x, y, 50) < 0.3) { const [top, trunk] = kitAt(x, y).tall[0]; b.p(x, y - 1, top); b.p(x, y, trunk) }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (room(x, y)) b.p(x, y, pickH(kitAt(x, y).small, x, y, 43))
   // the map's edge dressed as country (water already shows it), never across the road's end
   stampEdgeBand(b, rng, (x, y) => {
     const k = kind[y * W + x]
     if (k === 'sand') b.p(x, y, pickH(ON_SAND, x, y, 46))
-    else if (k !== 'water' && k !== 'trail' && k !== 'field') plantTree(b, rng, x, y, PINES)
+    else if (!['water', 'trail', 'field', 'strand'].includes(k)) plantTree(b, rng, x, y, PINES)
   })
   for (let y = 1; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, k = kind[i]
-    if (b.prop[y][x] !== -1 || !b.walkable(x, y) || near2[i] || !['grass', 'mtn', 'sand'].includes(k)) continue
-    // (nothing on the sand before the strand's field, nor on the grass between)
-    if (k !== 'grass' || beforeStrand(x, y)) continue
-    // the wood: pines round the city, a mixed wood out east
-    const east = x > X1
-    if (noise(x, y, { freq: 0.07, octaves: 3 }) > (east ? 0.46 : 0.52) && rng() < 0.55) tree(x, y, east && odds(x, y, 49) < 0.4 ? AUTUMN : PINES)
+    const i = y * W + x
+    if (b.prop[y][x] !== -1 || !b.walkable(x, y) || near2[i] || kind[i] !== 'grass' || round[i]) continue
+    // the wood, thicker and thicker up to the old one
+    const east = x > X1, thick = Math.max(0, 1 - fromEdge(x, y) / THICK)
+    if (noise(x, y, { freq: 0.07, octaves: 3 }) > (east ? 0.46 : 0.52) - 0.4 * thick && rng() < 0.55 + 0.2 * thick) tree(x, y, kitAt(x, y))
   }
   loosen(b)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.min(x, y, W - 1 - x, H - 1 - y) < 2) b.block(x, y)
-  return { b, kind, city, rng, signs, posts }
+  return { b, kind, city, rng, signs, posts, old }
 }
 
 // The outside's edges and cells (after the deeps have taken its land): the
 // map, the spawn, the signs and their posts; and the city's own: its doors, the signs by its gates and
 // the coach's stop, at the map's tiles.
-export function finishKalevaOutside({ b, city, rng, signs, posts }) {
+export function finishKalevaOutside({ b, city, rng, signs, posts, old }) {
   // ---- edges ----
   // (the cone lattice by world tile, as the Wilds, and so the city's edge, has it: the builder's origin;
   // none of it on the strand's own grounds or by them, as in the strand itself)
@@ -322,7 +353,7 @@ export function finishKalevaOutside({ b, city, rng, signs, posts }) {
 
   const map = cellsOf(b)
   toneCells(map, b)   // (before the city's cells come in: those are drawn as they are)
-  for (let i = 0; i < W * H; i++) if (deco[i]) map[(i / W) | 0][i % W].deco = deco[i]
+  for (let i = 0; i < W * H; i++) { const c = map[(i / W) | 0][i % W]; if (deco[i]) c.deco = deco[i]; if (old[i]) c.keeps = true }
   // what is built in a field gets its tops one walks under; the city's are
   // opened already (a second time would open the row below them)
   openTops(map)

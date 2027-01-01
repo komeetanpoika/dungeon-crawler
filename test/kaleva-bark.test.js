@@ -93,7 +93,7 @@ describe('what the bark tells in a region', () => {
   })
 
   it('has the fire they would wake at by the landmark nearest to it, and none that burns in another region', () => {
-    const w = lived({ where: 'mountain', at: [229, 449] }).run(1)
+    const w = lived({ where: 'mountain', at: [229, 443] }).run(1)
     assert.equal(w.life.record.fire, 'mountain/fire/fire')
     assert.equal(look(w).wake, null, 'by no landmark yet: where the way begins')
     const { x, y } = chainOf(w.pocket, 'mountain')[1]

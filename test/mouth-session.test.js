@@ -1,7 +1,7 @@
 // The switch across a fixed mouth (renderer/pocket/mouth-session.js): one
 // outside, a deep for each region, the same cells over each region's zone.
 // A small pocket made by hand for speed: an outside 200 x 120 with two fields
-// north of the city (west and east, each 96 x 64), each opening onto a blank
+// north of the city (west and east, each 96 x 64, a body as wide as its entrance), each opening onto a blank
 // deep 240 along and 160 deep, built as deep-parts.js builds one: its mouth
 // the field's width, barrier beside it and in the pad, and its zone the
 // outside's own cells.
@@ -24,6 +24,7 @@ const COLUMN = { west: 50, east: 150 }             // a column through each fiel
 const SPAWN = { x: 100, y: 110 }                    // by the city, in no zone
 const SMALL = { w: 1024, h: 693 }, WIDE = { w: 1920, h: 1080 }, HUGE = { w: 2560, h: 1440 }
 const inBox = (b, x, y) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1
+const topologyOf = name => { const at = (x, y) => inBox(BOXES[name], x, y); return mouthTopology({ name, side: 'N', field: BOXES[name], body: { half: 47.5, deep: 64, share: 40 }, at, bodyAt: at, W, H, along: 240, depth: 160 }) }
 const fieldOf = (x, y) => Object.keys(BOXES).find(n => inBox(BOXES[n], x, y))
 
 const outsideMap = () => Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) =>
@@ -46,8 +47,8 @@ function deepMap(T, outside, tag) {
 function mk(prep) {
   const outside = { map: outsideMap(), w: W, h: H, spawn: { ...SPAWN }, signs: [{ x: 100, y: 70, title: 'West', lines: [] }] }
   prep?.(outside.map)
-  const regions = Object.entries(BOXES).map(([name, field]) => {
-    const topology = mouthTopology({ name, side: 'N', field, at: (x, y) => inBox(field, x, y), W, H, along: 240, depth: 160 })
+  const regions = Object.keys(BOXES).map(name => {
+    const topology = topologyOf(name)
     return { name, topology, inside: { map: deepMap(topology, outside.map, name) } }
   })
   return makeMouths({ seed: 1, outside, regions })
@@ -108,7 +109,7 @@ test('walking back: out at the out line; standing between the lines keeps the ma
   assert.ok(r.dx === -t.offset.dx && r.dy === -t.offset.dy)
   assert.ok(p.where === 'outside' && s.map === p.outside.map)
   assert.equal(dOf(s, p, 'west'), t.lines.out)
-  // between the lines: the outside's at d 9 coming back in, the deep's at d 9 going out
+  // between the lines: the outside's coming back in, the deep's going out
   assert.equal(step(s, p, -1).switched, null); assert.equal(dOf(s, p, 'west'), t.lines.out + 1)
   assert.equal(p.where, 'outside')
   assert.equal(step(s, p, -1).switched, 'in'); assert.equal(dOf(s, p, 'west'), t.lines.in)
@@ -123,11 +124,11 @@ test('the window\'s size changes nothing: the same lines at every size, the size
     put(s.player, COLUMN.west, rowAt('west', -5)); tickPocket(s, p, views[round])
     let r = null, k = 0
     while (!r?.switched) r = step(s, p, -1, views[k++ % 3])
-    assert.equal(dOf(s, p, 'west'), 10)
+    assert.equal(dOf(s, p, 'west'), T(p, 'west').lines.in)
     for (let j = 0; j < 30; j++) step(s, p, -1, views[j % 3])
     r = null
     while (!r?.switched) r = step(s, p, 1, views[k++ % 3])
-    assert.equal(dOf(s, p, 'west'), 8)
+    assert.equal(dOf(s, p, 'west'), T(p, 'west').lines.out)
   }
 })
 
@@ -149,7 +150,8 @@ test('keep is the zone, in the arrived map\'s cells', () => {
   const r = walkIn(s, p, 'west')
   const k = r.keep
   assert.ok(k.x0 === z.X0 + r.dx && k.y0 === z.Y0 + r.dy && k.x1 === z.X1 + r.dx && k.y1 === z.Y1 + r.dy, JSON.stringify(k))
-  assert.ok(k.x0 % 16 === 0 && k.y0 % 16 === 0 && (k.x1 + 1) % 16 === 0 && (k.y1 + 1) % 16 === 0, 'whole chunks')
+  assert.ok(k.x0 % 16 === 0 && (k.x1 + 1) % 16 === 0 && (k.y1 + 1) % 16 === 0, 'whole chunks')
+  assert.equal(t.adOf(k.x0, k.y0).d, t.body.share - 1, 'its far edge the last row both maps hold')
   for (let y = k.y0; y <= k.y1; y++) for (let x = k.x0; x <= k.x1; x++)
     assert.ok(deep.map[y][x] === p.outside.map[y - r.dy][x - r.dx], `${x},${y}: one cell on both maps`)
   for (let j = 0; j < 10; j++) step(s, p, -1)
@@ -170,26 +172,22 @@ test('crossing both lines in one frame still switches', () => {
   assert.ok(s.player.x === COLUMN.west && s.player.y === rowAt('west', 2))
 })
 
-// (whoever got beside a field would else walk along it to its far end, which the
-// outside's window must never show: mouth.js inBand)
-test('beside a field past the in line he is switched as in it, where the deep walks there too', () => {
+// (a region is a thing on the outside map that one walks round: mouth.js)
+test('beside a field nobody is switched, however far past the lines; and who gets there from within is put out', () => {
   const p = mk(), s = start(p), t = T(p, 'west')
   const beside = (k, d) => { const c = t.cell(t.mouth.a1 + k, d); return { ...t.toOutside(c.x, c.y), c } }
-  const to = q => { put(s.player, q.X, q.Y); return tickPocket(s, p, SMALL).switched }
-  for (const k of [1, 2]) {
-    assert.equal(to(beside(k, t.lines.in - 1)), null, `${k} beside, short of the line`)
-    const q = beside(k, t.lines.in)
-    assert.ok(!t.inField(q.c.x, q.c.y) && t.zone(q.X, q.Y))
-    assert.equal(to(q), 'in', `${k} beside`)
-    assert.ok(p.where === 'west' && s.player.x === q.c.x && s.player.y === q.c.y, 'onto the same cell')
-    put(s.player, ...Object.values(t.cell(t.mouth.a0 + 9, t.lines.out))); tickPocket(s, p, SMALL)
+  for (const k of [1, 2]) for (const d of [t.lines.in - 1, t.lines.in, 20, t.body.share - 1, t.mouth.length - 2]) {
+    const q = beside(k, d)
+    assert.ok(!t.inField(q.c.x, q.c.y))
+    put(s.player, q.X, q.Y)
+    assert.equal(tickPocket(s, p, SMALL).switched, null, `${k} beside, ${d} deep`)
     assert.equal(p.where, 'outside')
   }
-  // off the zone the deep has rock beside its mouth: he stays where he is
-  const far = beside(1, t.mouth.length - 2)
-  assert.ok(!t.zone(far.X, far.Y) && p.regions.west.map[far.c.y][far.c.x].tile !== TILE.FLOOR)
-  assert.equal(to(far), null)
-  assert.equal(p.where, 'outside')
+  walkIn(s, p, 'west')
+  const q = beside(1, 20)
+  put(s.player, q.c.x, q.c.y)
+  assert.equal(tickPocket(s, p, SMALL).switched, 'out')
+  assert.ok(p.where === 'outside' && s.player.x === q.X && s.player.y === q.Y, 'onto the same cell')
 })
 
 test('a teleport into a deep by the rim, off the zone, keeps him there and throws nothing', () => {
@@ -207,7 +205,7 @@ test('a follower left by the city ends beside the lead on walkable ground; one i
   const p = mk(), s = start(p)
   joinMember(s, 'ranged'); joinMember(s, 'magic')
   const [near, far] = followerKeys(s).map(k => s.party.members[k])
-  put(s.player, COLUMN.west, rowAt('west', 9)); tickPocket(s, p, SMALL)
+  put(s.player, COLUMN.west, rowAt('west', T(p, 'west').lines.in - 1)); tickPocket(s, p, SMALL)
   put(near, COLUMN.west + 1, rowAt('west', 5))
   put(far, SPAWN.x, SPAWN.y)
   const r = step(s, p, -1)
@@ -221,7 +219,7 @@ test('a follower left by the city ends beside the lead on walkable ground; one i
   // though the outside's field is walkable where it stood (off the zone)
   for (let k = 0; k < 4; k++) step(s, p, -1)
   const t = T(p, 'west')
-  put(far, lead.x, lead.y - 41)
+  put(far, lead.x, lead.y - 45)
   const o = t.toOutside(far.x, far.y)
   assert.ok(t.adOf(far.x, far.y).d === 55 && !t.zone(o.X, o.Y) && p.outside.map[o.Y][o.X].tile === TILE.FLOOR)
   assert.equal(walkOut(s, p).switched, 'out')
@@ -272,7 +270,7 @@ test('out of one region and into the other', () => {
 
 test('a shot in flight in the zone keeps its place on the screen; one out of every window is dropped', () => {
   const p = mk(), s = start(p)
-  put(s.player, COLUMN.west, rowAt('west', 9)); tickPocket(s, p, SMALL)
+  put(s.player, COLUMN.west, rowAt('west', T(p, 'west').lines.in - 1)); tickPocket(s, p, SMALL)
   const near = { px: s.player.px + 200, py: s.player.py - 90, dx: 3, dy: -1, damage: 1, friendly: true }
   const away = { px: (SPAWN.x + 40) * 32, py: (SPAWN.y + 5) * 32, dx: 1, dy: 0, damage: 1, friendly: true }
   s.projectiles.push(near, away)
@@ -281,6 +279,17 @@ test('a shot in flight in the zone keeps its place on the screen; one out of eve
   assert.ok(s.projectiles.includes(near) && !s.projectiles.includes(away))
   assert.ok(near.px - s.player.px === rel.x && near.py - (s.player.py + 32) === rel.y, 'where it was from him')
   assert.ok(near.dx === 3 && near.dy === -1)
+})
+
+// (one can wade right by the strand's line: systems/wade.js)
+test('the rings and drops about who wades keep their place on the screen', () => {
+  const p = mk(), s = start(p)
+  put(s.player, COLUMN.west, rowAt('west', T(p, 'west').lines.in - 1)); tickPocket(s, p, SMALL)
+  const { px, py } = s.player
+  s.water = { t: 3, drops: [{ px: px + 10, py, h: 2, v: 5, vx: 1 }], rings: [{ px: px - 6, py: py + 12, t: 0.1, wide: 4 }] }
+  const { switched, dx, dy } = step(s, p, -1)
+  assert.equal(switched, 'in')
+  assert.deepEqual(s.water, { t: 3, drops: [{ px: px + 10 + dx * 32, py: py + dy * 32, h: 2, v: 5, vx: 1 }], rings: [{ px: px - 6 + dx * 32, py: py + 12 + dy * 32, t: 0.1, wide: 4 }] })
 })
 
 test('the scenery stands at one offset per map and the function is one for the run', () => {
@@ -302,9 +311,9 @@ test('the scenery stands at one offset per map and the function is one for the r
 
 test('sight: what is lit in the zone stays lit across the switch; the map left keeps no lit cell of its own; the arrived map needs no sweep', () => {
   const p = mk(), s = start(p), t = T(p, 'west'), out = p.outside.map
-  put(s.player, COLUMN.west, rowAt('west', 9)); tickPocket(s, p, SMALL)
+  put(s.player, COLUMN.west, rowAt('west', T(p, 'west').lines.in - 1)); tickPocket(s, p, SMALL)
   // lit: two cells of the zone, and one of the outside's own off it
-  const Z = [out[rowAt('west', 9)][COLUMN.west], out[rowAt('west', 12)][COLUMN.west + 2]], own = out[SPAWN.y][SPAWN.x]
+  const Z = [out[rowAt('west', 5)][COLUMN.west], out[rowAt('west', 12)][COLUMN.west + 2]], own = out[SPAWN.y][SPAWN.x]
   assert.ok(!t.zone(SPAWN.x, SPAWN.y))
   const lit = [...Z, own]
   for (const c of lit) c.visible = true
@@ -400,10 +409,9 @@ const treeAt = (p, name) => {          // a zone cell in the west field's column
 const AWAY = { X: 100, Y: 100 }                    // by the city, in no zone
 function mkTree() {
   let at, east
-  const topo = name => mouthTopology({ name, side: 'N', field: BOXES[name], at: (x, y) => inBox(BOXES[name], x, y), W, H, along: 240, depth: 160 })
   const p = mk(m => {
-    at = treeAt({ regions: { west: { topology: topo('west') } } }, 'west')
-    east = treeAt({ regions: { east: { topology: topo('east') } } }, 'east')
+    at = treeAt({ regions: { west: { topology: topologyOf('west') } } }, 'west')
+    east = treeAt({ regions: { east: { topology: topologyOf('east') } } }, 'east')
     for (const c of [at, east, AWAY]) Object.assign(m[c.Y][c.X], TREE)
   })
   return { p, at, east }
@@ -431,7 +439,7 @@ test('a tree felled in the mouth from the deep opens the way on the outside too'
 
 test('and the other way round: felled on the outside, open in the deep', () => {
   const { p, at } = mkTree(), s = start(p), t = T(p, 'west'), d = t.toDeep(at.X, at.Y)
-  put(s.player, COLUMN.west, at.Y + 3); tickPocket(s, p, SMALL)
+  put(s.player, COLUMN.west, rowAt('west', t.lines.in - 1)); tickPocket(s, p, SMALL)
   assert.ok(p.where === 'outside')
   assert.ok(harvest(s.map, at.X, at.Y, { chop: 3 }).felled)
   tickPocket(s, p, SMALL)

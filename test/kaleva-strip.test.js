@@ -199,10 +199,10 @@ test('a strip is refused by cell and reason', () => {
 test('a nook of a few tiles between trees is no way shut, one of six is', () => {
   // (a stretch of bare lawn four wide, where the switch out lies)
   const lawn = (x, d) => [0, 1, 2, 3].every(i => [8, 9, 10, 11, 12].every(e => { const c = stripCell(own, x + i, rowAt(d + e - 8)); return c && !c.prop && c.ground.startsWith('ow_grass') }))
-  const x = Array.from({ length: own.w - 4 }, (_, i) => i).find(i => lawn(i, 8)), tree = (i, d) => ['overlay', x + i, rowAt(d), 'ow_tree_small']
-  assert.deepEqual(checkStrip(after1(tree(0, 9), tree(2, 9), tree(1, 10)), { T, loads }), [], 'one tile between three trees')
-  const pen = [9, 10, 11].flatMap(d => [tree(0, d), tree(3, d)]).concat([tree(1, 12), tree(2, 12)])
-  assert.deepEqual(checkStrip(after1(...pen), { T, loads }).map(f => [f.d, f.why]), [[11, 'nobody can get past here']], 'six of them')
+  const x = Array.from({ length: own.w - 4 }, (_, i) => i).find(i => lawn(i, 4)), tree = (i, d) => ['overlay', x + i, rowAt(d), 'ow_tree_small']
+  assert.deepEqual(checkStrip(after1(tree(0, 5), tree(2, 5), tree(1, 6)), { T, loads }), [], 'one tile between three trees')
+  const pen = [5, 6, 7].flatMap(d => [tree(0, d), tree(3, d)]).concat([tree(1, 8), tree(2, 8)])
+  assert.deepEqual(checkStrip(after1(...pen), { T, loads }).map(f => [f.d, f.why]), [[7, 'nobody can get past here']], 'six of them')
 })
 
 test('a glade that trees close all round is nobody\'s trap', () => {
@@ -214,16 +214,16 @@ test('a glade that trees close all round is nobody\'s trap', () => {
 test('peat and moss are painted by the ground\'s name, and laid and taken back as they were', () => {
   const b = new MapBuilder('t', 'pocket', 'pocket', T.w, T.h)
   for (let y = 0; y < T.h; y++) for (let x = 0; x < T.w; x++) b.g(x, y, 'ow_grass_0')
-  const cells = { '10,20': 'ow_dirt_2~p', '11,20': 'ow_dirt_2', '12,20': 'ow_grass_0~m' }
+  const cells = { '70,20': 'ow_dirt_2~p', '71,20': 'ow_dirt_2', '72,20': 'ow_grass_0~m' }
   layStrip(b, makeStrip('mountain', (x, y) => ({ ground: cells[`${x},${y}`] ?? 'ow_grass_1', prop: null })))
   const at = x => { const X = own.x + x, Y = own.y + 20; return [b.palette[b.ground[Y][X]], kindAt(b, X, Y)] }
-  assert.deepEqual([9, 10, 11, 12].map(at), [['ow_grass_1', 0], ['ow_dirt_2', 1], ['ow_dirt_2', 0], ['ow_grass_0', 2]])
+  assert.deepEqual([69, 70, 71, 72].map(at), [['ow_grass_1', 0], ['ow_dirt_2', 1], ['ow_dirt_2', 0], ['ow_grass_0', 2]])
   const back = stripFrom({ T, b })
   for (const [k, ground] of Object.entries(cells)) assert.equal(stripCell(back, ...k.split(',').map(Number)).ground, ground)
   // painted over with plain ground a cell is plain again
-  setKind(b, own.x + 11, own.y + 20, 1)
+  setKind(b, own.x + 71, own.y + 20, 1)
   layStrip(b, makeStrip('mountain', () => ({ ground: 'ow_grass_0', prop: null })))
-  assert.deepEqual([10, 11, 12].map(at), Array(3).fill(['ow_grass_0', 0]))
+  assert.deepEqual([70, 71, 72].map(at), Array(3).fill(['ow_grass_0', 0]))
 })
 
 test('its last 8 rows are the generator\'s own', () => {
@@ -234,7 +234,7 @@ test('its last 8 rows are the generator\'s own', () => {
 
 test('no later pass changes a cell of it', () => {
   same(field, set)
-  assert.ok(cells().length > 8000, `${cells().length} cells`)
+  assert.ok(cells().length > 4500, `${cells().length} cells`)
 })
 
 test('the land behind carries straight on', () => {
@@ -269,7 +269,7 @@ test('nobody is shut in: from every open cell deeper than 8 there is a way to th
 })
 
 // (3.75 tiles a second: 450 steps are two minutes)
-for (const a of [174, 240, 305]) test(`from the entrance at ${a} he stands at the bowl within two minutes`, () => {
+for (const a of [229, 239, 247]) test(`from the entrance at ${a} he stands at the bowl within two minutes`, () => {
   const r = walkIn(deep.map, T, deep.laid, { startA: a, startD: 8 })
   assert.ok(r.ok, `lost by ${r.at.join(', ')} after ${r.steps} steps, looking for ${r.during}`)
   assert.ok(r.steps <= 450, `${r.steps} steps`)

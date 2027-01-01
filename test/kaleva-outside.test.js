@@ -9,6 +9,7 @@ import { cityFor } from '../renderer/wilds/city/build.js'
 import { WILDS_SKINS } from '../renderer/wilds/terrain.js'
 import { TILE } from '../renderer/systems/entities.js'
 import { signNearby } from '../renderer/systems/signs.js'
+import { resolveHarvest } from '../renderer/systems/lumber.js'
 import { KALEVA_SEED, MAP, CITY_AT, CITY_SIZE, REGIONS, FIELDS, fieldAt } from '../renderer/pocket/kaleva.js'
 import { kalevaMouth } from '../renderer/pocket/mouth.js'
 import { KALEVA_SKINS, STAMPS } from '../renderer/pocket/kaleva-kit.js'
@@ -36,16 +37,16 @@ before(() => {
 })
 
 const walkable = (x, y) => out.map[y]?.[x]?.tile === TILE.FLOOR
-function flood(from) {
+function flood(from, open = walkable) {
   const seen = new Uint8Array(MAP.w * MAP.h)
-  if (!walkable(from.x, from.y)) return seen
+  if (!open(from.x, from.y)) return seen
   const stack = [from.y * MAP.w + from.x]
   seen[stack[0]] = 1
   while (stack.length) {
     const i = stack.pop(), x = i % MAP.w, y = (i / MAP.w) | 0
     for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
       const j = ny * MAP.w + nx
-      if (walkable(nx, ny) && !seen[j]) { seen[j] = 1; stack.push(j) }
+      if (open(nx, ny) && !seen[j]) { seen[j] = 1; stack.push(j) }
     }
   }
   return seen
@@ -77,21 +78,16 @@ test('the city generator\'s cache is untouched', () => {
   assert.equal(after1, before1)
 })
 
-// The mountain's field begins as meadow (its plan), so the wood round the city
-// runs up to it: no floor of the mountain's before it, and none of its stones.
-// (The mass that closes the field at its two ends stands on its own floor.)
-test('no grey ground and no stones of the mountain\'s lie before its field', () => {
-  const f = FIELDS.mountain
+// The massif stands in the meadow on a foot of its own floor: none of that lies farther than two tiles from its rock,
+// and none of its stones before it.
+test('no grey ground and no stones of the mountain\'s lie before its field, but at the foot of its rock', () => {
+  const f = FIELDS.mountain, by = (x, y) => [-2, -1, 0, 1, 2].some(v => [-2, -1, 0, 1, 2].some(u => isRock(out.map[y + v][x + u].overlay)))
   let n = 0
-  for (let x = f.x0 + 14; x <= f.x1 - 14; x++) {
-    let y = f.y1 - 3
-    while (fieldAt('mountain', x, y)) y++
-    for (const end = y + 7; y < end; y++) {
-      const c = out.map[y][x]
-      n++
-      assert.ok(!/^ow_(mtn|road_mtn)/.test(c.skin), `${x},${y}: ${c.skin}`)
-      assert.ok(!isLoose(c.overlay), `${x},${y}: ${c.overlay}`)
-    }
+  for (let x = f.x0 + 14; x <= f.x1 - 14; x++) for (let y = f.y1 + 1; y <= f.y1 + 7; y++) {
+    const c = out.map[y][x]
+    n++
+    if (/^ow_(mtn|road_mtn)/.test(c.skin)) assert.ok(by(x, y), `${x},${y}: ${c.skin}`)
+    assert.ok(!isLoose(c.overlay), `${x},${y}: ${c.overlay}`)
   }
   assert.ok(n > 700, `${n} cells`)
 })
@@ -121,7 +117,7 @@ test('each region\'s switch lines are reached on foot from its signpost', () => 
       let open = 0, got = 0
       for (let a = T.mouth.a0; a <= T.mouth.a1; a++) {
         const c = T.toOutside(T.cell(a, d).x, T.cell(a, d).y), p = { x: c.X, y: c.Y }
-        if (!walkable(p.x, p.y)) continue
+        if (!fieldAt(name, p.x, p.y) || !walkable(p.x, p.y)) continue
         open++
         if (reached(seen, p)) got++
       }
@@ -146,6 +142,31 @@ test('the border is shut', () => {
     assert.ok(!walkable(l.x, l.y), `log ${l.x},${l.y}`)
     assert.ok(l.x + 3 < MAP.w && !reached(seen, { x: l.x + 3, y: l.y }), `3 past the log at ${l.x},${l.y}`)
   }
+})
+
+// The old wood along the map's edge, and the sea: a phone shows 16 tiles to either side of him (1000 x 448) and has no
+// sight to end before that (render/canvas.js), and no axe opens the wood.
+test('nobody comes within 16 tiles of the map\'s edge, whatever he fells on the way', () => {
+  const opens = (x, y) => walkable(x, y) || (() => { const t = resolveHarvest(out.map, x, y); return t && !out.map[t.y][t.x].keeps })() || /bush/.test(out.map[y]?.[x]?.overlay ?? '') && !out.map[y][x].keeps
+  const seen = flood(out.spawn, opens), near = []
+  let kept = 0
+  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
+    if (Math.min(x, y, MAP.w - 1 - x, MAP.h - 1 - y) < 16 && seen[y * MAP.w + x]) near.push(`${x},${y}`)
+    if (out.map[y][x].keeps) { kept++; assert.ok(out.map[y][x].tile !== TILE.FLOOR, `${x},${y}: a gap in the old wood`) }
+  }
+  assert.deepEqual(near.slice(0, 5), [], `${near.length} tiles`)
+  assert.ok(kept > 12000, `${kept}`)
+})
+
+test('further from the city than ten tiles no trail of the outside\'s own runs straight for more than ten, but where it ends at a region', () => {
+  const road = (x, y) => /^ow_road_/.test(out.map[y]?.[x]?.skin ?? ''), long = []
+  const off = (x, y) => Math.max(CITY_AT.x - x, x - CITY_AT.x - CITY_SIZE + 1, CITY_AT.y - y, y - CITY_AT.y - CITY_SIZE + 1)
+  // (a side of it that runs on without a step)
+  for (const [dx, dy] of [[1, 0], [0, 1]]) for (const side of [1, -1]) {
+    const edge = (x, y) => road(x, y) && !road(x + side * dy, y + side * dx) && off(x, y) > 10
+    for (let y = 1; y < MAP.h - 1; y++) for (let x = 1; x < MAP.w - 1; x++) if (edge(x, y) && !edge(x - dx, y - dy)) { let n = 1; while (edge(x + n * dx, y + n * dy)) n++; if (n > 10) long.push(`${n} from ${x},${y}`) }
+  }
+  assert.deepEqual(long, [])
 })
 
 test('the signs by the city\'s gates stand where the city has them, and tell of this map\'s countries', () => {
@@ -178,9 +199,6 @@ test('each sign names its region', () => {
   }
 })
 
-// (the strand's field begins as the land before it is, tongues of its sand running in: strand-wood.js. The
-// tiles right beside a field are drawn by what lies in it)
-const byStrand = (x, y) => [-1, 0, 1].some(dx => { for (let k = -1; k <= 8; k++) if (fieldAt('strand', x + dx, y + k)) return true })
 const before8 = (x, y) => !fieldAt('strand', x, y) && Array.from({ length: 8 }, (_, k) => fieldAt('strand', x, y + k + 1)).some(Boolean)
 test('no log, stone or boat lies before the strand', () => {
   const lying = []
@@ -190,18 +208,8 @@ test('no log, stone or boat lies before the strand', () => {
     if (/^ow_sand/.test(c.skin)) sand++
     if (/^ow_(rock|prop_log|boat)/.test(c.overlay ?? '')) lying.push(`${c.overlay} at ${x},${y}`)
   }
-  assert.ok(sand > 400, `${sand}`)
+  assert.ok(sand > 150, `${sand}`)
   assert.deepEqual(lying, [])
-})
-
-test('but for the strand\'s field and what lies before it, the outside is as it was before the strand was built anew', () => {
-  const h = createHash('sha1')
-  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
-    if (byStrand(x, y)) continue
-    const c = out.map[y][x]
-    h.update(`${c.skin}|${c.overlay ?? ''}|${c.tile};`)
-  }
-  assert.equal(h.digest('hex'), '522cebffea86c60cff6599f8d430cebe528c9423')
 })
 
 test('every skin laid is one the game loads', () => {

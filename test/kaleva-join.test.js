@@ -7,11 +7,12 @@
 // deep's land between the phases.
 import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { REGIONS, MAP, FIELDS, CITY_AT, CITY_SIZE, fieldAt } from '../renderer/pocket/kaleva.js'
+import { REGIONS, MAP, FIELDS, BODIES, CITY_AT, CITY_SIZE, axesOf, bodyAt, fieldAt } from '../renderer/pocket/kaleva.js'
 import { MARGIN } from '../renderer/pocket/mouth.js'
 import { joinLand, finishKalevaDeep } from '../renderer/pocket/deep-parts.js'
 import { layRegion } from '../renderer/pocket/kaleva-lay.js'
-import { kindAt } from '../renderer/pocket/kaleva-land.js'
+import { kindAt, seaAt } from '../renderer/pocket/kaleva-land.js'
+import { makeLagoon } from '../renderer/pocket/lagoon.js'
 import { given } from '../tools/pocket/lay-land.mjs'
 import { layKalevaOutside, finishKalevaOutside } from '../renderer/pocket/kaleva-outside.js'
 import { PAIRS } from '../renderer/pocket/kaleva-growth.js'
@@ -56,17 +57,13 @@ function zoneCells(T) {
 }
 const inZone = (T, x, y) => { const { X, Y } = T.toOutside(x, y); return T.zone(X, Y) }
 const onMap = (X, Y) => X >= 0 && Y >= 0 && X < MAP.w && Y < MAP.h
-// a deep cell that shows the outside's own land: in the zone, or beside the
-// mouth (0 <= d < its length) on the outside map, and not the field
-const outsidesOwn = (T, x, y) => {
-  if (T.inField(x, y)) return false
-  const { X, Y } = T.toOutside(x, y), d = T.adOf(x, y).d
-  return T.zone(X, Y) || (d >= 0 && d < T.mouth.length && onMap(X, Y))
-}
+// a deep cell that shows the outside's own land: what it takes of it beside the
+// region's body and towards the city (mouth.js `taken`)
+const outsidesOwn = (T, x, y) => T.taken(x, y) > 0
 // the deepest row of the zone across the mouth (its far edge, by d)
 function zoneFar(T) {
   let far = -Infinity
-  for (const c of zoneCells(T)) { const { a, d } = T.adOf(c.x, c.y); if (a >= T.mouth.a0 && a <= T.mouth.a1) far = Math.max(far, d) }
+  for (const c of zoneCells(T)) { const { a, d } = T.adOf(c.x, c.y); if (a >= T.body.a0 && a <= T.body.a1) far = Math.max(far, d) }
   return far
 }
 // a two-cell thing's other half, by the half on (x, y): [dx, dy, the skin it
@@ -103,8 +100,8 @@ for (const name of REGIONS) {
       assert.ok(deep.map[c.y][c.x] === outside.map[c.Y][c.X], `zone cell ${c.X},${c.Y} (deep ${c.x},${c.y}) is two objects`)
       n++
     }
-    // the zone holds the band between the switch lines across the field's whole width
-    for (let a = T.mouth.a0; a <= T.mouth.a1; a++) for (let d = T.lines.out; d <= T.lines.in; d++) {
+    // the zone holds the band between the switch lines across the body's whole width
+    for (let a = T.body.a0; a <= T.body.a1; a++) for (let d = T.lines.out; d <= T.lines.in; d++) {
       const p = T.cell(a, d)
       assert.ok(inZone(T, p.x, p.y), `the band's ${a},${d} is not in the zone`)
     }
@@ -112,9 +109,9 @@ for (const name of REGIONS) {
   })
 
   test(`${name}: beyond the zone, for MARGIN cells, the two maps draw the same`, () => {
-    const T = lands[name].T, deep = deeps[name], far = zoneFar(T), off = []
+    const T = lands[name].T, deep = deeps[name], far = zoneFar(T), off = [], across = zoneCells(T).map(c => T.adOf(c.x, c.y).a), from = across.reduce((m, a) => Math.min(m, a)), to = across.reduce((m, a) => Math.max(m, a))
     let n = 0
-    for (let d = far + 1; d <= far + MARGIN; d++) for (let a = T.mouth.a0 - 14; a <= T.mouth.a1 + 14; a++) {
+    for (let d = far + 1; d <= far + MARGIN; d++) for (let a = from; a <= to; a++) {
       const p = T.cell(a, d), { X, Y } = T.toOutside(p.x, p.y)
       assert.ok(!inZone(T, p.x, p.y), `${a},${d} is in the zone`)
       const c = deep.map[p.y][p.x], q = outside.map[Y][X]
@@ -122,7 +119,7 @@ for (const name of REGIONS) {
       for (const k of DRAWN) if ((c[k] ?? null) !== (q[k] ?? null)) off.push(`${a},${d} (outside ${X},${Y}) ${k}: ${c[k]} / ${q[k]}`)
       n++
     }
-    assert.ok(n === MARGIN * (T.mouth.a1 - T.mouth.a0 + 29), `${n} cells compared`)
+    assert.ok(n === MARGIN * (to - from + 1) && n > MARGIN * 90, `${n} cells compared`)
     assert.ok(off.length === 0, `${off.length} of ${n} differ: ${off.slice(0, 6).join('; ')}`)
   })
 
@@ -143,12 +140,10 @@ for (const name of REGIONS) {
     assert.deepEqual(halves(outside.map, (x, y) => !inCity(x, y) && (REGIONS.some(r => fieldAt(r, x, y)) || T.zone(x, y))), [], 'in the outside\'s fields and this zone')
   })
 
-  // The way in is the mouth's: from the wide part a walk meets the first
-  // stretch (d < the mouth's length) only in the field. The mouth's flanks
-  // are the outside's land walked as the outside walks it: a dead end on the
-  // deep's side, the near side of the wide part being shut a tile at least
-  // beside the mouth; so no way runs from the wide part round the outside of
-  // the mouth to the city's side.
+  // The way in is the entrance's: from the wide part a walk meets the first
+  // stretch (d < the mouth's length) only in its tiles, and past the switch
+  // lines no step of it leads onto the land beside the body, which is the
+  // outside's: on the outside one walks round the region there.
   test(`${name}: the mouth is the only way in`, () => {
     const T = lands[name].T, deep = deeps[name], { length } = T.mouth
     const p = deep.place, seen = new Uint8Array(deep.w * deep.h), stack = [p.y * deep.w + p.x]
@@ -162,8 +157,8 @@ for (const name of REGIONS) {
         const nx = x + dx, ny = y + dy, j = ny * deep.w + nx
         if (!walkable(deep.map, nx, ny) || seen[j]) continue
         if (T.adOf(nx, ny).d < length) {
-          // the flood stops at the mouth: what it meets there is the field's
-          assert.ok(T.inField(nx, ny), `the wide part meets ${nx},${ny} (a ${T.adOf(nx, ny).a}, d ${T.adOf(nx, ny).d}), not the mouth`)
+          // the flood stops at the mouth: what it meets there is the entrance's
+          assert.ok(T.inStrip(nx, ny), `the wide part meets ${nx},${ny} (a ${T.adOf(nx, ny).a}, d ${T.adOf(nx, ny).d}), not the mouth`)
           seen[j] = 1; met++
           continue
         }
@@ -174,6 +169,12 @@ for (const name of REGIONS) {
     assert.ok(n > { mountain: 50000, marsh: 13000, strand: 30000 }[name], `${n} cells of the wide part reached`)
     // (the mountain's entrance ends in a gap between the rocks, the marsh's at the maze's gate)
     assert.ok(met >= { mountain: 20, marsh: 5, strand: 50 }[name], `the wide part meets ${met} cells of the mouth`)
+    // and on through the entrance to the out line, never off its tiles
+    const mid = T.adOf(p.x, p.y), from = Array.from({ length: deep.w * deep.h }, (_, i) => i).filter(i => seen[i] && T.adOf(i % deep.w, Math.floor(i / deep.w)).d === length - 1)
+    assert.ok(from.length && mid)
+    const in2 = new Set(from), todo = [...from]
+    for (const i of todo) { const x = i % deep.w, y = (i - x) / deep.w; for (const [dx, dy] of ORTHO) { const X = x + dx, Y = y + dy, j = Y * deep.w + X, { d } = T.adOf(X, Y); if (in2.has(j) || d >= length || d <= T.lines.out || !walkable(deep.map, X, Y)) continue; assert.ok(T.inStrip(X, Y) && (d >= T.body.share || T.inField(X, Y)), `off the region at ${X},${Y} (d ${d})`); in2.add(j); todo.push(j) } }
+    assert.ok([...in2].some(i => T.adOf(i % deep.w, Math.floor(i / deep.w)).d === T.lines.out + 1), 'the way out is walked to')
   })
 
   // (the outside's own land the deep shows, in the zone and beside the mouth,
@@ -200,7 +201,7 @@ for (const name of REGIONS) {
     const shut = []
     let n = 0
     for (let y = 0; y < deep.h; y++) for (let x = 0; x < deep.w; x++) {
-      if (!walkable(deep.map, x, y) || outsidesOwn(T, x, y) || (strips[name] && T.inField(x, y))) continue
+      if (!walkable(deep.map, x, y) || outsidesOwn(T, x, y) || (strips[name] && T.inStrip(x, y))) continue
       n++
       if (!seen[y * deep.w + x]) shut.push(`${x},${y} (d ${T.adOf(x, y).d})`)
     }
@@ -209,37 +210,37 @@ for (const name of REGIONS) {
   })
 
   test(`${name}: beside and in the mouth, the deep walks where the outside walks`, () => {
-    // over the deep's cells of the first stretch (0 <= d < the mouth's
-    // length) that are on the outside map: the field and its flanks
-    const T = lands[name].T, deep = deeps[name], { length } = T.mouth, off = []
+    // over the deep's cells of the first stretch, as far in as the two look
+    // alike: the body, and the outside's land beside it
+    const T = lands[name].T, deep = deeps[name], length = T.body.share + MARGIN, off = []
     let n = 0, flank = 0
     for (let y = 0; y < deep.h; y++) for (let x = 0; x < deep.w; x++) {
       const d = T.adOf(x, y).d
       if (d < 0 || d >= length) continue
       const { X, Y } = T.toOutside(x, y)
-      if (!onMap(X, Y)) continue
+      if (!onMap(X, Y) || !(T.inField(x, y) || T.taken(x, y))) continue
       const a = walkable(deep.map, x, y), b = walkable(outside.map, X, Y)
       if (a !== b) off.push(`${x},${y} (outside ${X},${Y}, d ${d}): ${a} / ${b}`)
       n++
       if (!T.inField(x, y)) flank++
     }
-    assert.ok(n > 8000 && flank > 1000, `${n} cells, ${flank} beside the field`)
+    assert.ok(n > 4000 && flank > 2000, `${n} cells, ${flank} beside the body`)
     assert.ok(off.length === 0, `${off.length} of ${n} walk otherwise: ${off.slice(0, 8).join('; ')}`)
   })
 
-  test(`${name}: the outside's field is the deep's land to its far wall`, () => {
+  test(`${name}: what the outside has of the region is the deep's land`, () => {
     const T = lands[name].T, deep = deeps[name], { off, n } = fieldOff[name]
     // laid: every field cell's ground, prop and way are its deep's
-    assert.ok(n > 8000, `${n} field cells`)
+    assert.ok(n > 1400, `${n} field cells`)
     assert.ok(off.length === 0, `${off.length} of ${n} field cells laid otherwise: ${off.slice(0, 6).join('; ')}`)
-    // drawn: and so drawn alike on both maps, but within MARGIN of the far
-    // wall (where the outside's peaks or water meet it, and the deep goes on)
+    // drawn: and so drawn alike on both maps, but in the last two rows that look
+    // alike and past them (where the outside closes it, and the deep goes on)
     const drawn = []
     let k = 0, grown = 0
     for (let Y = 0; Y < MAP.h; Y++) for (let X = 0; X < MAP.w; X++) {
       if (!fieldAt(name, X, Y)) continue
       const p = T.toDeep(X, Y)
-      if (T.adOf(p.x, p.y).d > T.mouth.length - 1 - MARGIN) continue
+      if (T.adOf(p.x, p.y).d >= T.body.share + MARGIN - 2) continue
       const c = deep.map[p.y][p.x], q = outside.map[Y][X]
       for (const key of DRAWN) if ((c[key] ?? null) !== (q[key] ?? null)) drawn.push(`${X},${Y} ${key}: ${c[key]} / ${q[key]}`)
       k++
@@ -247,12 +248,12 @@ for (const name of REGIONS) {
     }
     assert.ok(drawn.length === 0, `${drawn.length} of ${k} drawn otherwise: ${drawn.slice(0, 6).join('; ')}`)
     // and it is dressed land, not plain ground
-    assert.ok(grown > 0.05 * k, `${grown} of ${k} field cells hold something`)
+    assert.ok(grown > 0.03 * k, `${grown} of ${k} field cells hold something`)
   })
 }
 
 test('a ground of the strand\'s own has the game\'s plain ground under it on both maps, and no bank or edge lies on it or by it', () => {
-  const { T } = lands.strand, { map, w, h } = deeps.strand, bad = []
+  const { T } = lands.strand, { map, w, h } = deeps.strand, bad = [], lagoon = makeLagoon(seaAt)
   let field = 0
   const look = (what, at, X, Y, x, y) => {
     const c = at(X, Y)
@@ -262,30 +263,35 @@ test('a ground of the strand\'s own has the game\'s plain ground under it on bot
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) look('strand', (X, Y) => map[Y]?.[X], x, y, x, y)
   for (let Y = 0; Y < MAP.h; Y++) for (let X = 0; X < MAP.w; X++) { const p = T.toDeep(X, Y); if (look('outside', (u, v) => outside.map[v]?.[u], X, Y, p.x, p.y)) field++ }
   assert.deepEqual(bad.slice(0, 12), [], `${bad.length}`)
-  // (its sands and its sea begin 30 tiles in; heather there is in the wood too)
-  assert.ok(field > 2500, `${field} cells of the field have one`)
-  for (let Y = 0; Y < MAP.h; Y++) for (let X = 0; X < MAP.w; X++) if (![undefined, null, 'heath'].includes(outside.map[Y][X].bed)) { const p = T.toDeep(X, Y); assert.ok(T.inField(p.x, p.y) && T.adOf(p.x, p.y).d >= 30, `${X},${Y}: ${outside.map[Y][X].bed}`) }
+  // (on the outside they are the islet's and its lagoon's: lagoon.js)
+  assert.ok(field > 2500, `${field} cells have one`)
+  for (let Y = 0; Y < MAP.h; Y++) for (let X = 0; X < MAP.w; X++) if (![undefined, null, 'heath'].includes(outside.map[Y][X].bed)) { const p = T.toDeep(X, Y); assert.ok(T.inField(p.x, p.y) || lagoon(X, Y) === outside.map[Y][X].bed, `${X},${Y}: ${outside.map[Y][X].bed}`) }
 })
 
-test('no thick row stands along a field\'s near edge', () => {
-  // the 4 rows in front of each field (towards the city), along its width:
-  // they were thick with the country's things, open only by the trail
-  const TOWARD = { N: [0, 1], S: [0, -1], W: [1, 0] }
-  for (const name of REGIONS) {
-    const f = FIELDS[name], [dx, dy] = TOWARD[f.side], [a0, a1] = f.side === 'W' ? [f.y0, f.y1] : [f.x0, f.x1]
-    let n = 0, shut = 0
-    for (let a = a0; a <= a1; a++) {
-      // the first cell off the field towards the city, at this point along it
-      let p = f.side === 'W' ? { x: f.x1, y: a } : { x: a, y: f.side === 'N' ? f.y1 : f.y0 }
-      while (!fieldAt(name, p.x, p.y)) p = { x: p.x - dx, y: p.y - dy }
-      for (let k = 1; k <= 4; k++) {
-        const c = outside.map[p.y + dy * k][p.x + dx * k]
-        n++
-        if (c.tile !== TILE.FLOOR) shut++
-      }
+// The user, 2027-01-01: the regions are to be things one goes round. On the outside map, from the square, every tile of
+// the way round each is walked to, and along that way nothing switches him (mouth-session.js switchesIn: on the body alone).
+test('one walks all the way round each region, a tile and no more off it at the nearest, and nobody gets onto it but by its mouth', () => {
+  const at = (x, y) => y * MAP.w + x, { spawn } = outside
+  for (const may of [c => c.tile === TILE.FLOOR, c => c.tile === TILE.FLOOR || /^ow_(tree|bush|deadtree)/.test(c.overlay ?? '')]) for (const name of REGIONS) {
+    const T = lands[name].T, line = (x, y) => bodyAt(name, x, y) && axesOf(name, x, y).d >= T.lines.in
+    const seen = new Uint8Array(MAP.w * MAP.h), todo = [at(spawn.x, spawn.y)]
+    seen[todo[0]] = 1
+    for (const i of todo) { const x = i % MAP.w, y = (i - x) / MAP.w; if (line(x, y)) { assert.equal(axesOf(name, x, y).d, T.lines.in, `${name}: in at ${x},${y}`); continue } for (const [dx, dy] of ORTHO) { const c = outside.map[y + dy]?.[x + dx], j = at(x + dx, y + dy); if (c && !seen[j] && may(c)) { seen[j] = 1; todo.push(j) } } }
+    // round its middle, in steps of five degrees: in every direction past the line somebody can stand within 16 tiles of it
+    const mid = BODIES[name].deep / 2, near = new Map()
+    for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
+      if (!seen[at(x, y)] || bodyAt(name, x, y)) continue
+      const { v, d } = axesOf(name, x, y), k = Math.floor((Math.atan2(d - mid, v) + Math.PI) / (Math.PI / 36)), far = Math.hypot(v, d - mid)
+      near.set(k, Math.min(near.get(k) ?? Infinity, far))
     }
-    // (the mountain's and the marsh's begin as the land round the city is, and the
-    // wood there stands across their edge in patches, as it does elsewhere)
-    assert.ok(shut < (name === 'strand' ? 0.15 : 0.3) * n, `${name}: ${shut} of ${n} cells in front of the field shut`)
+    for (let k = 0; k < 72; k++) { const a = (k + 0.5) * Math.PI / 36 - Math.PI; let edge = 0; for (let r = 0; r < 90; r++) { const v = Math.cos(a) * r, d = mid + Math.sin(a) * r, [x, y] = name === 'marsh' ? [FIELDS.marsh.x1 - d, (FIELDS.marsh.y0 + FIELDS.marsh.y1) / 2 + v] : [191.5 + v, name === 'mountain' ? FIELDS.mountain.y1 - d : FIELDS.strand.y0 + d]; if (bodyAt(name, Math.round(x), Math.round(y))) edge = r } assert.ok((near.get(k) ?? Infinity) <= edge + 16, `${name}, ${k * 5} degrees: ${near.get(k)} from its middle, its edge at ${edge}`) }
+    // and those places are one way round: cut it behind the region, and it is still one piece by the city's side only
+    const ring = new Uint8Array(MAP.w * MAP.h), ok = (x, y) => seen[at(x, y)] && !bodyAt(name, x, y) && (d => d < mid + 60)(axesOf(name, x, y).d)
+    const sides = [-1, 1].map(side => todo.find(i => { const x = i % MAP.w, y = (i - x) / MAP.w, { v, d } = axesOf(name, x, y); return ok(x, y) && Math.sign(v) === side && Math.abs(d - mid) < 1 && Math.abs(v) < BODIES[name].half + 16 }))
+    assert.ok(sides.every(i => i !== undefined), `${name}: nobody stands beside it`)
+    const walk = [sides[0]]
+    ring[sides[0]] = 1
+    for (const i of walk) { const x = i % MAP.w, y = (i - x) / MAP.w; for (const [dx, dy] of ORTHO) { const X = x + dx, Y = y + dy, j = at(X, Y); if (ok(X, Y) && axesOf(name, X, Y).d > 8 && !ring[j]) { ring[j] = 1; walk.push(j) } } }
+    assert.equal(ring[sides[1]], 1, `${name}: no way round behind it`)
   }
 })

@@ -34,7 +34,7 @@ export function pathOf(pocket, region) {
     }
     throw new Error(`${region}: no open ground near ${x},${y}`)
   }
-  const first = T.cell((T.mouth.a0 + T.mouth.a1) >> 1, T.lines.in)
+  const first = T.cell((T.mouth.a0 + T.mouth.a1) >> 1, 10)   // (a few tiles past the line where he comes in)
   const start = near(first.x, first.y), way = [[start.x, start.y]]
   const strand = region === 'strand', nav = buildNavGrid(strand ? clearOf(map, region) : map)
   const go = to => {

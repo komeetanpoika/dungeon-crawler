@@ -3,10 +3,10 @@
 // Kalevanlinna map's three regions.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { REGIONS, FIELDS, DEEPS, MAP, CITY_AT, CITY_SIZE, fieldAt } from '../renderer/pocket/kaleva.js'
+import { REGIONS, FIELDS, DEEPS, MAP, CITY_AT, CITY_SIZE, BODIES, bodyAt, fieldAt } from '../renderer/pocket/kaleva.js'
 import { STEP, PAD } from '../renderer/pocket/mirage.js'
 import { SIGHT } from '../renderer/wilds/desert.js'
-import { LINE, MARGIN, RIM, VIEW_MAX, reachFor, kalevaMouth, exactWindow } from '../renderer/pocket/mouth.js'
+import { LINE, MARGIN, VIEW_MAX, reachFor, kalevaMouth, exactWindow } from '../renderer/pocket/mouth.js'
 
 const AXES = { N: { city: [0, 1] }, S: { city: [0, -1] }, W: { city: [1, 0] } }
 const CITY = { x0: CITY_AT.x, y0: CITY_AT.y, x1: CITY_AT.x + CITY_SIZE - 1, y1: CITY_AT.y + CITY_SIZE - 1 }
@@ -23,18 +23,19 @@ function fieldRow(T, d) {
   return out
 }
 
-test('no outside cell is in two regions\' bands', () => {
+test('no outside cell is of two regions, and none takes another\'s for the land beside it', () => {
   const Ts = REGIONS.map(kalevaMouth)
   for (let Y = 0; Y < MAP.h; Y++) for (let X = 0; X < MAP.w; X++) {
-    const n = Ts.filter(T => { const c = T.toDeep(X, Y); return T.inBand(c.x, c.y) }).length
-    assert.ok(n <= 1, `${X},${Y}: ${n} bands`)
+    const of = REGIONS.filter(n => bodyAt(n, X, Y))
+    assert.ok(of.length <= 1, `${X},${Y}: ${of}`)
+    if (of.length) for (const T of Ts) if (T.name !== of[0]) { const c = T.toDeep(X, Y); assert.ok(T.taken(c.x, c.y) !== 2, `${X},${Y}: the ${of[0]}'s, in the ${T.name}'s deep`) }
   }
 })
 
 test('reachFor is boxFor without the clamp, plus 3', () => {
   const r = reachFor(VIEW_MAX)
   assert.ok(r.l === 46 && r.r === 46 && r.u === 28 && r.d === 31)
-  assert.ok(LINE.out === 8 && LINE.in === 10 && MARGIN === 4)
+  assert.ok(LINE.out === 4 && LINE.in === 6 && MARGIN === 4)
 })
 
 for (const name of REGIONS) {
@@ -68,13 +69,14 @@ for (const name of REGIONS) {
   test(`${name}: no city cell within sight while he stands in the deep`, () => {
     const row = fieldRow(T, LINE.out)
     assert.ok(row.length > 0)
-    for (const { X, Y } of row) assert.ok(toCity(X, Y) > SIGHT.base + 2, `${X},${Y}: ${toCity(X, Y)}`)
+    for (const { X, Y } of row) assert.ok(toCity(X, Y) > SIGHT.base, `${X},${Y}: ${toCity(X, Y)}`)
   })
 
-  test(`${name}: the window at the in line ends short of the far wall at 2560 x 1440`, () => {
+  test(`${name}: the window at the in line ends where both maps are one land, at 2560 x 1440`, () => {
     // the reach away from the city: up for the north, left for the west, down for the south
     const away = side === 'N' ? reach.u : side === 'W' ? reach.l : reach.d
-    assert.ok(LINE.in + away + MARGIN <= T.mouth.length, `${LINE.in} + ${away} + ${MARGIN} > ${T.mouth.length}`)
+    assert.ok(LINE.in + away < T.body.share, `${LINE.in} + ${away} >= ${T.body.share}`)
+    assert.ok(T.body.share + MARGIN < BODIES[name].deep && BODIES[name].deep < T.mouth.length + MARGIN, 'the body closes behind it')
   })
 
   test(`${name}: the zone holds the whole window from every cell between the lines`, () => {
@@ -94,9 +96,9 @@ for (const name of REGIONS) {
     const e = exactWindow(T)
     t.diagnostic(`${name}: exact to ${e.w} x ${e.h} (room in tiles ${JSON.stringify(e.room)})`)
     assert.ok(e.w >= VIEW_MAX.w && e.h >= VIEW_MAX.h, `${e.w} x ${e.h}`)
-    // and the zone holds that window's reach from the band's corners, the rim beside the field included
+    // and the zone holds that window's reach from the body's corners between the lines
     const r = reachFor(e)
-    for (const a of [T.mouth.a0 - RIM, T.mouth.a1 + RIM]) for (const d of [LINE.out, LINE.in]) {
+    for (const a of [T.body.a0, T.body.a1]) for (const d of [LINE.out, LINE.in]) {
       const c = T.cell(a, d), o = T.toOutside(c.x, c.y)
       for (const [dx, dy] of [[-r.l, -r.u], [r.r, -r.u], [-r.l, r.d], [r.r, r.d]]) assert.ok(T.zone(o.X + dx, o.Y + dy), `${a},${d} + ${dx},${dy}`)
     }
@@ -106,22 +108,27 @@ for (const name of REGIONS) {
     assert.ok(r3.u > e.room.u || r3.d > e.room.d, 'taller is exact too')
   })
 
-  test(`${name}: the band is the field's depth, its width and RIM beside it, and holds the field`, () => {
-    let field = 0
+  test(`${name}: in its deep the body is its own, and what lies beside it is the outside's, a little past what both maps hold`, () => {
+    let field = 0, beside = 0
     for (let Y = 0; Y < MAP.h; Y++) for (let X = 0; X < MAP.w; X++) {
-      const c = T.toDeep(X, Y), { a, d } = T.adOf(c.x, c.y)
-      if (T.inField(c.x, c.y)) { field++; assert.ok(T.inBand(c.x, c.y), `${X},${Y}`) }
-      assert.equal(T.inBand(c.x, c.y), d >= 0 && d < T.mouth.length && a >= T.mouth.a0 - RIM && a <= T.mouth.a1 + RIM, `${X},${Y}`)
-      // no other region's field lies in it
-      if (T.inBand(c.x, c.y)) for (const n of REGIONS) if (n !== name) assert.ok(!fieldAt(n, X, Y), `${X},${Y}: the ${n}'s field`)
+      const c = T.toDeep(X, Y), { a, d } = T.adOf(c.x, c.y), how = T.taken(c.x, c.y)
+      if (fieldAt(name, X, Y)) { field++; assert.ok(bodyAt(name, X, Y) && d >= 0 && d < BODIES[name].deep && a >= T.body.a0 && a <= T.body.a1, `${X},${Y}`) }
+      assert.equal(T.inField(c.x, c.y), fieldAt(name, X, Y), `${X},${Y}`)
+      if (bodyAt(name, X, Y)) { assert.equal(how, 0, `${X},${Y}`); if (d < T.body.share + MARGIN) assert.ok(fieldAt(name, X, Y), `${X},${Y}: not laid as the deep has it`) }
+      else if (T.zone(X, Y)) { assert.equal(how, d < 0 ? 1 : 2, `${X},${Y}`); if (d >= 0) beside++ }
+      if (how === 2) assert.ok(d >= 0 && d < T.body.share + MARGIN + 8, `${X},${Y}: taken ${d} deep`)
+      if (T.inStrip(c.x, c.y)) assert.ok(!how && a >= T.mouth.a0 && a <= T.mouth.a1 && d >= 0 && d < T.mouth.length, `${X},${Y}`)
     }
-    assert.ok(field > 8000)
+    assert.ok(field > 1400 && field < 3000 && beside > 2000, `${field} ${beside}`)
   })
 
   test(`${name}: the zone lies on the outside map and its box is whole`, () => {
     const z = T.zoneBox
     assert.ok(z.X0 >= 0 && z.Y0 >= 0 && z.X1 < MAP.w && z.Y1 < MAP.h)
-    assert.ok(z.X0 % STEP === 0 && z.Y0 % STEP === 0 && (z.X1 + 1) % STEP === 0 && (z.Y1 + 1) % STEP === 0)
+    // (its far edge is the last row both maps hold; its others lie on whole chunks)
+    const edges = { X0: z.X0, Y0: z.Y0, X1: z.X1 + 1, Y1: z.Y1 + 1 }, far = { N: 'Y0', S: 'Y1', W: 'X0' }[side]
+    for (const [k, v] of Object.entries(edges)) if (k !== far) assert.equal(v % STEP, 0, k)
+    assert.equal(edges[far], { N: f.y1 + 1 - T.body.share, S: f.y0 + T.body.share, W: f.x1 + 1 - T.body.share }[side])
     assert.ok(T.zone(z.X0, z.Y0) && T.zone(z.X1, z.Y1) && !T.zone(z.X0 - 1, z.Y0) && !T.zone(z.X1 + 1, z.Y1))
     // and on the deep: both corners shifted by the offset are on its map
     for (const [X, Y] of [[z.X0, z.Y0], [z.X1, z.Y1]]) {
@@ -139,7 +146,7 @@ for (const name of REGIONS) {
   })
 
   test(`${name}: the topology asks for no window`, () => {
-    for (const fn of [T.cell, T.adOf, T.toDeep, T.toOutside, T.inField, T.inBand, T.zone, T.outsideOf, T.depthOf, T.rimDepth]) assert.ok(fn.length <= 2)
+    for (const fn of [T.cell, T.adOf, T.toDeep, T.toOutside, T.inField, T.inStrip, T.taken, T.zone, T.outsideOf, T.depthOf, T.rimDepth]) assert.ok(fn.length <= 2)
     const U = kalevaMouth(name)
     for (const k of ['w', 'h']) assert.ok(T[k] === U[k])
     assert.ok(T.offset.dx === U.offset.dx && T.offset.dy === U.offset.dy)

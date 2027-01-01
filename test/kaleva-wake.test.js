@@ -108,17 +108,20 @@ describe('all three down', () => {
 
 describe('the party set down on any map', () => {
   const jumps = w => [() => w.walkOut(), () => w.walkIn(), () => putParty(w.state, w.pocket, 'marsh', { x: 348, y: 243 }), () => putParty(w.state, w.pocket, 'outside', w.pocket.outside.spawn),
-    () => w.walkIn('strand'), () => putParty(w.state, w.pocket, 'mountain', { x: 234, y: 446 }), () => putParty(w.state, w.pocket, 'mountain', { x: 173, y: 374 }), () => w.walkOut()]
+    () => w.walkIn('strand'), () => putParty(w.state, w.pocket, 'mountain', { x: 234, y: 440 }), () => putParty(w.state, w.pocket, 'mountain', { x: 173, y: 374 }), () => w.walkOut()]
 
   it('has everything of a mouth once, on the side it is seen from', () => {
-    const w = lived({ where: 'mountain' }), before = w.names()
+    // (nothing of the list lies in the mouth: the mouse is put there, 25 tiles in)
+    const w = lived({ where: 'mountain' }), before = w.names(), name = 'mountain/beasts/mouse-1'
+    Object.assign(w.at(name), { x: 239, y: 460, px: 239 * 32 + 16, py: 460 * 32 + 16 })
     assert.equal(before.filter(n => n.startsWith('mountain/')).length, 79)
     for (const go of jumps(w)) {
       go()
       assert.deepEqual(w.names(), before)
-      const home = w.pocket.where === 'mountain' ? 'mountain' : 'outside', { x, y } = w.at('mountain/fire/fire')
-      assert.equal(w.list('mountain/fire/fire'), home)
-      assert.deepEqual([x, y], home === 'mountain' ? [229, 448] : [229 - 48, 448 - 416])
+      const home = w.pocket.where === 'mountain' ? 'mountain' : 'outside', { x, y } = w.at(name)
+      assert.equal(w.list(name), home)
+      assert.deepEqual([x, y], home === 'mountain' ? [239, 460] : [239 - 48, 460 - 400])
+      assert.equal(w.list('mountain/fire/fire'), 'mountain', 'the first fire lies farther in than one sees from outside')
       assert.equal(w.list('mountain/keep/guard-1'), 'mountain')
     }
   })
@@ -134,7 +137,7 @@ describe('the party set down on any map', () => {
   it('is held by nothing and thrown by nothing there', () => {
     const w = lived({ where: 'mountain', at: PLACE.wolves.stand })
     for (const b of w.party) { grabPlayer(b, w.at('mountain/wolves/wolf-1')); b.knockback = { vx: 400, vy: 0, t: 1 } }
-    putParty(w.state, w.pocket, 'mountain', { x: 234, y: 446 })
+    putParty(w.state, w.pocket, 'mountain', { x: 234, y: 440 })
     assert.deepEqual(w.party.map(b => [b.knockback, b.held]), [[null, null], [null, null], [null, null]])
   })
 

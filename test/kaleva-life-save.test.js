@@ -27,7 +27,7 @@ describe('a new game', () => {
     assert.deepEqual(blades(w), [null, ['hatchet']])
     const v = on(w)
     assert.deepEqual(blades(v), [null, ['hatchet']], 'left lying, and gone on with')
-    v.walkTo(191, 158)   // (the well and the flowers leave no other way out than south)
+    v.walkTo(191, 174)   // (the well and the flowers leave no other way out than south)
     assert.deepEqual(blades(v), ['hatchet', []], 'picked up')
     assert.deepEqual(blades(on(v)), ['hatchet', []], 'picked up, and gone on with')
   })
@@ -130,11 +130,11 @@ describe('each thing', () => {
   it('that lies about lies there again, on whichever map; a ware is not such a thing', () => {
     const w = lived({ where: 'mountain', at: [300, 372] }), lay = (x, y, contents, more) => ({ type: 'floating_item', contents, x, y, px: x * 32 + 16, py: y * 32 + 16, progress: 1, duration: 1, ...more })
     w.state.entities.push(lay(302, 372, { type: 'coins', count: 9 }), lay(303, 372, { type: 'potion', amount: 4 }, { price: { item: 'coins', count: 10 } }))
-    w.pocket.kept.outside.push(lay(191, 156, { type: 'lumber', count: 2 }))
+    w.pocket.kept.outside.push(lay(191, 172, { type: 'lumber', count: 2 }))
     w.pocket.kept.marsh.push(lay(348, 243, { type: 'ammo', ammoKind: 'bolt', count: 5 }))
     const v = on(w), lies = map => v.listOf(map).filter(e => e.type === 'floating_item' && !e.lifeKey).map(e => [e.x, e.y, e.contents])
     assert.deepEqual(lies('mountain'), [[302, 372, { type: 'coins', count: 9 }]])
-    assert.deepEqual(lies('outside').filter(([, , c]) => c.weaponType !== 'hatchet'), [[191, 156, { type: 'lumber', count: 2 }]])   // (the new game's own)
+    assert.deepEqual(lies('outside').filter(([, , c]) => c.weaponType !== 'hatchet'), [[191, 172, { type: 'lumber', count: 2 }]])   // (the new game's own)
     assert.deepEqual(lies('marsh'), [[348, 243, { type: 'ammo', ammoKind: 'bolt', count: 5 }]])
   })
 })
@@ -173,7 +173,7 @@ describe('a game left at an odd moment', () => {
     const u = on(w, life => { life.at = deep; life.fire = 'mountain/stone/fire' })
     assert.deepEqual([u.pocket.where, u.lead.x, u.lead.y], ['mountain', 246, 300])
     const t = on(w, life => { life.at = { x: 9999, y: 3 }; life.fire = null })
-    assert.deepEqual([t.pocket.where, t.lead.x, t.lead.y], ['outside', 191, 154])
+    assert.deepEqual([t.pocket.where, t.lead.x, t.lead.y], ['outside', 191, 170])
   })
 
   it('what lay where a tree stands again lies beside it', () => {
@@ -277,13 +277,13 @@ describe('in the game', () => {
   const toasts = () => world.state.feedback.toasts
 
   it('the map goes on with what is kept, and begins anew when there is nothing', async () => {
-    await start(lived({ where: 'mountain' }).kill('mountain/graves/ghost-1').put(234, 446).text())
+    await start(lived({ where: 'mountain' }).kill('mountain/graves/ghost-1').put(234, 440).text())
     let life = await begin()
-    assert.deepEqual([world.pocketRun.where, world.state.player.x, world.state.player.y, 'mountain/graves/ghost-1' in life.record.gone], ['mountain', 234, 446, true])
+    assert.deepEqual([world.pocketRun.where, world.state.player.x, world.state.player.y, 'mountain/graves/ghost-1' in life.record.gone], ['mountain', 234, 440, true])
     assert.deepEqual(world.state.signs, [], 'the signs of the outside are not read in here')
     await start()
     life = await begin()
-    assert.deepEqual([world.pocketRun.where, world.state.player.x, world.state.player.y, life.record.gone], ['outside', 191, 154, {}])
+    assert.deepEqual([world.pocketRun.where, world.state.player.x, world.state.player.y, life.record.gone], ['outside', 191, 170, {}])
     assert.ok(world.state.signs.length > 0)
   })
 
@@ -392,7 +392,7 @@ describe('in the game', () => {
     await start()
     const life = await begin(), stands = () => [world.pocketRun.where, world.state.player.x, world.state.player.y, world.state.feedback.banner.text]
     G.nextCheat(); await null
-    assert.deepEqual(stands(), ['mountain', 234, 446, 'The first fire'])
+    assert.deepEqual(stands(), ['mountain', 234, 440, 'The first fire'])
     assert.deepEqual(world.state.signs, [], 'the signs of the outside are not read in here')
     assert.deepEqual(readLife(disk.text).save.life.where, 'outside', 'what is kept is from before it')
     G.nextCheat(); life.asked = true
@@ -401,7 +401,7 @@ describe('in the game', () => {
     assert.deepEqual(toasts(), [{ title: 'From here on nothing is saved.', lines: ['Your save is as it was.', 'Quit to the title and open the map again to go on with it.'] }])
     // and that is so
     const again = await begin()
-    assert.deepEqual([world.pocketRun.where, world.state.player.x, world.state.player.y, again.off], ['outside', 191, 154, false])
+    assert.deepEqual([world.pocketRun.where, world.state.player.x, world.state.player.y, again.off], ['outside', 191, 170, false])
   })
 
   it('the Wilds\' own save is another: this map neither reads nor writes it, and a run in the Wilds writes none of this', async () => {
